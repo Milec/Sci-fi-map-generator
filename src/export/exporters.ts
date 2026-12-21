@@ -1,0 +1,236 @@
+import { getSnapshotForYear } from '../sim/generator';
+import { SPECTRAL_META } from '../sim/systems';
+import type { GalaxyData, LayerVisibility, Vec2 } from '../types/galaxy';
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadDataUrl(dataUrl: string, filename: string) {
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export function exportGalaxyJSON(galaxy: GalaxyData) {
+  // Strip raw Float32Array formationFrames to keep JSON clean & lightweight
+  const serializable = {
+    ...galaxy,
+    formationFrames: [],
+  };
+  const blob = new Blob([JSON.stringify(serializable, null, 2)], {
+    type: 'application/json',
+  });
+  const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  triggerDownload(blob, `${slug}-${galaxy.config.seed}.json`);
+}
+
+export function parseGalaxyJSON(text: string): GalaxyData {
+  const parsed = JSON.parse(text) as GalaxyData;
+  if (
+    !parsed ||
+    !Array.isArray(parsed.quadrants) ||
+    !Array.isArray(parsed.systems) ||
+    !parsed.config
+  ) {
+    throw new Error('Invalid galaxy JSON format');
+  }
+  return {
+    ...parsed,
+    formationFrames: Array.isArray(parsed.formationFrames) ? parsed.formationFrames : [],
+    gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
+  };
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function polyToPoints(poly: Vec2[]): string {
+  return poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
+
+export function buildGalaxySVG(
+  galaxy: GalaxyData,
+  layers: LayerVisibility,
+  displayYear: number
+): string {
+  const pad = 120;
+  const r = galaxy.radius + pad;
+  const snap = getSnapshotForYear(galaxy, displayYear);
+  const isLive = displayYear >= galaxy.currentYear;
+  const empireMap = new Map(galaxy.empires.map((e) => [e.id, e]));
+  const systemMap = new Map(galaxy.systems.map((s) => [s.id, s]));
+
+  const getOwner = (sysId: string, liveOwner: string | null) =>
+    isLive ? liveOwner : snap?.systemOwners[sysId] ?? null;
+
+  const lines: string[] = [];
+  lines.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" style="background:#050812;font-family:Inter,sans-serif">`
+  );
+
+  // Nebulae
+  if (layers.nebulae) {
+    lines.push('<g id="nebulae">');
+    for (const neb of galaxy.nebulae) {
+      lines.push(
+        `  <circle cx="${neb.x.toFixed(1)}" cy="${neb.y.toFixed(1)}" r="${neb.radius.toFixed(
+          1
+        )}" fill="${neb.color}" fill-opacity="0.14" />`
+      );
+    }
+    lines.push('</g>');
+  }
+
+  // Empire territory circles
+  if (layers.empires) {
+    lines.push('<g id="empires">');
+    for (const sys of galaxy.systems) {
+      const owner = getOwner(sys.id, sys.empireId);
+      if (!owner) continue;
+      const emp = empireMap.get(owner);
+      if (!emp) continue;
+      lines.push(
+        `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="46" fill="${
+          emp.color
+        }" fill-opacity="0.18" />`
+      );
+    }
+    lines.push('</g>');
+  }
+
+  // Hierarchy polygons
+  if (layers.subSectors) {
+    lines.push('<g id="sub-sectors" fill="none" stroke="#94b3e8" stroke-opacity="0.22" stroke-width="0.9" stroke-dasharray="5 5">');
+    for (const sub of galaxy.subSectors) {
+      if (sub.polygon.length >= 3) {
+        lines.push(`  <polygon points="${polyToPoints(sub.polygon)}" />`);
+      }
+    }
+    lines.push('</g>');
+  }
+
+  if (layers.sectors) {
+    lines.push('<g id="sectors" fill="none" stroke="#7dafff" stroke-opacity="0.38" stroke-width="1.4">');
+    for (const sec of galaxy.sectors) {
+      if (sec.polygon.length >= 3) {
+        lines.push(`  <polygon points="${polyToPoints(sec.polygon)}" />`);
+      }
+    }
+    lines.push('</g>');
+  }
+
+  if (layers.superSectors) {
+    lines.push('<g id="super-sectors" fill="none" stroke="#93c5fd" stroke-opacity="0.55" stroke-width="2.4">');
+    for (const ss of galaxy.superSectors) {
+      if (ss.polygon.length >= 3) {
+        lines.push(`  <polygon points="${polyToPoints(ss.polygon)}" />`);
+      }
+    }
+    lines.push('</g>');
+  }
+
+  if (layers.quadrants) {
+    lines.push('<g id="quadrants" fill="none" stroke-width="3.6">');
+    for (const q of galaxy.quadrants) {
+      if (q.polygon.length >= 3) {
+        lines.push(
+          `  <polygon points="${polyToPoints(q.polygon)}" stroke="${q.color}" stroke-opacity="0.7" />`
+        );
+      }
+    }
+    lines.push('</g>');
+  }
+
+  // Hyperlanes
+  if (layers.hyperlanes) {
+    lines.push('<g id="hyperlanes" stroke-linecap="round">');
+    for (const lane of galaxy.hyperlanes) {
+      const a = systemMap.get(lane.from);
+      const b = systemMap.get(lane.to);
+      if (!a || !b) continue;
+      lines.push(
+        `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(
+          1
+        )}" stroke="#82b0f5" stroke-opacity="${lane.isMajor ? '0.4' : '0.22'}" stroke-width="${
+          lane.isMajor ? '1.8' : '1.1'
+        }" />`
+      );
+    }
+    lines.push('</g>');
+  }
+
+  // Star Systems
+  if (layers.stars) {
+    lines.push('<g id="stars">');
+    for (const sys of galaxy.systems) {
+      const meta = SPECTRAL_META[sys.spectralClass];
+      const owner = getOwner(sys.id, sys.empireId);
+      const emp = owner ? empireMap.get(owner) : null;
+      lines.push(
+        `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${sys.radius.toFixed(
+          1
+        )}" fill="${meta.color}" />`
+      );
+      if (emp && layers.empires) {
+        lines.push(
+          `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${(
+            sys.radius + 4
+          ).toFixed(1)}" fill="none" stroke="${emp.color}" stroke-width="1.6" />`
+        );
+      }
+    }
+    lines.push('</g>');
+  }
+
+  // Labels
+  if (layers.regionLabels) {
+    lines.push('<g id="labels" text-anchor="middle">');
+    for (const q of galaxy.quadrants) {
+      lines.push(
+        `  <text x="${q.centroid.x.toFixed(1)}" y="${q.centroid.y.toFixed(1)}" fill="${
+          q.color
+        }" font-size="36" font-weight="700" opacity="0.85">${escapeXml(q.name.toUpperCase())}</text>`
+      );
+    }
+    for (const ss of galaxy.superSectors) {
+      lines.push(
+        `  <text x="${ss.centroid.x.toFixed(1)}" y="${(ss.centroid.y + 26).toFixed(
+          1
+        )}" fill="#bfdbfe" font-size="18" font-weight="600" opacity="0.72">${escapeXml(
+          ss.name
+        )}</text>`
+      );
+    }
+    lines.push('</g>');
+  }
+
+  lines.push('</svg>');
+  return lines.join('\n');
+}
+
+export function exportGalaxySVG(
+  galaxy: GalaxyData,
+  layers: LayerVisibility,
+  displayYear: number
+) {
+  const svg = buildGalaxySVG(galaxy, layers, displayYear);
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  triggerDownload(blob, `${slug}-yr${displayYear}.svg`);
+}

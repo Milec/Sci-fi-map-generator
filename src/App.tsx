@@ -1,0 +1,575 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Download,
+  FileCode2,
+  Image as ImageIcon,
+  Maximize2,
+  Orbit,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { ChronicleDrawer } from './components/ChronicleDrawer';
+import { LeftSidebar } from './components/LeftSidebar';
+import { RightInspector } from './components/RightInspector';
+import { SystemModal } from './components/SystemModal';
+import {
+  downloadDataUrl,
+  exportGalaxyJSON,
+  exportGalaxySVG,
+  parseGalaxyJSON,
+} from './export/exporters';
+import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
+import { generateGalaxy, getSnapshotForYear } from './sim/generator';
+import { generateRandomSeed } from './sim/prng';
+import {
+  DEFAULT_GALAXY_CONFIG,
+  DEFAULT_LAYERS,
+  type EditorTool,
+  type GalaxyConfig,
+  type GalaxyData,
+  type HistoryEvent,
+  type LayerVisibility,
+  type SelectionTarget,
+} from './types/galaxy';
+
+export function App() {
+  const [config, setConfig] = useState<GalaxyConfig>(DEFAULT_GALAXY_CONFIG);
+  const [galaxy, setGalaxy] = useState<GalaxyData>(() => generateGalaxy(DEFAULT_GALAXY_CONFIG));
+  const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
+  const [selection, setSelection] = useState<SelectionTarget>(null);
+  const [tool, setTool] = useState<EditorTool>('select');
+  const [paintEmpireId, setPaintEmpireId] = useState<string | null>(null);
+  const [openSystemId, setOpenSystemId] = useState<string | null>(null);
+
+  // Timeline playback state
+  const [displayYear, setDisplayYear] = useState<number>(galaxy.currentYear);
+  const [isPlayingHistory, setIsPlayingHistory] = useState(false);
+  const [showChronicle, setShowChronicle] = useState(false);
+
+  // Gravity formation replay state
+  const [formationFrameIndex, setFormationFrameIndex] = useState<number | null>(null);
+
+  const canvasRef = useRef<GalaxyCanvasHandle | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleGenerate = (nextConfig: GalaxyConfig) => {
+    const nextGalaxy = generateGalaxy(nextConfig);
+    setGalaxy(nextGalaxy);
+    setDisplayYear(nextGalaxy.currentYear);
+    setIsPlayingHistory(false);
+    setFormationFrameIndex(null);
+    setSelection(null);
+    setOpenSystemId(null);
+    setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
+  };
+
+  // History timeline playback loop
+  useEffect(() => {
+    if (!isPlayingHistory) return;
+    const timer = window.setInterval(() => {
+      setDisplayYear((prev) => {
+        if (prev >= galaxy.currentYear) {
+          setIsPlayingHistory(false);
+          return galaxy.currentYear;
+        }
+        return Math.min(galaxy.currentYear, prev + 25);
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [isPlayingHistory, galaxy.currentYear]);
+
+  // Gravity formation animation loop
+  useEffect(() => {
+    if (formationFrameIndex === null) return;
+    const maxIdx = galaxy.formationFrames.length - 1;
+    if (maxIdx <= 0) {
+      setFormationFrameIndex(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (formationFrameIndex >= maxIdx) {
+        setFormationFrameIndex(null);
+      } else {
+        setFormationFrameIndex((i) => (i === null ? null : i + 1));
+      }
+    }, 75);
+    return () => window.clearTimeout(timer);
+  }, [formationFrameIndex, galaxy.formationFrames.length]);
+
+  const activeSnapshot = useMemo(
+    () => getSnapshotForYear(galaxy, displayYear),
+    [galaxy, displayYear]
+  );
+
+  const handleToggleLayer = (key: keyof LayerVisibility) => {
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSelectAndFocus = (target: SelectionTarget) => {
+    setSelection(target);
+    if (!target) return;
+    if (target.type === 'system') {
+      const s = galaxy.systems.find((x) => x.id === target.id);
+      if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.85);
+    } else if (target.type === 'subSector') {
+      const sub = galaxy.subSectors.find((x) => x.id === target.id);
+      if (sub) canvasRef.current?.focusPoint(sub.centroid.x, sub.centroid.y, 1.5);
+    } else if (target.type === 'sector') {
+      const sec = galaxy.sectors.find((x) => x.id === target.id);
+      if (sec) canvasRef.current?.focusPoint(sec.centroid.x, sec.centroid.y, 0.95);
+    } else if (target.type === 'superSector') {
+      const ss = galaxy.superSectors.find((x) => x.id === target.id);
+      if (ss) canvasRef.current?.focusPoint(ss.centroid.x, ss.centroid.y, 0.62);
+    } else if (target.type === 'quadrant') {
+      const q = galaxy.quadrants.find((x) => x.id === target.id);
+      if (q) canvasRef.current?.focusPoint(q.centroid.x, q.centroid.y, 0.45);
+    } else if (target.type === 'empire') {
+      const emp = galaxy.empires.find((x) => x.id === target.id);
+      const cap = emp ? galaxy.systems.find((s) => s.id === emp.capitalSystemId) : null;
+      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.95);
+    }
+  };
+
+  // === EDITING MUTATIONS ===
+  const handlePaintSystem = (systemId: string, empireId: string | null) => {
+    setDisplayYear(galaxy.currentYear);
+    setGalaxy((prev) => ({
+      ...prev,
+      systems: prev.systems.map((s) => (s.id === systemId ? { ...s, empireId } : s)),
+    }));
+  };
+
+  const handleToggleHyperlane = (fromId: string, toId: string) => {
+    setGalaxy((prev) => {
+      const exists = prev.hyperlanes.find(
+        (l) => (l.from === fromId && l.to === toId) || (l.from === toId && l.to === fromId)
+      );
+      if (exists) {
+        return {
+          ...prev,
+          hyperlanes: prev.hyperlanes.filter((l) => l.id !== exists.id),
+        };
+      }
+      const a = prev.systems.find((s) => s.id === fromId);
+      const b = prev.systems.find((s) => s.id === toId);
+      return {
+        ...prev,
+        hyperlanes: [
+          ...prev.hyperlanes,
+          {
+            id: `lane-custom-${Date.now()}`,
+            from: fromId,
+            to: toId,
+            isMajor: a && b ? a.sectorId !== b.sectorId : false,
+          },
+        ],
+      };
+    });
+  };
+
+  const handleCreateCustomEmpire = () => {
+    const id = `emp-custom-${Date.now()}`;
+    const palette = ['#38bdf8', '#f43f5e', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
+    const color = palette[galaxy.empires.length % palette.length];
+    const cap = galaxy.systems.find((s) => !s.empireId) ?? galaxy.systems[0];
+    const newEmp = {
+      id,
+      name: `New Star Republic ${galaxy.empires.length + 1}`,
+      color,
+      speciesId: galaxy.species[0]?.id ?? 'custom',
+      capitalSystemId: cap?.id ?? '',
+      government: 'Custom Polity',
+      ethics: ['Materialist', 'Egalitarian'] as GalaxyData['empires'][number]['ethics'],
+      foundedYear: galaxy.currentYear,
+      collapsedYear: null,
+      status: 'Active' as const,
+      techLevel: 5,
+      fleetPower: 500,
+      allies: [],
+      rivals: [],
+      lore: 'Created in the Map Editor.',
+    };
+    setGalaxy((prev) => ({
+      ...prev,
+      empires: [...prev.empires, newEmp],
+    }));
+    setPaintEmpireId(id);
+    setTool('paint-empire');
+    setSelection({ type: 'empire', id });
+  };
+
+  const handleRenameEntity = (target: NonNullable<SelectionTarget>, newName: string) => {
+    setGalaxy((prev) => {
+      if (target.type === 'quadrant') {
+        return {
+          ...prev,
+          quadrants: prev.quadrants.map((q) => (q.id === target.id ? { ...q, name: newName } : q)),
+        };
+      }
+      if (target.type === 'superSector') {
+        return {
+          ...prev,
+          superSectors: prev.superSectors.map((x) =>
+            x.id === target.id ? { ...x, name: newName } : x
+          ),
+        };
+      }
+      if (target.type === 'sector') {
+        return {
+          ...prev,
+          sectors: prev.sectors.map((x) => (x.id === target.id ? { ...x, name: newName } : x)),
+        };
+      }
+      if (target.type === 'subSector') {
+        return {
+          ...prev,
+          subSectors: prev.subSectors.map((x) =>
+            x.id === target.id ? { ...x, name: newName } : x
+          ),
+        };
+      }
+      if (target.type === 'system') {
+        return {
+          ...prev,
+          systems: prev.systems.map((x) => (x.id === target.id ? { ...x, name: newName } : x)),
+        };
+      }
+      if (target.type === 'empire') {
+        return {
+          ...prev,
+          empires: prev.empires.map((x) => (x.id === target.id ? { ...x, name: newName } : x)),
+        };
+      }
+      return prev;
+    });
+  };
+
+  const handleUpdateLore = (target: NonNullable<SelectionTarget>, lore: string) => {
+    setGalaxy((prev) => {
+      if (target.type === 'quadrant') {
+        return {
+          ...prev,
+          quadrants: prev.quadrants.map((q) => (q.id === target.id ? { ...q, lore } : q)),
+        };
+      }
+      if (target.type === 'superSector') {
+        return {
+          ...prev,
+          superSectors: prev.superSectors.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      if (target.type === 'sector') {
+        return {
+          ...prev,
+          sectors: prev.sectors.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      if (target.type === 'subSector') {
+        return {
+          ...prev,
+          subSectors: prev.subSectors.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      if (target.type === 'system') {
+        return {
+          ...prev,
+          systems: prev.systems.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      if (target.type === 'empire') {
+        return {
+          ...prev,
+          empires: prev.empires.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      return prev;
+    });
+  };
+
+  const handleChangeEmpireColor = (empireId: string, color: string) => {
+    setGalaxy((prev) => ({
+      ...prev,
+      empires: prev.empires.map((e) => (e.id === empireId ? { ...e, color } : e)),
+    }));
+  };
+
+  const handleRenamePlanet = (systemId: string, planetId: string, name: string) => {
+    setGalaxy((prev) => ({
+      ...prev,
+      systems: prev.systems.map((s) =>
+        s.id !== systemId
+          ? s
+          : { ...s, planets: s.planets.map((p) => (p.id === planetId ? { ...p, name } : p)) }
+      ),
+    }));
+  };
+
+  const handleUpdatePlanetNotes = (systemId: string, planetId: string, notes: string) => {
+    setGalaxy((prev) => ({
+      ...prev,
+      systems: prev.systems.map((s) =>
+        s.id !== systemId
+          ? s
+          : { ...s, planets: s.planets.map((p) => (p.id === planetId ? { ...p, notes } : p)) }
+      ),
+    }));
+  };
+
+  const handleJumpToEvent = (ev: HistoryEvent) => {
+    setIsPlayingHistory(false);
+    setDisplayYear(ev.year);
+    if (ev.systemId) {
+      handleSelectAndFocus({ type: 'system', id: ev.systemId });
+    } else if (ev.empireId) {
+      handleSelectAndFocus({ type: 'empire', id: ev.empireId });
+    }
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const loaded = parseGalaxyJSON(String(reader.result));
+        setGalaxy(loaded);
+        setConfig(loaded.config);
+        setDisplayYear(loaded.currentYear);
+        setSelection(null);
+      } catch (err) {
+        alert(`Could not load galaxy JSON: ${(err as Error).message}`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Top Navigation & Export Bar */}
+      <header className="top-bar">
+        <div className="brand">
+          <Orbit size={18} color="#4cc9f0" />
+          <span>AETHER</span>
+          <span className="brand-badge">Sci-Fi Galaxy Generator</span>
+        </div>
+
+        <div className="top-group">
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              const next = { ...config, seed: generateRandomSeed() };
+              setConfig(next);
+              handleGenerate(next);
+            }}
+          >
+            <RefreshCw size={13} /> New Galaxy
+          </button>
+
+          <button
+            className={`btn ${formationFrameIndex !== null ? 'btn-active' : ''}`}
+            disabled={galaxy.formationFrames.length === 0}
+            title="Watch the gravity vector simulation coalesce the galaxy"
+            onClick={() => {
+              if (formationFrameIndex !== null) {
+                setFormationFrameIndex(null);
+              } else {
+                setIsPlayingHistory(false);
+                setFormationFrameIndex(0);
+              }
+            }}
+          >
+            <Sparkles size={13} />
+            {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
+          </button>
+
+          <button
+            className="btn"
+            onClick={() => canvasRef.current?.resetView()}
+            title="Fit Galaxy to View"
+          >
+            <Maximize2 size={13} /> Fit
+          </button>
+        </div>
+
+        <div className="top-group">
+          <button
+            className={`btn ${showChronicle ? 'btn-active' : ''}`}
+            onClick={() => setShowChronicle((v) => !v)}
+          >
+            <BookOpen size={13} /> Chronicle ({galaxy.events.length})
+          </button>
+
+          <button
+            className="btn"
+            title="Export PNG Snapshot"
+            onClick={() => {
+              const url = canvasRef.current?.exportPNG();
+              if (url) {
+                const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
+              }
+            }}
+          >
+            <ImageIcon size={13} /> PNG
+          </button>
+
+          <button
+            className="btn"
+            title="Export Layered Vector SVG"
+            onClick={() => exportGalaxySVG(galaxy, layers, displayYear)}
+          >
+            <FileCode2 size={13} /> SVG
+          </button>
+
+          <button
+            className="btn"
+            title="Save Galaxy JSON"
+            onClick={() => exportGalaxyJSON(galaxy)}
+          >
+            <Download size={13} /> JSON
+          </button>
+
+          <button
+            className="btn"
+            title="Load Galaxy JSON"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={13} /> Load
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={handleImportJSON}
+          />
+        </div>
+      </header>
+
+      {/* Main 3-Pane Workspace */}
+      <div className="workspace">
+        <LeftSidebar
+          galaxy={galaxy}
+          config={config}
+          layers={layers}
+          tool={tool}
+          paintEmpireId={paintEmpireId}
+          selection={selection}
+          onConfigChange={setConfig}
+          onGenerate={handleGenerate}
+          onToggleLayer={handleToggleLayer}
+          onSelectTool={setTool}
+          onSelectPaintEmpire={setPaintEmpireId}
+          onCreateCustomEmpire={handleCreateCustomEmpire}
+          onSelectAndFocus={handleSelectAndFocus}
+        />
+
+        <div style={{ flex: 1, position: 'relative', display: 'flex', overflow: 'hidden' }}>
+          <GalaxyCanvas
+            ref={canvasRef}
+            galaxy={galaxy}
+            displayYear={displayYear}
+            layers={layers}
+            selection={selection}
+            tool={tool}
+            paintEmpireId={paintEmpireId}
+            formationFrameIndex={formationFrameIndex}
+            onSelect={setSelection}
+            onOpenSystem={(sid) => setOpenSystemId(sid)}
+            onPaintSystem={handlePaintSystem}
+            onToggleHyperlane={handleToggleHyperlane}
+          />
+
+          {/* Chronicle Drawer */}
+          {showChronicle && (
+            <ChronicleDrawer
+              events={galaxy.events}
+              displayYear={displayYear}
+              onJumpToEvent={handleJumpToEvent}
+              onClose={() => setShowChronicle(false)}
+            />
+          )}
+
+          {/* Bottom History Timeline Scrubber */}
+          <div className="hud-bottom-bar">
+            <div className="timeline-bar">
+              <button
+                className="btn btn-sm btn-icon"
+                title={isPlayingHistory ? 'Pause History' : 'Play History'}
+                onClick={() => {
+                  if (displayYear >= galaxy.currentYear) {
+                    setDisplayYear(0);
+                  }
+                  setIsPlayingHistory((p) => !p);
+                }}
+              >
+                {isPlayingHistory ? <Pause size={13} /> : <Play size={13} />}
+              </button>
+
+              <button
+                className="btn btn-sm btn-icon"
+                title="Jump to Year 0 (Formation)"
+                onClick={() => {
+                  setIsPlayingHistory(false);
+                  setDisplayYear(0);
+                }}
+              >
+                <RotateCcw size={12} />
+              </button>
+
+              <span className="year-readout">Year {displayYear}</span>
+
+              <input
+                type="range"
+                className="range-slider"
+                min={0}
+                max={galaxy.currentYear}
+                step={25}
+                value={displayYear}
+                onChange={(e) => {
+                  setIsPlayingHistory(false);
+                  setDisplayYear(Number(e.target.value));
+                }}
+              />
+
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                {activeSnapshot?.activeEmpiresCount ?? 0} Empires ·{' '}
+                {activeSnapshot?.colonizedSystemsCount ?? 0}/{galaxy.systems.length} Claimed
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <RightInspector
+          galaxy={galaxy}
+          selection={selection}
+          onSelect={handleSelectAndFocus}
+          onOpenSystem={(sid) => setOpenSystemId(sid)}
+          onRenameEntity={handleRenameEntity}
+          onUpdateLore={handleUpdateLore}
+          onChangeSystemEmpire={handlePaintSystem}
+          onChangeEmpireColor={handleChangeEmpireColor}
+        />
+      </div>
+
+      {/* System Orbital Drill-Down Modal */}
+      {openSystemId && (
+        <SystemModal
+          galaxy={galaxy}
+          systemId={openSystemId}
+          onClose={() => setOpenSystemId(null)}
+          onRenamePlanet={handleRenamePlanet}
+          onUpdatePlanetNotes={handleUpdatePlanetNotes}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;
