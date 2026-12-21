@@ -503,14 +503,37 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const emp = empireMap.get(border.empireId);
           if (!emp) continue;
 
-          ctx.beginPath();
+          // Project all contour loops and find the largest contiguous loop for the embedded name
+          const projectedLoops: ProjectedPoint[][] = [];
+          let bestLoop: ProjectedPoint[] | null = null;
+          let bestArea = -1;
+
           for (const loop of border.loops) {
             if (loop.length < 3) continue;
-            const p0 = proj(loop[0].x, loop[0].y, 0);
-            ctx.moveTo(p0.sx, p0.sy);
-            for (let i = 1; i < loop.length; i++) {
-              const pt = proj(loop[i].x, loop[i].y, 0);
-              ctx.lineTo(pt.sx, pt.sy);
+            const pLoop = loop.map((pt) => proj(pt.x, pt.y, 0));
+            projectedLoops.push(pLoop);
+
+            // Compute projected screen-space shoelace area to pick the main landmass/territory
+            let area = 0;
+            for (let i = 0; i < pLoop.length; i++) {
+              const a = pLoop[i];
+              const b = pLoop[(i + 1) % pLoop.length];
+              area += a.sx * b.sy - b.sx * a.sy;
+            }
+            const absArea = Math.abs(area) * 0.5;
+            if (absArea > bestArea) {
+              bestArea = absArea;
+              bestLoop = pLoop;
+            }
+          }
+
+          if (projectedLoops.length === 0) continue;
+
+          ctx.beginPath();
+          for (const pLoop of projectedLoops) {
+            ctx.moveTo(pLoop[0].sx, pLoop[0].sy);
+            for (let i = 1; i < pLoop.length; i++) {
+              ctx.lineTo(pLoop[i].sx, pLoop[i].sy);
             }
             ctx.closePath();
           }
@@ -518,6 +541,81 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           // Translucent continuous territory fill
           ctx.fillStyle = `${emp.color}1c`;
           ctx.fill('evenodd');
+
+          // Nation Name embedded directly into the map overlay (clipped to borders, upright / non-rotating, fills territory)
+          if (layers.regionLabels && bestLoop && bestArea > 900) {
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minY = Infinity;
+            let maxY = -Infinity;
+            let sumX = 0;
+            let sumY = 0;
+            for (const pt of bestLoop) {
+              if (pt.sx < minX) minX = pt.sx;
+              if (pt.sx > maxX) maxX = pt.sx;
+              if (pt.sy < minY) minY = pt.sy;
+              if (pt.sy > maxY) maxY = pt.sy;
+              sumX += pt.sx;
+              sumY += pt.sy;
+            }
+            const boxW = maxX - minX;
+            const boxH = maxY - minY;
+            const cx = sumX / bestLoop.length;
+            const cy = sumY / bestLoop.length;
+
+            if (boxW > 38 && boxH > 16) {
+              const upper = emp.name.toUpperCase();
+              const words = upper.split(/\s+/);
+              // Wrap into 2 balanced lines if multi-word and territory isn't super flat
+              let lines: string[] = [upper];
+              if (words.length >= 2 && boxH > boxW * 0.34) {
+                const mid = Math.ceil(words.length / 2);
+                lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+              }
+
+              // Measure at a reference font size (100px) to compute exact border-filling scale
+              ctx.save();
+              ctx.clip('evenodd');
+              ctx.font = '800 100px Inter, sans-serif';
+              const maxLineW100 = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 1);
+              const targetW = boxW * 0.78;
+              const targetH = boxH * 0.62;
+              const sizeByW = (targetW / maxLineW100) * 100;
+              const sizeByH = targetH / (lines.length * 1.12);
+              const fontSize = Math.max(8, Math.min(72, Math.min(sizeByW, sizeByH)));
+
+              if (fontSize >= 8.5) {
+                ctx.font = `800 ${fontSize.toFixed(1)}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const lineHeight = fontSize * 1.1;
+                const startY = cy - ((lines.length - 1) * lineHeight) * 0.5;
+
+                // Subtle map-embedded lettering (non-rotating, underneath stars & borders)
+                ctx.fillStyle = `${emp.color}66`;
+                ctx.strokeStyle = 'rgba(4, 7, 17, 0.55)';
+                ctx.lineWidth = Math.max(1.2, fontSize * 0.08);
+                ctx.lineJoin = 'round';
+
+                for (let li = 0; li < lines.length; li++) {
+                  const ly = startY + li * lineHeight;
+                  ctx.strokeText(lines[li], cx, ly);
+                  ctx.fillText(lines[li], cx, ly);
+                }
+              }
+              ctx.restore();
+            }
+          }
+
+          // Re-trace border for crisp outer glow + frontier stroke
+          ctx.beginPath();
+          for (const pLoop of projectedLoops) {
+            ctx.moveTo(pLoop[0].sx, pLoop[0].sy);
+            for (let i = 1; i < pLoop.length; i++) {
+              ctx.lineTo(pLoop[i].sx, pLoop[i].sy);
+            }
+            ctx.closePath();
+          }
 
           // Soft outer border glow
           ctx.strokeStyle = `${emp.color}28`;
@@ -812,33 +910,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           for (const sub of galaxy.subSectors) {
             const sp = proj(sub.centroid.x, sub.centroid.y, 0);
             ctx.fillText(sub.name, sp.sx, sp.sy);
-          }
-        }
-
-        // Empire names floating above their territory centroid in 3D
-        if (layers.empires && camera.zoom >= 0.28 && camera.zoom < 1.6) {
-          const empCoords = new Map<string, { sx: number; sy: number; sz: number; n: number }>();
-          for (const sys of galaxy.systems) {
-            const owner = getSystemOwner(sys);
-            if (!owner) continue;
-            const cur = empCoords.get(owner) ?? { sx: 0, sy: 0, sz: 0, n: 0 };
-            cur.sx += sys.x;
-            cur.sy += sys.y;
-            cur.sz += sys.z ?? 0;
-            cur.n++;
-            empCoords.set(owner, cur);
-          }
-          ctx.font = '700 12px Inter, sans-serif';
-          for (const [eid, acc] of empCoords) {
-            if (acc.n < 2) continue;
-            const emp = empireMap.get(eid);
-            if (!emp) continue;
-            const ep = proj(acc.sx / acc.n, acc.sy / acc.n, acc.sz / acc.n + 26);
-            ctx.strokeStyle = 'rgba(4, 7, 17, 0.88)';
-            ctx.lineWidth = 3.5;
-            ctx.strokeText(emp.name, ep.sx, ep.sy);
-            ctx.fillStyle = emp.color;
-            ctx.fillText(emp.name, ep.sx, ep.sy);
           }
         }
       }
