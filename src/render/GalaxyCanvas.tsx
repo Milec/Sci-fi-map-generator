@@ -7,6 +7,7 @@ import type {
   EditorTool,
   GalaxyData,
   LayerVisibility,
+  MapMode,
   SelectionTarget,
   StarSystem,
   Vec2,
@@ -23,10 +24,12 @@ interface GalaxyCanvasProps {
   galaxy: GalaxyData;
   displayYear: number;
   layers: LayerVisibility;
+  mapMode: MapMode | 'custom';
   selection: SelectionTarget;
   tool: EditorTool;
   paintEmpireId: string | null;
   formationFrameIndex: number | null;
+  onSelectMapMode: (mode: MapMode) => void;
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
   onPaintSystem: (systemId: string, empireId: string | null) => void;
@@ -143,10 +146,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       galaxy,
       displayYear,
       layers,
+      mapMode,
       selection,
       tool,
       paintEmpireId,
       formationFrameIndex,
+      onSelectMapMode,
       onSelect,
       onOpenSystem,
       onPaintSystem,
@@ -393,9 +398,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // Subtle concentric galactic plane rings when in 3D tilted view
       if (camera.pitch > 0.15) {
-        ctx.strokeStyle = 'rgba(110, 148, 224, 0.08)';
+        ctx.strokeStyle = 'rgba(110, 148, 224, 0.045)';
         ctx.lineWidth = 1;
-        for (const frac of [0.33, 0.66, 1.0]) {
+        for (const frac of [0.5, 1.0]) {
           ctx.beginPath();
           const steps = 48;
           for (let i = 0; i <= steps; i++) {
@@ -475,15 +480,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const empireMap = new Map(galaxy.empires.map((e) => [e.id, e]));
       const systemMap = new Map(galaxy.systems.map((s) => [s.id, s]));
 
-      // 3. Nebulae (soft 3D clouds)
+      // 3. Nebulae (soft atmospheric clouds)
       if (layers.nebulae) {
         for (const neb of galaxy.nebulae) {
           const np = proj(neb.x, neb.y, 0);
           const r = neb.radius * np.scale;
           if (r < 2) continue;
-          const g = ctx.createRadialGradient(np.sx, np.sy, r * 0.08, np.sx, np.sy, r);
-          g.addColorStop(0, `${neb.color}38`);
-          g.addColorStop(0.55, `${neb.color}16`);
+          const g = ctx.createRadialGradient(np.sx, np.sy, r * 0.1, np.sx, np.sy, r);
+          g.addColorStop(0, `${neb.color}22`);
+          g.addColorStop(0.55, `${neb.color}0d`);
           g.addColorStop(1, `${neb.color}00`);
           ctx.fillStyle = g;
           ctx.beginPath();
@@ -498,40 +503,145 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const emp = empireMap.get(border.empireId);
           if (!emp) continue;
 
-          ctx.beginPath();
+          // Project all contour loops and find the largest contiguous loop in WORLD space
+          // (so the label layout is 100% static relative to the borders, independent of camera angle!)
+          const projectedLoops: ProjectedPoint[][] = [];
+          let bestWorldLoop: Vec2[] | null = null;
+          let bestWorldArea = -1;
+
           for (const loop of border.loops) {
             if (loop.length < 3) continue;
-            const p0 = proj(loop[0].x, loop[0].y, 0);
-            ctx.moveTo(p0.sx, p0.sy);
-            for (let i = 1; i < loop.length; i++) {
-              const pt = proj(loop[i].x, loop[i].y, 0);
-              ctx.lineTo(pt.sx, pt.sy);
+            projectedLoops.push(loop.map((pt) => proj(pt.x, pt.y, 0)));
+
+            let area = 0;
+            for (let i = 0; i < loop.length; i++) {
+              const a = loop[i];
+              const b = loop[(i + 1) % loop.length];
+              area += a.x * b.y - b.x * a.y;
+            }
+            const absArea = Math.abs(area) * 0.5;
+            if (absArea > bestWorldArea) {
+              bestWorldArea = absArea;
+              bestWorldLoop = loop;
+            }
+          }
+
+          if (projectedLoops.length === 0) continue;
+
+          ctx.beginPath();
+          for (const pLoop of projectedLoops) {
+            ctx.moveTo(pLoop[0].sx, pLoop[0].sy);
+            for (let i = 1; i < pLoop.length; i++) {
+              ctx.lineTo(pLoop[i].sx, pLoop[i].sy);
             }
             ctx.closePath();
           }
 
           // Translucent continuous territory fill
-          ctx.fillStyle = `${emp.color}24`;
+          ctx.fillStyle = `${emp.color}22`;
           ctx.fill('evenodd');
 
+          // Nation Name painted statically onto the 3D galactic plane inside its borders
+          if (layers.regionLabels && bestWorldLoop && bestWorldArea > 4500) {
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minY = Infinity;
+            let maxY = -Infinity;
+            let sumX = 0;
+            let sumY = 0;
+            for (const pt of bestWorldLoop) {
+              if (pt.x < minX) minX = pt.x;
+              if (pt.x > maxX) maxX = pt.x;
+              if (pt.y < minY) minY = pt.y;
+              if (pt.y > maxY) maxY = pt.y;
+              sumX += pt.x;
+              sumY += pt.y;
+            }
+            const worldW = maxX - minX;
+            const worldH = maxY - minY;
+            const worldCx = sumX / bestWorldLoop.length;
+            const worldCy = sumY / bestWorldLoop.length;
+
+            if (worldW > 75 && worldH > 45) {
+              const upper = emp.name.toUpperCase();
+              const words = upper.split(/\s+/);
+              let lines: string[] = [upper];
+              if (words.length >= 2 && worldH > worldW * 0.36) {
+                const mid = Math.ceil(words.length / 2);
+                lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+              }
+
+              // Compute local tangent basis on the z=0 galactic plane so text stays baked onto the borders!
+              const oP = proj(worldCx, worldCy, 0);
+              const xP = proj(worldCx + 100, worldCy, 0);
+              const yP = proj(worldCx, worldCy + 100, 0);
+
+              ctx.save();
+              ctx.clip('evenodd');
+              ctx.transform(
+                (xP.sx - oP.sx) / 100,
+                (xP.sy - oP.sy) / 100,
+                (yP.sx - oP.sx) / 100,
+                (yP.sy - oP.sy) / 100,
+                oP.sx,
+                oP.sy
+              );
+
+              ctx.font = '800 100px Inter, sans-serif';
+              const maxLineW100 = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 1);
+              const sizeByW = ((worldW * 0.78) / maxLineW100) * 100;
+              const sizeByH = (worldH * 0.58) / (lines.length * 1.12);
+              const worldFontSize = Math.max(18, Math.min(120, Math.min(sizeByW, sizeByH)));
+
+              ctx.font = `800 ${worldFontSize.toFixed(1)}px Inter, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const lineHeight = worldFontSize * 1.1;
+              const startY = -((lines.length - 1) * lineHeight) * 0.5;
+
+              // High-contrast readable off-white with crisp dark outline against any nation color
+              ctx.strokeStyle = 'rgba(4, 7, 17, 0.88)';
+              ctx.lineWidth = Math.max(3, worldFontSize * 0.14);
+              ctx.lineJoin = 'round';
+              ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+
+              for (let li = 0; li < lines.length; li++) {
+                const ly = startY + li * lineHeight;
+                ctx.strokeText(lines[li], 0, ly);
+                ctx.fillText(lines[li], 0, ly);
+              }
+              ctx.restore();
+            }
+          }
+
+          // Re-trace border for crisp outer glow + frontier stroke
+          ctx.beginPath();
+          for (const pLoop of projectedLoops) {
+            ctx.moveTo(pLoop[0].sx, pLoop[0].sy);
+            for (let i = 1; i < pLoop.length; i++) {
+              ctx.lineTo(pLoop[i].sx, pLoop[i].sy);
+            }
+            ctx.closePath();
+          }
+
           // Soft outer border glow
-          ctx.strokeStyle = `${emp.color}3d`;
-          ctx.lineWidth = 5.5;
+          ctx.strokeStyle = `${emp.color}28`;
+          ctx.lineWidth = 4.2;
           ctx.lineJoin = 'round';
           ctx.stroke();
 
           // Crisp continuous Stellaris frontier line
-          ctx.strokeStyle = `${emp.color}e0`;
-          ctx.lineWidth = 1.9;
+          ctx.strokeStyle = `${emp.color}cc`;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
         }
       }
 
-      // 5. Organic Flowing Hierarchy Borders on the Galactic Plane (smooth splines!)
-      if (layers.subSectors && camera.zoom >= 0.48) {
-        const alpha = Math.min(0.38, (camera.zoom - 0.48) * 0.5);
+      // 5. Strict Zoom-LOD Hierarchy Borders (never stack all 4 tiers loudly at once!)
+      if (layers.subSectors && camera.zoom >= 1.05) {
+        const alpha = Math.min(0.42, (camera.zoom - 1.05) * 0.6 + 0.16);
         ctx.strokeStyle = `rgba(148, 179, 232, ${alpha})`;
-        ctx.lineWidth = 0.85;
+        ctx.lineWidth = 0.9;
         ctx.setLineDash([4, 5]);
         for (const sub of galaxy.subSectors) {
           traceSmoothProjectedPolygon(ctx, sub.polygon, camera, W, H);
@@ -540,30 +650,32 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.setLineDash([]);
       }
 
-      if (layers.sectors && camera.zoom >= 0.28) {
-        const alpha = Math.min(0.45, 0.16 + camera.zoom * 0.22);
+      if (layers.sectors && camera.zoom >= 0.52 && camera.zoom < 1.65) {
+        const alpha = camera.zoom < 1.15 ? 0.42 : 0.22;
         ctx.strokeStyle = `rgba(125, 175, 255, ${alpha})`;
-        ctx.lineWidth = 1.05;
+        ctx.lineWidth = 1.1;
         for (const sec of galaxy.sectors) {
           traceSmoothProjectedPolygon(ctx, sec.polygon, camera, W, H);
           ctx.stroke();
         }
       }
 
-      if (layers.superSectors) {
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.4)';
-        ctx.lineWidth = 1.45;
+      if (layers.superSectors && camera.zoom < 1.1) {
+        const alpha = camera.zoom < 0.62 ? 0.42 : 0.2;
+        ctx.strokeStyle = `rgba(147, 197, 253, ${alpha})`;
+        ctx.lineWidth = 1.35;
         for (const ss of galaxy.superSectors) {
           traceSmoothProjectedPolygon(ctx, ss.polygon, camera, W, H);
           ctx.stroke();
         }
       }
 
-      if (layers.quadrants) {
-        ctx.lineWidth = 2.0;
+      if (layers.quadrants && camera.zoom < 0.78) {
+        const qAlpha = camera.zoom < 0.5 ? '75' : '30';
+        ctx.lineWidth = 1.8;
         for (const q of galaxy.quadrants) {
           traceSmoothProjectedPolygon(ctx, q.polygon, camera, W, H);
-          ctx.strokeStyle = `${q.color}7a`;
+          ctx.strokeStyle = `${q.color}${qAlpha}`;
           ctx.stroke();
         }
       }
@@ -645,13 +757,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const sharedEmp = oa && oa === ob ? empireMap.get(oa) : null;
 
           if (sharedEmp && layers.empires) {
-            ctx.strokeStyle = `${sharedEmp.color}88`;
-            ctx.lineWidth = lane.isMajor ? 1.65 : 1.05;
+            ctx.strokeStyle = `${sharedEmp.color}55`;
+            ctx.lineWidth = lane.isMajor ? 1.25 : 0.85;
           } else {
             ctx.strokeStyle = lane.isMajor
-              ? 'rgba(130, 176, 245, 0.32)'
-              : 'rgba(110, 145, 205, 0.18)';
-            ctx.lineWidth = lane.isMajor ? 1.2 : 0.8;
+              ? 'rgba(130, 176, 245, 0.2)'
+              : 'rgba(110, 145, 205, 0.11)';
+            ctx.lineWidth = lane.isMajor ? 0.95 : 0.65;
           }
 
           ctx.beginPath();
@@ -681,23 +793,16 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
           const r = Math.max(1.8, sys.radius * Math.pow(p3.scale, 0.62) * 1.45);
 
-          // Tactical 3D elevation stem connecting star to galactic equatorial plane
-          if (showStems && Math.abs(p3.sy - pPlane.sy) > 2.5) {
+          // Subtle tactical 3D elevation stem connecting elevated stars to galactic equatorial plane
+          if (showStems && Math.abs(p3.sy - pPlane.sy) > 5) {
             ctx.strokeStyle = ownerEmp
-              ? `${ownerEmp.color}55`
-              : 'rgba(148, 179, 232, 0.24)';
-            ctx.lineWidth = 0.9;
+              ? `${ownerEmp.color}2e`
+              : 'rgba(148, 179, 232, 0.13)';
+            ctx.lineWidth = 0.75;
             ctx.beginPath();
             ctx.moveTo(pPlane.sx, pPlane.sy);
             ctx.lineTo(p3.sx, p3.sy);
             ctx.stroke();
-
-            ctx.fillStyle = ownerEmp
-              ? `${ownerEmp.color}88`
-              : 'rgba(148, 179, 232, 0.35)';
-            ctx.beginPath();
-            ctx.arc(pPlane.sx, pPlane.sy, 1.35, 0, Math.PI * 2);
-            ctx.fill();
           }
 
           // Star outer glow
@@ -722,8 +827,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.stroke();
           }
 
-          // Empire ring around owned stars
-          if (ownerEmp && layers.empires) {
+          // Individual nation halo ring around owned stars (toggleable, off by default)
+          if (ownerEmp && layers.starNationHalos) {
             ctx.strokeStyle = ownerEmp.color;
             ctx.lineWidth = isCapital ? 2.2 : 1.2;
             ctx.beginPath();
@@ -812,33 +917,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           for (const sub of galaxy.subSectors) {
             const sp = proj(sub.centroid.x, sub.centroid.y, 0);
             ctx.fillText(sub.name, sp.sx, sp.sy);
-          }
-        }
-
-        // Empire names floating above their territory centroid in 3D
-        if (layers.empires && camera.zoom >= 0.28 && camera.zoom < 1.6) {
-          const empCoords = new Map<string, { sx: number; sy: number; sz: number; n: number }>();
-          for (const sys of galaxy.systems) {
-            const owner = getSystemOwner(sys);
-            if (!owner) continue;
-            const cur = empCoords.get(owner) ?? { sx: 0, sy: 0, sz: 0, n: 0 };
-            cur.sx += sys.x;
-            cur.sy += sys.y;
-            cur.sz += sys.z ?? 0;
-            cur.n++;
-            empCoords.set(owner, cur);
-          }
-          ctx.font = '700 12px Inter, sans-serif';
-          for (const [eid, acc] of empCoords) {
-            if (acc.n < 2) continue;
-            const emp = empireMap.get(eid);
-            if (!emp) continue;
-            const ep = proj(acc.sx / acc.n, acc.sy / acc.n, acc.sz / acc.n + 26);
-            ctx.strokeStyle = 'rgba(4, 7, 17, 0.88)';
-            ctx.lineWidth = 3.5;
-            ctx.strokeText(emp.name, ep.sx, ep.sy);
-            ctx.fillStyle = emp.color;
-            ctx.fillText(emp.name, ep.sx, ep.sy);
           }
         }
       }
@@ -1269,16 +1347,34 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           </button>
         </div>
 
-        {/* Top-left HUD */}
+        {/* Top-left HUD: Galaxy Name + 1-click Map Mode Switcher */}
         <div className="hud-top-left">
-          <div className="hud-pill">
+          <div className="hud-pill" style={{ gap: 6 }}>
             <strong style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
-            <span>·</span>
-            <span>{zoomPercent}%</span>
-            <span>·</span>
-            <span style={{ color: '#4cc9f0' }}>{lodLabel}</span>
-            <span className="hide-mobile" style={{ color: 'var(--text-muted)' }}>
-              · Right-drag to 3D orbit
+            <span style={{ color: 'var(--border-strong)' }}>|</span>
+            <button
+              className={`btn btn-sm ${mapMode === 'political' ? 'btn-active' : ''}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+              onClick={() => onSelectMapMode('political')}
+            >
+              Political
+            </button>
+            <button
+              className={`btn btn-sm ${mapMode === 'hierarchy' ? 'btn-active' : ''}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+              onClick={() => onSelectMapMode('hierarchy')}
+            >
+              Hierarchy
+            </button>
+            <button
+              className={`btn btn-sm ${mapMode === 'space' ? 'btn-active' : ''}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+              onClick={() => onSelectMapMode('space')}
+            >
+              Space
+            </button>
+            <span className="hide-mobile" style={{ color: 'var(--text-muted)', fontSize: 10 }}>
+              {zoomPercent}%
             </span>
           </div>
           {orbitModeToggle && (

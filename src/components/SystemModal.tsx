@@ -6,6 +6,7 @@ import type { GalaxyData, Planet, PlanetBiome } from '../types/galaxy';
 interface SystemModalProps {
   galaxy: GalaxyData;
   systemId: string;
+  showNationHalos: boolean;
   onClose: () => void;
   onRenamePlanet: (systemId: string, planetId: string, name: string) => void;
   onUpdatePlanetNotes: (systemId: string, planetId: string, notes: string) => void;
@@ -30,6 +31,7 @@ const BIOME_COLORS: Record<PlanetBiome, { fill: string; stroke: string }> = {
 export const SystemModal: React.FC<SystemModalProps> = ({
   galaxy,
   systemId,
+  showNationHalos,
   onClose,
   onRenamePlanet,
   onUpdatePlanetNotes,
@@ -142,8 +144,8 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       strokeDasharray={p.habitability >= 55 ? undefined : '4 4'}
                     />
 
-                    {/* Colony / Homeworld halo */}
-                    {colEmp && (
+                    {/* Colony / Homeworld nation halo (toggleable, off by default) */}
+                    {showNationHalos && colEmp && (
                       <circle
                         cx={px}
                         cy={py}

@@ -122,9 +122,37 @@ export function buildGalaxySVG(
         )
         .join(' ');
       if (d) {
+        const clipId = `clip-${border.empireId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        lines.push(`  <defs><clipPath id="${clipId}"><path d="${d}" clip-rule="evenodd" /></clipPath></defs>`);
         lines.push(
           `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
         );
+        if (layers.regionLabels && border.loops[0] && border.loops[0].length >= 3) {
+          let bestLoop = border.loops[0];
+          let bestBoxArea = 0;
+          let bx0 = 0, bx1 = 0, by0 = 0, by1 = 0;
+          for (const lp of border.loops) {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const p of lp) {
+              if (p.x < minX) minX = p.x;
+              if (p.x > maxX) maxX = p.x;
+              if (p.y < minY) minY = p.y;
+              if (p.y > maxY) maxY = p.y;
+            }
+            const area = (maxX - minX) * (maxY - minY);
+            if (area > bestBoxArea) {
+              bestBoxArea = area;
+              bestLoop = lp;
+              bx0 = minX; bx1 = maxX; by0 = minY; by1 = maxY;
+            }
+          }
+          const cx = bestLoop.reduce((s, p) => s + p.x, 0) / bestLoop.length;
+          const cy = bestLoop.reduce((s, p) => s + p.y, 0) / bestLoop.length;
+          const fontSize = Math.max(16, Math.min(68, (bx1 - bx0) / Math.max(4, emp.name.length * 0.72), (by1 - by0) * 0.45));
+          lines.push(
+            `  <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" clip-path="url(#${clipId})" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.92" stroke="#040711" stroke-width="${Math.max(2, fontSize * 0.12).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="800">${escapeXml(emp.name.toUpperCase())}</text>`
+          );
+        }
       }
     }
     lines.push('</g>');
@@ -203,7 +231,7 @@ export function buildGalaxySVG(
           1
         )}" fill="${meta.color}" />`
       );
-      if (emp && layers.empires) {
+      if (emp && layers.starNationHalos) {
         lines.push(
           `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${(
             sys.radius + 4
