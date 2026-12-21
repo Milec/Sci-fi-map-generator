@@ -23,166 +23,122 @@ export interface GravitySimulationResult {
 }
 
 const GALAXY_RADIUS = 1000;
-const SOFTENING = 85;
-const GRID_N = 18;
+const SOFTENING_CORE = 95;
+const SOFTENING_NBODY = 68;
 
 /**
- * Computes the gravitational acceleration vector (ax, ay) at position (x, y)
- * from the central supermassive black hole, dark matter halo, spiral/bar/ring
- * density wave potential, optional secondary colliding core, and local grid self-gravity.
+ * Computes true 3D gravitational accelerations for all N particles:
+ *  - Central supermassive black hole + bulge (Plummer potential)
+ *  - Dark matter halo (pseudo-isothermal flat rotation curve)
+ *  - True all-pairs O(N^2) 3D N-body mutual gravity between all stars
+ *  - Optional secondary massive attractor (for colliding / ring-intruder physics)
  */
-function computeGravityAcceleration(
-  x: number,
-  y: number,
-  t: number,
+function computeAllAccelerations(
+  n: number,
+  px: Float64Array,
+  py: Float64Array,
+  pz: Float64Array,
+  pm: Float64Array,
+  ax: Float64Array,
+  ay: Float64Array,
+  az: Float64Array,
   config: GalaxyConfig,
-  gridMass: Float32Array,
-  gridCx: Float32Array,
-  gridCy: Float32Array,
-  secondaryCore: { x: number; y: number; mass: number } | null
-): { ax: number; ay: number } {
-  const r2 = x * x + y * y;
-  const r = Math.sqrt(r2) + 1e-4;
-  const rx = x / r;
-  const ry = y / r;
-
-  // 1. Central supermassive black hole + galactic bulge (softened so inner stars stay spread)
-  const coreG = config.coreMass * 28000;
-  const denomCore = Math.pow(r2 + SOFTENING * SOFTENING, 1.5);
-  let ax = (-coreG * x) / denomCore;
-  let ay = (-coreG * y) / denomCore;
-
-  // 2. Dark matter halo (pseudo-isothermal flat rotation curve potential)
-  const haloRs = 310;
-  const haloG = config.darkMatterHalo * 52;
-  const haloFactor = haloG / (r2 + haloRs * haloRs);
-  ax -= haloFactor * x;
-  ay -= haloFactor * y;
-
-  // 3. Secondary colliding galaxy core (if colliding preset)
-  if (secondaryCore) {
-    const dx = x - secondaryCore.x;
-    const dy = y - secondaryCore.y;
-    const dr2 = dx * dx + dy * dy;
-    const denom2 = Math.pow(dr2 + (SOFTENING * 1.4) ** 2, 1.5);
-    ax -= (secondaryCore.mass * dx) / denom2;
-    ay -= (secondaryCore.mass * dy) / denom2;
-  }
-
-  // 4. Spiral density wave / bar / ring gravitational perturbation
-  if (config.armStrength > 0.01 && config.preset !== 'elliptical') {
-    const theta = Math.atan2(y, x);
-    const tx = -ry;
-    const ty = rx;
-
-    if (config.preset === 'ring') {
-      // Resonant ring potential pulls stars into a luminous outer ring around r ≈ 690
-      const targetR = 690;
-      const radialPull = -(r - targetR) * 0.0014 * (0.7 + config.armStrength);
-      ax += rx * radialPull;
-      ay += ry * radialPull;
-    } else if (config.preset === 'barred-spiral') {
-      const patternSpeed = 0.0045;
-      if (r < 360) {
-        // Strong quadrupole bar potential aligning inner stars along the bar axis
-        const barPhase = 2 * (theta - patternSpeed * t);
-        const barEnv = (1 - r / 390) * (0.45 + config.armStrength * 0.75);
-        const barTang = -Math.sin(barPhase) * barEnv;
-        ax += tx * barTang;
-        ay += ty * barTang;
-      } else {
-        // Two sweeping spiral arms launching from the ends of the bar
-        const pitchK = 2.6;
-        const phase = 2 * (theta - pitchK * Math.log(r / 280) - patternSpeed * t);
-        const env = Math.min(1, (r - 300) / 140) * (0.35 + config.armStrength * 0.65);
-        const fTang = -Math.sin(phase) * env * 0.55;
-        ax += tx * fTang;
-        ay += ty * fTang;
-      }
-    } else if (config.preset === 'spiral') {
-      const m = Math.max(2, Math.round(config.armCount));
-      const pitchK = 2.75;
-      const patternSpeed = 0.0045;
-      const phase = m * (theta - pitchK * Math.log(r / 130 + 1) - patternSpeed * t);
-
-      // Tangential spiral-well confinement (keeps stars in sweeping arms without collapsing radially!)
-      const envelope = Math.min(1, r / 150) * (0.35 + config.armStrength * 0.65);
-      const fTang = -Math.sin(phase) * envelope * 0.52;
-      ax += tx * fTang;
-      ay += ty * fTang;
-    }
-  }
-
-  // 5. Local self-gravity clumping from particle-mesh grid (strictly local filamentation)
-  if (config.clumpingGravity > 0.01) {
-    const half = GALAXY_RADIUS * 1.15;
-    const cellSize = (half * 2) / GRID_N;
-    const gx = Math.floor((x + half) / cellSize);
-    const gy = Math.floor((y + half) / cellSize);
-    const clumpG = config.clumpingGravity * 5.2;
-
-    for (let oy = -1; oy <= 1; oy++) {
-      const ny = gy + oy;
-      if (ny < 0 || ny >= GRID_N) continue;
-      for (let ox = -1; ox <= 1; ox++) {
-        const nx = gx + ox;
-        if (nx < 0 || nx >= GRID_N) continue;
-        if (ox === 0 && oy === 0) continue; // avoid self-collapse inside own cell
-        const idx = ny * GRID_N + nx;
-        const m = gridMass[idx];
-        if (m <= 0) continue;
-        const dx = gridCx[idx] - x;
-        const dy = gridCy[idx] - y;
-        const d2 = dx * dx + dy * dy + 6400;
-        const inv = (clumpG * m) / (d2 * Math.sqrt(d2));
-        ax += dx * inv;
-        ay += dy * inv;
-      }
-    }
-  }
-
-  return { ax, ay };
-}
-
-function depositGrid(
-  particles: SimulatedParticle[],
-  gridMass: Float32Array,
-  gridCx: Float32Array,
-  gridCy: Float32Array
+  secondaryMass: { x: number; y: number; z: number; mass: number } | null
 ) {
-  gridMass.fill(0);
-  gridCx.fill(0);
-  gridCy.fill(0);
-  const half = GALAXY_RADIUS * 1.15;
-  const cellSize = (half * 2) / GRID_N;
+  ax.fill(0);
+  ay.fill(0);
+  az.fill(0);
 
-  for (let i = 0; i < particles.length; i++) {
-    const p = particles[i];
-    const gx = Math.floor((p.x + half) / cellSize);
-    const gy = Math.floor((p.y + half) / cellSize);
-    if (gx < 0 || gx >= GRID_N || gy < 0 || gy >= GRID_N) continue;
-    const idx = gy * GRID_N + gx;
-    gridMass[idx] += p.mass;
-    gridCx[idx] += p.x * p.mass;
-    gridCy[idx] += p.y * p.mass;
+  const coreG = config.coreMass * 26000;
+  const softCore2 = SOFTENING_CORE * SOFTENING_CORE;
+  const haloG = config.darkMatterHalo * 48;
+  const haloRs2 = 320 * 320;
+  const kz = config.preset === 'elliptical' ? 0.00022 : 0.0012;
+
+  // 1. External galactic potential (SMBH + Dark Matter Halo + optional secondary core)
+  for (let i = 0; i < n; i++) {
+    const x = px[i];
+    const y = py[i];
+    const z = pz[i];
+    const r2 = x * x + y * y + z * z;
+
+    // Central SMBH / bulge
+    const dCore = r2 + softCore2;
+    const invCore = -coreG / (dCore * Math.sqrt(dCore));
+    let fx = x * invCore;
+    let fy = y * invCore;
+    let fz = z * invCore;
+
+    // Dark matter halo (keeps outer rotation curve flat)
+    const invHalo = -haloG / (r2 + haloRs2);
+    fx += x * invHalo;
+    fy += y * invHalo;
+    fz += z * invHalo - kz * z;
+
+    // Secondary galaxy core or plunging ring intruder
+    if (secondaryMass) {
+      const dx = x - secondaryMass.x;
+      const dy = y - secondaryMass.y;
+      const dz = z - secondaryMass.z;
+      const dr2 = dx * dx + dy * dy + dz * dz + softCore2 * 1.4;
+      const inv2 = -secondaryMass.mass / (dr2 * Math.sqrt(dr2));
+      fx += dx * inv2;
+      fy += dy * inv2;
+      fz += dz * inv2;
+    }
+
+    ax[i] = fx;
+    ay[i] = fy;
+    az[i] = fz;
   }
 
-  for (let i = 0; i < gridMass.length; i++) {
-    if (gridMass[i] > 0) {
-      gridCx[i] /= gridMass[i];
-      gridCy[i] /= gridMass[i];
+  // 2. True all-pairs 3D N-body mutual gravity (symmetric Newton's 3rd law!)
+  const gNbody = config.clumpingGravity * 14.0;
+  if (gNbody > 0.001) {
+    const eps2 = SOFTENING_NBODY * SOFTENING_NBODY;
+    for (let i = 0; i < n; i++) {
+      const xi = px[i];
+      const yi = py[i];
+      const zi = pz[i];
+      const mi = pm[i];
+      let axi = ax[i];
+      let ayi = ay[i];
+      let azi = az[i];
+
+      for (let j = i + 1; j < n; j++) {
+        const dx = px[j] - xi;
+        const dy = py[j] - yi;
+        const dz = pz[j] - zi;
+        const d2 = dx * dx + dy * dy + dz * dz + eps2;
+        const inv = gNbody / (d2 * Math.sqrt(d2));
+
+        const mj = pm[j] * inv;
+        axi += dx * mj;
+        ayi += dy * mj;
+        azi += dz * mj;
+
+        const miInv = mi * inv;
+        ax[j] -= dx * miInv;
+        ay[j] -= dy * miInv;
+        az[j] -= dz * miInv;
+      }
+
+      ax[i] = axi;
+      ay[i] = ayi;
+      az[i] = azi;
     }
   }
 }
 
 /**
- * Runs an angular-momentum-conserving 3D gravitational vector particle simulation
- * from a proto-galactic cloud so stars form sweeping spiral arms, bars, rings,
- * or colliding tidal structures across the full galactic disk without collapsing into the center.
+ * Runs a true 3D all-pairs N-body Velocity-Verlet gravitational simulation.
+ * Stars start as a proto-galactic cloud (with proto-clumps, bars, or colliding disks)
+ * and naturally evolve via real N-body gravity + differential rotation into
+ * authentic spiral arms, barred spirals, rings, ellipticals, or tidal collisions.
  */
 export function runGravitySimulation(config: GalaxyConfig): GravitySimulationResult {
   const rng = new PRNG(`${config.seed}:gravity`);
-  const targetSystems = Math.max(
+  const n = Math.max(
     64,
     4 *
       config.superSectorsPerQuadrant *
@@ -191,217 +147,267 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
       config.systemsPerSubSector
   );
 
-  const particles: SimulatedParticle[] = [];
+  const px = new Float64Array(n);
+  const py = new Float64Array(n);
+  const pz = new Float64Array(n);
+  const vx = new Float64Array(n);
+  const vy = new Float64Array(n);
+  const vz = new Float64Array(n);
+  const ax = new Float64Array(n);
+  const ay = new Float64Array(n);
+  const az = new Float64Array(n);
+  const pm = new Float64Array(n);
 
-  // 1. Initialize spatial distribution across the full galactic disk (uniform area-weighted spread)
-  for (let i = 0; i < targetSystems; i++) {
-    let x = 0;
-    let y = 0;
-    let z = 0;
+  // 1. Seed initial proto-galactic cloud (NO pre-drawn spiral arms — gravity & differential shear form them!)
+  let secondaryMass: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    mass: number;
+  } | null = null;
 
-    if (config.preset === 'colliding' && i >= Math.floor(targetSystems * 0.58)) {
-      // Secondary infalling dwarf galaxy offset in 3D
-      const r = Math.sqrt(rng.next()) * 410 + 45;
+  if (config.preset === 'colliding') {
+    // Two distinct rotating disk galaxies on a grazing parabolic encounter
+    const split = Math.floor(n * 0.56);
+    secondaryMass = {
+      x: 520,
+      y: -310,
+      z: 95,
+      vx: -3.2,
+      vy: 1.9,
+      vz: -0.7,
+      mass: config.coreMass * 16500,
+    };
+
+    for (let i = 0; i < n; i++) {
+      const isSecond = i >= split;
+      const cx = isSecond ? secondaryMass.x : -220;
+      const cy = isSecond ? secondaryMass.y : 130;
+      const cz = isSecond ? secondaryMass.z : -40;
+      const maxR = isSecond ? 340 : 490;
+      const r = Math.sqrt(rng.next()) * maxR + 40;
       const theta = rng.range(0, Math.PI * 2);
-      const cx = 470;
-      const cy = -290;
-      x = cx + Math.cos(theta) * r;
-      y = cy + Math.sin(theta) * r;
-      z = 115 + Math.sin(theta) * r * 0.25 + rng.gaussian() * 32;
-    } else {
-      let r: number;
-      if (config.preset === 'ring') {
-        r = rng.chance(0.14)
-          ? Math.sqrt(rng.next()) * 210 + 45
-          : Math.max(360, Math.min(930, 690 + rng.gaussian() * 115));
-      } else if (config.preset === 'elliptical') {
-        // Broad 3D spheroid with gentle radial falloff (sqrt avoids central pileup)
-        r = Math.pow(rng.next(), 0.58) * (GALAXY_RADIUS * 0.9) + 55;
-      } else if (config.preset === 'colliding') {
-        const cr = Math.sqrt(rng.next()) * 590 + 55;
-        const ct = rng.range(0, Math.PI * 2);
-        x = -265 + Math.cos(ct) * cr;
-        y = 155 + Math.sin(ct) * cr;
-        z = -45 + rng.gaussian() * 55;
-        particles.push({ x, y, z, vx: 0, vy: 0, vz: 0, mass: rng.range(0.75, 1.45) });
-        continue;
+      px[i] = cx + Math.cos(theta) * r;
+      py[i] = cy + Math.sin(theta) * r;
+      pz[i] = cz + (isSecond ? Math.sin(theta) * r * 0.25 : 0) + rng.gaussian() * 34;
+      pm[i] = rng.range(0.75, 1.5);
+    }
+  } else if (config.preset === 'ring') {
+    // Cartwheel-galaxy mechanism: rotating disk + compact intruder plunging through the core along Z!
+    secondaryMass = {
+      x: 20,
+      y: -15,
+      z: 520,
+      vx: -0.15,
+      vy: 0.1,
+      vz: -11.5,
+      mass: config.coreMass * 36000,
+    };
+    for (let i = 0; i < n; i++) {
+      const r = Math.pow(rng.next(), 0.45) * 860 + 85;
+      const theta = rng.range(0, Math.PI * 2);
+      px[i] = Math.cos(theta) * r;
+      py[i] = Math.sin(theta) * r;
+      pz[i] = rng.gaussian() * 32;
+      pm[i] = rng.range(0.75, 1.4);
+    }
+  } else if (config.preset === 'elliptical') {
+    // 3D turbulent proto-cloud undergoing violent relaxation
+    for (let i = 0; i < n; i++) {
+      const r = Math.pow(rng.next(), 0.52) * 880 + 55;
+      const u = rng.range(-1, 1);
+      const phi = rng.range(0, Math.PI * 2);
+      const sinT = Math.sqrt(1 - u * u);
+      px[i] = r * sinT * Math.cos(phi) * 1.05;
+      py[i] = r * sinT * Math.sin(phi) * 0.88;
+      pz[i] = r * u * 0.42;
+      pm[i] = rng.range(0.75, 1.5);
+    }
+  } else {
+    // 'spiral' or 'barred-spiral':
+    // Start with a clumpy proto-galactic disk of molecular-cloud overdensities.
+    // Differential rotation (inner orbits lap outer orbits) + N-body self-gravity
+    // naturally shear these proto-clumps into sweeping, organic spiral arms!
+    const m = config.preset === 'barred-spiral' ? 2 : Math.max(2, Math.round(config.armCount));
+    const clumpCenters: { x: number; y: number; spread: number }[] = [];
+
+    for (let a = 0; a < m; a++) {
+      const baseAngle = (a * Math.PI * 2) / m + rng.range(-0.18, 0.18);
+      // 3 proto-clumps along each primordial filament (radial, NOT pre-spiraled!)
+      for (const frac of [0.28, 0.56, 0.82]) {
+        const cr = frac * GALAXY_RADIUS * 0.92;
+        const jitter = rng.range(-0.16, 0.16);
+        clumpCenters.push({
+          x: Math.cos(baseAngle + jitter) * cr,
+          y: Math.sin(baseAngle + jitter) * cr,
+          spread: 110 + frac * 115,
+        });
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      // 72% of stars born in proto-clumps (scales with armStrength), 28% in smooth halo disk
+      if (rng.chance(0.35 + config.armStrength * 0.55)) {
+        const c = clumpCenters[i % clumpCenters.length];
+        px[i] = c.x + rng.gaussian() * c.spread;
+        py[i] = c.y + rng.gaussian() * c.spread;
       } else {
-        // Area-balanced disk distribution (power 0.52 spreads stars richly across inner, mid & outer disk!)
-        r = Math.pow(rng.next(), 0.52) * (GALAXY_RADIUS * 0.88) + 65;
+        const r = Math.pow(rng.next(), 0.52) * 880 + 65;
+        const theta = rng.range(0, Math.PI * 2);
+        px[i] = Math.cos(theta) * r;
+        py[i] = Math.sin(theta) * r;
       }
 
-      let theta = rng.range(0, Math.PI * 2);
-      if (config.preset === 'spiral') {
-        const m = Math.max(2, Math.round(config.armCount));
-        const armIdx = i % m;
-        const armAngle = (armIdx * 2 * Math.PI) / m + Math.log(r / 130 + 1) * 2.75;
-        const spread = 0.28 + (1 - config.armStrength) * 0.35;
-        theta = armAngle + rng.gaussian() * spread;
-      } else if (config.preset === 'barred-spiral') {
-        if (r < 340) {
-          // Elongated central bar
-          const side = i % 2 === 0 ? 0 : Math.PI;
-          theta = side + rng.gaussian() * 0.24;
-        } else {
-          const armIdx = i % 2;
-          const armAngle = armIdx * Math.PI + Math.log(r / 280) * 2.6;
-          theta = armAngle + rng.gaussian() * 0.32;
-        }
-      }
-
-      x = Math.cos(theta) * r;
-      y = Math.sin(theta) * r;
-
-      const bulgeScale = config.preset === 'elliptical' ? 210 : 105 * Math.exp(-r / 250) + 34;
-      const diskWarp = config.preset === 'elliptical' ? 0 : Math.sin(theta * 2) * (r / GALAXY_RADIUS) * 44;
-      z = rng.gaussian() * bulgeScale + diskWarp;
+      const r = Math.hypot(px[i], py[i]);
+      const bulgeZ = 100 * Math.exp(-r / 240) + 32;
+      pz[i] = rng.gaussian() * bulgeZ;
+      pm[i] = rng.range(0.8, 1.6);
     }
-
-    particles.push({
-      x,
-      y,
-      z,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      mass: rng.range(0.75, 1.45),
-    });
   }
 
-  const gridMass = new Float32Array(GRID_N * GRID_N);
-  const gridCx = new Float32Array(GRID_N * GRID_N);
-  const gridCy = new Float32Array(GRID_N * GRID_N);
+  // 2. Compute exact initial N-body + halo gravitational accelerations for equilibrium orbital speeds
+  computeAllAccelerations(n, px, py, pz, pm, ax, ay, az, config, null);
 
-  let secCore =
-    config.preset === 'colliding'
-      ? { x: 470, y: -290, vx: -2.0, vy: 1.25, mass: config.coreMass * 14000 }
-      : null;
-
-  // 2. Deposit initial grid and compute exact gravitational equilibrium velocities!
-  depositGrid(particles, gridMass, gridCx, gridCy);
-  for (let i = 0; i < particles.length; i++) {
-    const p = particles[i];
-    if (config.preset === 'colliding' && i >= Math.floor(targetSystems * 0.58) && secCore) {
-      const dx = p.x - secCore.x;
-      const dy = p.y - secCore.y;
+  const splitColliding = Math.floor(n * 0.56);
+  for (let i = 0; i < n; i++) {
+    if (config.preset === 'colliding' && i >= splitColliding && secondaryMass) {
+      const dx = px[i] - secondaryMass.x;
+      const dy = py[i] - secondaryMass.y;
       const r = Math.hypot(dx, dy) + 1e-4;
-      const vLocal = Math.sqrt((secCore.mass * r) / Math.pow(r * r + SOFTENING * SOFTENING, 1.5)) * config.angularMomentum;
-      p.vx = (-dy / r) * vLocal + secCore.vx;
-      p.vy = (dx / r) * vLocal + secCore.vy;
-      p.vz = -0.7 + rng.gaussian() * 0.5;
+      const vLocal =
+        Math.sqrt(
+          (secondaryMass.mass * r) / Math.pow(r * r + SOFTENING_CORE * SOFTENING_CORE, 1.5)
+        ) * config.angularMomentum;
+      vx[i] = (-dy / r) * vLocal + secondaryMass.vx;
+      vy[i] = (dx / r) * vLocal + secondaryMass.vy;
+      vz[i] = secondaryMass.vz + rng.gaussian() * 0.4;
+    } else if (config.preset === 'colliding') {
+      const dx = px[i] - -220;
+      const dy = py[i] - 130;
+      const r = Math.hypot(dx, dy) + 1e-4;
+      const vLocal =
+        Math.sqrt(
+          (config.coreMass * 26000 * r) / Math.pow(r * r + SOFTENING_CORE * SOFTENING_CORE, 1.5)
+        ) * config.angularMomentum;
+      vx[i] = (-dy / r) * vLocal + 1.4;
+      vy[i] = (dx / r) * vLocal - 0.8;
+      vz[i] = rng.gaussian() * 0.4;
     } else {
-      const r = Math.hypot(p.x, p.y) + 1e-4;
-      const rx = p.x / r;
-      const ry = p.y / r;
-      const { ax, ay } = computeGravityAcceleration(
-        p.x,
-        p.y,
-        0,
-        config,
-        gridMass,
-        gridCx,
-        gridCy,
-        null
-      );
-      const aInward = Math.max(0.001, -(ax * rx + ay * ry));
+      const r = Math.hypot(px[i], py[i]) + 1e-4;
+      const rx = px[i] / r;
+      const ry = py[i] / r;
+      const aInward = Math.max(0.001, -(ax[i] * rx + ay[i] * ry));
       const vCirc = Math.sqrt(r * aInward) * config.angularMomentum;
-      const ecc = config.preset === 'elliptical' ? 0.28 : 0.06;
-      const vMag = vCirc * Math.max(0.65, 1 + rng.gaussian() * ecc);
-      p.vx = -ry * vMag + rng.gaussian() * (config.preset === 'elliptical' ? 2.1 : 0.35);
-      p.vy = rx * vMag + rng.gaussian() * (config.preset === 'elliptical' ? 2.1 : 0.35);
-      p.vz = rng.gaussian() * (config.preset === 'elliptical' ? 1.8 : 0.55);
+
+      if (config.preset === 'elliptical') {
+        // Low net spin, virialized isotropic 3D velocity dispersion (stays airy, never collapses)
+        const spin = 0.42;
+        vx[i] = -ry * vCirc * spin + rng.gaussian() * vCirc * 0.72;
+        vy[i] = rx * vCirc * spin + rng.gaussian() * vCirc * 0.72;
+        vz[i] = rng.gaussian() * vCirc * 0.48;
+      } else if (config.preset === 'ring') {
+        // Circular orbital velocity + slight outward kick for ring expansion
+        vx[i] = -ry * vCirc + rx * 0.45;
+        vy[i] = rx * vCirc + ry * 0.45;
+        vz[i] = rng.gaussian() * 0.35;
+      } else {
+        // Stable differential circular orbit (inner stars lap outer stars -> natural spiral winding!)
+        const disp = config.preset === 'barred-spiral' && r < 340 ? 0.14 : 0.05;
+        const vMag = vCirc * Math.max(0.75, 1 + rng.gaussian() * disp);
+        vx[i] = -ry * vMag + rng.gaussian() * 0.3;
+        vy[i] = rx * vMag + rng.gaussian() * 0.3;
+        vz[i] = rng.gaussian() * 0.5;
+      }
     }
   }
+
+  // Recompute initial accelerations with secondaryMass included if present
+  computeAllAccelerations(n, px, py, pz, pm, ax, ay, az, config, secondaryMass);
 
   const formationFrames: FormationFrame[] = [];
-  const totalSteps = Math.max(12, Math.min(160, Math.round(config.simSteps)));
-  const dt = 2.2;
+  const totalSteps = Math.max(24, Math.min(160, Math.round(config.simSteps)));
+  const dt = config.preset === 'colliding' ? 2.4 : 3.2;
   const frameStride = Math.max(1, Math.floor(totalSteps / 36));
 
   const recordFrame = (step: number) => {
-    const arr = new Float32Array(particles.length * 3);
-    for (let i = 0; i < particles.length; i++) {
-      arr[i * 3] = particles[i].x;
-      arr[i * 3 + 1] = particles[i].y;
-      arr[i * 3 + 2] = particles[i].z;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      arr[i * 3] = px[i];
+      arr[i * 3 + 1] = py[i];
+      arr[i * 3 + 2] = pz[i];
     }
     formationFrames.push({ step, positions: arr });
   };
 
   recordFrame(0);
 
-  // 3. Symplectic integration with RADIAL-ONLY cooling (conserves angular momentum!)
+  // 3. Symplectic Velocity-Verlet (Kick-Drift-Kick) N-body integration!
+  const halfDt = dt * 0.5;
   for (let step = 1; step <= totalSteps; step++) {
-    const t = step * dt;
-    depositGrid(particles, gridMass, gridCx, gridCy);
-
-    if (secCore) {
-      const r2 = secCore.x * secCore.x + secCore.y * secCore.y + SOFTENING * SOFTENING;
-      const inv = (config.coreMass * 22000) / Math.pow(r2, 1.5);
-      secCore.vx -= secCore.x * inv * dt;
-      secCore.vy -= secCore.y * inv * dt;
-      secCore.x += secCore.vx * dt;
-      secCore.y += secCore.vy * dt;
+    // Half-kick
+    for (let i = 0; i < n; i++) {
+      vx[i] += ax[i] * halfDt;
+      vy[i] += ay[i] * halfDt;
+      vz[i] += az[i] * halfDt;
     }
 
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      const { ax, ay } = computeGravityAcceleration(
-        p.x,
-        p.y,
-        t,
-        config,
-        gridMass,
-        gridCx,
-        gridCy,
-        secCore
-      );
+    // Advance secondary attractor (colliding core or plunging ring intruder)
+    if (secondaryMass) {
+      const r2 =
+        secondaryMass.x * secondaryMass.x +
+        secondaryMass.y * secondaryMass.y +
+        secondaryMass.z * secondaryMass.z +
+        SOFTENING_CORE * SOFTENING_CORE;
+      const inv = -(config.coreMass * 22000) / (r2 * Math.sqrt(r2));
+      secondaryMass.vx += secondaryMass.x * inv * dt;
+      secondaryMass.vy += secondaryMass.y * inv * dt;
+      secondaryMass.vz += secondaryMass.z * inv * dt;
+      secondaryMass.x += secondaryMass.vx * dt;
+      secondaryMass.y += secondaryMass.vy * dt;
+      secondaryMass.z += secondaryMass.vz * dt;
+    }
 
-      p.vx += ax * dt;
-      p.vy += ay * dt;
+    // Drift
+    for (let i = 0; i < n; i++) {
+      px[i] += vx[i] * dt;
+      py[i] += vy[i] * dt;
+      pz[i] += vz[i] * dt;
 
-      // Radial-only cooling circularizes orbits WITHOUT bleeding tangential angular momentum!
-      if (config.preset !== 'colliding') {
-        const r = Math.hypot(p.x, p.y) + 1e-4;
-        const rx = p.x / r;
-        const ry = p.y / r;
-        const vr = p.vx * rx + p.vy * ry;
-        const dampRadial = config.preset === 'elliptical' ? 0.992 : 0.955;
-        const deltaVr = vr * (dampRadial - 1);
-        p.vx += rx * deltaVr;
-        p.vy += ry * deltaVr;
-      }
-
-      // Vertical restoring gravity toward the galactic disk plane
-      const kz = config.preset === 'elliptical' ? 0.00025 : 0.0014;
-      const az = -kz * p.z;
-      p.vz = (p.vz + az * dt) * 0.992;
-
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z = Math.max(-280, Math.min(280, p.z + p.vz * dt));
-
-      // Soft outer galactic rim reflection
-      const r = Math.hypot(p.x, p.y);
-      const maxR = GALAXY_RADIUS * 0.95;
+      // Soft outer rim containment so escapers don't fly off to infinity
+      const r = Math.hypot(px[i], py[i]);
+      const maxR = GALAXY_RADIUS * 0.96;
       if (r > maxR) {
-        const scale = maxR / r;
-        p.x *= scale;
-        p.y *= scale;
-        const rx = p.x / maxR;
-        const ry = p.y / maxR;
-        const vr = p.vx * rx + p.vy * ry;
+        const s = maxR / r;
+        px[i] *= s;
+        py[i] *= s;
+        const rx = px[i] / maxR;
+        const ry = py[i] / maxR;
+        const vr = vx[i] * rx + vy[i] * ry;
         if (vr > 0) {
-          p.vx -= 1.4 * vr * rx;
-          p.vy -= 1.4 * vr * ry;
+          vx[i] -= 1.3 * vr * rx;
+          vy[i] -= 1.3 * vr * ry;
         }
       }
-      // Keep clear of central singularity
-      if (r < 42) {
-        const ang = Math.atan2(p.y, p.x);
-        p.x = Math.cos(ang) * 46;
-        p.y = Math.sin(ang) * 46;
+      if (pz[i] > 280) {
+        pz[i] = 280;
+        if (vz[i] > 0) vz[i] *= -0.5;
+      } else if (pz[i] < -280) {
+        pz[i] = -280;
+        if (vz[i] < 0) vz[i] *= -0.5;
       }
+    }
+
+    // Recompute true 3D N-body accelerations at new positions
+    computeAllAccelerations(n, px, py, pz, pm, ax, ay, az, config, secondaryMass);
+
+    // Second half-kick (completes symplectic Velocity-Verlet step — conserves angular momentum!)
+    for (let i = 0; i < n; i++) {
+      vx[i] += ax[i] * halfDt;
+      vy[i] += ay[i] * halfDt;
+      vz[i] += az[i] * halfDt;
     }
 
     if (step % frameStride === 0 || step === totalSteps) {
@@ -409,25 +415,68 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
     }
   }
 
-  // Final grid deposit & sample gravitational vector field for visualization overlay
-  depositGrid(particles, gridMass, gridCx, gridCy);
+  // Re-center galaxy on its center of mass and gently fit within GALAXY_RADIUS
+  let comX = 0;
+  let comY = 0;
+  for (let i = 0; i < n; i++) {
+    comX += px[i];
+    comY += py[i];
+  }
+  comX /= n;
+  comY /= n;
+
+  let maxR = 1;
+  for (let i = 0; i < n; i++) {
+    px[i] -= comX;
+    py[i] -= comY;
+    const r = Math.hypot(px[i], py[i]);
+    if (r > maxR) maxR = r;
+  }
+  const scale = maxR > GALAXY_RADIUS * 0.96 || maxR < GALAXY_RADIUS * 0.72
+    ? (GALAXY_RADIUS * 0.92) / maxR
+    : 1;
+
+  const particles: SimulatedParticle[] = [];
+  for (let i = 0; i < n; i++) {
+    px[i] *= scale;
+    py[i] *= scale;
+    particles.push({
+      x: px[i],
+      y: py[i],
+      z: pz[i],
+      vx: vx[i],
+      vy: vy[i],
+      vz: vz[i],
+      mass: pm[i],
+    });
+  }
+
+  // Sample gravitational acceleration vector field for the Gravity Vectors overlay
   const gravityField: GravityFieldSample[] = [];
-  const sampleStep = 140;
-  for (let sy = -GALAXY_RADIUS + 70; sy <= GALAXY_RADIUS - 70; sy += sampleStep) {
-    for (let sx = -GALAXY_RADIUS + 70; sx <= GALAXY_RADIUS - 70; sx += sampleStep) {
-      const r = Math.hypot(sx, sy);
-      if (r > GALAXY_RADIUS * 0.95 || r < 55) continue;
-      const { ax, ay } = computeGravityAcceleration(
-        sx,
-        sy,
-        totalSteps * dt,
-        config,
-        gridMass,
-        gridCx,
-        gridCy,
-        secCore
-      );
-      gravityField.push({ x: sx, y: sy, ax, ay });
+  const sampleStep = 145;
+  const eps2 = SOFTENING_NBODY * SOFTENING_NBODY;
+  const gNbody = config.clumpingGravity * 14.0;
+  const coreG = config.coreMass * 26000;
+  const haloG = config.darkMatterHalo * 48;
+
+  for (let sy = -GALAXY_RADIUS + 80; sy <= GALAXY_RADIUS - 80; sy += sampleStep) {
+    for (let sx = -GALAXY_RADIUS + 80; sx <= GALAXY_RADIUS - 80; sx += sampleStep) {
+      const r2 = sx * sx + sy * sy;
+      if (r2 > (GALAXY_RADIUS * 0.94) ** 2 || r2 < 65 * 65) continue;
+      const dCore = r2 + SOFTENING_CORE * SOFTENING_CORE;
+      let fx = (-coreG * sx) / (dCore * Math.sqrt(dCore)) - (haloG * sx) / (r2 + 320 * 320);
+      let fy = (-coreG * sy) / (dCore * Math.sqrt(dCore)) - (haloG * sy) / (r2 + 320 * 320);
+      if (gNbody > 0.001) {
+        for (let i = 0; i < n; i += 2) {
+          const dx = px[i] - sx;
+          const dy = py[i] - sy;
+          const d2 = dx * dx + dy * dy + eps2;
+          const inv = (gNbody * pm[i] * 2) / (d2 * Math.sqrt(d2));
+          fx += dx * inv;
+          fy += dy * inv;
+        }
+      }
+      gravityField.push({ x: sx, y: sy, ax: fx, ay: fy });
     }
   }
 

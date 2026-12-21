@@ -1,3 +1,4 @@
+import { computeEmpireBorders } from '../render/empireBorders';
 import { getSnapshotForYear } from '../sim/generator';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, LayerVisibility, Vec2 } from '../types/galaxy';
@@ -97,19 +98,34 @@ export function buildGalaxySVG(
     lines.push('</g>');
   }
 
-  // Empire territory circles
+  // Continuous organic empire territories & pushing borders
   if (layers.empires) {
+    const borders = computeEmpireBorders(
+      galaxy.systems,
+      (sys) => getOwner(sys.id, sys.empireId),
+      (sys, ownerId) => (isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id)
+    );
     lines.push('<g id="empires">');
-    for (const sys of galaxy.systems) {
-      const owner = getOwner(sys.id, sys.empireId);
-      if (!owner) continue;
-      const emp = empireMap.get(owner);
+    for (const border of borders) {
+      const emp = empireMap.get(border.empireId);
       if (!emp) continue;
-      lines.push(
-        `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="46" fill="${
-          emp.color
-        }" fill-opacity="0.18" />`
-      );
+      const d = border.loops
+        .filter((loop) => loop.length >= 3)
+        .map(
+          (loop) =>
+            `M ${loop[0].x.toFixed(1)} ${loop[0].y.toFixed(1)} ` +
+            loop
+              .slice(1)
+              .map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+              .join(' ') +
+            ' Z'
+        )
+        .join(' ');
+      if (d) {
+        lines.push(
+          `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
+        );
+      }
     }
     lines.push('</g>');
   }

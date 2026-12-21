@@ -1,7 +1,8 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { getSnapshotForYear } from '../sim/generator';
 import { pointInPolygon } from '../sim/hierarchy';
 import { SPECTRAL_META } from '../sim/systems';
+import { computeEmpireBorders } from './empireBorders';
 import type {
   EditorTool,
   GalaxyData,
@@ -231,6 +232,18 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
     const [size, setSize] = useState({ width: 900, height: 640 });
     const [orbitModeToggle, setOrbitModeToggle] = useState(false);
+
+    // Memoize Stellaris-style continuous organic empire borders for current timeline year
+    const empireBorders = useMemo(() => {
+      const snap = getSnapshotForYear(galaxy, displayYear);
+      const isLive = displayYear >= galaxy.currentYear;
+      return computeEmpireBorders(
+        galaxy.systems,
+        (sys) => (isLive ? sys.empireId : snap?.systemOwners[sys.id] ?? null),
+        (sys, ownerId) =>
+          isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id
+      );
+    }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear]);
 
     // Background deep-space starfield
     const bgStarsRef = useRef<{ x: number; y: number; r: number; a: number }[]>([]);
@@ -479,23 +492,38 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
-      // 4. Organic Empire Territories (soft nebula-like contour blobs instead of rigid cells)
-      if (layers.empires) {
-        for (const sys of galaxy.systems) {
-          const ownerId = getSystemOwner(sys);
-          if (!ownerId) continue;
-          const emp = empireMap.get(ownerId);
+      // 4. Stellaris-Style Continuous Organic Empire Borders (propagated from each claimed star, pushing naturally!)
+      if (layers.empires && empireBorders.length > 0) {
+        for (const border of empireBorders) {
+          const emp = empireMap.get(border.empireId);
           if (!emp) continue;
-          const sp = proj(sys.x, sys.y, 0);
-          const r = 74 * sp.scale;
-          const g = ctx.createRadialGradient(sp.sx, sp.sy, r * 0.08, sp.sx, sp.sy, r);
-          g.addColorStop(0, `${emp.color}42`);
-          g.addColorStop(0.55, `${emp.color}1e`);
-          g.addColorStop(1, `${emp.color}00`);
-          ctx.fillStyle = g;
+
           ctx.beginPath();
-          ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2);
-          ctx.fill();
+          for (const loop of border.loops) {
+            if (loop.length < 3) continue;
+            const p0 = proj(loop[0].x, loop[0].y, 0);
+            ctx.moveTo(p0.sx, p0.sy);
+            for (let i = 1; i < loop.length; i++) {
+              const pt = proj(loop[i].x, loop[i].y, 0);
+              ctx.lineTo(pt.sx, pt.sy);
+            }
+            ctx.closePath();
+          }
+
+          // Translucent continuous territory fill
+          ctx.fillStyle = `${emp.color}24`;
+          ctx.fill('evenodd');
+
+          // Soft outer border glow
+          ctx.strokeStyle = `${emp.color}3d`;
+          ctx.lineWidth = 5.5;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          // Crisp continuous Stellaris frontier line
+          ctx.strokeStyle = `${emp.color}e0`;
+          ctx.lineWidth = 1.9;
+          ctx.stroke();
         }
       }
 
@@ -837,6 +865,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       hoveredSystemId,
       laneStartId,
       formationFrameIndex,
+      empireBorders,
     ]);
 
     // Mouse / Wheel Handlers
