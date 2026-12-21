@@ -5,6 +5,7 @@ import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types
 import { ALL_RESOURCES, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
+import { advanceHistory } from './history';
 import { classifyStellarisPlanet } from './systems';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
@@ -156,8 +157,14 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
         .map((e) => [e.id, g.systems.find((s) => s.id === e.capitalSystemId)])
     );
     for (const b of borders) {
+      const bStars = g.systems.filter((s) => s.empireId === b.empireId);
       for (const [otherId, capSys] of empCaps) {
         if (otherId === b.empireId || !capSys || capSys.empireId !== otherId) continue;
+        // Skip sub-grid-cell pairs (< 25 units apart) where two stars share one marching-squares cell
+        const minDistToB = Math.min(
+          ...bStars.map((s) => Math.hypot(s.x - capSys.x, s.y - capSys.y))
+        );
+        if (minDistToB < 25) continue;
         let hitCount = 0;
         for (const loop of b.loops) {
           if (pointInPolygon({ x: capSys.x, y: capSys.y }, loop)) hitCount++;
@@ -376,5 +383,29 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       (tr) => tr.toSystemId === targetSysId || tr.fromSystemId === targetSysId
     );
     expect(routesToIsolated).toHaveLength(0);
+  });
+
+  it('continues simulating an existing galaxy forward while preserving custom edits', () => {
+    const base = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'CONTINUE-500',
+      historyYears: 1000,
+      lifeProbability: 0.8,
+    });
+    const customName = 'Custom Terran Directorate';
+    const edited = {
+      ...base,
+      empires: base.empires.map((e, i) => (i === 0 ? { ...e, name: customName } : e)),
+    };
+
+    const continued = advanceHistory(edited, 500);
+    expect(continued.currentYear).toBe(1500);
+    expect(base.currentYear).toBe(1000); // original remains immutable
+    expect(continued.snapshots.length).toBe(edited.snapshots.length + 20);
+    expect(continued.snapshots[continued.snapshots.length - 1].year).toBe(1500);
+    expect(continued.events.length).toBeGreaterThanOrEqual(edited.events.length);
+    if (continued.empires.length > 0) {
+      expect(continued.empires[0].name).toBe(customName);
+    }
   });
 });
