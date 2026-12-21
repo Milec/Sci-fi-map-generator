@@ -36,6 +36,8 @@ interface EnrichedNation {
   empire: Empire;
   ageYears: number;
   systemCount: number;
+  galaxySharePct: number;
+  powerRank: string;
   colonizedWorlds: number;
   ecumenopolisCount: number;
   populationBillions: number;
@@ -67,9 +69,25 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   const nations: EnrichedNation[] = useMemo(() => {
     const quadMap = new Map(galaxy.quadrants.map((q) => [q.id, q.name]));
     const spMap = new Map(galaxy.species.map((s) => [s.id, s]));
+    const totalClaimed = Math.max(1, galaxy.systems.filter((s) => s.empireId !== null).length);
 
     return galaxy.empires.map((emp) => {
       const owned = galaxy.systems.filter((s) => s.empireId === emp.id);
+      const galaxySharePct = Math.round((owned.length / totalClaimed) * 100);
+      const powerRank =
+        emp.status === 'Extinct'
+          ? 'Extinct'
+          : emp.status === 'Fallen'
+          ? 'Fallen Empire'
+          : galaxySharePct >= 50
+          ? 'Galactic Hegemon'
+          : galaxySharePct >= 28
+          ? 'Superpower'
+          : galaxySharePct >= 12
+          ? 'Great Power'
+          : owned.length >= 4
+          ? 'Regional Power'
+          : 'Struggling Minor';
       let populationBillions = 0;
       let colonizedWorlds = 0;
       let ecumenopolisCount = 0;
@@ -103,6 +121,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         empire: emp,
         ageYears,
         systemCount: owned.length,
+        galaxySharePct,
+        powerRank,
         colonizedWorlds,
         ecumenopolisCount,
         populationBillions: Number(populationBillions.toFixed(2)),
@@ -243,7 +263,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       {n.empire.name}
                     </div>
                     <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
-                      {n.empire.government} · Yr {n.empire.foundedYear} ({n.ageYears} yr)
+                      {n.powerRank} · {n.galaxySharePct}% · Yr {n.empire.foundedYear}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', fontSize: 10, whiteSpace: 'nowrap' }}>
@@ -279,7 +299,20 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   value={activeNation.empire.name}
                   onChange={(e) => onRenameEmpire(activeNation.empire.id, e.target.value)}
                 />
-                <span className="chip">{activeNation.empire.status}</span>
+                <span
+                  className="chip"
+                  style={
+                    activeNation.powerRank === 'Galactic Hegemon' ||
+                    activeNation.powerRank === 'Superpower'
+                      ? { borderColor: '#f43f5e', color: '#fda4af', background: 'rgba(244, 63, 94, 0.14)' }
+                      : undefined
+                  }
+                >
+                  {activeNation.powerRank} ({activeNation.galaxySharePct}%)
+                </span>
+                {activeNation.empire.doctrine && (
+                  <span className="chip">{activeNation.empire.doctrine}</span>
+                )}
                 <span className="chip">{activeNation.empire.government}</span>
                 {activeNation.ecumenopolisCount > 0 && (
                   <span
