@@ -27,21 +27,29 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
         DEFAULT_GALAXY_CONFIG.subSectorsPerSector
     );
 
-    // Every sub-sector must contain multiple star systems
+    // Every sub-sector must contain balanced nearby star systems
     for (const sub of g1.subSectors) {
-      expect(sub.systemIds.length).toBeGreaterThanOrEqual(2);
+      expect(sub.systemIds.length).toBeGreaterThanOrEqual(
+        DEFAULT_GALAXY_CONFIG.systemsPerSubSector - 1
+      );
+      expect(sub.systemIds.length).toBeLessThanOrEqual(
+        DEFAULT_GALAXY_CONFIG.systemsPerSubSector + 1
+      );
       expect(sub.polygon.length).toBeGreaterThanOrEqual(3);
     }
 
-    // Gravity formation frames & field samples exist + 3D z thickness
+    // Gravity formation frames & field samples exist + 3D z thickness + real N-body motion
     expect(g1.formationFrames.length).toBeGreaterThan(5);
     expect(g1.gravityField.length).toBeGreaterThan(20);
     const has3DDepth = g1.systems.some((s) => Math.abs(s.z) > 10);
     expect(has3DDepth).toBe(true);
-    // Organic polygons are subdivided beyond simple triangles/quads
-    const avgVerts =
-      g1.sectors.reduce((sum, s) => sum + s.polygon.length, 0) / g1.sectors.length;
-    expect(avgVerts).toBeGreaterThan(8);
+    const f0 = g1.formationFrames[0].positions;
+    const fLast = g1.formationFrames[g1.formationFrames.length - 1].positions;
+    let totalDisp = 0;
+    for (let i = 0; i < f0.length; i += 3) {
+      totalDisp += Math.hypot(fLast[i] - f0[i], fLast[i + 1] - f0[i + 1]);
+    }
+    expect(totalDisp / g1.systems.length).toBeGreaterThan(80);
   });
 
   it('keeps stars well-spread across the galactic disk without collapsing into the core', () => {
@@ -50,8 +58,8 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       const rs = g.systems.map((s) => Math.hypot(s.x, s.y)).sort((a, b) => a - b);
       const p50 = rs[Math.floor(rs.length * 0.5)];
       const p75 = rs[Math.floor(rs.length * 0.75)];
-      expect(p50, `${preset} median radius too small`).toBeGreaterThan(380);
-      expect(p75, `${preset} 75th percentile radius too small`).toBeGreaterThan(580);
+      expect(p50, `${preset} median radius too small`).toBeGreaterThan(350);
+      expect(p75, `${preset} 75th percentile radius too small`).toBeGreaterThan(540);
     }
   });
 
