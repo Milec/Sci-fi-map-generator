@@ -14,6 +14,7 @@ import type {
 export interface GalaxyCanvasHandle {
   focusPoint: (x: number, y: number, targetZoom?: number) => void;
   resetView: () => void;
+  zoomBy: (factor: number) => void;
   exportPNG: () => string | null;
 }
 
@@ -82,6 +83,34 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       camY: number;
     }>({ active: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0 });
 
+    const touchRef = useRef<{
+      mode: 'none' | 'pan' | 'pinch';
+      moved: boolean;
+      startX: number;
+      startY: number;
+      camX: number;
+      camY: number;
+      pinchStartDist: number;
+      pinchStartZoom: number;
+      pinchWorldX: number;
+      pinchWorldY: number;
+      lastTapTime: number;
+      lastTapSystemId: string | null;
+    }>({
+      mode: 'none',
+      moved: false,
+      startX: 0,
+      startY: 0,
+      camX: 0,
+      camY: 0,
+      pinchStartDist: 1,
+      pinchStartZoom: 0.34,
+      pinchWorldX: 0,
+      pinchWorldY: 0,
+      lastTapTime: 0,
+      lastTapSystemId: null,
+    });
+
     const [laneStartId, setLaneStartId] = useState<string | null>(null);
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
@@ -119,6 +148,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         const minDim = Math.min(size.width, size.height);
         const fitZoom = Math.max(0.22, (minDim * 0.44) / galaxy.radius);
         setCamera({ x: 0, y: 0, zoom: fitZoom });
+      },
+      zoomBy(factor: number) {
+        setCamera((prev) => ({
+          ...prev,
+          zoom: Math.max(0.16, Math.min(8, prev.zoom * factor)),
+        }));
       },
       exportPNG() {
         const canvas = canvasRef.current;
@@ -163,8 +198,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       };
     };
 
-    const findSystemAt = (wx: number, wy: number): StarSystem | null => {
-      const hitRadius = Math.max(10, 14 / cameraRef.current.zoom);
+    const findSystemAt = (wx: number, wy: number, isTouch = false): StarSystem | null => {
+      const screenRadius = isTouch ? 24 : 14;
+      const hitRadius = Math.max(10, screenRadius / cameraRef.current.zoom);
       let best: StarSystem | null = null;
       let bestD2 = hitRadius * hitRadius;
       for (const sys of galaxy.systems) {
@@ -723,16 +759,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
     };
 
-    const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
-      const wasMoved = dragRef.current.moved;
-      dragRef.current.active = false;
-      if (wasMoved) return;
-
-      const rect = e.currentTarget.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+    const handlePointAction = (sx: number, sy: number, isTouch: boolean) => {
       const w = screenToWorld(sx, sy);
-      const sys = findSystemAt(w.x, w.y);
+      const sys = findSystemAt(w.x, w.y, isTouch);
 
       if (tool === 'hyperlane') {
         if (sys) {
@@ -755,6 +784,21 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // Select tool
       if (sys) {
+        if (isTouch) {
+          const now = Date.now();
+          if (
+            touchRef.current.lastTapSystemId === sys.id &&
+            now - touchRef.current.lastTapTime < 380
+          ) {
+            touchRef.current.lastTapTime = 0;
+            touchRef.current.lastTapSystemId = null;
+            onSelect({ type: 'system', id: sys.id });
+            onOpenSystem(sys.id);
+            return;
+          }
+          touchRef.current.lastTapTime = now;
+          touchRef.current.lastTapSystemId = sys.id;
+        }
         onSelect({ type: 'system', id: sys.id });
         return;
       }
@@ -790,6 +834,104 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
     };
 
+    const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const wasMoved = dragRef.current.moved;
+      dragRef.current.active = false;
+      if (wasMoved) return;
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      handlePointAction(e.clientX - rect.left, e.clientY - rect.top, false);
+    };
+
+    const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        const sx = t.clientX - rect.left;
+        const sy = t.clientY - rect.top;
+        if (tool === 'paint-empire') {
+          const w = screenToWorld(sx, sy);
+          const sys = findSystemAt(w.x, w.y, true);
+          if (sys) {
+            onPaintSystem(sys.id, paintEmpireId);
+          }
+        }
+        touchRef.current.mode = 'pan';
+        touchRef.current.moved = false;
+        touchRef.current.startX = t.clientX;
+        touchRef.current.startY = t.clientY;
+        touchRef.current.camX = cameraRef.current.x;
+        touchRef.current.camY = cameraRef.current.y;
+      } else if (e.touches.length >= 2) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const midX = (t1.clientX + t2.clientX) * 0.5 - rect.left;
+        const midY = (t1.clientY + t2.clientY) * 0.5 - rect.top;
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const worldMid = screenToWorld(midX, midY);
+
+        touchRef.current.mode = 'pinch';
+        touchRef.current.moved = true;
+        touchRef.current.pinchStartDist = dist;
+        touchRef.current.pinchStartZoom = cameraRef.current.zoom;
+        touchRef.current.pinchWorldX = worldMid.x;
+        touchRef.current.pinchWorldY = worldMid.y;
+      }
+    };
+
+    const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (touchRef.current.mode === 'pan' && e.touches.length === 1) {
+        const t = e.touches[0];
+        const dx = t.clientX - touchRef.current.startX;
+        const dy = t.clientY - touchRef.current.startY;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+          touchRef.current.moved = true;
+        }
+        if (tool === 'paint-empire') {
+          const w = screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
+          const sys = findSystemAt(w.x, w.y, true);
+          if (sys) onPaintSystem(sys.id, paintEmpireId);
+          return;
+        }
+        setCamera((prev) => ({
+          ...prev,
+          x: touchRef.current.camX - dx / prev.zoom,
+          y: touchRef.current.camY - dy / prev.zoom,
+        }));
+      } else if (touchRef.current.mode === 'pinch' && e.touches.length >= 2) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const midX = (t1.clientX + t2.clientX) * 0.5 - rect.left;
+        const midY = (t1.clientY + t2.clientY) * 0.5 - rect.top;
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const scale = dist / touchRef.current.pinchStartDist;
+        const nextZoom = Math.max(0.16, Math.min(8, touchRef.current.pinchStartZoom * scale));
+        const nextCamX = touchRef.current.pinchWorldX - (midX - size.width / 2) / nextZoom;
+        const nextCamY = touchRef.current.pinchWorldY - (midY - size.height / 2) / nextZoom;
+        setCamera({ x: nextCamX, y: nextCamY, zoom: nextZoom });
+      }
+    };
+
+    const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+      if (e.touches.length === 0) {
+        if (touchRef.current.mode === 'pan' && !touchRef.current.moved && e.changedTouches[0]) {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const t = e.changedTouches[0];
+          handlePointAction(t.clientX - rect.left, t.clientY - rect.top, true);
+        }
+        touchRef.current.mode = 'none';
+      } else if (e.touches.length === 1 && touchRef.current.mode === 'pinch') {
+        const t = e.touches[0];
+        touchRef.current.mode = 'pan';
+        touchRef.current.moved = true;
+        touchRef.current.startX = t.clientX;
+        touchRef.current.startY = t.clientY;
+        touchRef.current.camX = cameraRef.current.x;
+        touchRef.current.camY = cameraRef.current.y;
+      }
+    };
+
     const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
       const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
@@ -820,7 +962,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             setHoverInfo(null);
           }}
           onDoubleClick={handleDoubleClick}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={() => {
+            touchRef.current.mode = 'none';
+          }}
           style={{
+            touchAction: 'none',
             cursor:
               tool === 'paint-empire'
                 ? 'crosshair'
@@ -831,6 +980,30 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                 : 'grab',
           }}
         />
+
+        {/* Floating Zoom Controls (especially handy on touch devices) */}
+        <div className="canvas-zoom-controls">
+          <button
+            className="btn btn-icon"
+            title="Zoom In"
+            aria-label="Zoom In"
+            onClick={() =>
+              setCamera((prev) => ({ ...prev, zoom: Math.min(8, prev.zoom * 1.35) }))
+            }
+          >
+            +
+          </button>
+          <button
+            className="btn btn-icon"
+            title="Zoom Out"
+            aria-label="Zoom Out"
+            onClick={() =>
+              setCamera((prev) => ({ ...prev, zoom: Math.max(0.16, prev.zoom / 1.35) }))
+            }
+          >
+            −
+          </button>
+        </div>
 
         {/* Top-left HUD */}
         <div className="hud-top-left">

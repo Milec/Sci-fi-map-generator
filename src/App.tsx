@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Compass,
   Download,
   FileCode2,
   Image as ImageIcon,
+  Info,
   Maximize2,
   Orbit,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
+  Sliders,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -53,6 +57,9 @@ export function App() {
 
   // Gravity formation replay state
   const [formationFrameIndex, setFormationFrameIndex] = useState<number | null>(null);
+
+  // Mobile sheet state ('map' | 'controls' | 'inspector' | 'export')
+  const [mobileSheet, setMobileSheet] = useState<'map' | 'controls' | 'inspector' | 'export'>('map');
 
   const canvasRef = useRef<GalaxyCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -106,12 +113,42 @@ export function App() {
     [galaxy, displayYear]
   );
 
+  const selectionSummary = useMemo(() => {
+    if (!selection) return null;
+    if (selection.type === 'system') {
+      const s = galaxy.systems.find((x) => x.id === selection.id);
+      return s ? { label: s.name, badge: 'System', systemId: s.id } : null;
+    }
+    if (selection.type === 'empire') {
+      const e = galaxy.empires.find((x) => x.id === selection.id);
+      return e ? { label: e.name, badge: 'Empire', systemId: null } : null;
+    }
+    if (selection.type === 'quadrant') {
+      const q = galaxy.quadrants.find((x) => x.id === selection.id);
+      return q ? { label: q.name, badge: 'Quadrant', systemId: null } : null;
+    }
+    if (selection.type === 'superSector') {
+      const ss = galaxy.superSectors.find((x) => x.id === selection.id);
+      return ss ? { label: ss.name, badge: 'Super Sector', systemId: null } : null;
+    }
+    if (selection.type === 'sector') {
+      const sec = galaxy.sectors.find((x) => x.id === selection.id);
+      return sec ? { label: sec.name, badge: 'Sector', systemId: null } : null;
+    }
+    if (selection.type === 'subSector') {
+      const sub = galaxy.subSectors.find((x) => x.id === selection.id);
+      return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null } : null;
+    }
+    return null;
+  }, [galaxy, selection]);
+
   const handleToggleLayer = (key: keyof LayerVisibility) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handleSelectAndFocus = (target: SelectionTarget) => {
     setSelection(target);
+    setMobileSheet('map');
     if (!target) return;
     if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
@@ -368,7 +405,7 @@ export function App() {
               handleGenerate(next);
             }}
           >
-            <RefreshCw size={13} /> New Galaxy
+            <RefreshCw size={13} /> <span className="hide-xs">New Galaxy</span>
           </button>
 
           <button
@@ -380,12 +417,19 @@ export function App() {
                 setFormationFrameIndex(null);
               } else {
                 setIsPlayingHistory(false);
+                setMobileSheet('map');
+                setShowChronicle(false);
                 setFormationFrameIndex(0);
               }
             }}
           >
             <Sparkles size={13} />
-            {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
+            <span className="hide-mobile">
+              {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
+            </span>
+            <span className="show-mobile-inline">
+              {formationFrameIndex !== null ? 'Stop' : 'Replay'}
+            </span>
           </button>
 
           <button
@@ -393,11 +437,11 @@ export function App() {
             onClick={() => canvasRef.current?.resetView()}
             title="Fit Galaxy to View"
           >
-            <Maximize2 size={13} /> Fit
+            <Maximize2 size={13} /> <span className="hide-xs">Fit</span>
           </button>
         </div>
 
-        <div className="top-group">
+        <div className="top-group desktop-only">
           <button
             className={`btn ${showChronicle ? 'btn-active' : ''}`}
             onClick={() => setShowChronicle((v) => !v)}
@@ -442,35 +486,57 @@ export function App() {
           >
             <Upload size={13} /> Load
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            onChange={handleImportJSON}
-          />
         </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          style={{ display: 'none' }}
+          onChange={handleImportJSON}
+        />
       </header>
 
-      {/* Main 3-Pane Workspace */}
+      {/* Main 3-Pane Workspace (desktop) / Fullscreen Map + Slide-up Sheets (mobile) */}
       <div className="workspace">
-        <LeftSidebar
-          galaxy={galaxy}
-          config={config}
-          layers={layers}
-          tool={tool}
-          paintEmpireId={paintEmpireId}
-          selection={selection}
-          onConfigChange={setConfig}
-          onGenerate={handleGenerate}
-          onToggleLayer={handleToggleLayer}
-          onSelectTool={setTool}
-          onSelectPaintEmpire={setPaintEmpireId}
-          onCreateCustomEmpire={handleCreateCustomEmpire}
-          onSelectAndFocus={handleSelectAndFocus}
-        />
+        <div
+          className={`drawer-slot drawer-left ${
+            mobileSheet === 'controls' ? 'mobile-open' : ''
+          }`}
+        >
+          <div className="mobile-sheet-bar">
+            <strong>Controls & Atlas</strong>
+            <button
+              className="btn btn-sm btn-icon"
+              onClick={() => setMobileSheet('map')}
+              aria-label="Close Controls"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <LeftSidebar
+            galaxy={galaxy}
+            config={config}
+            layers={layers}
+            tool={tool}
+            paintEmpireId={paintEmpireId}
+            selection={selection}
+            onConfigChange={setConfig}
+            onGenerate={(cfg) => {
+              handleGenerate(cfg);
+              setMobileSheet('map');
+            }}
+            onToggleLayer={handleToggleLayer}
+            onSelectTool={(nextTool) => {
+              setTool(nextTool);
+              if (nextTool !== 'select') setMobileSheet('map');
+            }}
+            onSelectPaintEmpire={setPaintEmpireId}
+            onCreateCustomEmpire={handleCreateCustomEmpire}
+            onSelectAndFocus={handleSelectAndFocus}
+          />
+        </div>
 
-        <div style={{ flex: 1, position: 'relative', display: 'flex', overflow: 'hidden' }}>
+        <div className="map-column">
           <GalaxyCanvas
             ref={canvasRef}
             galaxy={galaxy}
@@ -486,12 +552,50 @@ export function App() {
             onToggleHyperlane={handleToggleHyperlane}
           />
 
+          {/* Mobile Quick Selection Pill */}
+          {selectionSummary && mobileSheet === 'map' && !showChronicle && (
+            <div className="mobile-selection-pill">
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                <span style={{ fontSize: 10, color: 'var(--accent)', textTransform: 'uppercase' }}>
+                  {selectionSummary.badge}
+                </span>
+                <strong
+                  style={{
+                    fontSize: 12,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {selectionSummary.label}
+                </strong>
+              </div>
+              {selectionSummary.systemId && (
+                <button
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setOpenSystemId(selectionSummary.systemId)}
+                >
+                  <Orbit size={12} /> Orbit
+                </button>
+              )}
+              <button
+                className="btn btn-sm"
+                onClick={() => setMobileSheet('inspector')}
+              >
+                Inspect
+              </button>
+            </div>
+          )}
+
           {/* Chronicle Drawer */}
           {showChronicle && (
             <ChronicleDrawer
               events={galaxy.events}
               displayYear={displayYear}
-              onJumpToEvent={handleJumpToEvent}
+              onJumpToEvent={(ev) => {
+                handleJumpToEvent(ev);
+                setShowChronicle(false);
+              }}
               onClose={() => setShowChronicle(false)}
             />
           )}
@@ -523,7 +627,7 @@ export function App() {
                 <RotateCcw size={12} />
               </button>
 
-              <span className="year-readout">Year {displayYear}</span>
+              <span className="year-readout">Yr {displayYear}</span>
 
               <input
                 type="range"
@@ -538,25 +642,159 @@ export function App() {
                 }}
               />
 
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+              <div className="timeline-stats">
                 {activeSnapshot?.activeEmpiresCount ?? 0} Empires ·{' '}
-                {activeSnapshot?.colonizedSystemsCount ?? 0}/{galaxy.systems.length} Claimed
+                {activeSnapshot?.colonizedSystemsCount ?? 0}/{galaxy.systems.length}
               </div>
             </div>
           </div>
         </div>
 
-        <RightInspector
-          galaxy={galaxy}
-          selection={selection}
-          onSelect={handleSelectAndFocus}
-          onOpenSystem={(sid) => setOpenSystemId(sid)}
-          onRenameEntity={handleRenameEntity}
-          onUpdateLore={handleUpdateLore}
-          onChangeSystemEmpire={handlePaintSystem}
-          onChangeEmpireColor={handleChangeEmpireColor}
-        />
+        <div
+          className={`drawer-slot drawer-right ${
+            mobileSheet === 'inspector' ? 'mobile-open' : ''
+          }`}
+        >
+          <div className="mobile-sheet-bar">
+            <strong>Inspector</strong>
+            <button
+              className="btn btn-sm btn-icon"
+              onClick={() => setMobileSheet('map')}
+              aria-label="Close Inspector"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <RightInspector
+            galaxy={galaxy}
+            selection={selection}
+            onSelect={handleSelectAndFocus}
+            onOpenSystem={(sid) => {
+              setMobileSheet('map');
+              setOpenSystemId(sid);
+            }}
+            onRenameEntity={handleRenameEntity}
+            onUpdateLore={handleUpdateLore}
+            onChangeSystemEmpire={handlePaintSystem}
+            onChangeEmpireColor={handleChangeEmpireColor}
+          />
+        </div>
+
+        {/* Mobile Export / Import Sheet */}
+        {mobileSheet === 'export' && (
+          <div className="mobile-export-sheet">
+            <div className="mobile-sheet-bar">
+              <strong>Export & Save Galaxy</strong>
+              <button
+                className="btn btn-sm btn-icon"
+                onClick={() => setMobileSheet('map')}
+                aria-label="Close Export"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="mobile-export-grid">
+              <button
+                className="btn"
+                onClick={() => {
+                  const url = canvasRef.current?.exportPNG();
+                  if (url) {
+                    const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                    downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
+                  }
+                  setMobileSheet('map');
+                }}
+              >
+                <ImageIcon size={15} /> Export PNG Image
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  exportGalaxySVG(galaxy, layers, displayYear);
+                  setMobileSheet('map');
+                }}
+              >
+                <FileCode2 size={15} /> Export Vector SVG
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  exportGalaxyJSON(galaxy);
+                  setMobileSheet('map');
+                }}
+              >
+                <Download size={15} /> Save Galaxy JSON
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  fileInputRef.current?.click();
+                  setMobileSheet('map');
+                }}
+              >
+                <Upload size={15} /> Load Galaxy JSON
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Mobile Bottom Navigation Dock */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        <button
+          className={`mobile-nav-btn ${
+            mobileSheet === 'map' && !showChronicle ? 'active' : ''
+          }`}
+          onClick={() => {
+            setMobileSheet('map');
+            setShowChronicle(false);
+          }}
+        >
+          <Compass size={17} />
+          <span>Map</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${mobileSheet === 'controls' ? 'active' : ''}`}
+          onClick={() => {
+            setShowChronicle(false);
+            setMobileSheet((prev) => (prev === 'controls' ? 'map' : 'controls'));
+          }}
+        >
+          <Sliders size={17} />
+          <span>Controls</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${mobileSheet === 'inspector' ? 'active' : ''}`}
+          onClick={() => {
+            setShowChronicle(false);
+            setMobileSheet((prev) => (prev === 'inspector' ? 'map' : 'inspector'));
+          }}
+        >
+          <Info size={17} />
+          <span>Inspect</span>
+          {selection && <span className="mobile-nav-dot" />}
+        </button>
+        <button
+          className={`mobile-nav-btn ${showChronicle ? 'active' : ''}`}
+          onClick={() => {
+            setMobileSheet('map');
+            setShowChronicle((v) => !v);
+          }}
+        >
+          <BookOpen size={17} />
+          <span>Chronicle</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${mobileSheet === 'export' ? 'active' : ''}`}
+          onClick={() => {
+            setShowChronicle(false);
+            setMobileSheet((prev) => (prev === 'export' ? 'map' : 'export'));
+          }}
+        >
+          <Download size={17} />
+          <span>Export</span>
+        </button>
+      </nav>
 
       {/* System Orbital Drill-Down Modal */}
       {openSystemId && (
