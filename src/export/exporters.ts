@@ -150,7 +150,7 @@ export function buildGalaxySVG(
           const cy = bestLoop.reduce((s, p) => s + p.y, 0) / bestLoop.length;
           const fontSize = Math.max(16, Math.min(68, (bx1 - bx0) / Math.max(4, emp.name.length * 0.72), (by1 - by0) * 0.45));
           lines.push(
-            `  <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" clip-path="url(#${clipId})" text-anchor="middle" dominant-baseline="middle" fill="${emp.color}" fill-opacity="0.45" font-size="${fontSize.toFixed(1)}" font-weight="800">${escapeXml(emp.name.toUpperCase())}</text>`
+            `  <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" clip-path="url(#${clipId})" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.92" stroke="#040711" stroke-width="${Math.max(2, fontSize * 0.12).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="800">${escapeXml(emp.name.toUpperCase())}</text>`
           );
         }
       }

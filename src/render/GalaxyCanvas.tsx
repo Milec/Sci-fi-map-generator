@@ -503,27 +503,26 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const emp = empireMap.get(border.empireId);
           if (!emp) continue;
 
-          // Project all contour loops and find the largest contiguous loop for the embedded name
+          // Project all contour loops and find the largest contiguous loop in WORLD space
+          // (so the label layout is 100% static relative to the borders, independent of camera angle!)
           const projectedLoops: ProjectedPoint[][] = [];
-          let bestLoop: ProjectedPoint[] | null = null;
-          let bestArea = -1;
+          let bestWorldLoop: Vec2[] | null = null;
+          let bestWorldArea = -1;
 
           for (const loop of border.loops) {
             if (loop.length < 3) continue;
-            const pLoop = loop.map((pt) => proj(pt.x, pt.y, 0));
-            projectedLoops.push(pLoop);
+            projectedLoops.push(loop.map((pt) => proj(pt.x, pt.y, 0)));
 
-            // Compute projected screen-space shoelace area to pick the main landmass/territory
             let area = 0;
-            for (let i = 0; i < pLoop.length; i++) {
-              const a = pLoop[i];
-              const b = pLoop[(i + 1) % pLoop.length];
-              area += a.sx * b.sy - b.sx * a.sy;
+            for (let i = 0; i < loop.length; i++) {
+              const a = loop[i];
+              const b = loop[(i + 1) % loop.length];
+              area += a.x * b.y - b.x * a.y;
             }
             const absArea = Math.abs(area) * 0.5;
-            if (absArea > bestArea) {
-              bestArea = absArea;
-              bestLoop = pLoop;
+            if (absArea > bestWorldArea) {
+              bestWorldArea = absArea;
+              bestWorldLoop = loop;
             }
           }
 
@@ -539,69 +538,77 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
 
           // Translucent continuous territory fill
-          ctx.fillStyle = `${emp.color}1c`;
+          ctx.fillStyle = `${emp.color}22`;
           ctx.fill('evenodd');
 
-          // Nation Name embedded directly into the map overlay (clipped to borders, upright / non-rotating, fills territory)
-          if (layers.regionLabels && bestLoop && bestArea > 900) {
+          // Nation Name painted statically onto the 3D galactic plane inside its borders
+          if (layers.regionLabels && bestWorldLoop && bestWorldArea > 4500) {
             let minX = Infinity;
             let maxX = -Infinity;
             let minY = Infinity;
             let maxY = -Infinity;
             let sumX = 0;
             let sumY = 0;
-            for (const pt of bestLoop) {
-              if (pt.sx < minX) minX = pt.sx;
-              if (pt.sx > maxX) maxX = pt.sx;
-              if (pt.sy < minY) minY = pt.sy;
-              if (pt.sy > maxY) maxY = pt.sy;
-              sumX += pt.sx;
-              sumY += pt.sy;
+            for (const pt of bestWorldLoop) {
+              if (pt.x < minX) minX = pt.x;
+              if (pt.x > maxX) maxX = pt.x;
+              if (pt.y < minY) minY = pt.y;
+              if (pt.y > maxY) maxY = pt.y;
+              sumX += pt.x;
+              sumY += pt.y;
             }
-            const boxW = maxX - minX;
-            const boxH = maxY - minY;
-            const cx = sumX / bestLoop.length;
-            const cy = sumY / bestLoop.length;
+            const worldW = maxX - minX;
+            const worldH = maxY - minY;
+            const worldCx = sumX / bestWorldLoop.length;
+            const worldCy = sumY / bestWorldLoop.length;
 
-            if (boxW > 38 && boxH > 16) {
+            if (worldW > 75 && worldH > 45) {
               const upper = emp.name.toUpperCase();
               const words = upper.split(/\s+/);
-              // Wrap into 2 balanced lines if multi-word and territory isn't super flat
               let lines: string[] = [upper];
-              if (words.length >= 2 && boxH > boxW * 0.34) {
+              if (words.length >= 2 && worldH > worldW * 0.36) {
                 const mid = Math.ceil(words.length / 2);
                 lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
               }
 
-              // Measure at a reference font size (100px) to compute exact border-filling scale
+              // Compute local tangent basis on the z=0 galactic plane so text stays baked onto the borders!
+              const oP = proj(worldCx, worldCy, 0);
+              const xP = proj(worldCx + 100, worldCy, 0);
+              const yP = proj(worldCx, worldCy + 100, 0);
+
               ctx.save();
               ctx.clip('evenodd');
+              ctx.transform(
+                (xP.sx - oP.sx) / 100,
+                (xP.sy - oP.sy) / 100,
+                (yP.sx - oP.sx) / 100,
+                (yP.sy - oP.sy) / 100,
+                oP.sx,
+                oP.sy
+              );
+
               ctx.font = '800 100px Inter, sans-serif';
               const maxLineW100 = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 1);
-              const targetW = boxW * 0.78;
-              const targetH = boxH * 0.62;
-              const sizeByW = (targetW / maxLineW100) * 100;
-              const sizeByH = targetH / (lines.length * 1.12);
-              const fontSize = Math.max(8, Math.min(72, Math.min(sizeByW, sizeByH)));
+              const sizeByW = ((worldW * 0.78) / maxLineW100) * 100;
+              const sizeByH = (worldH * 0.58) / (lines.length * 1.12);
+              const worldFontSize = Math.max(18, Math.min(120, Math.min(sizeByW, sizeByH)));
 
-              if (fontSize >= 8.5) {
-                ctx.font = `800 ${fontSize.toFixed(1)}px Inter, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                const lineHeight = fontSize * 1.1;
-                const startY = cy - ((lines.length - 1) * lineHeight) * 0.5;
+              ctx.font = `800 ${worldFontSize.toFixed(1)}px Inter, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const lineHeight = worldFontSize * 1.1;
+              const startY = -((lines.length - 1) * lineHeight) * 0.5;
 
-                // Subtle map-embedded lettering (non-rotating, underneath stars & borders)
-                ctx.fillStyle = `${emp.color}66`;
-                ctx.strokeStyle = 'rgba(4, 7, 17, 0.55)';
-                ctx.lineWidth = Math.max(1.2, fontSize * 0.08);
-                ctx.lineJoin = 'round';
+              // High-contrast readable off-white with crisp dark outline against any nation color
+              ctx.strokeStyle = 'rgba(4, 7, 17, 0.88)';
+              ctx.lineWidth = Math.max(3, worldFontSize * 0.14);
+              ctx.lineJoin = 'round';
+              ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
 
-                for (let li = 0; li < lines.length; li++) {
-                  const ly = startY + li * lineHeight;
-                  ctx.strokeText(lines[li], cx, ly);
-                  ctx.fillText(lines[li], cx, ly);
-                }
+              for (let li = 0; li < lines.length; li++) {
+                const ly = startY + li * lineHeight;
+                ctx.strokeText(lines[li], 0, ly);
+                ctx.fillText(lines[li], 0, ly);
               }
               ctx.restore();
             }
