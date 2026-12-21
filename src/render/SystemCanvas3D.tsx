@@ -1,0 +1,750 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { SPECTRAL_META } from '../sim/systems';
+import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
+
+export const PLANET_BIOME_PALETTE: Record<
+  PlanetBiome,
+  { fill: string; shade: string; stroke: string; label: string }
+> = {
+  // Dry Habitable
+  Desert: { fill: '#f59e0b', shade: '#78350f', stroke: '#fde68a', label: 'Desert World' },
+  Arid: { fill: '#d97706', shade: '#7c2d12', stroke: '#fed7aa', label: 'Arid World' },
+  Savanna: { fill: '#eab308', shade: '#713f12', stroke: '#fef08a', label: 'Savanna World' },
+  // Wet Habitable
+  Ocean: { fill: '#0ea5e9', shade: '#0c4a6e', stroke: '#7dd3fc', label: 'Ocean World' },
+  Continental: { fill: '#22c55e', shade: '#14532d', stroke: '#38bdf8', label: 'Continental World' },
+  Tropical: { fill: '#10b981', shade: '#064e3b', stroke: '#6ee7b7', label: 'Tropical World' },
+  // Cold Habitable
+  Arctic: { fill: '#cbd5e1', shade: '#334155', stroke: '#f8fafc', label: 'Arctic World' },
+  Alpine: { fill: '#78716c', shade: '#292524', stroke: '#e2e8f0', label: 'Alpine World' },
+  Tundra: { fill: '#94a3b8', shade: '#1e293b', stroke: '#cbd5e1', label: 'Tundra World' },
+  // Special / Rare / Constructed
+  Gaia: { fill: '#14b8a6', shade: '#134e4a', stroke: '#a7f3d0', label: 'Gaia World' },
+  Tomb: { fill: '#6b7280', shade: '#1f2937', stroke: '#a3e635', label: 'Tomb World' },
+  Relic: { fill: '#8b5cf6', shade: '#3b0764', stroke: '#ddd6fe', label: 'Relic World' },
+  Ecumenopolis: { fill: '#f59e0b', shade: '#451a03', stroke: '#fef08a', label: 'Ecumenopolis' },
+  // Uninhabitable
+  Molten: { fill: '#dc2626', shade: '#450a0a', stroke: '#facc15', label: 'Molten World' },
+  Toxic: { fill: '#84cc16', shade: '#365314', stroke: '#bef264', label: 'Toxic World' },
+  Barren: { fill: '#64748b', shade: '#1e293b', stroke: '#94a3b8', label: 'Barren World' },
+  BarrenCold: { fill: '#475569', shade: '#0f172a', stroke: '#94a3b8', label: 'Barren World (Cold)' },
+  Frozen: { fill: '#67e8f9', shade: '#164e63', stroke: '#cffafe', label: 'Frozen World' },
+  GasGiant: { fill: '#d97706', shade: '#7c2d12', stroke: '#fed7aa', label: 'Gas Giant' },
+  IceGiant: { fill: '#06b6d4', shade: '#164e63', stroke: '#a5f3fc', label: 'Ice Giant' },
+  Shattered: { fill: '#991b1b', shade: '#450a0a', stroke: '#fb923c', label: 'Shattered World' },
+};
+
+interface SystemCanvas3DProps {
+  galaxy: GalaxyData;
+  system: StarSystem;
+  selectedPlanetId: string | null;
+  showNationHalos: boolean;
+  onSelectPlanet: (planetId: string) => void;
+}
+
+interface Cam3D {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+}
+
+interface Proj3D {
+  sx: number;
+  sy: number;
+  scale: number;
+  depth: number;
+}
+
+const FOCAL = 920;
+const DEFAULT_PITCH = 0.88; // ~50 deg 3D orrery angle
+const DEFAULT_YAW = 0.35;
+
+function projectSys3D(
+  wx: number,
+  wy: number,
+  wz: number,
+  cam: Cam3D,
+  w: number,
+  h: number
+): Proj3D {
+  const cosY = Math.cos(cam.yaw);
+  const sinY = Math.sin(cam.yaw);
+  const rx = wx * cosY - wy * sinY;
+  const ry = wx * sinY + wy * cosY;
+
+  const cosP = Math.cos(cam.pitch);
+  const sinP = Math.sin(cam.pitch);
+  const ty = ry * cosP - wz * sinP;
+  const tz = ry * sinP + wz * cosP;
+
+  const persp = FOCAL / Math.max(180, FOCAL - tz);
+  return {
+    sx: w * 0.5 + rx * cam.zoom * persp,
+    sy: h * 0.5 + ty * cam.zoom * persp,
+    scale: cam.zoom * persp,
+    depth: tz,
+  };
+}
+
+function getPlanetOrbitParams(planet: Planet, idx: number, total: number, maxOrbitR: number) {
+  const orbitR = 64 + ((idx + 1) / (total + 0.35)) * (maxOrbitR - 64);
+  // Subtle realistic 3D orbital inclination (radians) & ascending node angle
+  const inclination = (((idx * 37) % 11) - 5) * 0.022;
+  const ascNode = planet.angle * 0.7 + idx * 1.1;
+  // Keplerian angular speed (inner orbits faster)
+  const omega = 0.42 / Math.pow(orbitR / 72, 1.35);
+  return { orbitR, inclination, ascNode, omega };
+}
+
+function orbitPos3D(orbitR: number, theta: number, inclination: number, ascNode: number) {
+  const x0 = Math.cos(theta) * orbitR;
+  const y0 = Math.sin(theta) * orbitR;
+  // Tilt around ascending node line
+  const cosN = Math.cos(ascNode);
+  const sinN = Math.sin(ascNode);
+  const u = x0 * cosN + y0 * sinN;
+  const v = -x0 * sinN + y0 * cosN;
+  const vt = v * Math.cos(inclination);
+  const z = v * Math.sin(inclination);
+  return {
+    x: u * cosN - vt * sinN,
+    y: u * sinN + vt * cosN,
+    z,
+  };
+}
+
+export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
+  galaxy,
+  system,
+  selectedPlanetId,
+  showNationHalos,
+  onSelectPlanet,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [size, setSize] = useState({ width: 560, height: 520 });
+  const [cam, setCam] = useState<Cam3D>({
+    yaw: DEFAULT_YAW,
+    pitch: DEFAULT_PITCH,
+    zoom: 1.0,
+  });
+  const [animateOrbits, setAnimateOrbits] = useState(true);
+
+  const camRef = useRef(cam);
+  camRef.current = cam;
+
+  const simTimeRef = useRef(0);
+  const hitTargetsRef = useRef<{ planetId: string; sx: number; sy: number; r: number }[]>([]);
+
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    startYaw: number;
+    startPitch: number;
+  }>({ active: false, moved: false, startX: 0, startY: 0, startYaw: DEFAULT_YAW, startPitch: DEFAULT_PITCH });
+
+  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+    active: false,
+    startDist: 1,
+    startZoom: 1,
+  });
+
+  // Static decorative backdrop stars
+  const bgStarsRef = useRef<{ x: number; y: number; r: number; a: number }[]>([]);
+  if (bgStarsRef.current.length === 0) {
+    let s = 9001;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+    const arr: { x: number; y: number; r: number; a: number }[] = [];
+    for (let i = 0; i < 160; i++) {
+      arr.push({ x: rand(), y: rand(), r: rand() * 1.2 + 0.3, a: rand() * 0.55 + 0.15 });
+    }
+    bgStarsRef.current = arr;
+  }
+
+  // Observe container size
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          setSize({ width: Math.floor(width), height: Math.floor(height) });
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Animation + 3D Render Loop
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const renderFrame = (ts: number) => {
+      const dtSec = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      if (animateOrbits) {
+        simTimeRef.current += dtSec;
+      }
+
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const dpr = window.devicePixelRatio || 1;
+          const W = size.width;
+          const H = size.height;
+          if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const c = camRef.current;
+          const t = simTimeRef.current;
+          const maxOrbitR = Math.min(W, H) * 0.44;
+          const meta = SPECTRAL_META[system.spectralClass];
+          const proj = (x: number, y: number, z: number) => projectSys3D(x, y, z, c, W, H);
+
+          // 1. Deep-space backdrop
+          ctx.fillStyle = '#050814';
+          ctx.fillRect(0, 0, W, H);
+
+          for (const st of bgStarsRef.current) {
+            const px = ((st.x * W + c.yaw * 110) % W + W) % W;
+            const py = ((st.y * H + c.pitch * 80) % H + H) % H;
+            ctx.fillStyle = `rgba(200, 222, 255, ${st.a})`;
+            ctx.beginPath();
+            ctx.arc(px, py, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 2. Soft 3D Habitable Zone Ring on ecliptic plane
+          const habPlanets = system.planets
+            .map((p, idx) => ({ p, idx }))
+            .filter((x) => x.p.habitability >= 45);
+          if (habPlanets.length > 0) {
+            const firstR = getPlanetOrbitParams(
+              habPlanets[0].p,
+              habPlanets[0].idx,
+              system.planets.length,
+              maxOrbitR
+            ).orbitR;
+            const lastR = getPlanetOrbitParams(
+              habPlanets[habPlanets.length - 1].p,
+              habPlanets[habPlanets.length - 1].idx,
+              system.planets.length,
+              maxOrbitR
+            ).orbitR;
+            const midR = (firstR + lastR) * 0.5;
+            const bandW = Math.max(24, lastR - firstR + 28);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.11)';
+            ctx.lineWidth = bandW * c.zoom * Math.max(0.35, Math.cos(c.pitch));
+            ctx.beginPath();
+            for (let i = 0; i <= 64; i++) {
+              const a = (i / 64) * Math.PI * 2;
+              const pt = proj(Math.cos(a) * midR, Math.sin(a) * midR, 0);
+              if (i === 0) ctx.moveTo(pt.sx, pt.sy);
+              else ctx.lineTo(pt.sx, pt.sy);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 3. 3D Inclined Orbital Paths
+          const planetStates = system.planets.map((p, idx) => {
+            const params = getPlanetOrbitParams(p, idx, system.planets.length, maxOrbitR);
+            const theta = p.angle + t * params.omega;
+            const pos3 = orbitPos3D(params.orbitR, theta, params.inclination, params.ascNode);
+            const projP = proj(pos3.x, pos3.y, pos3.z);
+            const isSel = selectedPlanetId === p.id;
+
+            // Draw full 3D orbit ring
+            ctx.strokeStyle = isSel
+              ? 'rgba(76, 201, 240, 0.65)'
+              : p.habitability >= 50
+              ? 'rgba(52, 211, 153, 0.28)'
+              : 'rgba(148, 179, 232, 0.18)';
+            ctx.lineWidth = isSel ? 1.5 : 1;
+            ctx.setLineDash(p.habitability >= 50 || isSel ? [] : [4, 5]);
+            ctx.beginPath();
+            const steps = 60;
+            for (let s = 0; s <= steps; s++) {
+              const a = (s / steps) * Math.PI * 2;
+              const op = orbitPos3D(params.orbitR, a, params.inclination, params.ascNode);
+              const pp = proj(op.x, op.y, op.z);
+              if (s === 0) ctx.moveTo(pp.sx, pp.sy);
+              else ctx.lineTo(pp.sx, pp.sy);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            return { planet: p, idx, params, pos3, projP, isSel };
+          });
+
+          // 4. Build depth-sorted 3D drawables (Central Star + Planets + Moons + Orbital Stations)
+          type DrawItem = { depth: number; draw: () => void };
+          const drawables: DrawItem[] = [];
+          const starProj = proj(0, 0, 0);
+
+          // Central Star
+          drawables.push({
+            depth: starProj.depth,
+            draw: () => {
+              const sr = Math.max(12, 22 * starProj.scale);
+              // Outer corona glow
+              const glow = ctx.createRadialGradient(
+                starProj.sx,
+                starProj.sy,
+                sr * 0.25,
+                starProj.sx,
+                starProj.sy,
+                sr * 3.0
+              );
+              glow.addColorStop(0, meta.color);
+              glow.addColorStop(0.35, `${meta.glow}88`);
+              glow.addColorStop(1, `${meta.glow}00`);
+              ctx.fillStyle = glow;
+              ctx.beginPath();
+              ctx.arc(starProj.sx, starProj.sy, sr * 3.0, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (system.spectralClass === 'BlackHole') {
+                // Glowing 3D accretion disk
+                ctx.save();
+                ctx.translate(starProj.sx, starProj.sy);
+                ctx.scale(1, Math.max(0.24, Math.cos(c.pitch)));
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 4.5 * starProj.scale;
+                ctx.beginPath();
+                ctx.arc(0, 0, sr * 1.45, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.fillStyle = '#03020a';
+                ctx.strokeStyle = '#e9d5ff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(starProj.sx, starProj.sy, sr * 0.85, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              } else {
+                // Polar pulsar jets for Neutron Stars
+                if (system.spectralClass === 'Neutron') {
+                  const jTop = proj(0, 0, 68);
+                  const jBot = proj(0, 0, -68);
+                  ctx.strokeStyle = 'rgba(103, 232, 249, 0.7)';
+                  ctx.lineWidth = 3 * starProj.scale;
+                  ctx.beginPath();
+                  ctx.moveTo(jBot.sx, jBot.sy);
+                  ctx.lineTo(jTop.sx, jTop.sy);
+                  ctx.stroke();
+                }
+
+                // Star photosphere with bright hot center
+                const bodyGrad = ctx.createRadialGradient(
+                  starProj.sx - sr * 0.25,
+                  starProj.sy - sr * 0.25,
+                  sr * 0.1,
+                  starProj.sx,
+                  starProj.sy,
+                  sr
+                );
+                bodyGrad.addColorStop(0, '#ffffff');
+                bodyGrad.addColorStop(0.45, meta.color);
+                bodyGrad.addColorStop(1, meta.glow);
+                ctx.fillStyle = bodyGrad;
+                ctx.beginPath();
+                ctx.arc(starProj.sx, starProj.sy, sr, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            },
+          });
+
+          const hits: { planetId: string; sx: number; sy: number; r: number }[] = [];
+
+          // Planets & Moons
+          for (const st of planetStates) {
+            const { planet: p, pos3, projP, isSel } = st;
+            const baseR = 5.2 + Math.min(13.5, (p.size / 36) * 12.5);
+            const pr = Math.max(4, baseR * projP.scale);
+            const palette = PLANET_BIOME_PALETTE[p.biome] ?? PLANET_BIOME_PALETTE.Barren;
+            const colEmp = p.colonyEmpireId
+              ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
+              : null;
+
+            hits.push({ planetId: p.id, sx: projP.sx, sy: projP.sy, r: Math.max(14, pr + 8) });
+
+            // Add each moon as its own depth-sorted 3D body around the planet!
+            p.moons.forEach((m, mi) => {
+              const mDist = (baseR + 10 + mi * 5.5) * 1.05;
+              const mTheta = t * (1.45 - mi * 0.18) + mi * 2.1 + p.angle;
+              const mInc = 0.28 * (mi % 2 === 0 ? 1 : -1);
+              const mx = pos3.x + Math.cos(mTheta) * mDist;
+              const my = pos3.y + Math.sin(mTheta) * mDist * Math.cos(mInc);
+              const mz = pos3.z + Math.sin(mTheta) * mDist * Math.sin(mInc);
+              const mp = proj(mx, my, mz);
+              drawables.push({
+                depth: mp.depth,
+                draw: () => {
+                  const mr = Math.max(1.8, 2.3 * mp.scale);
+                  ctx.fillStyle = m.biome === 'Ice' ? '#bae6fd' : m.biome === 'Volcanic' ? '#fb923c' : '#cbd5e1';
+                  ctx.beginPath();
+                  ctx.arc(mp.sx, mp.sy, mr, 0, Math.PI * 2);
+                  ctx.fill();
+                },
+              });
+            });
+
+            // Planet sphere + 3D back/front ring wrapping + star-facing lighting
+            drawables.push({
+              depth: projP.depth,
+              draw: () => {
+                // Subtle ecliptic drop-stem if inclined above/below plane
+                const planeP = proj(pos3.x, pos3.y, 0);
+                if (c.pitch > 0.2 && Math.abs(projP.sy - planeP.sy) > 3) {
+                  ctx.strokeStyle = 'rgba(148, 179, 232, 0.2)';
+                  ctx.lineWidth = 0.8;
+                  ctx.beginPath();
+                  ctx.moveTo(planeP.sx, planeP.sy);
+                  ctx.lineTo(projP.sx, projP.sy);
+                  ctx.stroke();
+                }
+
+                const drawRingHalf = (front: boolean) => {
+                  if (!p.hasRings) return;
+                  ctx.save();
+                  ctx.translate(projP.sx, projP.sy);
+                  ctx.rotate(-0.26);
+                  ctx.strokeStyle =
+                    p.biome === 'IceGiant'
+                      ? 'rgba(165, 243, 252, 0.52)'
+                      : 'rgba(253, 230, 138, 0.5)';
+                  ctx.lineWidth = Math.max(1.6, pr * 0.26);
+                  ctx.beginPath();
+                  ctx.ellipse(
+                    0,
+                    0,
+                    pr * 1.95,
+                    Math.max(2, pr * 0.62 * Math.max(0.28, Math.sin(c.pitch))),
+                    0,
+                    front ? 0 : Math.PI,
+                    front ? Math.PI : Math.PI * 2
+                  );
+                  ctx.stroke();
+                  ctx.restore();
+                };
+
+                // Back half of 3D planetary rings (behind planet)
+                drawRingHalf(false);
+
+                // Selection reticle & optional Nation Colony Halo
+                if (showNationHalos && colEmp) {
+                  ctx.strokeStyle = colEmp.color;
+                  ctx.lineWidth = 1.8;
+                  ctx.beginPath();
+                  ctx.arc(projP.sx, projP.sy, pr + 5, 0, Math.PI * 2);
+                  ctx.stroke();
+                }
+
+                if (isSel) {
+                  ctx.strokeStyle = '#4cc9f0';
+                  ctx.lineWidth = 1.8;
+                  ctx.setLineDash([3, 3]);
+                  ctx.beginPath();
+                  ctx.arc(projP.sx, projP.sy, pr + 8.5, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                }
+
+                // 3D Star-Lit Sphere Shading (lit side faces the central star!)
+                const lx = starProj.sx - projP.sx;
+                const ly = starProj.sy - projP.sy;
+                const llen = Math.hypot(lx, ly) || 1;
+                const hlX = projP.sx + (lx / llen) * pr * 0.36;
+                const hlY = projP.sy + (ly / llen) * pr * 0.36;
+
+                const sphereGrad = ctx.createRadialGradient(hlX, hlY, pr * 0.12, projP.sx, projP.sy, pr);
+                sphereGrad.addColorStop(0, palette.stroke);
+                sphereGrad.addColorStop(0.5, palette.fill);
+                sphereGrad.addColorStop(1, palette.shade);
+
+                ctx.fillStyle = sphereGrad;
+                ctx.beginPath();
+                ctx.arc(projP.sx, projP.sy, pr, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Ecumenopolis glowing city-lights lattice (shines across the whole globe!)
+                if (p.biome === 'Ecumenopolis') {
+                  ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+                  ctx.lineWidth = 1;
+                  ctx.setLineDash([2, 2]);
+                  ctx.beginPath();
+                  ctx.arc(projP.sx, projP.sy, pr * 0.62, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                  ctx.fillStyle = '#fef9c3';
+                  ctx.beginPath();
+                  ctx.arc(projP.sx, projP.sy, Math.max(1.5, pr * 0.2), 0, Math.PI * 2);
+                  ctx.fill();
+                }
+
+                // Front half of 3D planetary rings (wrapping in front of planet!)
+                drawRingHalf(true);
+
+                // Planet Name Label
+                ctx.font = `${isSel ? '700 ' : '500 '}10px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
+                ctx.fillText(p.name, projP.sx, projP.sy + pr + 6);
+              },
+            });
+          }
+
+          // Orbital Space Stations
+          system.stations.forEach((st, si) => {
+            const sr = Math.min(maxOrbitR * 0.9, 82 + si * 34);
+            const theta = st.angle + t * 0.25;
+            const pos3 = orbitPos3D(sr, theta, 0.18 * (si % 2 === 0 ? 1 : -1), si * 1.3);
+            const sp = proj(pos3.x, pos3.y, pos3.z);
+            drawables.push({
+              depth: sp.depth,
+              draw: () => {
+                ctx.save();
+                ctx.translate(sp.sx, sp.sy);
+                ctx.rotate(Math.PI / 4);
+                ctx.fillStyle = '#f59e0b';
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.fillRect(-4.5, -4.5, 9, 9);
+                ctx.strokeRect(-4.5, -4.5, 9, 9);
+                ctx.restore();
+
+                ctx.font = '600 9px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillStyle = '#fde68a';
+                ctx.fillText(st.type, sp.sx, sp.sy - 8);
+              },
+            });
+          });
+
+          // Painter's algorithm: draw farthest depth first, closest last!
+          drawables.sort((a, b) => a.depth - b.depth);
+          for (const d of drawables) d.draw();
+
+          hitTargetsRef.current = hits;
+        }
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [galaxy, system, selectedPlanetId, showNationHalos, size, animateOrbits]);
+
+  // Pointer / Touch Interactions
+  const pickPlanetAt = (sx: number, sy: number) => {
+    let best: { planetId: string; d2: number } | null = null;
+    for (const h of hitTargetsRef.current) {
+      const d2 = (h.sx - sx) ** 2 + (h.sy - sy) ** 2;
+      if (d2 <= h.r * h.r && (!best || d2 < best.d2)) {
+        best = { planetId: h.planetId, d2 };
+      }
+    }
+    if (best) onSelectPlanet(best.planetId);
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    setCam((prev) => ({
+      ...prev,
+      zoom: Math.max(0.55, Math.min(2.6, prev.zoom * factor)),
+    }));
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      startYaw: camRef.current.yaw,
+      startPitch: camRef.current.pitch,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
+    setCam((prev) => ({
+      ...prev,
+      yaw: dragRef.current.startYaw + dx * 0.008,
+      pitch: Math.max(0, Math.min(1.32, dragRef.current.startPitch + dy * 0.007)),
+    }));
+  };
+
+  const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const moved = dragRef.current.moved;
+    dragRef.current.active = false;
+    if (!moved) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      pickPlanetAt(e.clientX - rect.left, e.clientY - rect.top);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      pinchRef.current.active = false;
+      dragRef.current = {
+        active: true,
+        moved: false,
+        startX: t.clientX,
+        startY: t.clientY,
+        startYaw: camRef.current.yaw,
+        startPitch: camRef.current.pitch,
+      };
+    } else if (e.touches.length >= 2) {
+      dragRef.current.active = false;
+      const dist = Math.max(
+        10,
+        Math.hypot(
+          e.touches[1].clientX - e.touches[0].clientX,
+          e.touches[1].clientY - e.touches[0].clientY
+        )
+      );
+      pinchRef.current = { active: true, startDist: dist, startZoom: camRef.current.zoom };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (dragRef.current.active && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - dragRef.current.startX;
+      const dy = t.clientY - dragRef.current.startY;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) dragRef.current.moved = true;
+      setCam((prev) => ({
+        ...prev,
+        yaw: dragRef.current.startYaw + dx * 0.009,
+        pitch: Math.max(0, Math.min(1.32, dragRef.current.startPitch + dy * 0.008)),
+      }));
+    } else if (pinchRef.current.active && e.touches.length >= 2) {
+      const dist = Math.max(
+        10,
+        Math.hypot(
+          e.touches[1].clientX - e.touches[0].clientX,
+          e.touches[1].clientY - e.touches[0].clientY
+        )
+      );
+      const nextZoom = Math.max(
+        0.55,
+        Math.min(2.6, pinchRef.current.startZoom * (dist / pinchRef.current.startDist))
+      );
+      setCam((prev) => ({ ...prev, zoom: nextZoom }));
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 0) {
+      if (dragRef.current.active && !dragRef.current.moved && e.changedTouches[0]) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        pickPlanetAt(
+          e.changedTouches[0].clientX - rect.left,
+          e.changedTouches[0].clientY - rect.top
+        );
+      }
+      dragRef.current.active = false;
+      pinchRef.current.active = false;
+    }
+  };
+
+  const is3D = cam.pitch > 0.1;
+
+  return (
+    <div ref={containerRef} className="system-canvas-wrap">
+      <canvas
+        ref={canvasRef}
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={() => {
+          dragRef.current.active = false;
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        style={{
+          display: 'block',
+          width: '100%',
+          height: '100%',
+          touchAction: 'none',
+          cursor: dragRef.current.active ? 'grabbing' : 'grab',
+        }}
+      />
+
+      {/* Top-left 3D Hint Pill */}
+      <div className="hud-top-left" style={{ top: 8, left: 8 }}>
+        <div className="hud-pill" style={{ fontSize: 10, padding: '4px 8px' }}>
+          <span>Drag to 3D orbit · Click planet to inspect</span>
+        </div>
+      </div>
+
+      {/* Floating 3D / Orbit Motion / Zoom Controls */}
+      <div className="canvas-zoom-controls" style={{ top: 8, right: 8 }}>
+        <button
+          className={`btn btn-icon ${is3D ? 'btn-active' : ''}`}
+          style={{ fontSize: 11, fontWeight: 700 }}
+          title={is3D ? 'Switch to Top-Down 2D' : 'Switch to 3D Perspective'}
+          onClick={() =>
+            setCam((prev) => ({
+              ...prev,
+              pitch: prev.pitch > 0.1 ? 0 : DEFAULT_PITCH,
+            }))
+          }
+        >
+          {is3D ? '3D' : '2D'}
+        </button>
+        <button
+          className={`btn btn-icon ${animateOrbits ? 'btn-active' : ''}`}
+          style={{ fontSize: 11 }}
+          title={animateOrbits ? 'Pause Planetary Orbits' : 'Resume Planetary Orbits'}
+          onClick={() => setAnimateOrbits((v) => !v)}
+        >
+          {animateOrbits ? '⏸' : '▶'}
+        </button>
+        <button
+          className="btn btn-icon"
+          title="Zoom In"
+          onClick={() => setCam((prev) => ({ ...prev, zoom: Math.min(2.6, prev.zoom * 1.25) }))}
+        >
+          +
+        </button>
+        <button
+          className="btn btn-icon"
+          title="Zoom Out"
+          onClick={() => setCam((prev) => ({ ...prev, zoom: Math.max(0.55, prev.zoom / 1.25) }))}
+        >
+          −
+        </button>
+      </div>
+    </div>
+  );
+};
