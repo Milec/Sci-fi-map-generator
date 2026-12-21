@@ -353,20 +353,54 @@ export interface LayerVisibility {
   battles: boolean;
 }
 
-export const DEFAULT_LAYERS: LayerVisibility = {
-  nebulae: true,
-  gravityVectors: false,
-  quadrants: true,
-  superSectors: true,
-  sectors: true,
-  subSectors: true,
-  empires: true,
-  hyperlanes: true,
-  stars: true,
-  regionLabels: true,
-  starLabels: true,
-  battles: true,
+export type MapMode = 'political' | 'hierarchy' | 'space';
+
+export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
+  political: {
+    nebulae: true,
+    gravityVectors: false,
+    quadrants: false,
+    superSectors: false,
+    sectors: false,
+    subSectors: false,
+    empires: true,
+    hyperlanes: true,
+    stars: true,
+    regionLabels: true,
+    starLabels: true,
+    battles: false,
+  },
+  hierarchy: {
+    nebulae: true,
+    gravityVectors: false,
+    quadrants: true,
+    superSectors: true,
+    sectors: true,
+    subSectors: true,
+    empires: false,
+    hyperlanes: false,
+    stars: true,
+    regionLabels: true,
+    starLabels: true,
+    battles: false,
+  },
+  space: {
+    nebulae: true,
+    gravityVectors: true,
+    quadrants: false,
+    superSectors: false,
+    sectors: false,
+    subSectors: false,
+    empires: false,
+    hyperlanes: true,
+    stars: true,
+    regionLabels: false,
+    starLabels: false,
+    battles: false,
+  },
 };
+
+export const DEFAULT_LAYERS: LayerVisibility = MAP_MODE_LAYERS.political;
 
 export type EditorTool = 'select' | 'paint-empire' | 'hyperlane';
 

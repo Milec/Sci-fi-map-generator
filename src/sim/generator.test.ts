@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
 import { computeEmpireBorders } from '../render/empireBorders';
-import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
 
@@ -112,14 +112,17 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
 
   it('exports valid layered SVG markup', () => {
     const g = generateGalaxy(DEFAULT_GALAXY_CONFIG);
-    const svg = buildGalaxySVG(g, DEFAULT_LAYERS, g.currentYear);
-    expect(svg).toContain('<svg ');
-    expect(svg).toContain('id="quadrants"');
-    expect(svg).toContain('id="super-sectors"');
-    expect(svg).toContain('id="sectors"');
-    expect(svg).toContain('id="sub-sectors"');
-    expect(svg).toContain('id="stars"');
-    expect(svg).toContain('</svg>');
+    const svgPolitical = buildGalaxySVG(g, DEFAULT_LAYERS, g.currentYear);
+    expect(svgPolitical).toContain('<svg ');
+    expect(svgPolitical).toContain('id="empires"');
+    expect(svgPolitical).toContain('id="stars"');
+    expect(svgPolitical).toContain('</svg>');
+
+    const svgHierarchy = buildGalaxySVG(g, MAP_MODE_LAYERS.hierarchy, g.currentYear);
+    expect(svgHierarchy).toContain('id="quadrants"');
+    expect(svgHierarchy).toContain('id="super-sectors"');
+    expect(svgHierarchy).toContain('id="sectors"');
+    expect(svgHierarchy).toContain('id="sub-sectors"');
   });
 
   it('propagates continuous organic empire borders that push naturally against rivals', () => {

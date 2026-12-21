@@ -35,11 +35,13 @@ import { generateRandomSeed } from './sim/prng';
 import {
   DEFAULT_GALAXY_CONFIG,
   DEFAULT_LAYERS,
+  MAP_MODE_LAYERS,
   type EditorTool,
   type GalaxyConfig,
   type GalaxyData,
   type HistoryEvent,
   type LayerVisibility,
+  type MapMode,
   type SelectionTarget,
 } from './types/galaxy';
 
@@ -47,6 +49,7 @@ export function App() {
   const [config, setConfig] = useState<GalaxyConfig>(DEFAULT_GALAXY_CONFIG);
   const [galaxy, setGalaxy] = useState<GalaxyData>(() => generateGalaxy(DEFAULT_GALAXY_CONFIG));
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
+  const [mapMode, setMapMode] = useState<MapMode | 'custom'>('political');
   const [selection, setSelection] = useState<SelectionTarget>(null);
   const [tool, setTool] = useState<EditorTool>('select');
   const [paintEmpireId, setPaintEmpireId] = useState<string | null>(null);
@@ -146,7 +149,13 @@ export function App() {
   }, [galaxy, selection]);
 
   const handleToggleLayer = (key: keyof LayerVisibility) => {
+    setMapMode('custom');
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSelectMapMode = (mode: MapMode) => {
+    setMapMode(mode);
+    setLayers({ ...MAP_MODE_LAYERS[mode] });
   };
 
   const handleSelectAndFocus = (target: SelectionTarget) => {
@@ -558,10 +567,12 @@ export function App() {
             galaxy={galaxy}
             displayYear={displayYear}
             layers={layers}
+            mapMode={mapMode}
             selection={selection}
             tool={tool}
             paintEmpireId={paintEmpireId}
             formationFrameIndex={formationFrameIndex}
+            onSelectMapMode={handleSelectMapMode}
             onSelect={setSelection}
             onOpenSystem={(sid) => setOpenSystemId(sid)}
             onPaintSystem={handlePaintSystem}
