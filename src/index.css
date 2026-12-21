@@ -415,12 +415,13 @@ body,
 }
 
 /* Chronicle Drawer */
-.chronicle-drawer {
+.chronicle-drawer,
+.nations-drawer {
   position: absolute;
   left: 12px;
   right: 12px;
   bottom: 66px;
-  height: 260px;
+  height: 280px;
   background: rgba(9, 13, 25, 0.96);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
@@ -429,6 +430,67 @@ body,
   flex-direction: column;
   z-index: 18;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.nations-drawer {
+  height: min(440px, 62vh);
+}
+
+.nations-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.nations-list {
+  width: 265px;
+  min-width: 240px;
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nation-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(19, 27, 48, 0.48);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.nation-row:hover {
+  background: rgba(29, 41, 72, 0.72);
+  border-color: var(--border-subtle);
+}
+
+.nation-row.selected {
+  background: rgba(76, 201, 240, 0.16);
+  border-color: var(--accent);
+}
+
+.nations-dossier {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nation-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .chronicle-header {
@@ -901,15 +963,32 @@ body,
     display: none;
   }
 
-  /* Chronicle Drawer takes full mobile sheet height */
-  .chronicle-drawer {
+  /* Chronicle & Nations Drawers take full mobile sheet height */
+  .chronicle-drawer,
+  .nations-drawer {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-    height: min(76dvh, 600px);
+    height: min(78dvh, 640px);
     border-radius: 14px 14px 0 0;
     z-index: 47;
+  }
+
+  .nations-body {
+    flex-direction: column;
+  }
+
+  .nations-list {
+    width: 100%;
+    min-width: 0;
+    max-height: 155px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .nation-stat-grid {
+    grid-template-columns: 1fr 1fr;
   }
 
   .chronicle-header {

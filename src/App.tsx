@@ -4,6 +4,7 @@ import {
   Compass,
   Download,
   FileCode2,
+  Flag,
   Image as ImageIcon,
   Info,
   Maximize2,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import { LeftSidebar } from './components/LeftSidebar';
+import { NationsDrawer } from './components/NationsDrawer';
 import { RightInspector } from './components/RightInspector';
 import { SystemModal } from './components/SystemModal';
 import {
@@ -54,6 +56,7 @@ export function App() {
   const [displayYear, setDisplayYear] = useState<number>(galaxy.currentYear);
   const [isPlayingHistory, setIsPlayingHistory] = useState(false);
   const [showChronicle, setShowChronicle] = useState(false);
+  const [showNations, setShowNations] = useState(false);
 
   // Gravity formation replay state
   const [formationFrameIndex, setFormationFrameIndex] = useState<number | null>(null);
@@ -443,8 +446,21 @@ export function App() {
 
         <div className="top-group desktop-only">
           <button
+            className={`btn ${showNations ? 'btn-active' : ''}`}
+            onClick={() => {
+              setShowChronicle(false);
+              setShowNations((v) => !v);
+            }}
+          >
+            <Flag size={13} /> Nations ({galaxy.empires.length})
+          </button>
+
+          <button
             className={`btn ${showChronicle ? 'btn-active' : ''}`}
-            onClick={() => setShowChronicle((v) => !v)}
+            onClick={() => {
+              setShowNations(false);
+              setShowChronicle((v) => !v);
+            }}
           >
             <BookOpen size={13} /> Chronicle ({galaxy.events.length})
           </button>
@@ -553,7 +569,7 @@ export function App() {
           />
 
           {/* Mobile Quick Selection Pill */}
-          {selectionSummary && mobileSheet === 'map' && !showChronicle && (
+          {selectionSummary && mobileSheet === 'map' && !showChronicle && !showNations && (
             <div className="mobile-selection-pill">
               <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                 <span style={{ fontSize: 10, color: 'var(--accent)', textTransform: 'uppercase' }}>
@@ -585,6 +601,23 @@ export function App() {
                 Inspect
               </button>
             </div>
+          )}
+
+          {/* Nations Drawer */}
+          {showNations && (
+            <NationsDrawer
+              galaxy={galaxy}
+              displayYear={displayYear}
+              initialEmpireId={selection?.type === 'empire' ? selection.id : null}
+              onFocusSystem={(sid) => handleSelectAndFocus({ type: 'system', id: sid })}
+              onOpenSystem={(sid) => setOpenSystemId(sid)}
+              onJumpToEvent={handleJumpToEvent}
+              onRenameEmpire={(empId, name) =>
+                handleRenameEntity({ type: 'empire', id: empId }, name)
+              }
+              onChangeEmpireColor={handleChangeEmpireColor}
+              onClose={() => setShowNations(false)}
+            />
           )}
 
           {/* Chronicle Drawer */}
@@ -743,34 +776,48 @@ export function App() {
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           className={`mobile-nav-btn ${
-            mobileSheet === 'map' && !showChronicle ? 'active' : ''
+            mobileSheet === 'map' && !showChronicle && !showNations ? 'active' : ''
           }`}
           onClick={() => {
             setMobileSheet('map');
             setShowChronicle(false);
+            setShowNations(false);
           }}
         >
-          <Compass size={17} />
+          <Compass size={16} />
           <span>Map</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobileSheet === 'controls' ? 'active' : ''}`}
           onClick={() => {
             setShowChronicle(false);
+            setShowNations(false);
             setMobileSheet((prev) => (prev === 'controls' ? 'map' : 'controls'));
           }}
         >
-          <Sliders size={17} />
+          <Sliders size={16} />
           <span>Controls</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${showNations ? 'active' : ''}`}
+          onClick={() => {
+            setMobileSheet('map');
+            setShowChronicle(false);
+            setShowNations((v) => !v);
+          }}
+        >
+          <Flag size={16} />
+          <span>Nations</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobileSheet === 'inspector' ? 'active' : ''}`}
           onClick={() => {
             setShowChronicle(false);
+            setShowNations(false);
             setMobileSheet((prev) => (prev === 'inspector' ? 'map' : 'inspector'));
           }}
         >
-          <Info size={17} />
+          <Info size={16} />
           <span>Inspect</span>
           {selection && <span className="mobile-nav-dot" />}
         </button>
@@ -778,20 +825,22 @@ export function App() {
           className={`mobile-nav-btn ${showChronicle ? 'active' : ''}`}
           onClick={() => {
             setMobileSheet('map');
+            setShowNations(false);
             setShowChronicle((v) => !v);
           }}
         >
-          <BookOpen size={17} />
+          <BookOpen size={16} />
           <span>Chronicle</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobileSheet === 'export' ? 'active' : ''}`}
           onClick={() => {
             setShowChronicle(false);
+            setShowNations(false);
             setMobileSheet((prev) => (prev === 'export' ? 'map' : 'export'));
           }}
         >
-          <Download size={17} />
+          <Download size={16} />
           <span>Export</span>
         </button>
       </nav>

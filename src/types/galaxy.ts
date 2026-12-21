@@ -50,7 +50,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
 
 export interface FormationFrame {
   step: number;
-  positions: Float32Array; // [x0, y0, x1, y1, ...]
+  positions: Float32Array; // [x0, y0, z0, x1, y1, z1, ...]
 }
 
 export interface GravityFieldSample {
@@ -153,8 +153,10 @@ export interface StarSystem {
   name: string;
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   spectralClass: SpectralClass;
   luminosity: number;
   radius: number;

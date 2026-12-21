@@ -1,0 +1,456 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Crown,
+  Flag,
+  Globe2,
+  MapPin,
+  Orbit,
+  Search,
+  Shield,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  Empire,
+  EmpireStatus,
+  GalaxyData,
+  HistoryEvent,
+} from '../types/galaxy';
+
+interface NationsDrawerProps {
+  galaxy: GalaxyData;
+  displayYear: number;
+  initialEmpireId?: string | null;
+  onFocusSystem: (systemId: string) => void;
+  onOpenSystem: (systemId: string) => void;
+  onJumpToEvent: (event: HistoryEvent) => void;
+  onRenameEmpire: (empireId: string, name: string) => void;
+  onChangeEmpireColor: (empireId: string, color: string) => void;
+  onClose: () => void;
+}
+
+type SortKey = 'population' | 'systems' | 'age' | 'fleet';
+
+interface EnrichedNation {
+  empire: Empire;
+  ageYears: number;
+  systemCount: number;
+  colonizedWorlds: number;
+  populationBillions: number;
+  stationsCount: number;
+  capitalSystemName: string;
+  homeworldName: string;
+  quadrantNames: string[];
+  speciesName: string;
+}
+
+export const NationsDrawer: React.FC<NationsDrawerProps> = ({
+  galaxy,
+  displayYear,
+  initialEmpireId,
+  onFocusSystem,
+  onOpenSystem,
+  onJumpToEvent,
+  onRenameEmpire,
+  onChangeEmpireColor,
+  onClose,
+}) => {
+  const [statusFilter, setStatusFilter] = useState<EmpireStatus | 'All'>('All');
+  const [sortBy, setSortBy] = useState<SortKey>('population');
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialEmpireId ?? galaxy.empires[0]?.id ?? null
+  );
+
+  const nations: EnrichedNation[] = useMemo(() => {
+    const quadMap = new Map(galaxy.quadrants.map((q) => [q.id, q.name]));
+    const spMap = new Map(galaxy.species.map((s) => [s.id, s]));
+
+    return galaxy.empires.map((emp) => {
+      const owned = galaxy.systems.filter((s) => s.empireId === emp.id);
+      let populationBillions = 0;
+      let colonizedWorlds = 0;
+      let stationsCount = 0;
+      const quadSet = new Set<string>();
+
+      for (const sys of owned) {
+        const qn = quadMap.get(sys.quadrantId);
+        if (qn) quadSet.add(qn);
+        stationsCount += sys.stations.length;
+        for (const p of sys.planets) {
+          if (p.colonyEmpireId === emp.id || (p.isHomeworld && sys.empireId === emp.id)) {
+            colonizedWorlds++;
+            populationBillions += p.populationBillions;
+          }
+        }
+      }
+
+      const capSys = galaxy.systems.find((s) => s.id === emp.capitalSystemId);
+      const sp = spMap.get(emp.speciesId);
+      const homePlanet =
+        capSys?.planets.find((p) => p.id === sp?.homeworldPlanetId) ??
+        capSys?.planets.find((p) => p.isHomeworld) ??
+        capSys?.planets[0];
+
+      const endYear = emp.collapsedYear ?? Math.max(displayYear, galaxy.currentYear);
+      const ageYears = Math.max(0, endYear - emp.foundedYear);
+
+      return {
+        empire: emp,
+        ageYears,
+        systemCount: owned.length,
+        colonizedWorlds,
+        populationBillions: Number(populationBillions.toFixed(2)),
+        stationsCount,
+        capitalSystemName: capSys?.name ?? 'Unknown',
+        homeworldName: homePlanet?.name ?? 'Unknown',
+        quadrantNames: Array.from(quadSet),
+        speciesName: sp?.name ?? 'Unknown',
+      };
+    });
+  }, [galaxy, displayYear]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return nations
+      .filter((n) => (statusFilter === 'All' ? true : n.empire.status === statusFilter))
+      .filter(
+        (n) =>
+          !q ||
+          n.empire.name.toLowerCase().includes(q) ||
+          n.speciesName.toLowerCase().includes(q) ||
+          n.capitalSystemName.toLowerCase().includes(q) ||
+          n.empire.government.toLowerCase().includes(q)
+      )
+      .sort((a, b) => {
+        if (sortBy === 'population') return b.populationBillions - a.populationBillions;
+        if (sortBy === 'systems') return b.systemCount - a.systemCount;
+        if (sortBy === 'age') return b.ageYears - a.ageYears;
+        return b.empire.fleetPower - a.empire.fleetPower;
+      });
+  }, [nations, statusFilter, query, sortBy]);
+
+  const activeNation =
+    filtered.find((n) => n.empire.id === selectedId) ??
+    nations.find((n) => n.empire.id === selectedId) ??
+    filtered[0] ??
+    null;
+
+  const activeSpecies = activeNation
+    ? galaxy.species.find((s) => s.id === activeNation.empire.speciesId)
+    : null;
+
+  const activeEvents = useMemo(() => {
+    if (!activeNation) return [];
+    const eid = activeNation.empire.id;
+    return galaxy.events
+      .filter((ev) => ev.empireId === eid || ev.secondaryEmpireId === eid)
+      .slice()
+      .reverse();
+  }, [galaxy.events, activeNation]);
+
+  const eraLabel = (yr: number) => {
+    if (yr < 400) return 'Primordial Dawn';
+    if (yr < 900) return 'First Expansion Era';
+    if (yr < 1500) return 'Galactic Golden Age';
+    return 'Late Stellar Era';
+  };
+
+  return (
+    <div className="nations-drawer">
+      <div className="chronicle-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Flag size={15} color="var(--accent)" />
+          <strong style={{ fontSize: 13 }}>Galactic Nations & Civilizations</strong>
+          <span className="chip">{filtered.length} / {galaxy.empires.length}</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {(['All', 'Active', 'Fallen', 'Extinct'] as const).map((st) => (
+            <button
+              key={st}
+              className={`btn btn-sm ${statusFilter === st ? 'btn-active' : ''}`}
+              onClick={() => setStatusFilter(st)}
+            >
+              {st}
+            </button>
+          ))}
+
+          <select
+            className="select"
+            style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+          >
+            <option value="population">Sort: Population</option>
+            <option value="systems">Sort: Systems</option>
+            <option value="age">Sort: Formation Age</option>
+            <option value="fleet">Sort: Fleet Power</option>
+          </select>
+
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <Search
+              size={12}
+              style={{ position: 'absolute', left: 7, color: 'var(--text-muted)' }}
+            />
+            <input
+              className="input"
+              style={{ paddingLeft: 24, height: 24, width: 145, fontSize: 11 }}
+              placeholder="Search nations..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+
+          <button className="btn btn-sm btn-icon" onClick={onClose} title="Close Nations">
+            <X size={13} />
+          </button>
+        </div>
+      </div>
+
+      <div className="nations-body">
+        {/* Left: Nation List */}
+        <div className="nations-list">
+          {filtered.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', padding: 16, textAlign: 'center' }}>
+              No nations match the current filter.
+            </div>
+          ) : (
+            filtered.map((n) => {
+              const isSel = activeNation?.empire.id === n.empire.id;
+              return (
+                <div
+                  key={n.empire.id}
+                  className={`nation-row ${isSel ? 'selected' : ''}`}
+                  onClick={() => setSelectedId(n.empire.id)}
+                >
+                  <span className="color-dot" style={{ background: n.empire.color, width: 11, height: 11 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        color: '#fff',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {n.empire.name}
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                      {n.empire.government} · Yr {n.empire.foundedYear} ({n.ageYears} yr)
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', fontSize: 10, whiteSpace: 'nowrap' }}>
+                    <div style={{ color: 'var(--accent)', fontWeight: 700 }}>
+                      {n.populationBillions.toFixed(1)}B
+                    </div>
+                    <div style={{ color: 'var(--text-muted)' }}>{n.systemCount} sys</div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Right: Selected Nation Dossier */}
+        <div className="nations-dossier">
+          {!activeNation ? (
+            <div style={{ color: 'var(--text-muted)', padding: 20, textAlign: 'center' }}>
+              Select a nation to inspect its formation age, capital, population, diplomacy, and chronicle.
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="color"
+                  value={activeNation.empire.color}
+                  onChange={(e) => onChangeEmpireColor(activeNation.empire.id, e.target.value)}
+                  style={{ width: 28, height: 28, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                />
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 180, fontSize: 15, fontWeight: 700 }}
+                  value={activeNation.empire.name}
+                  onChange={(e) => onRenameEmpire(activeNation.empire.id, e.target.value)}
+                />
+                <span className="chip">{activeNation.empire.status}</span>
+                <span className="chip">{activeNation.empire.government}</span>
+              </div>
+
+              {/* Key Nation Stats Grid */}
+              <div className="nation-stat-grid">
+                <div className="stat-box">
+                  <div className="stat-label">Formation Age</div>
+                  <div className="stat-value" style={{ color: 'var(--accent)' }}>
+                    {activeNation.ageYears} yrs
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    Founded Yr {activeNation.empire.foundedYear} · {eraLabel(activeNation.empire.foundedYear)}
+                  </div>
+                </div>
+
+                <div className="stat-box">
+                  <div className="stat-label">Capital & Homeworld</div>
+                  <div className="stat-value" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Crown size={12} color="#fbbf24" />
+                    <span>{activeNation.capitalSystemName}</span>
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    World: {activeNation.homeworldName}
+                  </div>
+                </div>
+
+                <div className="stat-box">
+                  <div className="stat-label">Population</div>
+                  <div className="stat-value" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Users size={12} color="#34d399" />
+                    <span>{activeNation.populationBillions.toFixed(2)}B</span>
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    {activeNation.colonizedWorlds} worlds · {activeNation.systemCount} systems
+                  </div>
+                </div>
+
+                <div className="stat-box">
+                  <div className="stat-label">Military & Tech</div>
+                  <div className="stat-value">
+                    Fleet {activeNation.empire.fleetPower} · Tier {activeNation.empire.techLevel}
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    {activeNation.stationsCount} orbital installations
+                  </div>
+                </div>
+              </div>
+
+              {/* Capital Quick Actions */}
+              {activeNation.empire.capitalSystemId && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      onFocusSystem(activeNation.empire.capitalSystemId);
+                      onClose();
+                    }}
+                  >
+                    <MapPin size={12} /> Fly to Capital ({activeNation.capitalSystemName})
+                  </button>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      onOpenSystem(activeNation.empire.capitalSystemId);
+                    }}
+                  >
+                    <Orbit size={12} /> Open Capital System View
+                  </button>
+                </div>
+              )}
+
+              {/* Species, Ethics & Territory */}
+              <div className="section-card" style={{ gap: 6 }}>
+                <div className="section-title">
+                  <span>Species, Ethics & Reach</span>
+                  <Globe2 size={12} />
+                </div>
+                {activeSpecies && (
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                    <strong>{activeSpecies.name}</strong> ({activeSpecies.archetype}) · Sapient Yr{' '}
+                    {activeSpecies.emergedYear} · FTL Yr {activeSpecies.ftlYear ?? '—'} · Traits:{' '}
+                    {activeSpecies.traits.join(', ')}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {activeNation.empire.ethics.map((et) => (
+                    <span key={et} className="chip">
+                      {et}
+                    </span>
+                  ))}
+                  {activeNation.quadrantNames.map((qn) => (
+                    <span key={qn} className="chip" style={{ color: '#bae6fd' }}>
+                      {qn}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Diplomacy */}
+              <div className="section-card" style={{ gap: 6 }}>
+                <div className="section-title">
+                  <span>Diplomacy</span>
+                  <Shield size={12} />
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 11 }}>
+                  <strong style={{ color: '#6ee7b7' }}>Allies:</strong>
+                  {activeNation.empire.allies.length === 0 ? (
+                    <span style={{ color: 'var(--text-muted)' }}>None</span>
+                  ) : (
+                    activeNation.empire.allies.map((aid) => {
+                      const ally = galaxy.empires.find((e) => e.id === aid);
+                      if (!ally) return null;
+                      return (
+                        <button
+                          key={aid}
+                          className="btn btn-sm"
+                          onClick={() => setSelectedId(aid)}
+                        >
+                          <span className="color-dot" style={{ background: ally.color }} />
+                          {ally.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 11 }}>
+                  <strong style={{ color: '#fca5a5' }}>Rivals:</strong>
+                  {activeNation.empire.rivals.length === 0 ? (
+                    <span style={{ color: 'var(--text-muted)' }}>None</span>
+                  ) : (
+                    activeNation.empire.rivals.map((rid) => {
+                      const rival = galaxy.empires.find((e) => e.id === rid);
+                      if (!rival) return null;
+                      return (
+                        <button
+                          key={rid}
+                          className="btn btn-sm"
+                          onClick={() => setSelectedId(rid)}
+                        >
+                          <span className="color-dot" style={{ background: rival.color }} />
+                          {rival.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Nation Chronicle */}
+              {activeEvents.length > 0 && (
+                <div className="section-card" style={{ gap: 5 }}>
+                  <div className="section-title">
+                    <span>Nation Chronicle ({activeEvents.length})</span>
+                  </div>
+                  {activeEvents.slice(0, 12).map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="event-row"
+                      onClick={() => {
+                        onJumpToEvent(ev);
+                        onClose();
+                      }}
+                    >
+                      <span className="event-year">Yr {ev.year}</span>
+                      <div style={{ flex: 1 }}>
+                        <strong style={{ color: '#fff' }}>{ev.title}</strong>{' '}
+                        <span style={{ color: 'var(--text-secondary)' }}>— {ev.description}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

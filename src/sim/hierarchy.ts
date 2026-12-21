@@ -11,6 +11,7 @@ import {
   generateSectorName,
   generateSubSectorName,
   generateSuperSectorName,
+  hashString,
   PRNG,
 } from './prng';
 
@@ -114,17 +115,98 @@ export function pointInPolygon(pt: Vec2, poly: Vec2[]): boolean {
 }
 
 /**
- * Generates a convex wedge polygon for quadrant qIndex in [0..3].
- * Q0: [-PI, -PI/2] (NW), Q1: [-PI/2, 0] (NE), Q2: [0, PI/2] (SE), Q3: [PI/2, PI] (SW)
+ * Transforms a rigid convex polygon into an organic, flowing boundary by
+ * subdividing each edge and applying deterministic perpendicular wave displacement.
+ * Uses canonical sorted endpoints so sibling polygons sharing an edge interlock cleanly.
+ */
+function organicizePolygon(poly: Vec2[], seedSalt: number, amplitude: number, radius: number): Vec2[] {
+  if (poly.length < 3 || amplitude <= 0) return poly;
+  const out: Vec2[] = [];
+  const subSteps = 4;
+
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    out.push(a);
+
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 18) continue;
+
+    // Keep outer galactic rim smooth (don't jagged-displace rim arc)
+    const rA = Math.hypot(a.x, a.y);
+    const rB = Math.hypot(b.x, b.y);
+    const isOuterRim = rA > radius * 0.94 && rB > radius * 0.94;
+    if (isOuterRim) continue;
+
+    // Canonical edge direction so both sides of a shared border compute identical points
+    const axq = Math.round(a.x * 2);
+    const ayq = Math.round(a.y * 2);
+    const bxq = Math.round(b.x * 2);
+    const byq = Math.round(b.y * 2);
+    const forward = axq < bxq || (axq === bxq && ayq <= byq);
+
+    const p0 = forward ? a : b;
+    const p1 = forward ? b : a;
+    const key = `${Math.round(p0.x * 2)},${Math.round(p0.y * 2)}:${Math.round(p1.x * 2)},${Math.round(p1.y * 2)}:${seedSalt}`;
+    const h = hashString(key);
+    const phase1 = ((h & 0xffff) / 65535) * Math.PI * 2;
+    const phase2 = (((h >>> 16) & 0xffff) / 65535) * Math.PI * 2;
+
+    const nx = -(p1.y - p0.y) / len;
+    const ny = (p1.x - p0.x) / len;
+    const amp = Math.min(amplitude, len * 0.16);
+
+    for (let s = 1; s < subSteps; s++) {
+      const tEdge = s / subSteps;
+      const tCanon = forward ? tEdge : 1 - tEdge;
+      // Smooth envelope pinned to 0 at endpoints so corners stay watertight
+      const env = Math.sin(tCanon * Math.PI);
+      const wave =
+        Math.sin(tCanon * Math.PI * 2 + phase1) * 0.65 +
+        Math.sin(tCanon * Math.PI * 3 + phase2) * 0.35;
+      const disp = wave * env * amp;
+
+      out.push({
+        x: a.x + dx * tEdge + nx * disp,
+        y: a.y + dy * tEdge + ny * disp,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Generates an organic, gently spiraled wedge polygon for quadrant qIndex in [0..3].
  */
 function buildQuadrantPolygon(qIndex: number, radius: number): Vec2[] {
   const startAngle = -Math.PI + qIndex * (Math.PI / 2);
   const endAngle = startAngle + Math.PI / 2;
+  const spiralTwist = 0.24;
+  const spokeSteps = 6;
   const arcSteps = 18;
+
   const poly: Vec2[] = [{ x: 0, y: 0 }];
-  for (let i = 0; i <= arcSteps; i++) {
-    const a = startAngle + (endAngle - startAngle) * (i / arcSteps);
+  // Gently curved inner-to-outer spoke along startAngle
+  for (let i = 1; i <= spokeSteps; i++) {
+    const f = i / spokeSteps;
+    const r = f * radius;
+    const a = startAngle + spiralTwist * f;
+    poly.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+  }
+  // Outer galactic rim arc
+  for (let i = 1; i <= arcSteps; i++) {
+    const a =
+      startAngle + spiralTwist + (endAngle - startAngle) * (i / arcSteps);
     poly.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+  }
+  // Gently curved outer-to-inner return spoke along endAngle
+  for (let i = spokeSteps - 1; i >= 1; i--) {
+    const f = i / spokeSteps;
+    const r = f * radius;
+    const a = endAngle + spiralTwist * f;
+    poly.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
   }
   return poly;
 }
@@ -286,10 +368,14 @@ export function buildHierarchy(
     });
   }
 
-  // Assign each particle to its Quadrant by angle
+  // Assign each particle to its Quadrant by spiraled angle
   const quadrantParticleIdx: number[][] = [[], [], [], []];
   for (let i = 0; i < particles.length; i++) {
-    const a = Math.atan2(particles[i].y, particles[i].x); // [-PI, PI]
+    const r = Math.hypot(particles[i].x, particles[i].y);
+    const twist = 0.24 * Math.min(1, r / radius);
+    let a = Math.atan2(particles[i].y, particles[i].x) - twist;
+    while (a < -Math.PI) a += Math.PI * 2;
+    while (a >= Math.PI) a -= Math.PI * 2;
     const qIdx = Math.min(3, Math.max(0, Math.floor((a + Math.PI) / (Math.PI / 2))));
     quadrantParticleIdx[qIdx].push(i);
   }
@@ -436,7 +522,15 @@ export function buildHierarchy(
       const needed = 2 - count;
       for (let k = 0; k < needed; k++) {
         const pt = samplePointInPolygon(sub.polygon, sub.centroid, rng);
-        particles.push({ x: pt.x, y: pt.y, vx: 0, vy: 0, mass: 0.8 });
+        particles.push({
+          x: pt.x,
+          y: pt.y,
+          z: rng.gaussian() * 32,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          mass: 0.8,
+        });
         assignments.push({
           quadrantId: sub.quadrantId,
           superSectorId: sub.superSectorId,
@@ -445,6 +539,18 @@ export function buildHierarchy(
         });
       }
     }
+  }
+
+  // Organicize all region polygons so borders flow naturally instead of rigid straight lines
+  const seedHash = hashString(config.seed);
+  for (const ss of superSectors) {
+    ss.polygon = organicizePolygon(ss.polygon, seedHash ^ 101, 26, radius);
+  }
+  for (const sec of sectors) {
+    sec.polygon = organicizePolygon(sec.polygon, seedHash ^ 202, 18, radius);
+  }
+  for (const sub of subSectors) {
+    sub.polygon = organicizePolygon(sub.polygon, seedHash ^ 303, 12, radius);
   }
 
   return {

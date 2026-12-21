@@ -33,9 +33,15 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       expect(sub.polygon.length).toBeGreaterThanOrEqual(3);
     }
 
-    // Gravity formation frames & field samples exist
+    // Gravity formation frames & field samples exist + 3D z thickness
     expect(g1.formationFrames.length).toBeGreaterThan(5);
     expect(g1.gravityField.length).toBeGreaterThan(20);
+    const has3DDepth = g1.systems.some((s) => Math.abs(s.z) > 10);
+    expect(has3DDepth).toBe(true);
+    // Organic polygons are subdivided beyond simple triangles/quads
+    const avgVerts =
+      g1.sectors.reduce((sum, s) => sum + s.polygon.length, 0) / g1.sectors.length;
+    expect(avgVerts).toBeGreaterThan(8);
   });
 
   it('builds a 100% connected hyperlane network', () => {

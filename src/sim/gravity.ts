@@ -8,8 +8,10 @@ import { PRNG } from './prng';
 export interface SimulatedParticle {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   mass: number;
 }
 
@@ -187,20 +189,24 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
   for (let i = 0; i < targetSystems; i++) {
     let x = 0;
     let y = 0;
+    let z = 0;
     let vx = 0;
     let vy = 0;
+    let vz = 0;
 
     if (config.preset === 'colliding' && i >= Math.floor(targetSystems * 0.6)) {
-      // Secondary infalling dwarf galaxy
+      // Secondary infalling dwarf galaxy (tilted in 3D!)
       const r = Math.pow(rng.next(), 0.65) * 340 + 25;
       const theta = rng.range(0, Math.PI * 2);
       const cx = 420;
       const cy = -240;
       x = cx + Math.cos(theta) * r;
       y = cy + Math.sin(theta) * r;
+      z = 110 + Math.sin(theta) * r * 0.28 + rng.gaussian() * 34;
       const vCirc = Math.sqrt(16000 / (r + 50)) * config.angularMomentum;
       vx = -Math.sin(theta) * vCirc - 3.6;
       vy = Math.cos(theta) * vCirc + 2.2;
+      vz = -1.2 + rng.gaussian() * 0.8;
     } else {
       let r: number;
       if (config.preset === 'ring') {
@@ -227,6 +233,11 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
       x = Math.cos(theta) * r;
       y = Math.sin(theta) * r;
 
+      // 3D galactic thickness: thicker central bulge, thinner warped outer disk (or full 3D spheroid for elliptical)
+      const bulgeScale = config.preset === 'elliptical' ? 220 : 125 * Math.exp(-r / 260) + 36;
+      const diskWarp = config.preset === 'elliptical' ? 0 : Math.sin(theta * 2) * (r / GALAXY_RADIUS) * 42;
+      z = rng.gaussian() * bulgeScale + diskWarp;
+
       // Initial circular orbital velocity v = sqrt(r * |a_radial|)
       const aCore = (config.coreMass * 42000 * r) / Math.pow(r * r + SOFTENING * SOFTENING, 1.5);
       const aHalo = (config.darkMatterHalo * 68 * r) / (r * r + 240 * 240);
@@ -236,16 +247,19 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
       const vRand = 1 + rng.gaussian() * ecc;
       const vMag = vCirc * Math.max(0.2, vRand);
 
-      // Counter-clockwise galactic rotation
+      // Counter-clockwise galactic rotation + gentle vertical oscillation
       vx = -Math.sin(theta) * vMag + rng.gaussian() * (config.preset === 'elliptical' ? 3.5 : 0.7);
       vy = Math.cos(theta) * vMag + rng.gaussian() * (config.preset === 'elliptical' ? 3.5 : 0.7);
+      vz = rng.gaussian() * (config.preset === 'elliptical' ? 2.4 : 0.75);
     }
 
     particles.push({
       x,
       y,
+      z,
       vx,
       vy,
+      vz,
       mass: rng.range(0.7, 1.5),
     });
   }
@@ -260,10 +274,11 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
   const frameStride = Math.max(1, Math.floor(totalSteps / 36));
 
   const recordFrame = (step: number) => {
-    const arr = new Float32Array(particles.length * 2);
+    const arr = new Float32Array(particles.length * 3);
     for (let i = 0; i < particles.length; i++) {
-      arr[i * 2] = particles[i].x;
-      arr[i * 2 + 1] = particles[i].y;
+      arr[i * 3] = particles[i].x;
+      arr[i * 3 + 1] = particles[i].y;
+      arr[i * 3 + 2] = particles[i].z;
     }
     formationFrames.push({ step, positions: arr });
   };
@@ -308,8 +323,13 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
 
       p.vx = (p.vx + ax * dt) * damping;
       p.vy = (p.vy + ay * dt) * damping;
+      // Vertical restoring gravity toward the galactic disk plane (weaker for elliptical)
+      const kz = config.preset === 'elliptical' ? 0.00025 : 0.0014;
+      const az = -kz * p.z;
+      p.vz = (p.vz + az * dt) * 0.993;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.z = Math.max(-280, Math.min(280, p.z + p.vz * dt));
 
       // Soft galactic boundary keeping escapers inside the rim
       const r = Math.hypot(p.x, p.y);
