@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 
@@ -373,6 +374,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           });
 
           const hits: { planetId: string; sx: number; sy: number; r: number }[] = [];
+          const systemIsShared = isSharedSystem(system);
 
           // Planets & Moons
           for (const st of planetStates) {
@@ -449,10 +451,10 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 // Back half of 3D planetary rings (behind planet)
                 drawRingHalf(false);
 
-                // Selection reticle & optional Nation Colony Halo
-                if (showNationHalos && colEmp) {
+                // Selection reticle & Nation Colony Halo (always shown in shared multi-nation systems!)
+                if ((showNationHalos || systemIsShared) && colEmp) {
                   ctx.strokeStyle = colEmp.color;
-                  ctx.lineWidth = 1.8;
+                  ctx.lineWidth = systemIsShared ? 2.2 : 1.8;
                   ctx.beginPath();
                   ctx.arc(projP.sx, projP.sy, pr + 5, 0, Math.PI * 2);
                   ctx.stroke();
@@ -503,29 +505,36 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 // Front half of 3D planetary rings (wrapping in front of planet!)
                 drawRingHalf(true);
 
-                // Planet Name Label
+                // Planet Name Label (+ owner indicator pip in shared systems)
                 ctx.font = `${isSel ? '700 ' : '500 '}10px Inter, sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
                 ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
                 ctx.fillText(p.name, projP.sx, projP.sy + pr + 6);
+                if (systemIsShared && colEmp) {
+                  ctx.font = '600 9px Inter, sans-serif';
+                  ctx.fillStyle = colEmp.color;
+                  ctx.fillText(colEmp.name.split(' ')[0], projP.sx, projP.sy + pr + 18);
+                }
               },
             });
           }
 
-          // Orbital Space Stations
+          // Orbital Space Stations (colored by owning empire!)
           system.stations.forEach((st, si) => {
             const sr = Math.min(maxOrbitR * 0.9, 82 + si * 34);
             const theta = st.angle + t * 0.25;
             const pos3 = orbitPos3D(sr, theta, 0.18 * (si % 2 === 0 ? 1 : -1), si * 1.3);
             const sp = proj(pos3.x, pos3.y, pos3.z);
+            const stEmp = st.empireId ? galaxy.empires.find((e) => e.id === st.empireId) : null;
+            const stColor = stEmp ? stEmp.color : '#f59e0b';
             drawables.push({
               depth: sp.depth,
               draw: () => {
                 ctx.save();
                 ctx.translate(sp.sx, sp.sy);
                 ctx.rotate(Math.PI / 4);
-                ctx.fillStyle = '#f59e0b';
+                ctx.fillStyle = stColor;
                 ctx.strokeStyle = '#fff';
                 ctx.lineWidth = 1;
                 ctx.fillRect(-4.5, -4.5, 9, 9);
@@ -535,7 +544,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 ctx.font = '600 9px Inter, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillStyle = '#fde68a';
+                ctx.fillStyle = stEmp ? stEmp.color : '#fde68a';
                 ctx.fillText(st.type, sp.sx, sp.sy - 8);
               },
             });

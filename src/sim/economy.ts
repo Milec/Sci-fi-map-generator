@@ -205,9 +205,14 @@ function buildReachabilityTree(
       if (!neighbors) continue;
       for (const nb of neighbors) {
         if (dist.has(nb)) continue;
-        // Never transit through a rival empire's space (blockade!)
-        const owner = systemById.get(nb)?.empireId;
-        if (owner && emp && emp.rivals.includes(owner)) continue;
+        // Never transit through a hostile rival empire's space (blockade!), unless we hold a foothold there
+        const nbSys = systemById.get(nb);
+        const owner = nbSys?.empireId;
+        const hasFoothold =
+          !!nbSys &&
+          (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
+            nbSys.stations.some((st) => st.empireId === sourceEmpId));
+        if (!hasFoothold && owner && emp && emp.rivals.includes(owner)) continue;
         dist.set(nb, depth + 1);
         parent.set(nb, curr);
         nextFrontier.push(nb);
@@ -649,13 +654,13 @@ export function simulateEconomyTick(
  * after live Map Editor mutations (painting territory or adding/removing hyperlanes).
  */
 export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
-  // Deep-clone only the mutable systems/planets/empires slices needed by simulateEconomyTick
+  // Deep-clone only the mutable systems/planets/stations/empires slices needed by simulateEconomyTick,
+  // preserving per-planet & per-station multi-nation ownership inside shared systems!
   const clonedSystems: StarSystem[] = galaxy.systems.map((s) => ({
     ...s,
+    stations: s.stations.map((st) => ({ ...st })),
     planets: s.planets.map((p) => ({
       ...p,
-      // Sync colonized planet ownership with its system's current empire
-      colonyEmpireId: p.colonyEmpireId ? s.empireId : null,
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },

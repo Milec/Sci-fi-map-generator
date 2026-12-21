@@ -27,6 +27,8 @@ export interface GalaxyConfig {
   historyYears: number; // e.g. 2000
   lifeProbability: number; // 0.1 - 1.0 multiplier for abiogenesis
   aggressionFactor: number; // 0.1 - 1.0 multiplier for wars & schisms
+  consolidationFactor: number; // 0.0 (fragmented) - 1.0 (hegemonic consolidation)
+  powerImbalance: number; // 0.0 (equal peers) - 1.0 (extreme superpower vs minor gap)
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -46,6 +48,8 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   historyYears: 2000,
   lifeProbability: 0.55,
   aggressionFactor: 0.5,
+  consolidationFactor: 0.65,
+  powerImbalance: 0.7,
 };
 
 export interface FormationFrame {
@@ -332,10 +336,49 @@ export type EmpireDoctrine =
   | 'Regional Power'
   | 'Struggling Minor';
 
+export type EmblemFrame = 'shield' | 'hex' | 'circle' | 'diamond' | 'crest' | 'banner';
+
+export type EmblemPattern =
+  | 'solid'
+  | 'split-v'
+  | 'split-h'
+  | 'diagonal'
+  | 'quarters'
+  | 'sunburst'
+  | 'rings'
+  | 'chevron';
+
+export type EmblemCharge =
+  | 'swords'
+  | 'crown'
+  | 'stars'
+  | 'atom'
+  | 'halo'
+  | 'orbit'
+  | 'bastion'
+  | 'olive'
+  | 'eagle'
+  | 'circuit'
+  | 'crystal'
+  | 'nova';
+
+export type EmblemOrnament = 'none' | 'wreath' | 'stars' | 'spikes' | 'halo';
+
+export interface EmpireEmblem {
+  frame: EmblemFrame;
+  pattern: EmblemPattern;
+  charge: EmblemCharge;
+  secondaryColor: string;
+  accentColor: string;
+  ornament: EmblemOrnament;
+  variantSeed: number;
+}
+
 export interface Empire {
   id: string;
   name: string;
   color: string;
+  emblem?: EmpireEmblem;
   speciesId: string;
   capitalSystemId: string;
   government: string;
@@ -388,8 +431,10 @@ export interface HistoryEvent {
 
 export interface HistorySnapshot {
   year: number;
-  /** systemId -> empireId | null */
+  /** systemId -> primary controlling empireId | null */
   systemOwners: Record<string, string | null>;
+  /** systemId -> ordered empireIds present in shared/contested systems (2+ nations) */
+  systemCoOwners?: Record<string, string[]>;
   /** empireId -> status */
   empireStatus: Record<string, EmpireStatus>;
   /** empireId -> capitalSystemId */

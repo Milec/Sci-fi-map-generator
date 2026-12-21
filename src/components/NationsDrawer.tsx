@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Crown,
+  Dice5,
   Flag,
   Globe2,
   MapPin,
@@ -11,12 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
+import { getSystemEmpires } from '../sim/ownership';
 import type {
   Empire,
   EmpireStatus,
   GalaxyData,
   HistoryEvent,
 } from '../types/galaxy';
+import { NationEmblem } from './NationEmblem';
 
 interface NationsDrawerProps {
   galaxy: GalaxyData;
@@ -27,6 +30,7 @@ interface NationsDrawerProps {
   onJumpToEvent: (event: HistoryEvent) => void;
   onRenameEmpire: (empireId: string, name: string) => void;
   onChangeEmpireColor: (empireId: string, color: string) => void;
+  onRerollEmblem: (empireId: string) => void;
   onClose: () => void;
 }
 
@@ -36,6 +40,7 @@ interface EnrichedNation {
   empire: Empire;
   ageYears: number;
   systemCount: number;
+  sharedSystemCount: number;
   galaxySharePct: number;
   powerRank: string;
   colonizedWorlds: number;
@@ -57,6 +62,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   onJumpToEvent,
   onRenameEmpire,
   onChangeEmpireColor,
+  onRerollEmblem,
   onClose,
 }) => {
   const [statusFilter, setStatusFilter] = useState<EmpireStatus | 'All'>('All');
@@ -72,8 +78,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
     const totalClaimed = Math.max(1, galaxy.systems.filter((s) => s.empireId !== null).length);
 
     return galaxy.empires.map((emp) => {
-      const owned = galaxy.systems.filter((s) => s.empireId === emp.id);
-      const galaxySharePct = Math.round((owned.length / totalClaimed) * 100);
+      const presentSystems = galaxy.systems.filter((s) => getSystemEmpires(s).includes(emp.id));
+      const sharedSystemCount = presentSystems.filter((s) => getSystemEmpires(s).length >= 2).length;
+      const galaxySharePct = Math.round((presentSystems.length / totalClaimed) * 100);
       const powerRank =
         emp.status === 'Extinct'
           ? 'Extinct'
@@ -85,7 +92,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           ? 'Superpower'
           : galaxySharePct >= 12
           ? 'Great Power'
-          : owned.length >= 4
+          : presentSystems.length >= 4
           ? 'Regional Power'
           : 'Struggling Minor';
       let populationBillions = 0;
@@ -94,12 +101,12 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       let stationsCount = 0;
       const quadSet = new Set<string>();
 
-      for (const sys of owned) {
+      for (const sys of presentSystems) {
         const qn = quadMap.get(sys.quadrantId);
         if (qn) quadSet.add(qn);
-        stationsCount += sys.stations.length;
+        stationsCount += sys.stations.filter((st) => st.empireId === emp.id).length;
         for (const p of sys.planets) {
-          if (p.colonyEmpireId === emp.id || (p.isHomeworld && sys.empireId === emp.id)) {
+          if (p.colonyEmpireId === emp.id) {
             colonizedWorlds++;
             populationBillions += p.populationBillions;
             if (p.biome === 'Ecumenopolis') ecumenopolisCount++;
@@ -120,7 +127,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       return {
         empire: emp,
         ageYears,
-        systemCount: owned.length,
+        systemCount: presentSystems.length,
+        sharedSystemCount,
         galaxySharePct,
         powerRank,
         colonizedWorlds,
@@ -243,13 +251,14 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           ) : (
             filtered.map((n) => {
               const isSel = activeNation?.empire.id === n.empire.id;
+              const nSp = galaxy.species.find((s) => s.id === n.empire.speciesId);
               return (
                 <div
                   key={n.empire.id}
                   className={`nation-row ${isSel ? 'selected' : ''}`}
                   onClick={() => setSelectedId(n.empire.id)}
                 >
-                  <span className="color-dot" style={{ background: n.empire.color, width: 11, height: 11 }} />
+                  <NationEmblem empire={n.empire} species={nSp} size={28} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
@@ -270,7 +279,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <div style={{ color: 'var(--accent)', fontWeight: 700 }}>
                       {n.populationBillions.toFixed(1)}B
                     </div>
-                    <div style={{ color: 'var(--text-muted)' }}>{n.systemCount} sys</div>
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      {n.systemCount} sys{n.sharedSystemCount > 0 ? ` (${n.sharedSystemCount} sh)` : ''}
+                    </div>
                   </div>
                 </div>
               );
@@ -286,42 +297,61 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <input
-                  type="color"
-                  value={activeNation.empire.color}
-                  onChange={(e) => onChangeEmpireColor(activeNation.empire.id, e.target.value)}
-                  style={{ width: 28, height: 28, border: 'none', background: 'transparent', cursor: 'pointer' }}
-                />
-                <input
-                  className="input"
-                  style={{ flex: 1, minWidth: 180, fontSize: 15, fontWeight: 700 }}
-                  value={activeNation.empire.name}
-                  onChange={(e) => onRenameEmpire(activeNation.empire.id, e.target.value)}
-                />
-                <span
-                  className="chip"
-                  style={
-                    activeNation.powerRank === 'Galactic Hegemon' ||
-                    activeNation.powerRank === 'Superpower'
-                      ? { borderColor: '#f43f5e', color: '#fda4af', background: 'rgba(244, 63, 94, 0.14)' }
-                      : undefined
-                  }
-                >
-                  {activeNation.powerRank} ({activeNation.galaxySharePct}%)
-                </span>
-                {activeNation.empire.doctrine && (
-                  <span className="chip">{activeNation.empire.doctrine}</span>
-                )}
-                <span className="chip">{activeNation.empire.government}</span>
-                {activeNation.ecumenopolisCount > 0 && (
-                  <span
-                    className="chip"
-                    style={{ borderColor: '#f59e0b', color: '#fef08a', background: 'rgba(245, 158, 11, 0.16)' }}
-                  >
-                    ★ {activeNation.ecumenopolisCount} Ecumenopolis
-                  </span>
-                )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <NationEmblem empire={activeNation.empire} species={activeSpecies} size={56} />
+                <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <input
+                      type="color"
+                      value={activeNation.empire.color}
+                      onChange={(e) => onChangeEmpireColor(activeNation.empire.id, e.target.value)}
+                      style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                    />
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 700 }}
+                      value={activeNation.empire.name}
+                      onChange={(e) => onRenameEmpire(activeNation.empire.id, e.target.value)}
+                    />
+                    <button
+                      className="btn btn-sm"
+                      title="Re-roll Procedural Heraldic Emblem"
+                      onClick={() => onRerollEmblem(activeNation.empire.id)}
+                    >
+                      <Dice5 size={12} /> Emblem
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                    <span
+                      className="chip"
+                      style={
+                        activeNation.powerRank === 'Galactic Hegemon' ||
+                        activeNation.powerRank === 'Superpower'
+                          ? { borderColor: '#f43f5e', color: '#fda4af', background: 'rgba(244, 63, 94, 0.14)' }
+                          : undefined
+                      }
+                    >
+                      {activeNation.powerRank} ({activeNation.galaxySharePct}%)
+                    </span>
+                    {activeNation.empire.doctrine && (
+                      <span className="chip">{activeNation.empire.doctrine}</span>
+                    )}
+                    <span className="chip">{activeNation.empire.government}</span>
+                    {activeNation.sharedSystemCount > 0 && (
+                      <span className="chip" style={{ borderColor: '#f59e0b', color: '#fde68a' }}>
+                        {activeNation.sharedSystemCount} Shared Systems
+                      </span>
+                    )}
+                    {activeNation.ecumenopolisCount > 0 && (
+                      <span
+                        className="chip"
+                        style={{ borderColor: '#f59e0b', color: '#fef08a', background: 'rgba(245, 158, 11, 0.16)' }}
+                      >
+                        ★ {activeNation.ecumenopolisCount} Ecumenopolis
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Key Nation Stats Grid */}

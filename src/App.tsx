@@ -30,10 +30,12 @@ import {
   exportGalaxySVG,
   parseGalaxyJSON,
 } from './export/exporters';
+import { generateNationEmblem } from './render/emblem';
 import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
 import { advanceHistory } from './sim/history';
+import { computePrimarySystemOwner } from './sim/ownership';
 import { generateRandomSeed } from './sim/prng';
 import {
   DEFAULT_GALAXY_CONFIG,
@@ -223,8 +225,13 @@ export function App() {
             ? {
                 ...s,
                 empireId,
+                stations: s.stations.map((st) => ({ ...st, empireId })),
                 planets: s.planets.map((p) =>
-                  p.colonyEmpireId || (empireId && p.habitability >= 45 && p.populationBillions === 0 && p.orbitIndex === s.planets.find((hp) => hp.habitability >= 45)?.orbitIndex)
+                  p.colonyEmpireId ||
+                  (empireId &&
+                    p.habitability >= 45 &&
+                    p.populationBillions === 0 &&
+                    p.orbitIndex === s.planets.find((hp) => hp.habitability >= 45)?.orbitIndex)
                     ? {
                         ...p,
                         colonyEmpireId: empireId,
@@ -239,6 +246,96 @@ export function App() {
         ),
       })
     );
+  };
+
+  const handleChangePlanetEmpire = (
+    systemId: string,
+    planetId: string,
+    empireId: string | null
+  ) => {
+    setDisplayYear(galaxy.currentYear);
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) => {
+          if (s.id !== systemId) return s;
+          const nextPlanets = s.planets.map((p) =>
+            p.id === planetId
+              ? {
+                  ...p,
+                  colonyEmpireId: empireId,
+                  biosphere: empireId ? ('Spacefaring' as const) : p.biosphere,
+                  techAge: empireId ? ('FTL' as const) : p.techAge,
+                  populationBillions: empireId ? Math.max(0.5, p.populationBillions) : p.populationBillions,
+                }
+              : p
+          );
+          const updated = { ...s, planets: nextPlanets };
+          const primary = computePrimarySystemOwner(updated, false);
+          return { ...updated, empireId: primary };
+        }),
+      })
+    );
+  };
+
+  const handleChangeStationEmpire = (
+    systemId: string,
+    stationId: string,
+    empireId: string | null
+  ) => {
+    setDisplayYear(galaxy.currentYear);
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) => {
+          if (s.id !== systemId) return s;
+          const nextStations = s.stations.map((st) =>
+            st.id === stationId ? { ...st, empireId } : st
+          );
+          const updated = { ...s, stations: nextStations };
+          const primary = computePrimarySystemOwner(updated, false);
+          return { ...updated, empireId: primary };
+        }),
+      })
+    );
+  };
+
+  const handleAddStation = (systemId: string, empireId: string | null) => {
+    setDisplayYear(galaxy.currentYear);
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) => {
+          if (s.id !== systemId) return s;
+          const emp = empireId ? prev.empires.find((e) => e.id === empireId) : null;
+          const types = ['Starport', 'MiningHub', 'ResearchArray', 'Citadel'] as const;
+          const stType = types[s.stations.length % types.length];
+          const newStation = {
+            id: `st-custom-${Date.now()}-${s.stations.length}`,
+            name: `${emp ? emp.name.split(' ')[0] : s.name} ${stType}`,
+            type: stType,
+            empireId,
+            orbitRadiusAU: Number((1.2 + s.stations.length * 0.55).toFixed(2)),
+            angle: (s.stations.length * 1.9) % (Math.PI * 2),
+          };
+          const updated = { ...s, stations: [...s.stations, newStation] };
+          const primary = computePrimarySystemOwner(updated, true);
+          return { ...updated, empireId: primary };
+        }),
+      })
+    );
+  };
+
+  const handleRerollEmpireEmblem = (empireId: string) => {
+    setGalaxy((prev) => ({
+      ...prev,
+      empires: prev.empires.map((e) => {
+        if (e.id !== empireId) return e;
+        const sp = prev.species.find((s) => s.id === e.speciesId) ?? null;
+        const nextSeed = (e.emblem?.variantSeed ?? 0) + 1;
+        return { ...e, emblem: generateNationEmblem(e, sp, nextSeed) };
+      }),
+    }));
   };
 
   const handleToggleHyperlane = (fromId: string, toId: string) => {
@@ -274,7 +371,7 @@ export function App() {
     const palette = ['#38bdf8', '#f43f5e', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
     const color = palette[galaxy.empires.length % palette.length];
     const cap = galaxy.systems.find((s) => !s.empireId) ?? galaxy.systems[0];
-    const newEmp = {
+    const baseEmp = {
       id,
       name: `New Star Republic ${galaxy.empires.length + 1}`,
       color,
@@ -285,11 +382,17 @@ export function App() {
       foundedYear: galaxy.currentYear,
       collapsedYear: null,
       status: 'Active' as const,
+      doctrine: 'Regional Power' as const,
+      ambition: 1.1,
       techLevel: 5,
       fleetPower: 500,
       allies: [],
       rivals: [],
       lore: 'Created in the Map Editor.',
+    };
+    const newEmp = {
+      ...baseEmp,
+      emblem: generateNationEmblem(baseEmp, galaxy.species[0] ?? null, 0),
     };
     setGalaxy((prev) => ({
       ...prev,
@@ -391,7 +494,15 @@ export function App() {
   const handleChangeEmpireColor = (empireId: string, color: string) => {
     setGalaxy((prev) => ({
       ...prev,
-      empires: prev.empires.map((e) => (e.id === empireId ? { ...e, color } : e)),
+      empires: prev.empires.map((e) => {
+        if (e.id !== empireId) return e;
+        const sp = prev.species.find((s) => s.id === e.speciesId) ?? null;
+        const updated = { ...e, color };
+        return {
+          ...updated,
+          emblem: generateNationEmblem(updated, sp, e.emblem?.variantSeed ?? 0),
+        };
+      }),
     }));
   };
 
@@ -675,6 +786,7 @@ export function App() {
                 handleRenameEntity({ type: 'empire', id: empId }, name)
               }
               onChangeEmpireColor={handleChangeEmpireColor}
+              onRerollEmblem={handleRerollEmpireEmblem}
               onClose={() => setShowNations(false)}
             />
           )}
@@ -801,6 +913,7 @@ export function App() {
             onUpdateLore={handleUpdateLore}
             onChangeSystemEmpire={handlePaintSystem}
             onChangeEmpireColor={handleChangeEmpireColor}
+            onRerollEmblem={handleRerollEmpireEmblem}
           />
         </div>
 
@@ -945,6 +1058,9 @@ export function App() {
           onClose={() => setOpenSystemId(null)}
           onRenamePlanet={handleRenamePlanet}
           onUpdatePlanetNotes={handleUpdatePlanetNotes}
+          onChangePlanetEmpire={handleChangePlanetEmpire}
+          onChangeStationEmpire={handleChangeStationEmpire}
+          onAddStation={handleAddStation}
         />
       )}
     </div>

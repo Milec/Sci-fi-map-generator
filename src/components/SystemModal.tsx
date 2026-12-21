@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Crown, Globe2, Orbit, Sparkles, X } from 'lucide-react';
+import { Crown, Globe2, Orbit, Plus, Sparkles, X } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
 import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
+import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet } from '../types/galaxy';
+import { NationEmblem } from './NationEmblem';
 
 interface SystemModalProps {
   galaxy: GalaxyData;
@@ -12,6 +14,9 @@ interface SystemModalProps {
   onClose: () => void;
   onRenamePlanet: (systemId: string, planetId: string, name: string) => void;
   onUpdatePlanetNotes: (systemId: string, planetId: string, notes: string) => void;
+  onChangePlanetEmpire: (systemId: string, planetId: string, empireId: string | null) => void;
+  onChangeStationEmpire: (systemId: string, stationId: string, empireId: string | null) => void;
+  onAddStation: (systemId: string, empireId: string | null) => void;
 }
 
 export const SystemModal: React.FC<SystemModalProps> = ({
@@ -21,6 +26,9 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   onClose,
   onRenamePlanet,
   onUpdatePlanetNotes,
+  onChangePlanetEmpire,
+  onChangeStationEmpire,
+  onAddStation,
 }) => {
   const sys = galaxy.systems.find((s) => s.id === systemId);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(
@@ -30,9 +38,17 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   if (!sys) return null;
 
   const meta = SPECTRAL_META[sys.spectralClass];
+  const holdings = getSystemEmpireHoldings(sys);
+  const isShared = holdings.length >= 2;
   const emp = sys.empireId ? galaxy.empires.find((e) => e.id === sys.empireId) : null;
   const selectedPlanet: Planet | undefined =
     sys.planets.find((p) => p.id === selectedPlanetId) ?? sys.planets[0];
+  const selectedPlanetEmp = selectedPlanet?.colonyEmpireId
+    ? galaxy.empires.find((e) => e.id === selectedPlanet.colonyEmpireId) ?? null
+    : null;
+  const selectedPlanetSp = selectedPlanetEmp
+    ? galaxy.species.find((s) => s.id === selectedPlanetEmp.speciesId) ?? null
+    : null;
 
   const quad = galaxy.quadrants.find((q) => q.id === sys.quadrantId);
   const ss = galaxy.superSectors.find((x) => x.id === sys.superSectorId);
@@ -46,16 +62,60 @@ export const SystemModal: React.FC<SystemModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Orbit size={18} color={meta.color} />
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span>{sys.name} System</span>
                 {sys.isCapital && <Crown size={14} color="#fbbf24" />}
                 <span className="chip" style={{ color: meta.color }}>
                   {meta.label}
                 </span>
+                {isShared && (
+                  <span
+                    className="chip"
+                    style={{
+                      borderColor: '#f59e0b',
+                      color: '#fef08a',
+                      background: 'rgba(245, 158, 11, 0.16)',
+                    }}
+                  >
+                    Shared System ({holdings.length} Nations)
+                  </span>
+                )}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                {quad?.name} › {ss?.name} › {sec?.name} › {sub?.name}
-                {emp ? ` · Controlled by ${emp.name}` : ' · Unclaimed'}
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                <span>
+                  {quad?.name} › {ss?.name} › {sec?.name} › {sub?.name}
+                </span>
+                {holdings.length === 0 ? (
+                  <span>· Unclaimed</span>
+                ) : (
+                  holdings.map((h) => {
+                    const he = galaxy.empires.find((e) => e.id === h.empireId);
+                    if (!he) return null;
+                    const hsp = galaxy.species.find((s) => s.id === he.speciesId);
+                    return (
+                      <span
+                        key={h.empireId}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '1px 6px',
+                          borderRadius: 99,
+                          background: `${he.color}22`,
+                          border: `1px solid ${he.color}77`,
+                          color: '#f8fafc',
+                          fontSize: 10,
+                        }}
+                      >
+                        <NationEmblem empire={he} species={hsp} size={14} />
+                        <strong>{he.name}</strong>
+                        <span style={{ color: 'var(--text-secondary)' }}>
+                          ({h.planetCount}w/{h.stationCount}s)
+                        </span>
+                      </span>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -101,6 +161,35 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                     Orbit {selectedPlanet.orbitRadiusAU} AU · Size {selectedPlanet.size}
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
+                  </div>
+
+                  {/* Per-Planet Nation Ownership Selector (enables shared multi-nation systems!) */}
+                  <div className="field-row" style={{ marginTop: 4 }}>
+                    <span className="field-label">Planetary Control</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {selectedPlanetEmp && (
+                        <NationEmblem
+                          empire={selectedPlanetEmp}
+                          species={selectedPlanetSp}
+                          size={22}
+                        />
+                      )}
+                      <select
+                        className="select"
+                        style={{ flex: 1 }}
+                        value={selectedPlanet.colonyEmpireId ?? ''}
+                        onChange={(e) =>
+                          onChangePlanetEmpire(sys.id, selectedPlanet.id, e.target.value || null)
+                        }
+                      >
+                        <option value="">Unclaimed / Independent</option>
+                        {galaxy.empires.map((e) => (
+                          <option key={e.id} value={e.id}>
+                            {e.name} ({e.status})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div className="stat-grid">
@@ -340,25 +429,75 @@ export const SystemModal: React.FC<SystemModalProps> = ({
               </>
             )}
 
-            {sys.stations.length > 0 && (
-              <div className="section-card">
-                <div className="section-title">Orbital Installations ({sys.stations.length})</div>
-                {sys.stations.map((st) => (
-                  <div
-                    key={st.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: 11,
-                      color: '#fde68a',
-                    }}
-                  >
-                    <span>{st.name}</span>
-                    <span className="chip">{st.type}</span>
-                  </div>
-                ))}
+            <div className="section-card">
+              <div className="section-title">
+                <span>Orbital Installations ({sys.stations.length})</span>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => onAddStation(sys.id, emp?.id ?? galaxy.empires[0]?.id ?? null)}
+                  title="Construct a new orbital installation in this system"
+                >
+                  <Plus size={11} /> Add
+                </button>
               </div>
-            )}
+              {sys.stations.length === 0 ? (
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  No orbital stations. Add one to establish a multi-nation enclave or outpost.
+                </div>
+              ) : (
+                sys.stations.map((st) => {
+                  const stEmp = st.empireId
+                    ? galaxy.empires.find((e) => e.id === st.empireId) ?? null
+                    : null;
+                  const stSp = stEmp
+                    ? galaxy.species.find((s) => s.id === stEmp.speciesId) ?? null
+                    : null;
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        padding: '5px 0',
+                        borderTop: '1px solid rgba(110,148,224,0.12)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: 11,
+                          color: stEmp ? stEmp.color : '#fde68a',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {stEmp && <NationEmblem empire={stEmp} species={stSp} size={16} />}
+                          <strong>{st.name}</strong>
+                        </span>
+                        <span className="chip">{st.type}</span>
+                      </div>
+                      <select
+                        className="select"
+                        style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+                        value={st.empireId ?? ''}
+                        onChange={(e) =>
+                          onChangeStationEmpire(sys.id, st.id, e.target.value || null)
+                        }
+                      >
+                        <option value="">Independent / Unowned</option>
+                        {galaxy.empires.map((e) => (
+                          <option key={e.id} value={e.id}>
+                            {e.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       </div>

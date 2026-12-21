@@ -1,7 +1,9 @@
+import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { getSnapshotForYear } from '../sim/generator';
+import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
-import type { GalaxyData, LayerVisibility, Vec2 } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type GalaxyData, type LayerVisibility, type Vec2 } from '../types/galaxy';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -48,6 +50,10 @@ export function parseGalaxyJSON(text: string): GalaxyData {
   }
   return {
     ...parsed,
+    config: {
+      ...DEFAULT_GALAXY_CONFIG,
+      ...parsed.config,
+    },
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     formationFrames: Array.isArray(parsed.formationFrames) ? parsed.formationFrames : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
@@ -104,7 +110,19 @@ export function buildGalaxySVG(
     const borders = computeEmpireBorders(
       galaxy.systems,
       (sys) => getOwner(sys.id, sys.empireId),
-      (sys, ownerId) => (isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id)
+      (sys, ownerId) => (isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id),
+      (sys) => {
+        if (isLive) return getSystemBorderShares(sys);
+        const co = snap?.systemCoOwners?.[sys.id];
+        if (co && co.length >= 2) {
+          return co.map((id, i) => ({
+            empireId: id,
+            share: i === 0 ? 0.55 : 0.45 / (co.length - 1),
+          }));
+        }
+        const single = snap?.systemOwners[sys.id];
+        return single ? [{ empireId: single, share: 1 }] : [];
+      }
     );
     lines.push('<g id="empires">');
     for (const border of borders) {
@@ -150,6 +168,13 @@ export function buildGalaxySVG(
           const cx = bestLoop.reduce((s, p) => s + p.x, 0) / bestLoop.length;
           const cy = bestLoop.reduce((s, p) => s + p.y, 0) / bestLoop.length;
           const fontSize = Math.max(16, Math.min(68, (bx1 - bx0) / Math.max(4, emp.name.length * 0.72), (by1 - by0) * 0.45));
+          const sp = galaxy.species.find((s) => s.id === emp.speciesId);
+          const emb = resolveEmpireEmblem(emp, sp);
+          const embScale = Math.max(0.32, Math.min(0.85, fontSize / 48));
+          const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+          lines.push(
+            `  <g transform="translate(${(cx - 50 * embScale).toFixed(1)}, ${(cy - fontSize * 0.65 - 95 * embScale).toFixed(1)}) scale(${embScale.toFixed(2)})" opacity="0.88">${buildEmblemInnerSVG(emb, emp.color, embClip)}</g>`
+          );
           lines.push(
             `  <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" clip-path="url(#${clipId})" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.92" stroke="#040711" stroke-width="${Math.max(2, fontSize * 0.12).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="800">${escapeXml(emp.name.toUpperCase())}</text>`
           );
@@ -232,7 +257,15 @@ export function buildGalaxySVG(
           1
         )}" fill="${meta.color}" />`
       );
-      if (emp && layers.starNationHalos) {
+      const coOwners = isLive ? getSystemEmpires(sys) : snap?.systemCoOwners?.[sys.id] ?? [];
+      if (coOwners.length >= 2 && layers.empires) {
+        const rr = sys.radius + 4.5;
+        lines.push(
+          `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${rr.toFixed(
+            1
+          )}" fill="none" stroke="#f8fafc" stroke-width="1.5" stroke-dasharray="4 3" />`
+        );
+      } else if (emp && layers.starNationHalos) {
         lines.push(
           `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${(
             sys.radius + 4

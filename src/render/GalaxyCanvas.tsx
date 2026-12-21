@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from
 import { RESOURCE_META } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
 import { pointInPolygon } from '../sim/hierarchy';
+import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { computeEmpireBorders } from './empireBorders';
 import type {
@@ -247,7 +248,19 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         galaxy.systems,
         (sys) => (isLive ? sys.empireId : snap?.systemOwners[sys.id] ?? null),
         (sys, ownerId) =>
-          isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id
+          isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id,
+        (sys) => {
+          if (isLive) return getSystemBorderShares(sys);
+          const co = snap?.systemCoOwners?.[sys.id];
+          if (co && co.length >= 2) {
+            return co.map((id, i) => ({
+              empireId: id,
+              share: i === 0 ? 0.55 : 0.45 / (co.length - 1),
+            }));
+          }
+          const single = snap?.systemOwners[sys.id];
+          return single ? [{ empireId: single, share: 1 }] : [];
+        }
       );
     }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear]);
 
@@ -859,8 +872,24 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.stroke();
           }
 
-          // Individual nation halo ring around owned stars (toggleable, off by default)
-          if (ownerEmp && layers.starNationHalos) {
+          // Segmented multi-color ring on shared / contested multi-nation star systems
+          const coOwnerIds = isLiveYear
+            ? getSystemEmpires(sys)
+            : snapshot?.systemCoOwners?.[sys.id] ?? (ownerId ? [ownerId] : []);
+          if (layers.empires && coOwnerIds.length >= 2) {
+            const segR = r + 4.4;
+            const step = (Math.PI * 2) / coOwnerIds.length;
+            coOwnerIds.forEach((cid, idx) => {
+              const cEmp = empireMap.get(cid);
+              if (!cEmp) return;
+              ctx.strokeStyle = cEmp.color;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.arc(p3.sx, p3.sy, segR, idx * step + 0.14, (idx + 1) * step - 0.14);
+              ctx.stroke();
+            });
+          } else if (ownerEmp && layers.starNationHalos) {
+            // Individual nation halo ring around single-owner stars (toggleable, off by default)
             ctx.strokeStyle = ownerEmp.color;
             ctx.lineWidth = isCapital ? 2.2 : 1.2;
             ctx.beginPath();
@@ -1069,14 +1098,22 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const sys = findSystemAtScreen(sx, sy, false);
       if (sys) {
         setHoveredSystemId(sys.id);
-        const emp = sys.empireId ? galaxy.empires.find((em) => em.id === sys.empireId) : null;
+        const holderIds = getSystemEmpires(sys);
+        const holderNames = holderIds
+          .map((id) => galaxy.empires.find((em) => em.id === id)?.name)
+          .filter((n): n is string => !!n);
         const habCount = sys.planets.filter((p) => p.habitability >= 50).length;
         setHoverInfo({
           screenX: sx + 14,
           screenY: sy + 14,
           title: sys.name,
           subtitle: `${SPECTRAL_META[sys.spectralClass].label} · ${sys.planets.length} planets (${habCount} hab)`,
-          extra: emp ? `Controlled by ${emp.name}` : 'Unclaimed Frontier',
+          extra:
+            holderNames.length >= 2
+              ? `Shared System: ${holderNames.join(' · ')}`
+              : holderNames.length === 1
+              ? `Controlled by ${holderNames[0]}`
+              : 'Unclaimed Frontier',
         });
       } else {
         setHoveredSystemId(null);
