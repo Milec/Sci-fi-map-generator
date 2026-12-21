@@ -722,8 +722,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.stroke();
           }
 
-          // Empire ring around owned stars
-          if (ownerEmp && layers.empires) {
+          // Individual nation halo ring around owned stars (toggleable, off by default)
+          if (ownerEmp && layers.starNationHalos) {
             ctx.strokeStyle = ownerEmp.color;
             ctx.lineWidth = isCapital ? 2.2 : 1.2;
             ctx.beginPath();

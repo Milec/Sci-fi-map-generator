@@ -203,7 +203,7 @@ export function buildGalaxySVG(
           1
         )}" fill="${meta.color}" />`
       );
-      if (emp && layers.empires) {
+      if (emp && layers.starNationHalos) {
         lines.push(
           `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${(
             sys.radius + 4

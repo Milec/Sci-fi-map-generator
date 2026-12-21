@@ -861,6 +861,7 @@ export function App() {
         <SystemModal
           galaxy={galaxy}
           systemId={openSystemId}
+          showNationHalos={layers.starNationHalos}
           onClose={() => setOpenSystemId(null)}
           onRenamePlanet={handleRenamePlanet}
           onUpdatePlanetNotes={handleUpdatePlanetNotes}

@@ -346,6 +346,7 @@ export interface LayerVisibility {
   sectors: boolean;
   subSectors: boolean;
   empires: boolean;
+  starNationHalos: boolean;
   hyperlanes: boolean;
   stars: boolean;
   regionLabels: boolean;
@@ -364,6 +365,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     sectors: false,
     subSectors: false,
     empires: true,
+    starNationHalos: false,
     hyperlanes: true,
     stars: true,
     regionLabels: true,
@@ -378,6 +380,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     sectors: true,
     subSectors: true,
     empires: false,
+    starNationHalos: false,
     hyperlanes: false,
     stars: true,
     regionLabels: true,
@@ -392,6 +395,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     sectors: false,
     subSectors: false,
     empires: false,
+    starNationHalos: false,
     hyperlanes: true,
     stars: true,
     regionLabels: false,

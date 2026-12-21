@@ -441,6 +441,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
+                <span>Individual Nation Halos</span>
+                <input
+                  type="checkbox"
+                  checked={layers.starNationHalos}
+                  onChange={() => onToggleLayer('starNationHalos')}
+                />
+              </label>
+              <label className="toggle-row">
                 <span>Hyperlanes ({galaxy.hyperlanes.length})</span>
                 <input
                   type="checkbox"
