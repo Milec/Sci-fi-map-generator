@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
+import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS } from '../types/galaxy';
 import { generateGalaxy } from './generator';
+import { pointInPolygon } from './hierarchy';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
   it('generates a deterministic 5-tier hierarchy from gravity simulation', () => {
@@ -118,5 +120,45 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     expect(svg).toContain('id="sub-sectors"');
     expect(svg).toContain('id="stars"');
     expect(svg).toContain('</svg>');
+  });
+
+  it('propagates continuous organic empire borders that push naturally against rivals', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'BORDERS-77',
+      historyYears: 2000,
+      lifeProbability: 0.8,
+    });
+    const borders = computeEmpireBorders(
+      g.systems,
+      (s) => s.empireId,
+      (s) => s.isCapital
+    );
+    expect(borders.length).toBeGreaterThan(0);
+
+    // Every empire with borders must produce smooth closed loops
+    for (const b of borders) {
+      expect(b.loops.length).toBeGreaterThan(0);
+      for (const loop of b.loops) {
+        expect(loop.length).toBeGreaterThanOrEqual(8);
+      }
+    }
+
+    // No empire's territory (using evenodd parity for enclaves/holes) may swallow a rival empire's capital star
+    const empCaps = new Map(
+      g.empires
+        .filter((e) => e.status === 'Active')
+        .map((e) => [e.id, g.systems.find((s) => s.id === e.capitalSystemId)])
+    );
+    for (const b of borders) {
+      for (const [otherId, capSys] of empCaps) {
+        if (otherId === b.empireId || !capSys || capSys.empireId !== otherId) continue;
+        let hitCount = 0;
+        for (const loop of b.loops) {
+          if (pointInPolygon({ x: capSys.x, y: capSys.y }, loop)) hitCount++;
+        }
+        expect(hitCount % 2).toBe(0);
+      }
+    }
   });
 });
