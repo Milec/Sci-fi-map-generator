@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { buildGalaxySVG } from '../export/exporters';
+import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS } from '../types/galaxy';
+import { generateGalaxy } from './generator';
+
+describe('Aether Sci-Fi Galaxy Generator', () => {
+  it('generates a deterministic 5-tier hierarchy from gravity simulation', () => {
+    const g1 = generateGalaxy(DEFAULT_GALAXY_CONFIG);
+    const g2 = generateGalaxy(DEFAULT_GALAXY_CONFIG);
+
+    expect(g1.name).toBe(g2.name);
+    expect(g1.systems.length).toBe(g2.systems.length);
+    expect(g1.systems[0].x).toBeCloseTo(g2.systems[0].x, 5);
+
+    // 4 Quadrants -> Super Sectors -> Sectors -> Sub-Sectors -> Systems
+    expect(g1.quadrants).toHaveLength(4);
+    expect(g1.superSectors).toHaveLength(4 * DEFAULT_GALAXY_CONFIG.superSectorsPerQuadrant);
+    expect(g1.sectors).toHaveLength(
+      4 *
+        DEFAULT_GALAXY_CONFIG.superSectorsPerQuadrant *
+        DEFAULT_GALAXY_CONFIG.sectorsPerSuperSector
+    );
+    expect(g1.subSectors).toHaveLength(
+      4 *
+        DEFAULT_GALAXY_CONFIG.superSectorsPerQuadrant *
+        DEFAULT_GALAXY_CONFIG.sectorsPerSuperSector *
+        DEFAULT_GALAXY_CONFIG.subSectorsPerSector
+    );
+
+    // Every sub-sector must contain multiple star systems
+    for (const sub of g1.subSectors) {
+      expect(sub.systemIds.length).toBeGreaterThanOrEqual(2);
+      expect(sub.polygon.length).toBeGreaterThanOrEqual(3);
+    }
+
+    // Gravity formation frames & field samples exist
+    expect(g1.formationFrames.length).toBeGreaterThan(5);
+    expect(g1.gravityField.length).toBeGreaterThan(20);
+  });
+
+  it('builds a 100% connected hyperlane network', () => {
+    const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'CONNECT-101' });
+    const adj = new Map<string, string[]>();
+    for (const s of g.systems) adj.set(s.id, []);
+    for (const lane of g.hyperlanes) {
+      adj.get(lane.from)?.push(lane.to);
+      adj.get(lane.to)?.push(lane.from);
+    }
+
+    const visited = new Set<string>();
+    const queue = [g.systems[0].id];
+    visited.add(g.systems[0].id);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const nb of adj.get(cur) ?? []) {
+        if (!visited.has(nb)) {
+          visited.add(nb);
+          queue.push(nb);
+        }
+      }
+    }
+
+    expect(visited.size).toBe(g.systems.length);
+  });
+
+  it('simulates galactic history from formation to life, FTL, empires, and snapshots', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'CHRONICLE-99',
+      historyYears: 2000,
+      lifeProbability: 0.75,
+    });
+
+    expect(g.events.length).toBeGreaterThan(10);
+    expect(g.events[0].category).toBe('formation');
+    expect(g.events[0].year).toBe(0);
+    expect(g.species.length).toBeGreaterThan(0);
+    expect(g.empires.length).toBeGreaterThan(0);
+    expect(g.snapshots.length).toBeGreaterThan(10);
+
+    const lastSnap = g.snapshots[g.snapshots.length - 1];
+    expect(lastSnap.year).toBe(2000);
+    expect(lastSnap.colonizedSystemsCount).toBeGreaterThan(0);
+  });
+
+  it('exports valid layered SVG markup', () => {
+    const g = generateGalaxy(DEFAULT_GALAXY_CONFIG);
+    const svg = buildGalaxySVG(g, DEFAULT_LAYERS, g.currentYear);
+    expect(svg).toContain('<svg ');
+    expect(svg).toContain('id="quadrants"');
+    expect(svg).toContain('id="super-sectors"');
+    expect(svg).toContain('id="sectors"');
+    expect(svg).toContain('id="sub-sectors"');
+    expect(svg).toContain('id="stars"');
+    expect(svg).toContain('</svg>');
+  });
+});

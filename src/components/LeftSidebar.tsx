@@ -1,0 +1,774 @@
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  Dice5,
+  GitBranch,
+  Layers,
+  MousePointer2,
+  Paintbrush,
+  Plus,
+  Sliders,
+  Sparkles,
+} from 'lucide-react';
+import { generateRandomSeed } from '../sim/prng';
+import type {
+  EditorTool,
+  GalaxyConfig,
+  GalaxyData,
+  GalaxyPreset,
+  LayerVisibility,
+  SelectionTarget,
+} from '../types/galaxy';
+
+interface LeftSidebarProps {
+  galaxy: GalaxyData;
+  config: GalaxyConfig;
+  layers: LayerVisibility;
+  tool: EditorTool;
+  paintEmpireId: string | null;
+  selection: SelectionTarget;
+  onConfigChange: (next: GalaxyConfig) => void;
+  onGenerate: (cfg: GalaxyConfig) => void;
+  onToggleLayer: (key: keyof LayerVisibility) => void;
+  onSelectTool: (tool: EditorTool) => void;
+  onSelectPaintEmpire: (empireId: string | null) => void;
+  onCreateCustomEmpire: () => void;
+  onSelectAndFocus: (target: SelectionTarget) => void;
+}
+
+type Tab = 'generate' | 'layers' | 'editor' | 'atlas';
+
+const PRESETS: { id: GalaxyPreset; label: string }[] = [
+  { id: 'spiral', label: 'Grand Spiral' },
+  { id: 'barred-spiral', label: 'Barred Spiral' },
+  { id: 'ring', label: 'Resonant Ring' },
+  { id: 'elliptical', label: 'Elliptical Halo' },
+  { id: 'colliding', label: 'Colliding Galaxies' },
+];
+
+export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  galaxy,
+  config,
+  layers,
+  tool,
+  paintEmpireId,
+  selection,
+  onConfigChange,
+  onGenerate,
+  onToggleLayer,
+  onSelectTool,
+  onSelectPaintEmpire,
+  onCreateCustomEmpire,
+  onSelectAndFocus,
+}) => {
+  const [tab, setTab] = useState<Tab>('generate');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'quad-0': true });
+
+  const toggleExpand = (id: string) => {
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const estimatedSystems =
+    4 *
+    config.superSectorsPerQuadrant *
+    config.sectorsPerSuperSector *
+    config.subSectorsPerSector *
+    config.systemsPerSubSector;
+
+  return (
+    <aside className="sidebar-left">
+      <div className="sidebar-tabs">
+        <button
+          className={`sidebar-tab ${tab === 'generate' ? 'active' : ''}`}
+          onClick={() => setTab('generate')}
+        >
+          <Sliders size={13} /> Gen
+        </button>
+        <button
+          className={`sidebar-tab ${tab === 'layers' ? 'active' : ''}`}
+          onClick={() => setTab('layers')}
+        >
+          <Layers size={13} /> Layers
+        </button>
+        <button
+          className={`sidebar-tab ${tab === 'editor' ? 'active' : ''}`}
+          onClick={() => setTab('editor')}
+        >
+          <Paintbrush size={13} /> Edit
+        </button>
+        <button
+          className={`sidebar-tab ${tab === 'atlas' ? 'active' : ''}`}
+          onClick={() => setTab('atlas')}
+        >
+          <Compass size={13} /> Atlas
+        </button>
+      </div>
+
+      <div className="sidebar-body">
+        {tab === 'generate' && (
+          <>
+            <div className="section-card">
+              <div className="section-title">Seed & Morphology</div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  className="input input-mono"
+                  style={{ flex: 1 }}
+                  value={config.seed}
+                  onChange={(e) => onConfigChange({ ...config, seed: e.target.value })}
+                />
+                <button
+                  className="btn btn-icon"
+                  title="Random Seed"
+                  onClick={() => {
+                    const next = { ...config, seed: generateRandomSeed() };
+                    onConfigChange(next);
+                    onGenerate(next);
+                  }}
+                >
+                  <Dice5 size={14} />
+                </button>
+              </div>
+              <div className="field-row">
+                <span className="field-label">Galaxy Preset</span>
+                <select
+                  className="select"
+                  value={config.preset}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, preset: e.target.value as GalaxyPreset })
+                  }
+                >
+                  {PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">Gravity Vector Simulation</div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Core Mass (SMBH)</span>
+                  <span className="field-val">{config.coreMass.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.4}
+                  max={2.2}
+                  step={0.05}
+                  value={config.coreMass}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, coreMass: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Dark Matter Halo</span>
+                  <span className="field-val">{config.darkMatterHalo.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.2}
+                  max={1.8}
+                  step={0.05}
+                  value={config.darkMatterHalo}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, darkMatterHalo: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Spiral Arms</span>
+                  <span className="field-val">{config.armCount}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={2}
+                  max={6}
+                  step={1}
+                  value={config.armCount}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, armCount: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Density Wave Gravity</span>
+                  <span className="field-val">{config.armStrength.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={1.0}
+                  step={0.05}
+                  value={config.armStrength}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, armStrength: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Local Clumping Gravity</span>
+                  <span className="field-val">{config.clumpingGravity.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={1.2}
+                  step={0.05}
+                  value={config.clumpingGravity}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, clumpingGravity: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">
+                <span>5-Tier Hierarchy</span>
+                <span className="field-val">~{estimatedSystems} stars</span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                4 Quadrants (fixed cardinal)
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Super Sectors / Quadrant</span>
+                  <span className="field-val">{config.superSectorsPerQuadrant}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={2}
+                  max={5}
+                  step={1}
+                  value={config.superSectorsPerQuadrant}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...config,
+                      superSectorsPerQuadrant: Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Sectors / Super Sector</span>
+                  <span className="field-val">{config.sectorsPerSuperSector}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={2}
+                  max={4}
+                  step={1}
+                  value={config.sectorsPerSuperSector}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...config,
+                      sectorsPerSuperSector: Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Sub-Sectors / Sector</span>
+                  <span className="field-val">{config.subSectorsPerSector}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={2}
+                  max={4}
+                  step={1}
+                  value={config.subSectorsPerSector}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...config,
+                      subSectorsPerSector: Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Avg Systems / Sub-Sector</span>
+                  <span className="field-val">{config.systemsPerSubSector}</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={2}
+                  max={8}
+                  step={1}
+                  value={config.systemsPerSubSector}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...config,
+                      systemsPerSubSector: Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">Historical Simulation</div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>History Span (Years)</span>
+                  <span className="field-val">{config.historyYears} yr</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={500}
+                  max={4000}
+                  step={250}
+                  value={config.historyYears}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, historyYears: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Abiogenesis / Life Rate</span>
+                  <span className="field-val">{Math.round(config.lifeProbability * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.15}
+                  max={1.0}
+                  step={0.05}
+                  value={config.lifeProbability}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, lifeProbability: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Galactic Conflict / Schisms</span>
+                  <span className="field-val">{Math.round(config.aggressionFactor * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.1}
+                  max={1.0}
+                  step={0.05}
+                  value={config.aggressionFactor}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, aggressionFactor: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+
+            <button className="btn btn-primary" style={{ height: 36 }} onClick={() => onGenerate(config)}>
+              <Sparkles size={14} /> Simulate & Generate Galaxy
+            </button>
+          </>
+        )}
+
+        {tab === 'layers' && (
+          <>
+            <div className="section-card">
+              <div className="section-title">Hierarchy Boundaries</div>
+              <label className="toggle-row">
+                <span>4 Quadrants</span>
+                <input
+                  type="checkbox"
+                  checked={layers.quadrants}
+                  onChange={() => onToggleLayer('quadrants')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Super Sectors ({galaxy.superSectors.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.superSectors}
+                  onChange={() => onToggleLayer('superSectors')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Sectors ({galaxy.sectors.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.sectors}
+                  onChange={() => onToggleLayer('sectors')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Sub-Sectors ({galaxy.subSectors.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.subSectors}
+                  onChange={() => onToggleLayer('subSectors')}
+                />
+              </label>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">Astrophysics & Politics</div>
+              <label className="toggle-row">
+                <span>Empire Territories</span>
+                <input
+                  type="checkbox"
+                  checked={layers.empires}
+                  onChange={() => onToggleLayer('empires')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Hyperlanes ({galaxy.hyperlanes.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.hyperlanes}
+                  onChange={() => onToggleLayer('hyperlanes')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Star Systems ({galaxy.systems.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.stars}
+                  onChange={() => onToggleLayer('stars')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Nebulae Clouds</span>
+                <input
+                  type="checkbox"
+                  checked={layers.nebulae}
+                  onChange={() => onToggleLayer('nebulae')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Gravity Vector Field</span>
+                <input
+                  type="checkbox"
+                  checked={layers.gravityVectors}
+                  onChange={() => onToggleLayer('gravityVectors')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Epoch Battle Markers</span>
+                <input
+                  type="checkbox"
+                  checked={layers.battles}
+                  onChange={() => onToggleLayer('battles')}
+                />
+              </label>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">Labels (Zoom-Adaptive LOD)</div>
+              <label className="toggle-row">
+                <span>Region & Empire Labels</span>
+                <input
+                  type="checkbox"
+                  checked={layers.regionLabels}
+                  onChange={() => onToggleLayer('regionLabels')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Star System Names</span>
+                <input
+                  type="checkbox"
+                  checked={layers.starLabels}
+                  onChange={() => onToggleLayer('starLabels')}
+                />
+              </label>
+            </div>
+          </>
+        )}
+
+        {tab === 'editor' && (
+          <>
+            <div className="section-card">
+              <div className="section-title">Map Tools</div>
+              <button
+                className={`btn ${tool === 'select' ? 'btn-active' : ''}`}
+                onClick={() => onSelectTool('select')}
+              >
+                <MousePointer2 size={13} /> Select & Inspect
+              </button>
+              <button
+                className={`btn ${tool === 'paint-empire' ? 'btn-active' : ''}`}
+                onClick={() => onSelectTool('paint-empire')}
+              >
+                <Paintbrush size={13} /> Empire Territory Brush
+              </button>
+              <button
+                className={`btn ${tool === 'hyperlane' ? 'btn-active' : ''}`}
+                onClick={() => onSelectTool('hyperlane')}
+              >
+                <GitBranch size={13} /> Add / Remove Hyperlane
+              </button>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title">
+                <span>Empires ({galaxy.empires.length})</span>
+                <button className="btn btn-sm" onClick={onCreateCustomEmpire}>
+                  <Plus size={11} /> New
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <button
+                  className={`btn btn-sm ${tool === 'paint-empire' && paintEmpireId === null ? 'btn-active' : ''}`}
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    onSelectTool('paint-empire');
+                    onSelectPaintEmpire(null);
+                  }}
+                >
+                  <span className="color-dot" style={{ background: '#475569' }} />
+                  Unclaimed / Erase Ownership
+                </button>
+
+                {galaxy.empires.map((emp) => (
+                  <div key={emp.id} style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      className={`btn btn-sm ${
+                        tool === 'paint-empire' && paintEmpireId === emp.id ? 'btn-active' : ''
+                      }`}
+                      style={{ flex: 1, justifyContent: 'flex-start', overflow: 'hidden' }}
+                      onClick={() => {
+                        onSelectTool('paint-empire');
+                        onSelectPaintEmpire(emp.id);
+                      }}
+                    >
+                      <span className="color-dot" style={{ background: emp.color }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {emp.name}
+                      </span>
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      title="Inspect Empire"
+                      onClick={() => onSelectAndFocus({ type: 'empire', id: emp.id })}
+                    >
+                      Info
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {tab === 'atlas' && (
+          <div className="section-card" style={{ padding: '8px 6px' }}>
+            <div className="section-title" style={{ padding: '0 6px' }}>
+              <span>5-Tier Galactic Atlas</span>
+            </div>
+            {galaxy.quadrants.map((quad) => {
+              const qOpen = !!expanded[quad.id];
+              const quadSS = galaxy.superSectors.filter((ss) => ss.quadrantId === quad.id);
+              return (
+                <div key={quad.id} className="tree-node">
+                  <div
+                    className={`tree-row ${
+                      selection?.type === 'quadrant' && selection.id === quad.id ? 'selected' : ''
+                    }`}
+                    onClick={() => onSelectAndFocus({ type: 'quadrant', id: quad.id })}
+                  >
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleExpand(quad.id);
+                      }}
+                    >
+                      {qOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </span>
+                    <span className="color-dot" style={{ background: quad.color }} />
+                    <strong style={{ flex: 1 }}>{quad.name}</strong>
+                    <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>
+                      {quadSS.length} SS
+                    </span>
+                  </div>
+
+                  {qOpen && (
+                    <div className="tree-children">
+                      {quadSS.map((ss) => {
+                        const ssOpen = !!expanded[ss.id];
+                        const ssSectors = galaxy.sectors.filter((sec) => sec.superSectorId === ss.id);
+                        return (
+                          <div key={ss.id} className="tree-node">
+                            <div
+                              className={`tree-row ${
+                                selection?.type === 'superSector' && selection.id === ss.id
+                                  ? 'selected'
+                                  : ''
+                              }`}
+                              onClick={() => onSelectAndFocus({ type: 'superSector', id: ss.id })}
+                            >
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleExpand(ss.id);
+                                }}
+                              >
+                                {ssOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                              </span>
+                              <span style={{ flex: 1 }}>{ss.name}</span>
+                            </div>
+
+                            {ssOpen && (
+                              <div className="tree-children">
+                                {ssSectors.map((sec) => {
+                                  const secOpen = !!expanded[sec.id];
+                                  const secSubs = galaxy.subSectors.filter(
+                                    (sub) => sub.sectorId === sec.id
+                                  );
+                                  return (
+                                    <div key={sec.id} className="tree-node">
+                                      <div
+                                        className={`tree-row ${
+                                          selection?.type === 'sector' && selection.id === sec.id
+                                            ? 'selected'
+                                            : ''
+                                        }`}
+                                        onClick={() =>
+                                          onSelectAndFocus({ type: 'sector', id: sec.id })
+                                        }
+                                      >
+                                        <span
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleExpand(sec.id);
+                                          }}
+                                        >
+                                          {secOpen ? (
+                                            <ChevronDown size={11} />
+                                          ) : (
+                                            <ChevronRight size={11} />
+                                          )}
+                                        </span>
+                                        <span style={{ flex: 1 }}>{sec.name}</span>
+                                      </div>
+
+                                      {secOpen && (
+                                        <div className="tree-children">
+                                          {secSubs.map((sub) => {
+                                            const subOpen = !!expanded[sub.id];
+                                            const subSystems = galaxy.systems.filter(
+                                              (sy) => sy.subSectorId === sub.id
+                                            );
+                                            return (
+                                              <div key={sub.id} className="tree-node">
+                                                <div
+                                                  className={`tree-row ${
+                                                    selection?.type === 'subSector' &&
+                                                    selection.id === sub.id
+                                                      ? 'selected'
+                                                      : ''
+                                                  }`}
+                                                  onClick={() =>
+                                                    onSelectAndFocus({
+                                                      type: 'subSector',
+                                                      id: sub.id,
+                                                    })
+                                                  }
+                                                >
+                                                  <span
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      toggleExpand(sub.id);
+                                                    }}
+                                                  >
+                                                    {subOpen ? (
+                                                      <ChevronDown size={11} />
+                                                    ) : (
+                                                      <ChevronRight size={11} />
+                                                    )}
+                                                  </span>
+                                                  <span style={{ flex: 1 }}>{sub.name}</span>
+                                                  <span
+                                                    style={{
+                                                      color: 'var(--text-muted)',
+                                                      fontSize: 10,
+                                                    }}
+                                                  >
+                                                    {subSystems.length}
+                                                  </span>
+                                                </div>
+
+                                                {subOpen && (
+                                                  <div className="tree-children">
+                                                    {subSystems.map((sys) => (
+                                                      <div
+                                                        key={sys.id}
+                                                        className={`tree-row ${
+                                                          selection?.type === 'system' &&
+                                                          selection.id === sys.id
+                                                            ? 'selected'
+                                                            : ''
+                                                        }`}
+                                                        onClick={() =>
+                                                          onSelectAndFocus({
+                                                            type: 'system',
+                                                            id: sys.id,
+                                                          })
+                                                        }
+                                                      >
+                                                        <span
+                                                          style={{
+                                                            color: 'var(--accent)',
+                                                            fontSize: 10,
+                                                          }}
+                                                        >
+                                                          ★
+                                                        </span>
+                                                        <span>{sys.name}</span>
+                                                      </div>
+                                                    ))}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};

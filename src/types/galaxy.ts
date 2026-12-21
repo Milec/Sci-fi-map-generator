@@ -1,0 +1,378 @@
+export type Vec2 = { x: number; y: number };
+
+export type GalaxyPreset =
+  | 'spiral'
+  | 'barred-spiral'
+  | 'ring'
+  | 'elliptical'
+  | 'colliding';
+
+export interface GalaxyConfig {
+  seed: string;
+  preset: GalaxyPreset;
+  // Gravity simulation parameters
+  coreMass: number; // Central supermassive black hole & bulge gravity
+  darkMatterHalo: number; // Outer halo gravity keeping rotation curve flat
+  angularMomentum: number; // Initial tangential orbital velocity multiplier
+  armCount: number; // Spiral density-wave arm count (2-6)
+  armStrength: number; // Spiral gravitational perturbation strength
+  clumpingGravity: number; // Local grid-based N-body self-gravity
+  simSteps: number; // Formation simulation ticks
+  // 5-tier Hierarchy parameters
+  superSectorsPerQuadrant: number; // e.g. 3
+  sectorsPerSuperSector: number; // e.g. 3
+  subSectorsPerSector: number; // e.g. 3
+  systemsPerSubSector: number; // e.g. 5 (average target)
+  // History simulation parameters
+  historyYears: number; // e.g. 2000
+  lifeProbability: number; // 0.1 - 1.0 multiplier for abiogenesis
+  aggressionFactor: number; // 0.1 - 1.0 multiplier for wars & schisms
+}
+
+export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
+  seed: 'AETHER-4207',
+  preset: 'spiral',
+  coreMass: 1.15,
+  darkMatterHalo: 0.85,
+  angularMomentum: 1.0,
+  armCount: 4,
+  armStrength: 0.45,
+  clumpingGravity: 0.55,
+  simSteps: 72,
+  superSectorsPerQuadrant: 3,
+  sectorsPerSuperSector: 3,
+  subSectorsPerSector: 3,
+  systemsPerSubSector: 5,
+  historyYears: 2000,
+  lifeProbability: 0.55,
+  aggressionFactor: 0.5,
+};
+
+export interface FormationFrame {
+  step: number;
+  positions: Float32Array; // [x0, y0, x1, y1, ...]
+}
+
+export interface GravityFieldSample {
+  x: number;
+  y: number;
+  ax: number;
+  ay: number;
+}
+
+export type SpectralClass =
+  | 'O'
+  | 'B'
+  | 'A'
+  | 'F'
+  | 'G'
+  | 'K'
+  | 'M'
+  | 'BlackHole'
+  | 'Neutron'
+  | 'WhiteDwarf';
+
+export type PlanetBiome =
+  | 'Continental'
+  | 'Oceanic'
+  | 'Desert'
+  | 'Tundra'
+  | 'Tropical'
+  | 'Savanna'
+  | 'Barren'
+  | 'Volcanic'
+  | 'Toxic'
+  | 'GasGiant'
+  | 'IceGiant'
+  | 'Molten'
+  | 'Gaia';
+
+export type BiosphereStage =
+  | 'None'
+  | 'Prebiotic'
+  | 'Microbial'
+  | 'Complex'
+  | 'Sapient'
+  | 'PreFTL'
+  | 'Spacefaring'
+  | 'Extinct';
+
+export type TechAge =
+  | 'None'
+  | 'Stone'
+  | 'Bronze'
+  | 'Industrial'
+  | 'Atomic'
+  | 'EarlySpace'
+  | 'FTL';
+
+export interface Moon {
+  id: string;
+  name: string;
+  biome: 'Barren' | 'Ice' | 'Volcanic' | 'Oceanic' | 'Toxic';
+  radiusKm: number;
+  hasBase: boolean;
+}
+
+export interface Planet {
+  id: string;
+  systemId: string;
+  name: string;
+  orbitIndex: number;
+  orbitRadiusAU: number;
+  angle: number;
+  biome: PlanetBiome;
+  size: number; // 1 (small) to 5 (huge)
+  habitability: number; // 0..100
+  minerals: number; // 1..10
+  energy: number; // 1..10
+  research: number; // 1..10
+  biosphere: BiosphereStage;
+  techAge: TechAge;
+  nativeSpeciesId: string | null;
+  colonyEmpireId: string | null;
+  populationBillions: number;
+  isHomeworld: boolean;
+  hasRings: boolean;
+  moons: Moon[];
+  anomaly?: string;
+  notes: string;
+}
+
+export interface SpaceStation {
+  id: string;
+  name: string;
+  type: 'Starport' | 'Citadel' | 'ResearchArray' | 'MiningHub' | 'JumpGate' | 'DysonSwarm';
+  empireId: string | null;
+  orbitRadiusAU: number;
+  angle: number;
+}
+
+export interface StarSystem {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  spectralClass: SpectralClass;
+  luminosity: number;
+  radius: number;
+  quadrantId: string;
+  superSectorId: string;
+  sectorId: string;
+  subSectorId: string;
+  planets: Planet[];
+  stations: SpaceStation[];
+  empireId: string | null;
+  isCapital: boolean;
+  discoveredYear: number | null;
+  lore: string;
+}
+
+export interface RegionBase {
+  id: string;
+  name: string;
+  polygon: Vec2[];
+  centroid: Vec2;
+  color: string;
+  lore: string;
+}
+
+export interface Quadrant extends RegionBase {
+  tier: 'quadrant';
+  index: number; // 0..3
+  superSectorIds: string[];
+}
+
+export interface SuperSector extends RegionBase {
+  tier: 'superSector';
+  quadrantId: string;
+  sectorIds: string[];
+}
+
+export interface Sector extends RegionBase {
+  tier: 'sector';
+  quadrantId: string;
+  superSectorId: string;
+  subSectorIds: string[];
+}
+
+export interface SubSector extends RegionBase {
+  tier: 'subSector';
+  quadrantId: string;
+  superSectorId: string;
+  sectorId: string;
+  systemIds: string[];
+}
+
+export type RegionTier = 'quadrant' | 'superSector' | 'sector' | 'subSector';
+
+export interface Hyperlane {
+  id: string;
+  from: string; // systemId
+  to: string; // systemId
+  isMajor: boolean; // cross-sector or trade spine
+}
+
+export interface Nebula {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  opacity: number;
+}
+
+export type Ethic =
+  | 'Militarist'
+  | 'Pacifist'
+  | 'Materialist'
+  | 'Spiritualist'
+  | 'Egalitarian'
+  | 'Authoritarian'
+  | 'Xenophile'
+  | 'Xenophobe';
+
+export type SpeciesTrait =
+  | 'Adaptive'
+  | 'Industrious'
+  | 'Intelligent'
+  | 'Nomadic'
+  | 'Resilient'
+  | 'Voidborn'
+  | 'Psionic'
+  | 'Cybernetic'
+  | 'Hive-Minded'
+  | 'Long-Lived';
+
+export interface Species {
+  id: string;
+  name: string;
+  archetype: 'Humanoid' | 'Avian' | 'Reptilian' | 'Molluscoid' | 'Fungoid' | 'Lithoid' | 'Machine' | 'Insectoid';
+  homeworldPlanetId: string;
+  homeSystemId: string;
+  traits: SpeciesTrait[];
+  ethics: Ethic[];
+  emergedYear: number;
+  ftlYear: number | null;
+}
+
+export type EmpireStatus = 'Active' | 'Fallen' | 'Extinct';
+
+export interface Empire {
+  id: string;
+  name: string;
+  color: string;
+  speciesId: string;
+  capitalSystemId: string;
+  government: string;
+  ethics: Ethic[];
+  foundedYear: number;
+  collapsedYear: number | null;
+  status: EmpireStatus;
+  techLevel: number;
+  fleetPower: number;
+  allies: string[];
+  rivals: string[];
+  lore: string;
+}
+
+export type HistoryCategory =
+  | 'formation'
+  | 'life'
+  | 'ftl'
+  | 'colonization'
+  | 'diplomacy'
+  | 'war'
+  | 'catastrophe'
+  | 'wonder'
+  | 'schism';
+
+export interface HistoryEvent {
+  id: string;
+  year: number;
+  category: HistoryCategory;
+  title: string;
+  description: string;
+  systemId?: string;
+  empireId?: string;
+  secondaryEmpireId?: string;
+  quadrantId?: string;
+}
+
+export interface HistorySnapshot {
+  year: number;
+  /** systemId -> empireId | null */
+  systemOwners: Record<string, string | null>;
+  /** empireId -> status */
+  empireStatus: Record<string, EmpireStatus>;
+  /** empireId -> capitalSystemId */
+  empireCapitals: Record<string, string>;
+  /** systemIds that had a battle in this epoch */
+  battleSystemIds: string[];
+  activeEmpiresCount: number;
+  colonizedSystemsCount: number;
+}
+
+export interface GalaxyData {
+  name: string;
+  config: GalaxyConfig;
+  radius: number;
+  quadrants: Quadrant[];
+  superSectors: SuperSector[];
+  sectors: Sector[];
+  subSectors: SubSector[];
+  systems: StarSystem[];
+  hyperlanes: Hyperlane[];
+  nebulae: Nebula[];
+  species: Species[];
+  empires: Empire[];
+  events: HistoryEvent[];
+  snapshots: HistorySnapshot[];
+  currentYear: number;
+  formationFrames: FormationFrame[];
+  gravityField: GravityFieldSample[];
+}
+
+export interface LayerVisibility {
+  nebulae: boolean;
+  gravityVectors: boolean;
+  quadrants: boolean;
+  superSectors: boolean;
+  sectors: boolean;
+  subSectors: boolean;
+  empires: boolean;
+  hyperlanes: boolean;
+  stars: boolean;
+  regionLabels: boolean;
+  starLabels: boolean;
+  battles: boolean;
+}
+
+export const DEFAULT_LAYERS: LayerVisibility = {
+  nebulae: true,
+  gravityVectors: false,
+  quadrants: true,
+  superSectors: true,
+  sectors: true,
+  subSectors: true,
+  empires: true,
+  hyperlanes: true,
+  stars: true,
+  regionLabels: true,
+  starLabels: true,
+  battles: true,
+};
+
+export type EditorTool = 'select' | 'paint-empire' | 'hyperlane';
+
+export type SelectionTarget =
+  | { type: 'quadrant'; id: string }
+  | { type: 'superSector'; id: string }
+  | { type: 'sector'; id: string }
+  | { type: 'subSector'; id: string }
+  | { type: 'system'; id: string }
+  | { type: 'empire'; id: string }
+  | null;
