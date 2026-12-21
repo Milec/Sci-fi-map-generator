@@ -250,18 +250,18 @@ export function simulateHistory(
             planet.techAge = 'Atomic';
             planet.populationBillions = Number(rng.range(4.0, 8.5).toFixed(2));
           } else if (planet.techAge === 'Atomic') {
-            // Small Dwarf-Fortress chance of atomic self-annihilation!
+            // Small Dwarf-Fortress chance of atomic self-annihilation -> Stellaris Tomb World!
             if (rng.chance(0.08 * config.aggressionFactor)) {
               planet.biosphere = 'Extinct';
               planet.techAge = 'None';
-              planet.biome = 'Toxic';
-              planet.habitability = 10;
+              planet.biome = 'Tomb';
+              planet.habitability = 20;
               planet.populationBillions = 0;
               pushEvent(
                 year,
                 'catastrophe',
                 `The Great Silence of ${planet.name}`,
-                `The ${sp.name} perished in a planetary thermonuclear war on ${planet.name}, leaving behind irradiated ruins.`,
+                `The ${sp.name} perished in a planetary thermonuclear war on ${planet.name}, turning it into an irradiated Tomb World.`,
                 { systemId: system.id, quadrantId: system.quadrantId }
               );
               continue;
@@ -558,7 +558,53 @@ export function simulateHistory(
         }
       }
 
-      // 4. DWARF-FORTRESS LEGENDS: WONDERS, SCHISMS & FALLEN EMPIRES
+      // 4. DWARF-FORTRESS & STELLARIS LEGENDS: ECUMENOPOLIS, WONDERS, SCHISMS & FALLEN EMPIRES
+      // High-tech nations can transform a densely populated core world into a planet-wide Ecumenopolis!
+      if (emp.techLevel >= 8 && owned.size >= 4) {
+        const ecuChance = emp.ethics.includes('Materialist') ? 0.18 : 0.11;
+        if (rng.chance(ecuChance)) {
+          let candidate: { sys: StarSystem; planet: Planet } | null = null;
+          // Prefer capital or highest-population core world
+          const ownedSysList = Array.from(owned)
+            .map((sid) => systemById.get(sid))
+            .filter((x): x is StarSystem => !!x);
+          for (const osys of ownedSysList) {
+            for (const pl of osys.planets) {
+              if (
+                pl.colonyEmpireId === emp.id &&
+                pl.biome !== 'Ecumenopolis' &&
+                pl.biome !== 'GasGiant' &&
+                pl.biome !== 'IceGiant' &&
+                pl.size >= 12 &&
+                pl.populationBillions >= 7.5
+              ) {
+                if (!candidate || pl.populationBillions > candidate.planet.populationBillions) {
+                  candidate = { sys: osys, planet: pl };
+                }
+              }
+            }
+          }
+          if (candidate) {
+            const { sys: esys, planet: epl } = candidate;
+            const prevBiome = epl.biome;
+            epl.biome = 'Ecumenopolis';
+            epl.habitability = 100;
+            epl.atmosphere = 'Breathable';
+            epl.energy = 10;
+            epl.minerals = 10;
+            epl.research = 10;
+            epl.populationBillions = Number((epl.populationBillions + rng.range(6, 14)).toFixed(2));
+            pushEvent(
+              year,
+              'wonder',
+              `Arcology Project: ${epl.name} Becomes an Ecumenopolis`,
+              `At Tech Tier ${emp.techLevel}, ${emp.name} encased the ${prevBiome} world of ${epl.name} (${esys.name}) in a planet-spanning Ecumenopolis city-world.`,
+              { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
+            );
+          }
+        }
+      }
+
       if (owned.size >= 8 && emp.techLevel >= 6 && rng.chance(0.05)) {
         const wonder = rng.pick(WONDERS);
         const cap = systemById.get(emp.capitalSystemId);
@@ -661,16 +707,18 @@ export function simulateHistory(
       }
     }
 
-    // Grow populations on colonized planets
+    // Grow populations on colonized planets (Ecumenopolis worlds support massive city-world populations!)
     for (const s of systems) {
       if (!s.empireId) continue;
       for (const p of s.planets) {
         if (p.colonyEmpireId) {
-          const cap = Math.max(1.5, (p.habitability / 100) * p.size * 6.5);
+          const isEcu = p.biome === 'Ecumenopolis';
+          const cap = isEcu
+            ? Math.max(35, p.size * 3.8)
+            : Math.max(2.0, (p.habitability / 100) * p.size * 1.05);
           if (p.populationBillions < cap) {
-            p.populationBillions = Number(
-              Math.min(cap, p.populationBillions + rng.range(0.15, 0.55)).toFixed(2)
-            );
+            const growth = isEcu ? rng.range(1.2, 3.4) : rng.range(0.25, 0.95);
+            p.populationBillions = Number(Math.min(cap, p.populationBillions + growth).toFixed(2));
           }
         }
       }

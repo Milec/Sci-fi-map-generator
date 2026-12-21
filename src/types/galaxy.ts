@@ -73,19 +73,40 @@ export type SpectralClass =
   | 'WhiteDwarf';
 
 export type PlanetBiome =
-  | 'Continental'
-  | 'Oceanic'
+  // Dry Habitable (Stellaris)
   | 'Desert'
-  | 'Tundra'
-  | 'Tropical'
+  | 'Arid'
   | 'Savanna'
-  | 'Barren'
-  | 'Volcanic'
+  // Wet Habitable (Stellaris)
+  | 'Ocean'
+  | 'Continental'
+  | 'Tropical'
+  // Cold Habitable (Stellaris)
+  | 'Arctic'
+  | 'Alpine'
+  | 'Tundra'
+  // Special / Rare / Constructed Habitable (Stellaris)
+  | 'Gaia'
+  | 'Tomb'
+  | 'Relic'
+  | 'Ecumenopolis'
+  // Uninhabitable (Stellaris)
+  | 'Molten'
   | 'Toxic'
+  | 'Barren'
+  | 'BarrenCold'
+  | 'Frozen'
   | 'GasGiant'
   | 'IceGiant'
-  | 'Molten'
-  | 'Gaia';
+  | 'Shattered';
+
+export type AtmosphereType =
+  | 'None'
+  | 'Trace'
+  | 'Breathable'
+  | 'Dense'
+  | 'Toxic'
+  | 'HydrogenHelium';
 
 export type BiosphereStage =
   | 'None'
@@ -122,7 +143,11 @@ export interface Planet {
   orbitRadiusAU: number;
   angle: number;
   biome: PlanetBiome;
-  size: number; // 1 (small) to 5 (huge)
+  size: number; // Stellaris planet size (8..25 terrestrial, 26..36 giants)
+  temperatureK: number; // Equilibrium surface temperature in Kelvin
+  gravityG: number; // Surface gravity in Earth g
+  atmosphere: AtmosphereType;
+  hydrospherePct: number; // Surface liquid/ice water coverage (0..100%)
   habitability: number; // 0..100
   minerals: number; // 1..10
   energy: number; // 1..10

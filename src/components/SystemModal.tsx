@@ -12,20 +12,33 @@ interface SystemModalProps {
   onUpdatePlanetNotes: (systemId: string, planetId: string, notes: string) => void;
 }
 
-const BIOME_COLORS: Record<PlanetBiome, { fill: string; stroke: string }> = {
-  Continental: { fill: '#22c55e', stroke: '#38bdf8' },
-  Oceanic: { fill: '#0ea5e9', stroke: '#7dd3fc' },
-  Tropical: { fill: '#10b981', stroke: '#34d399' },
-  Savanna: { fill: '#eab308', stroke: '#fde047' },
-  Desert: { fill: '#f59e0b', stroke: '#fcd34d' },
-  Tundra: { fill: '#94a3b8', stroke: '#e2e8f0' },
-  Barren: { fill: '#64748b', stroke: '#94a3b8' },
-  Volcanic: { fill: '#ef4444', stroke: '#fb923c' },
-  Molten: { fill: '#dc2626', stroke: '#facc15' },
-  Toxic: { fill: '#84cc16', stroke: '#a3e635' },
-  GasGiant: { fill: '#d97706', stroke: '#fed7aa' },
-  IceGiant: { fill: '#06b6d4', stroke: '#a5f3fc' },
-  Gaia: { fill: '#14b8a6', stroke: '#a7f3d0' },
+const BIOME_COLORS: Record<PlanetBiome, { fill: string; stroke: string; label: string }> = {
+  // Dry Habitable
+  Desert: { fill: '#f59e0b', stroke: '#fde68a', label: 'Desert World' },
+  Arid: { fill: '#d97706', stroke: '#fed7aa', label: 'Arid World' },
+  Savanna: { fill: '#eab308', stroke: '#fef08a', label: 'Savanna World' },
+  // Wet Habitable
+  Ocean: { fill: '#0ea5e9', stroke: '#7dd3fc', label: 'Ocean World' },
+  Continental: { fill: '#22c55e', stroke: '#38bdf8', label: 'Continental World' },
+  Tropical: { fill: '#10b981', stroke: '#6ee7b7', label: 'Tropical World' },
+  // Cold Habitable
+  Arctic: { fill: '#cbd5e1', stroke: '#f8fafc', label: 'Arctic World' },
+  Alpine: { fill: '#78716c', stroke: '#e2e8f0', label: 'Alpine World' },
+  Tundra: { fill: '#94a3b8', stroke: '#cbd5e1', label: 'Tundra World' },
+  // Special / Rare / Constructed
+  Gaia: { fill: '#14b8a6', stroke: '#a7f3d0', label: 'Gaia World' },
+  Tomb: { fill: '#6b7280', stroke: '#a3e635', label: 'Tomb World' },
+  Relic: { fill: '#8b5cf6', stroke: '#ddd6fe', label: 'Relic World' },
+  Ecumenopolis: { fill: '#f59e0b', stroke: '#fef08a', label: 'Ecumenopolis' },
+  // Uninhabitable
+  Molten: { fill: '#dc2626', stroke: '#facc15', label: 'Molten World' },
+  Toxic: { fill: '#84cc16', stroke: '#bef264', label: 'Toxic World' },
+  Barren: { fill: '#64748b', stroke: '#94a3b8', label: 'Barren World' },
+  BarrenCold: { fill: '#475569', stroke: '#94a3b8', label: 'Barren World (Cold)' },
+  Frozen: { fill: '#67e8f9', stroke: '#cffafe', label: 'Frozen World' },
+  GasGiant: { fill: '#d97706', stroke: '#fed7aa', label: 'Gas Giant' },
+  IceGiant: { fill: '#06b6d4', stroke: '#a5f3fc', label: 'Ice Giant' },
+  Shattered: { fill: '#991b1b', stroke: '#fb923c', label: 'Shattered World' },
 };
 
 export const SystemModal: React.FC<SystemModalProps> = ({
@@ -121,8 +134,8 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 const orbitR = 58 + ((idx + 1) / (count + 0.3)) * (maxOrbitPx - 58);
                 const px = cx + Math.cos(p.angle) * orbitR;
                 const py = cy + Math.sin(p.angle) * orbitR;
-                const pr = 6 + p.size * 2.4;
-                const colors = BIOME_COLORS[p.biome];
+                const pr = 5.5 + Math.min(14, (p.size / 36) * 13);
+                const colors = BIOME_COLORS[p.biome] ?? BIOME_COLORS.Barren;
                 const isSel = selectedPlanet?.id === p.id;
                 const colEmp = p.colonyEmpireId
                   ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
@@ -189,8 +202,24 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       r={pr}
                       fill={colors.fill}
                       stroke={colors.stroke}
-                      strokeWidth={1.5}
+                      strokeWidth={p.biome === 'Ecumenopolis' ? 2.2 : 1.5}
                     />
+
+                    {/* Ecumenopolis city-lights orbital grid */}
+                    {p.biome === 'Ecumenopolis' && (
+                      <>
+                        <circle
+                          cx={px}
+                          cy={py}
+                          r={pr * 0.58}
+                          fill="none"
+                          stroke="#fef9c3"
+                          strokeWidth={1}
+                          strokeDasharray="2 2"
+                        />
+                        <circle cx={px} cy={py} r={pr * 0.22} fill="#fef08a" />
+                      </>
+                    )}
 
                     {/* Moons */}
                     {p.moons.map((m, mi) => {
@@ -261,7 +290,16 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 <div className="section-card">
                   <div className="section-title">
                     <span>Selected World</span>
-                    <span className="chip">{selectedPlanet.biome}</span>
+                    <span
+                      className="chip"
+                      style={
+                        selectedPlanet.biome === 'Ecumenopolis'
+                          ? { borderColor: '#f59e0b', color: '#fef08a' }
+                          : undefined
+                      }
+                    >
+                      {BIOME_COLORS[selectedPlanet.biome]?.label ?? selectedPlanet.biome}
+                    </span>
                   </div>
                   <input
                     className="input"
@@ -270,11 +308,23 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     onChange={(e) => onRenamePlanet(sys.id, selectedPlanet.id, e.target.value)}
                   />
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    Orbit {selectedPlanet.orbitRadiusAU} AU · Size Class {selectedPlanet.size}
+                    Orbit {selectedPlanet.orbitRadiusAU} AU · Size {selectedPlanet.size}
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
                   </div>
 
                   <div className="stat-grid">
+                    <div className="stat-box">
+                      <div className="stat-label">Surface Temp</div>
+                      <div className="stat-value">
+                        {selectedPlanet.temperatureK} K ({selectedPlanet.temperatureK - 273}°C)
+                      </div>
+                    </div>
+                    <div className="stat-box">
+                      <div className="stat-label">Gravity & Atmo</div>
+                      <div className="stat-value">
+                        {selectedPlanet.gravityG}g · {selectedPlanet.atmosphere}
+                      </div>
+                    </div>
                     <div className="stat-box">
                       <div className="stat-label">Habitability</div>
                       <div
@@ -288,7 +338,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                               : '#94a3b8',
                         }}
                       >
-                        {selectedPlanet.habitability}%
+                        {selectedPlanet.habitability}% · {selectedPlanet.hydrospherePct}% H₂O
                       </div>
                     </div>
                     <div className="stat-box">

@@ -4,6 +4,7 @@ import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
+import { classifyStellarisPlanet } from './systems';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
   it('generates a deterministic 5-tier hierarchy from gravity simulation', () => {
@@ -163,5 +164,113 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
         expect(hitCount % 2).toBe(0);
       }
     }
+  });
+
+  it('scientifically assigns Stellaris planet classes by star color, proximity, and size', () => {
+    // Scorched inner G-star orbit -> Molten
+    const molten = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 0.14,
+      size: 15,
+      waterSeed: 0.2,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(molten.biome).toBe('Molten');
+
+    // Earth-like G-star 1.0 AU -> Continental
+    const earthLike = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 16,
+      waterSeed: 0.55,
+      greenhouseSeed: 0.35,
+      rareRoll: 0.5,
+    });
+    expect(earthLike.biome).toBe('Continental');
+    expect(earthLike.habitability).toBeGreaterThan(75);
+
+    // High-water temperate -> Ocean
+    const ocean = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 16,
+      waterSeed: 0.9,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(ocean.biome).toBe('Ocean');
+
+    // Warm dry inner HZ -> Desert
+    const desert = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 0.72,
+      size: 15,
+      waterSeed: 0.12,
+      greenhouseSeed: 0.25,
+      rareRoll: 0.5,
+    });
+    expect(desert.biome).toBe('Desert');
+
+    // Tiny low-gravity world -> Barren (cannot retain atmosphere)
+    const tiny = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 8,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(tiny.biome).toBe('Barren');
+
+    // Massive planet past snow line -> GasGiant, far outer -> IceGiant
+    const gas = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 3.8,
+      size: 31,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.5,
+      rareRoll: 0.5,
+    });
+    expect(gas.biome).toBe('GasGiant');
+
+    const ice = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 11.0,
+      size: 28,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.5,
+      rareRoll: 0.5,
+    });
+    expect(ice.biome).toBe('IceGiant');
+
+    // Dim M-dwarf has a compact habitable zone (~0.24 AU)
+    const mDwarfHab = classifyStellarisPlanet({
+      spectralClass: 'M',
+      orbitRadiusAU: 0.24,
+      size: 16,
+      waterSeed: 0.55,
+      greenhouseSeed: 0.35,
+      rareRoll: 0.5,
+    });
+    expect(mDwarfHab.habitability).toBeGreaterThan(50);
+  });
+
+  it('allows high-tech nations to build Ecumenopolis city-worlds in long histories', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'ECUMENOPOLIS-42',
+      historyYears: 3500,
+      lifeProbability: 0.9,
+      aggressionFactor: 0.2,
+    });
+    const ecumenopoleis = g.systems.flatMap((s) =>
+      s.planets.filter((p) => p.biome === 'Ecumenopolis')
+    );
+    expect(ecumenopoleis.length).toBeGreaterThan(0);
+    expect(ecumenopoleis[0].habitability).toBe(100);
+    expect(
+      g.events.some((ev) => ev.title.includes('Ecumenopolis'))
+    ).toBe(true);
   });
 });

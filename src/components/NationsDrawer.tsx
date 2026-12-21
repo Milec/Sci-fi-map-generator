@@ -36,6 +36,7 @@ interface EnrichedNation {
   ageYears: number;
   systemCount: number;
   colonizedWorlds: number;
+  ecumenopolisCount: number;
   populationBillions: number;
   stationsCount: number;
   capitalSystemName: string;
@@ -70,6 +71,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       const owned = galaxy.systems.filter((s) => s.empireId === emp.id);
       let populationBillions = 0;
       let colonizedWorlds = 0;
+      let ecumenopolisCount = 0;
       let stationsCount = 0;
       const quadSet = new Set<string>();
 
@@ -81,6 +83,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           if (p.colonyEmpireId === emp.id || (p.isHomeworld && sys.empireId === emp.id)) {
             colonizedWorlds++;
             populationBillions += p.populationBillions;
+            if (p.biome === 'Ecumenopolis') ecumenopolisCount++;
           }
         }
       }
@@ -100,6 +103,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         ageYears,
         systemCount: owned.length,
         colonizedWorlds,
+        ecumenopolisCount,
         populationBillions: Number(populationBillions.toFixed(2)),
         stationsCount,
         capitalSystemName: capSys?.name ?? 'Unknown',
@@ -276,6 +280,14 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 />
                 <span className="chip">{activeNation.empire.status}</span>
                 <span className="chip">{activeNation.empire.government}</span>
+                {activeNation.ecumenopolisCount > 0 && (
+                  <span
+                    className="chip"
+                    style={{ borderColor: '#f59e0b', color: '#fef08a', background: 'rgba(245, 158, 11, 0.16)' }}
+                  >
+                    ★ {activeNation.ecumenopolisCount} Ecumenopolis
+                  </span>
+                )}
               </div>
 
               {/* Key Nation Stats Grid */}
