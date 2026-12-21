@@ -326,6 +326,12 @@ export interface Species {
 
 export type EmpireStatus = 'Active' | 'Fallen' | 'Extinct';
 
+export type EmpireDoctrine =
+  | 'Galactic Conqueror'
+  | 'Ascendant Power'
+  | 'Regional Power'
+  | 'Struggling Minor';
+
 export interface Empire {
   id: string;
   name: string;
@@ -337,6 +343,11 @@ export interface Empire {
   foundedYear: number;
   collapsedYear: number | null;
   status: EmpireStatus;
+  doctrine?: EmpireDoctrine;
+  /** Asymmetric national ambition / administrative multiplier (0.45 struggling .. 2.4 conqueror) */
+  ambition?: number;
+  /** Highest galactic share milestone logged (0, 35, 55, 75) */
+  hegemonyMilestone?: number;
   techLevel: number;
   fleetPower: number;
   allies: string[];

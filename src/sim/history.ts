@@ -1,5 +1,6 @@
 import type {
   Empire,
+  EmpireDoctrine,
   EmpireStatus,
   Ethic,
   GalaxyConfig,
@@ -274,6 +275,45 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
           const empId = `emp-${empires.length}`;
           const { name: empName, government } = generateEmpireName(rng, sp.name);
+
+          // Roll asymmetric national doctrine & ambition so some nations soar and others struggle!
+          const conqWeight =
+            (sp.ethics.includes('Militarist') ? 26 : 12) +
+            (sp.ethics.includes('Authoritarian') ? 14 : 0) +
+            (sp.traits.includes('Adaptive') || sp.traits.includes('Resilient') ? 8 : 0);
+          const ascWeight =
+            (sp.ethics.includes('Materialist') ? 24 : 12) +
+            (sp.traits.includes('Intelligent') || sp.traits.includes('Industrious') ? 14 : 0);
+          const regWeight = 26;
+          const minorWeight =
+            (sp.ethics.includes('Pacifist') ? 26 : 16) +
+            (planet.habitability < 65 ? 12 : 0);
+
+          const doctrine = rng.pickWeighted<EmpireDoctrine>([
+            { value: 'Galactic Conqueror', weight: conqWeight },
+            { value: 'Ascendant Power', weight: ascWeight },
+            { value: 'Regional Power', weight: regWeight },
+            { value: 'Struggling Minor', weight: minorWeight },
+          ]);
+
+          const ambition =
+            doctrine === 'Galactic Conqueror'
+              ? Number(rng.range(1.85, 2.55).toFixed(2))
+              : doctrine === 'Ascendant Power'
+              ? Number(rng.range(1.35, 1.85).toFixed(2))
+              : doctrine === 'Regional Power'
+              ? Number(rng.range(0.85, 1.25).toFixed(2))
+              : Number(rng.range(0.35, 0.7).toFixed(2));
+
+          const startFleet =
+            doctrine === 'Galactic Conqueror'
+              ? rng.int(260, 480)
+              : doctrine === 'Ascendant Power'
+              ? rng.int(180, 320)
+              : doctrine === 'Regional Power'
+              ? rng.int(110, 210)
+              : rng.int(55, 120);
+
           const emp: Empire = {
             id: empId,
             name: empName,
@@ -285,11 +325,14 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             foundedYear: year,
             collapsedYear: null,
             status: 'Active',
-            techLevel: 1,
-            fleetPower: rng.int(120, 260),
+            doctrine,
+            ambition,
+            hegemonyMilestone: 0,
+            techLevel: doctrine === 'Galactic Conqueror' || doctrine === 'Ascendant Power' ? 2 : 1,
+            fleetPower: startFleet,
             allies: [],
             rivals: [],
-            lore: `Founded on ${planet.name} in Year ${year} when the ${sp.name} unlocked hyperspace travel.`,
+            lore: `Founded on ${planet.name} in Year ${year} as a ${doctrine} when the ${sp.name} unlocked hyperspace travel.`,
           };
 
           empires.push(emp);
@@ -326,6 +369,15 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const activeEmpires = empires.filter((e) => e.status === 'Active');
   rng.shuffle(activeEmpires);
 
+  const totalClaimedInGalaxy = systems.filter((s) => s.empireId !== null).length;
+
+  const combatPowerOf = (e: Empire): number => {
+    const amb = e.ambition ?? 1.0;
+    const supply = e.economy?.munitionsRatio ?? 1.0;
+    const techMult = 1 + e.techLevel * 0.14;
+    return e.fleetPower * techMult * supply * (0.8 + amb * 0.2);
+  };
+
   for (const emp of activeEmpires) {
     const owned = empireSystems.get(emp.id);
     if (!owned || owned.size === 0) {
@@ -334,17 +386,36 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       continue;
     }
 
-    // Tech & Fleet growth backed by industrial Alloys & Munitions output
-    const techBonus = emp.ethics.includes('Materialist') ? 0.35 : 0.22;
-    if (rng.chance(techBonus)) emp.techLevel++;
-    const alloyBoost = emp.economy ? emp.economy.production.alloys * 0.9 : 0;
-    const munBoost = emp.economy ? emp.economy.production.munitions * 1.4 : 0;
-    emp.fleetPower += Math.round(
-      owned.size * (emp.ethics.includes('Militarist') ? 14 : 8) +
-        emp.techLevel * 10 +
-        alloyBoost +
-        munBoost
-    );
+    const ambition = emp.ambition ?? 1.0;
+    const doctrine = emp.doctrine ?? 'Regional Power';
+    const stability = emp.economy?.stability ?? 85;
+
+    // Asymmetric Tech & Fleet Snowballing: Superpowers pull sharply ahead; struggling minors stagnate!
+    const baseTechRate =
+      doctrine === 'Ascendant Power'
+        ? 0.5
+        : doctrine === 'Galactic Conqueror'
+        ? 0.42
+        : doctrine === 'Regional Power'
+        ? 0.24
+        : 0.1;
+    const techRate = Math.min(0.85, baseTechRate + (emp.ethics.includes('Materialist') ? 0.12 : 0));
+    if (rng.chance(techRate)) emp.techLevel++;
+    if (ambition >= 1.8 && emp.techLevel < 18 && rng.chance(0.18)) emp.techLevel++;
+
+    const alloyBoost = emp.economy ? emp.economy.production.alloys * (1.2 * ambition) : 0;
+    const munBoost = emp.economy ? emp.economy.production.munitions * (1.8 * ambition) : 0;
+    if (doctrine === 'Struggling Minor' && stability < 70) {
+      emp.fleetPower = Math.max(45, Math.round(emp.fleetPower * 0.94 + owned.size * 3));
+    } else {
+      const fleetGain = Math.round(
+        (owned.size * (emp.ethics.includes('Militarist') ? 18 : 10) + emp.techLevel * 14) *
+          ambition +
+          alloyBoost +
+          munBoost
+      );
+      emp.fleetPower += Math.max(8, fleetGain);
+    }
 
     const frontierUnclaimed: StarSystem[] = [];
     const borderingEmpires = new Set<string>();
@@ -362,9 +433,21 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
-    // Need-driven colonization (targets agri/mining/generator worlds matching deficits!)
-    const maxClaims = emp.ethics.includes('Authoritarian') || emp.ethics.includes('Xenophile') ? 2 : 1;
-    const claimsToMake = Math.min(frontierUnclaimed.length, rng.chance(0.72) ? maxClaims : 1);
+    // Asymmetric Frontier Expansion: Conquerors & superpowers surge; struggling minors crawl!
+    let claimsToMake = 0;
+    if (frontierUnclaimed.length > 0) {
+      if (doctrine === 'Struggling Minor') {
+        claimsToMake = rng.chance(0.42) ? 1 : 0;
+      } else if (doctrine === 'Galactic Conqueror') {
+        const scaleBonus = Math.min(3, Math.floor(owned.size / 14));
+        claimsToMake = Math.min(frontierUnclaimed.length, rng.int(2, 3) + scaleBonus);
+      } else if (doctrine === 'Ascendant Power') {
+        const scaleBonus = Math.min(2, Math.floor(owned.size / 18));
+        claimsToMake = Math.min(frontierUnclaimed.length, rng.int(1, 3) + scaleBonus);
+      } else {
+        claimsToMake = Math.min(frontierUnclaimed.length, rng.chance(0.68) ? rng.int(1, 2) : 0);
+      }
+    }
 
     if (claimsToMake > 0 && frontierUnclaimed.length > 0) {
       const needFood = (emp.economy?.net.food ?? 5) < 4;
@@ -482,136 +565,237 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
         }
-      } else if (
-        !emp.allies.includes(other.id) &&
-        !emp.rivals.includes(other.id) &&
-        (ctx.prevTradeVolume.get(pk) ?? 0) >= 8 &&
-        rng.chance(0.28)
-      ) {
-        emp.allies.push(other.id);
-        other.allies.push(emp.id);
-        pushEvent(
-          ctx,
-          year,
-          'diplomacy',
-          `Commercial Alliance of ${emp.name} & ${other.name}`,
-          `Flourishing hyperlane trade (${Math.round(ctx.prevTradeVolume.get(pk) ?? 0)} units/epoch) united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
-          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
-        );
-      } else if (
-        emp.rivals.includes(other.id) &&
-        rng.chance(
-          (0.16 + ((emp.economy?.net.food ?? 5) < 2 || (emp.economy?.net.ore ?? 5) < 1 ? 0.14 : 0)) *
-            config.aggressionFactor
-        )
-      ) {
-        const otherOwned = empireSystems.get(other.id);
-        if (!otherOwned || otherOwned.size === 0) continue;
+      } else {
+        // Check for War of Conquest / Overwhelming Blitzkrieg!
+        const myEff = combatPowerOf(emp);
+        const theirEff = combatPowerOf(other);
+        const powerRatio = myEff / Math.max(1, theirEff);
+        const isRival = emp.rivals.includes(other.id);
+        const isAlly = emp.allies.includes(other.id);
+        const opportunisticConquest =
+          !isAlly &&
+          ((doctrine === 'Galactic Conqueror' && powerRatio >= 1.35) ||
+            (ambition >= 1.35 && powerRatio >= 2.1));
 
-        const hungryForFood = (emp.economy?.net.food ?? 5) < 2;
-        const hungryForOre = (emp.economy?.net.ore ?? 5) < 1;
-        const borderTargets: StarSystem[] = [];
-        for (const sid of owned) {
-          for (const nid of adj.get(sid) ?? []) {
-            const cand = systemById.get(nid);
-            if (cand && cand.empireId === other.id) {
-              borderTargets.push(cand);
-            }
-          }
+        // Commercial alliance if peaceful peers with heavy trade
+        if (
+          !isAlly &&
+          !isRival &&
+          !opportunisticConquest &&
+          (ctx.prevTradeVolume.get(pk) ?? 0) >= 8 &&
+          rng.chance(0.28)
+        ) {
+          emp.allies.push(other.id);
+          other.allies.push(emp.id);
+          pushEvent(
+            ctx,
+            year,
+            'diplomacy',
+            `Commercial Alliance of ${emp.name} & ${other.name}`,
+            `Flourishing hyperlane trade (${Math.round(ctx.prevTradeVolume.get(pk) ?? 0)} units/epoch) united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
+            { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          );
+          continue;
         }
 
-        borderTargets.sort((a, b) => {
-          const valA = a.planets.reduce(
-            (s, p) =>
-              s +
-              (hungryForFood ? p.economy.capacity.food * 3 : 0) +
-              (hungryForOre ? p.economy.capacity.ore * 2 : 0),
-            0
-          );
-          const valB = b.planets.reduce(
-            (s, p) =>
-              s +
-              (hungryForFood ? p.economy.capacity.food * 3 : 0) +
-              (hungryForOre ? p.economy.capacity.ore * 2 : 0),
-            0
-          );
-          return valB - valA;
-        });
-        const contested = borderTargets[0] ?? null;
+        const warDesire =
+          (isRival ? 0.24 : opportunisticConquest ? 0.34 : 0) *
+          (doctrine === 'Galactic Conqueror' ? 1.75 : doctrine === 'Struggling Minor' ? 0.45 : 1.0) *
+          (powerRatio >= 2.0 ? 1.55 : powerRatio < 0.7 ? 0.35 : 1.0) *
+          (0.65 + config.aggressionFactor * 0.7);
 
-        if (contested) {
-          battleSystemIds.push(contested.id);
-          const atkSupply = emp.economy?.munitionsRatio ?? 1.0;
-          const defSupply = other.economy?.munitionsRatio ?? 1.0;
-          const atkStrength = emp.fleetPower * atkSupply * rng.range(0.75, 1.35);
-          const defStrength = other.fleetPower * defSupply * rng.range(0.8, 1.35);
-          const casusBelli = hungryForFood
-            ? 'Grain War'
-            : hungryForOre
-            ? 'Ore Offensive'
-            : `${rng.pick(WAR_ADJECTIVES)} Battle`;
-          const warName = `The ${casusBelli} of ${contested.name}`;
+        if (warDesire > 0 && rng.chance(Math.min(0.85, warDesire))) {
+          const otherOwned = empireSystems.get(other.id);
+          if (!otherOwned || otherOwned.size === 0) continue;
 
-          if (atkStrength > defStrength) {
-            otherOwned.delete(contested.id);
-            owned.add(contested.id);
-            contested.empireId = emp.id;
-            contested.isCapital = false;
-            for (const pl of contested.planets) {
-              if (pl.colonyEmpireId === other.id) pl.colonyEmpireId = emp.id;
-            }
-            emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.85));
-            other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.72));
+          // Make rivalry official once war breaks out
+          if (!emp.rivals.includes(other.id)) emp.rivals.push(other.id);
+          if (!other.rivals.includes(emp.id)) other.rivals.push(emp.id);
 
-            pushEvent(
-              ctx,
-              year,
-              'war',
-              warName,
-              `Armadas of ${emp.name} shattered the defenses of ${other.name} and annexed the ${contested.name} system.`,
-              {
-                systemId: contested.id,
-                empireId: emp.id,
-                secondaryEmpireId: other.id,
-                quadrantId: contested.quadrantId,
+          const hungryForFood = (emp.economy?.net.food ?? 5) < 2;
+          const hungryForOre = (emp.economy?.net.ore ?? 5) < 1;
+          const borderTargets: StarSystem[] = [];
+          for (const sid of owned) {
+            for (const nid of adj.get(sid) ?? []) {
+              const cand = systemById.get(nid);
+              if (cand && cand.empireId === other.id) {
+                borderTargets.push(cand);
               }
-            );
+            }
+          }
 
-            if (otherOwned.size === 0) {
-              other.status = 'Extinct';
-              other.collapsedYear = year;
+          borderTargets.sort((a, b) => {
+            const valA = a.planets.reduce(
+              (s, p) =>
+                s +
+                (hungryForFood ? p.economy.capacity.food * 3 : 0) +
+                (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
+                p.habitability * 0.5,
+              0
+            );
+            const valB = b.planets.reduce(
+              (s, p) =>
+                s +
+                (hungryForFood ? p.economy.capacity.food * 3 : 0) +
+                (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
+                p.habitability * 0.5,
+              0
+            );
+            return valB - valA;
+          });
+          const contested = borderTargets[0] ?? null;
+
+          if (contested) {
+            battleSystemIds.push(contested.id);
+            const atkStrength = myEff * rng.range(0.82, 1.25);
+            const defStrength = theirEff * rng.range(0.82, 1.25);
+            const ratio = atkStrength / Math.max(1, defStrength);
+
+            if (ratio > 1.0) {
+              // Overwhelming Blitzkrieg: superior powers sweep multiple contiguous enemy systems!
+              const maxSpoils =
+                ratio >= 2.8
+                  ? rng.int(3, 6)
+                  : ratio >= 1.65
+                  ? rng.int(2, 3)
+                  : 1;
+
+              // BFS inward across enemy territory starting from `contested`
+              const conquered: StarSystem[] = [contested];
+              const seenConq = new Set<string>([contested.id]);
+              const queue: string[] = [contested.id];
+              while (queue.length > 0 && conquered.length < maxSpoils) {
+                const curId = queue.shift()!;
+                for (const nid of adj.get(curId) ?? []) {
+                  if (conquered.length >= maxSpoils) break;
+                  if (seenConq.has(nid)) continue;
+                  const ns = systemById.get(nid);
+                  if (ns && ns.empireId === other.id) {
+                    seenConq.add(nid);
+                    conquered.push(ns);
+                    queue.push(nid);
+                  }
+                }
+              }
+
+              for (const cs of conquered) {
+                otherOwned.delete(cs.id);
+                owned.add(cs.id);
+                cs.empireId = emp.id;
+                cs.isCapital = false;
+                battleSystemIds.push(cs.id);
+                for (const pl of cs.planets) {
+                  if (pl.colonyEmpireId === other.id) pl.colonyEmpireId = emp.id;
+                }
+              }
+
+              // Overwhelming victories inflict tiny casualties on the juggernaut and shatter the defender
+              const atkLossFactor = ratio >= 2.5 ? 0.96 : ratio >= 1.5 ? 0.9 : 0.83;
+              const defLossFactor = ratio >= 2.5 ? 0.52 : 0.7;
+              emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
+              other.fleetPower = Math.max(40, Math.round(other.fleetPower * defLossFactor));
+
+              const casusBelli =
+                conquered.length >= 3
+                  ? 'Blitzkrieg Offensive'
+                  : opportunisticConquest
+                  ? 'War of Subjugation'
+                  : hungryForFood
+                  ? 'Grain War'
+                  : hungryForOre
+                  ? 'Ore Offensive'
+                  : `${rng.pick(WAR_ADJECTIVES)} Battle`;
+              const warName = `The ${casusBelli} of ${contested.name}`;
+
               pushEvent(
                 ctx,
                 year,
-                'catastrophe',
-                `Fall of ${other.name}`,
-                `With the loss of ${contested.name}, the ${other.name} collapsed into history.`,
-                { systemId: contested.id, empireId: other.id, quadrantId: contested.quadrantId }
+                'war',
+                warName,
+                conquered.length > 1
+                  ? `Overwhelming armadas of ${emp.name} crushed ${other.name}'s defenses, sweeping ${conquered.length} systems including ${contested.name}.`
+                  : `Armadas of ${emp.name} shattered the defenses of ${other.name} and annexed the ${contested.name} system.`,
+                {
+                  systemId: contested.id,
+                  empireId: emp.id,
+                  secondaryEmpireId: other.id,
+                  quadrantId: contested.quadrantId,
+                }
               );
-            } else if (other.capitalSystemId === contested.id) {
-              const newCapId = Array.from(otherOwned)[0];
-              other.capitalSystemId = newCapId;
-              const newCap = systemById.get(newCapId);
-              if (newCap) newCap.isCapital = true;
-            }
-          } else {
-            emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.75));
-            other.fleetPower = Math.max(80, Math.round(other.fleetPower * 0.88));
-            pushEvent(
-              ctx,
-              year,
-              'war',
-              warName,
-              `Fleets of ${other.name} heroically repelled an invasion by ${emp.name} in the skies of ${contested.name}.`,
-              {
-                systemId: contested.id,
-                empireId: other.id,
-                secondaryEmpireId: emp.id,
-                quadrantId: contested.quadrantId,
+
+              if (otherOwned.size === 0) {
+                other.status = 'Extinct';
+                other.collapsedYear = year;
+                pushEvent(
+                  ctx,
+                  year,
+                  'catastrophe',
+                  `Total Annexation of ${other.name}`,
+                  `With the fall of ${contested.name}, ${emp.name} completely absorbed the ${other.name} into its dominion.`,
+                  { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId }
+                );
+              } else if (conquered.some((cs) => cs.id === other.capitalSystemId)) {
+                const newCapId = Array.from(otherOwned)[0];
+                other.capitalSystemId = newCapId;
+                const newCap = systemById.get(newCapId);
+                if (newCap) newCap.isCapital = true;
               }
-            );
+            } else {
+              emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));
+              other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.9));
+              pushEvent(
+                ctx,
+                year,
+                'war',
+                `The ${rng.pick(WAR_ADJECTIVES)} Battle of ${contested.name}`,
+                `Fleets of ${other.name} heroically repelled an invasion by ${emp.name} in the skies of ${contested.name}.`,
+                {
+                  systemId: contested.id,
+                  empireId: other.id,
+                  secondaryEmpireId: emp.id,
+                  quadrantId: contested.quadrantId,
+                }
+              );
+            }
           }
         }
+      }
+    }
+
+    // Check Galactic Hegemony Milestones (35% Superpower, 55% Hegemon, 75% Imperium)
+    if (totalClaimedInGalaxy >= 30 && owned.size >= 20) {
+      const sharePct = Math.round((owned.size / totalClaimedInGalaxy) * 100);
+      const prevMile = emp.hegemonyMilestone ?? 0;
+      if (sharePct >= 75 && prevMile < 75) {
+        emp.hegemonyMilestone = 75;
+        pushEvent(
+          ctx,
+          year,
+          'wonder',
+          `Galactic Imperium: ${emp.name} Dominates the Galaxy`,
+          `Controlling ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} stands as the undisputed master of the galaxy.`,
+          { systemId: emp.capitalSystemId, empireId: emp.id }
+        );
+      } else if (sharePct >= 55 && prevMile < 55) {
+        emp.hegemonyMilestone = 55;
+        pushEvent(
+          ctx,
+          year,
+          'wonder',
+          `Galactic Hegemon: ${emp.name} Claims Majority Rule`,
+          `${emp.name} now commands ${owned.size} systems (${sharePct}% of claimed space), eclipsing all rival powers.`,
+          { systemId: emp.capitalSystemId, empireId: emp.id }
+        );
+      } else if (sharePct >= 35 && prevMile < 35) {
+        emp.hegemonyMilestone = 35;
+        pushEvent(
+          ctx,
+          year,
+          'wonder',
+          `Rise of a Superpower: ${emp.name}`,
+          `Expanding across ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} has emerged as the galaxy's foremost superpower.`,
+          { systemId: emp.capitalSystemId, empireId: emp.id }
+        );
       }
     }
 
@@ -689,12 +873,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
-    const stability = emp.economy?.stability ?? 85;
-    const unrestMult = stability < 65 ? 2.8 : stability < 80 ? 1.5 : 0.7;
+    // Schisms mainly strike unstable/shortage-plagued empires so strong stable Hegemons CAN unite the galaxy!
+    const unrestMult = stability < 62 ? 2.6 : stability < 74 ? 1.1 : 0.18;
     if (
-      owned.size >= 14 &&
-      empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 6 &&
-      rng.chance(0.04 * unrestMult * config.aggressionFactor)
+      owned.size >= 18 &&
+      empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 5 &&
+      rng.chance(0.03 * unrestMult * config.aggressionFactor)
     ) {
       const ownedList = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
       const rebelSeedId = rng.pick(ownedList);
@@ -720,8 +904,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             foundedYear: year,
             collapsedYear: null,
             status: 'Active',
+            doctrine: rng.chance(0.35) ? 'Regional Power' : 'Struggling Minor',
+            ambition: Number(rng.range(0.55, 1.25).toFixed(2)),
+            hegemonyMilestone: 0,
             techLevel: emp.techLevel,
-            fleetPower: Math.round(emp.fleetPower * 0.42),
+            fleetPower: Math.round(emp.fleetPower * 0.28),
             allies: [],
             rivals: [emp.id],
             lore: `Splintered from ${emp.name} in the Year ${year} Secession Crisis.`,
@@ -766,7 +953,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
-    if (year - emp.foundedYear > 1100 && emp.techLevel >= 12 && rng.chance(0.025)) {
+    // Don't forcibly stagnate active Galactic Conquerors while they are expanding!
+    if (
+      doctrine !== 'Galactic Conqueror' &&
+      year - emp.foundedYear > 1300 &&
+      emp.techLevel >= 14 &&
+      rng.chance(0.018)
+    ) {
       emp.status = 'Fallen';
       pushEvent(
         ctx,

@@ -408,4 +408,30 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       expect(continued.empires[0].name).toBe(customName);
     }
   });
+
+  it('produces strong power imbalance where hegemonic nations can overwhelm weaker rivals', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'HEGEMON-900',
+      historyYears: 3200,
+      lifeProbability: 0.8,
+      aggressionFactor: 0.75,
+    });
+
+    const claimed = g.systems.filter((s) => s.empireId !== null);
+    expect(claimed.length).toBeGreaterThan(40);
+
+    const counts = new Map<string, number>();
+    for (const s of claimed) {
+      counts.set(s.empireId!, (counts.get(s.empireId!) ?? 0) + 1);
+    }
+    const sortedCounts = Array.from(counts.values()).sort((a, b) => b - a);
+    const topEmpireSystems = sortedCounts[0] ?? 0;
+    const topShare = topEmpireSystems / claimed.length;
+
+    // Either a dominant superpower holds >= 28% of claimed space, or top empire is >= 3x larger than weakest active nation
+    const minEmpireSystems = sortedCounts[sortedCounts.length - 1] ?? 1;
+    expect(topShare >= 0.28 || topEmpireSystems >= minEmpireSystems * 3).toBe(true);
+    expect(g.empires.some((e) => e.doctrine !== undefined)).toBe(true);
+  });
 });
