@@ -326,6 +326,38 @@ export function App() {
     );
   };
 
+  const handleBuildHarvester = (
+    systemId: string,
+    planetId: string,
+    stationType: 'MiningHub' | 'EnergyHarvester',
+    empireId: string | null
+  ) => {
+    setDisplayYear(galaxy.currentYear);
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) => {
+          if (s.id !== systemId) return s;
+          const planet = s.planets.find((p) => p.id === planetId);
+          if (!planet) return s;
+          const label = stationType === 'EnergyHarvester' ? 'Energy Harvester' : 'Mining Hub';
+          const newStation = {
+            id: `st-harv-${Date.now()}-${s.stations.length}`,
+            name: `${planet.name} ${label}`,
+            type: stationType,
+            empireId,
+            targetPlanetId: planet.id,
+            orbitRadiusAU: planet.orbitRadiusAU,
+            angle: (s.stations.length * 1.7 + 0.5) % (Math.PI * 2),
+          };
+          const updated = { ...s, stations: [...s.stations, newStation] };
+          const primary = computePrimarySystemOwner(updated, true);
+          return { ...updated, empireId: primary };
+        }),
+      })
+    );
+  };
+
   const handleRerollEmpireEmblem = (empireId: string) => {
     setGalaxy((prev) => ({
       ...prev,
@@ -1061,6 +1093,7 @@ export function App() {
           onChangePlanetEmpire={handleChangePlanetEmpire}
           onChangeStationEmpire={handleChangeStationEmpire}
           onAddStation={handleAddStation}
+          onBuildHarvester={handleBuildHarvester}
         />
       )}
     </div>

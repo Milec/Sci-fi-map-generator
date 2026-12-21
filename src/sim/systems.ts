@@ -456,19 +456,44 @@ export function generateSystemsAndLanes(
           : 0;
       const moons: Moon[] = [];
       for (let m = 0; m < moonCount; m++) {
+        const mBiome = rng.pick(['Barren', 'Ice', 'Volcanic', 'Oceanic', 'Toxic'] as const);
+        const mOre =
+          mBiome === 'Volcanic'
+            ? rng.int(3, 6)
+            : mBiome === 'Barren'
+            ? rng.int(2, 5)
+            : rng.int(1, 3);
+        const mEnergy =
+          mBiome === 'Volcanic' || mBiome === 'Toxic'
+            ? rng.int(3, 6)
+            : mBiome === 'Ice'
+            ? rng.int(2, 5)
+            : rng.int(1, 3);
         moons.push({
           id: `${id}-p${pi}-m${m}`,
           name: `${generatePlanetName(name, pi)}${String.fromCharCode(97 + m)}`,
-          biome: rng.pick(['Barren', 'Ice', 'Volcanic', 'Oceanic', 'Toxic']),
+          biome: mBiome,
           radiusKm: rng.int(450, 2900),
           hasBase: false,
+          ore: mOre,
+          energy: mEnergy,
         });
       }
 
       const isRelicOrGaia = classified.biome === 'Relic' || classified.biome === 'Gaia';
-      const minerals = rng.int(isRelicOrGaia ? 5 : 1, 10);
-      const energy = rng.int(classified.biome === 'Molten' ? 5 : 1, 10);
-      const research = rng.int(isRelicOrGaia ? 6 : 1, 10);
+      const isOreRichUninhab =
+        classified.biome === 'Shattered' ||
+        classified.biome === 'Molten' ||
+        classified.biome === 'Barren' ||
+        classified.biome === 'BarrenCold';
+      const isEnergyRichUninhab =
+        classified.biome === 'GasGiant' ||
+        classified.biome === 'IceGiant' ||
+        classified.biome === 'Molten' ||
+        classified.biome === 'Toxic';
+      const minerals = rng.int(isRelicOrGaia || isOreRichUninhab ? 5 : 1, 10);
+      const energy = rng.int(isEnergyRichUninhab ? 5 : 1, 10);
+      const research = rng.int(isRelicOrGaia || classified.biome === 'Shattered' ? 5 : 1, 10);
 
       planets.push({
         id: `${id}-p${pi}`,
@@ -504,6 +529,7 @@ export function generateSystemsAndLanes(
           minerals,
           energy,
           habitability: classified.habitability,
+          moons,
         }),
       });
 

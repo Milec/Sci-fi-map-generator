@@ -3,7 +3,7 @@ import { buildGalaxySVG } from '../export/exporters';
 import { buildEmblemSVG, generateNationEmblem } from '../render/emblem';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
-import { ALL_RESOURCES, recomputeLiveEconomy } from './economy';
+import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
 import { advanceHistory } from './history';
@@ -637,5 +637,95 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     // Exported SVG includes embedded nation emblems
     const mapSvg = buildGalaxySVG(g, DEFAULT_LAYERS, g.currentYear);
     expect(mapSvg).toContain('svg-emb-');
+  });
+
+  it('assigns resource capacities to uninhabitable bodies and requires orbital harvesting stations to extract them', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'HARVEST-303',
+      historyYears: 2400,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.3,
+    });
+
+    // History simulation automatically deploys orbital harvesters targeting uninhabitable bodies
+    const autoHarvesters = g.systems.flatMap((s) =>
+      s.stations.filter(
+        (st) =>
+          st.targetPlanetId &&
+          (st.type === 'MiningHub' || st.type === 'EnergyHarvester') &&
+          st.empireId !== null
+      )
+    );
+    expect(autoHarvesters.length).toBeGreaterThan(0);
+
+    // Every uninhabitable planet has non-zero ore & energy deposit capacities,
+    // and produces resources ONLY if an orbital harvesting station is orbiting it!
+    let checkedUnharvested = 0;
+    let checkedHarvested = 0;
+    let unharvestedSample: { sysId: string; planetId: string } | null = null;
+
+    for (const s of g.systems) {
+      for (const p of s.planets) {
+        if (!isUninhabitablePlanet(p)) continue;
+        expect(p.economy.capacity.ore).toBeGreaterThan(0);
+        expect(p.economy.capacity.energy).toBeGreaterThan(0);
+        expect(p.economy.capacity.food).toBe(0);
+
+        const harvesters = getPlanetHarvesters(s, p.id);
+        if (harvesters.length === 0) {
+          checkedUnharvested++;
+          expect(p.economy.production.ore).toBe(0);
+          expect(p.economy.production.energy).toBe(0);
+          if (!unharvestedSample) {
+            unharvestedSample = { sysId: s.id, planetId: p.id };
+          }
+        } else {
+          checkedHarvested++;
+          expect(p.economy.production.ore).toBeGreaterThan(0);
+          expect(p.economy.production.energy).toBeGreaterThan(0);
+          expect(p.economy.production.ore).toBeLessThanOrEqual(p.economy.capacity.ore + 0.02);
+          expect(p.economy.production.energy).toBeLessThanOrEqual(p.economy.capacity.energy + 0.02);
+        }
+      }
+    }
+    expect(checkedUnharvested).toBeGreaterThan(0);
+    expect(checkedHarvested).toBeGreaterThan(0);
+    expect(unharvestedSample).not.toBeNull();
+
+    // Building a MiningHub around an unharvested uninhabitable planet immediately turns on extraction!
+    const emp = g.empires.find((e) => e.status === 'Active')!;
+    const beforeOre = emp.economy?.production.ore ?? 0;
+
+    const withStation = recomputeLiveEconomy({
+      ...g,
+      systems: g.systems.map((s) =>
+        s.id !== unharvestedSample!.sysId
+          ? s
+          : {
+              ...s,
+              stations: [
+                ...s.stations,
+                {
+                  id: 'st-test-mining',
+                  name: 'Test Mining Hub',
+                  type: 'MiningHub' as const,
+                  empireId: emp.id,
+                  targetPlanetId: unharvestedSample!.planetId,
+                  orbitRadiusAU: 2.5,
+                  angle: 0.7,
+                },
+              ],
+            }
+      ),
+    });
+
+    const targetSys = withStation.systems.find((s) => s.id === unharvestedSample!.sysId)!;
+    const targetPl = targetSys.planets.find((p) => p.id === unharvestedSample!.planetId)!;
+    const updatedEmp = withStation.empires.find((e) => e.id === emp.id)!;
+
+    expect(targetPl.economy.production.ore).toBeGreaterThan(0);
+    expect(targetPl.economy.production.energy).toBeGreaterThan(0);
+    expect(updatedEmp.economy!.production.ore).toBeGreaterThan(beforeOre);
   });
 });

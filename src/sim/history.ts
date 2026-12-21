@@ -16,7 +16,12 @@ import type {
   TradeRoute,
 } from '../types/galaxy';
 import { generateNationEmblem } from '../render/emblem';
-import { buildHyperlaneAdjacency, simulateEconomyTick } from './economy';
+import {
+  buildHyperlaneAdjacency,
+  getPlanetHarvesters,
+  isUninhabitablePlanet,
+  simulateEconomyTick,
+} from './economy';
 import { getSystemEmpires, syncSystemPrimaryOwner } from './ownership';
 import { generateEmpireName, generateSpeciesName, generateSyllableName, PRNG } from './prng';
 
@@ -582,17 +587,92 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
             );
           }
-        } else if (rng.chance(0.35)) {
-          target.stations.push({
-            id: `st-${target.id}-${year}`,
-            name: `${target.name} Outpost`,
-            type: rng.pick(['MiningHub', 'ResearchArray', 'Starport']),
-            empireId: emp.id,
-            orbitRadiusAU: 1.4,
-            angle: rng.range(0, Math.PI * 2),
-          });
+        } else {
+          // Uninhabitable frontier system: build an orbital MiningHub or EnergyHarvester on its richest body!
+          const bestUninhab = [...target.planets]
+            .filter((p) => isUninhabitablePlanet(p))
+            .sort(
+              (a, b) =>
+                b.economy.capacity.ore +
+                b.economy.capacity.energy -
+                (a.economy.capacity.ore + a.economy.capacity.energy)
+            )[0];
+          if (bestUninhab && rng.chance(0.75)) {
+            const preferEnergy = bestUninhab.economy.capacity.energy >= bestUninhab.economy.capacity.ore;
+            const stType = preferEnergy ? ('EnergyHarvester' as const) : ('MiningHub' as const);
+            target.stations.push({
+              id: `st-${target.id}-${bestUninhab.id}-${year}`,
+              name: `${bestUninhab.name} ${preferEnergy ? 'Energy Collector' : 'Mining Rig'}`,
+              type: stType,
+              empireId: emp.id,
+              targetPlanetId: bestUninhab.id,
+              orbitRadiusAU: bestUninhab.orbitRadiusAU,
+              angle: rng.range(0, Math.PI * 2),
+            });
+          } else if (rng.chance(0.35)) {
+            target.stations.push({
+              id: `st-${target.id}-${year}`,
+              name: `${target.name} Outpost`,
+              type: rng.pick(['MiningHub', 'ResearchArray', 'Starport']),
+              empireId: emp.id,
+              orbitRadiusAU: 1.4,
+              angle: rng.range(0, Math.PI * 2),
+            });
+          }
         }
         syncSystemMembership(target);
+      }
+    }
+
+    // 2a. ORBITAL HARVESTING STATIONS ON UNINHABITABLE BODIES INSIDE OWNED SYSTEMS
+    // Empires construct Mining Hubs & Energy Harvesters around rich Gas Giants, Molten, Shattered, and Barren worlds!
+    const needOreNow = (emp.economy?.net.ore ?? 4) < 5;
+    const needEnergyNow = (emp.economy?.net.energy ?? 4) < 5;
+    if (rng.chance(needOreNow || needEnergyNow ? 0.55 : 0.28)) {
+      let bestCandidate: { sys: StarSystem; planet: Planet; score: number; preferEnergy: boolean } | null = null;
+      for (const sid of owned) {
+        const osys = systemById.get(sid);
+        if (!osys || osys.stations.length >= 5) continue;
+        for (const pl of osys.planets) {
+          if (!isUninhabitablePlanet(pl)) continue;
+          if (getPlanetHarvesters(osys, pl.id).length > 0) continue;
+          const oreVal = pl.economy.capacity.ore;
+          const enVal = pl.economy.capacity.energy;
+          const score = oreVal * (needOreNow ? 1.8 : 1.0) + enVal * (needEnergyNow ? 1.8 : 1.0);
+          if (score >= 8 && (!bestCandidate || score > bestCandidate.score)) {
+            bestCandidate = {
+              sys: osys,
+              planet: pl,
+              score,
+              preferEnergy: enVal * (needEnergyNow ? 1.3 : 1.0) > oreVal * (needOreNow ? 1.3 : 1.0),
+            };
+          }
+        }
+      }
+      if (bestCandidate) {
+        const { sys: hSys, planet: hPl, preferEnergy } = bestCandidate;
+        const stType = preferEnergy ? ('EnergyHarvester' as const) : ('MiningHub' as const);
+        const stLabel = preferEnergy ? 'Energy Harvester' : 'Mining Hub';
+        hSys.stations.push({
+          id: `st-${hSys.id}-${hPl.id}-${year}`,
+          name: `${hPl.name} ${stLabel}`,
+          type: stType,
+          empireId: emp.id,
+          targetPlanetId: hPl.id,
+          orbitRadiusAU: hPl.orbitRadiusAU,
+          angle: rng.range(0, Math.PI * 2),
+        });
+        syncSystemMembership(hSys);
+        if (rng.chance(0.12)) {
+          pushEvent(
+            ctx,
+            year,
+            'colonization',
+            `Orbital ${stLabel} at ${hPl.name}`,
+            `${emp.name} deployed an automated ${stLabel} around the uninhabitable ${hPl.biome} body ${hPl.name} (${hSys.name}) to harvest its rich ${preferEnergy ? 'energy' : 'ore'} reserves.`,
+            { systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId }
+          );
+        }
       }
     }
 
@@ -625,16 +705,40 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             quadrantId: target.quadrantId,
           }
         );
-      } else if (target.stations.length < 3 && rng.chance(0.45)) {
-        const stType = rng.pick(['MiningHub', 'ResearchArray', 'Starport'] as const);
-        target.stations.push({
-          id: `st-${target.id}-${emp.id}-${year}`,
-          name: `${emp.name.split(' ')[0]} ${stType === 'ResearchArray' ? 'Enclave' : 'Outpost'}`,
-          type: stType,
-          empireId: emp.id,
-          orbitRadiusAU: Number(rng.range(1.1, 2.8).toFixed(2)),
-          angle: rng.range(0, Math.PI * 2),
-        });
+      } else if (target.stations.length < 4 && rng.chance(0.5)) {
+        // Prefer deploying a MiningHub or EnergyHarvester around an unharvested uninhabitable world in the neighbor's system!
+        const freeUninhab = [...target.planets]
+          .filter((p) => isUninhabitablePlanet(p) && getPlanetHarvesters(target, p.id).length === 0)
+          .sort(
+            (a, b) =>
+              b.economy.capacity.ore +
+              b.economy.capacity.energy -
+              (a.economy.capacity.ore + a.economy.capacity.energy)
+          )[0];
+        if (freeUninhab) {
+          const preferEnergy =
+            freeUninhab.economy.capacity.energy >= freeUninhab.economy.capacity.ore;
+          const stType = preferEnergy ? ('EnergyHarvester' as const) : ('MiningHub' as const);
+          target.stations.push({
+            id: `st-${target.id}-${freeUninhab.id}-${emp.id}-${year}`,
+            name: `${emp.name.split(' ')[0]} ${preferEnergy ? 'Harvester' : 'Mining Rig'}`,
+            type: stType,
+            empireId: emp.id,
+            targetPlanetId: freeUninhab.id,
+            orbitRadiusAU: freeUninhab.orbitRadiusAU,
+            angle: rng.range(0, Math.PI * 2),
+          });
+        } else {
+          const stType = rng.pick(['MiningHub', 'ResearchArray', 'Starport'] as const);
+          target.stations.push({
+            id: `st-${target.id}-${emp.id}-${year}`,
+            name: `${emp.name.split(' ')[0]} ${stType === 'ResearchArray' ? 'Enclave' : 'Outpost'}`,
+            type: stType,
+            empireId: emp.id,
+            orbitRadiusAU: Number(rng.range(1.1, 2.8).toFixed(2)),
+            angle: rng.range(0, Math.PI * 2),
+          });
+        }
         syncSystemMembership(target);
       }
     }

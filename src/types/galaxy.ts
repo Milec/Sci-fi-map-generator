@@ -174,6 +174,10 @@ export interface Moon {
   biome: 'Barren' | 'Ice' | 'Volcanic' | 'Oceanic' | 'Toxic';
   radiusKm: number;
   hasBase: boolean;
+  /** Orbital mineral deposit yield (harvestable when parent body has an orbital station) */
+  ore?: number;
+  /** Orbital energy deposit yield (harvestable when parent body has an orbital station) */
+  energy?: number;
 }
 
 export interface Planet {
@@ -206,11 +210,22 @@ export interface Planet {
   economy: PlanetEconomy;
 }
 
+export type SpaceStationType =
+  | 'Starport'
+  | 'Citadel'
+  | 'ResearchArray'
+  | 'MiningHub'
+  | 'EnergyHarvester'
+  | 'JumpGate'
+  | 'DysonSwarm';
+
 export interface SpaceStation {
   id: string;
   name: string;
-  type: 'Starport' | 'Citadel' | 'ResearchArray' | 'MiningHub' | 'JumpGate' | 'DysonSwarm';
+  type: SpaceStationType;
   empireId: string | null;
+  /** Optional planet ID this station orbits & harvests (for MiningHub / EnergyHarvester) */
+  targetPlanetId?: string | null;
   orbitRadiusAU: number;
   angle: number;
 }

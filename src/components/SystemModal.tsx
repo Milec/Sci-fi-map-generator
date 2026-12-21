@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { Crown, Globe2, Orbit, Plus, Sparkles, X } from 'lucide-react';
+import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
-import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
+import {
+  ALL_RESOURCES,
+  getPlanetHarvesters,
+  isUninhabitablePlanet,
+  RESOURCE_META,
+} from '../sim/economy';
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet } from '../types/galaxy';
@@ -17,6 +22,12 @@ interface SystemModalProps {
   onChangePlanetEmpire: (systemId: string, planetId: string, empireId: string | null) => void;
   onChangeStationEmpire: (systemId: string, stationId: string, empireId: string | null) => void;
   onAddStation: (systemId: string, empireId: string | null) => void;
+  onBuildHarvester: (
+    systemId: string,
+    planetId: string,
+    stationType: 'MiningHub' | 'EnergyHarvester',
+    empireId: string | null
+  ) => void;
 }
 
 export const SystemModal: React.FC<SystemModalProps> = ({
@@ -29,10 +40,14 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   onChangePlanetEmpire,
   onChangeStationEmpire,
   onAddStation,
+  onBuildHarvester,
 }) => {
   const sys = galaxy.systems.find((s) => s.id === systemId);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(
     sys?.planets[0]?.id ?? null
+  );
+  const [harvesterOwnerId, setHarvesterOwnerId] = useState<string>(
+    sys?.empireId ?? galaxy.empires[0]?.id ?? ''
   );
 
   if (!sys) return null;
@@ -163,34 +178,114 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
                   </div>
 
-                  {/* Per-Planet Nation Ownership Selector (enables shared multi-nation systems!) */}
-                  <div className="field-row" style={{ marginTop: 4 }}>
-                    <span className="field-label">Planetary Control</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      {selectedPlanetEmp && (
-                        <NationEmblem
-                          empire={selectedPlanetEmp}
-                          species={selectedPlanetSp}
-                          size={22}
-                        />
-                      )}
-                      <select
-                        className="select"
-                        style={{ flex: 1 }}
-                        value={selectedPlanet.colonyEmpireId ?? ''}
-                        onChange={(e) =>
-                          onChangePlanetEmpire(sys.id, selectedPlanet.id, e.target.value || null)
-                        }
-                      >
-                        <option value="">Unclaimed / Independent</option>
-                        {galaxy.empires.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.name} ({e.status})
-                          </option>
-                        ))}
-                      </select>
+                  {/* Per-Planet Ownership OR Uninhabitable Orbital Harvesting Controls */}
+                  {isUninhabitablePlanet(selectedPlanet) ? (
+                    (() => {
+                      const activeHarvesters = getPlanetHarvesters(sys, selectedPlanet.id);
+                      const ownerId = harvesterOwnerId || emp?.id || galaxy.empires[0]?.id || '';
+                      return (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            padding: '7px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(245, 158, 11, 0.09)',
+                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              fontSize: 11,
+                            }}
+                          >
+                            <strong style={{ color: '#fde68a' }}>
+                              Uninhabitable Body — Orbital Harvesting
+                            </strong>
+                            <span style={{ fontSize: 10, color: activeHarvesters.length > 0 ? '#4ade80' : '#fbbf24' }}>
+                              {activeHarvesters.length > 0
+                                ? `${activeHarvesters.length} Active Station${activeHarvesters.length > 1 ? 's' : ''}`
+                                : 'Station Required'}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                            Deposits: <strong style={{ color: '#f97316' }}>{selectedPlanet.economy.capacity.ore.toFixed(1)} Ore</strong> ·{' '}
+                            <strong style={{ color: '#facc15' }}>{selectedPlanet.economy.capacity.energy.toFixed(1)} Energy</strong>
+                            {activeHarvesters.length === 0
+                              ? ' (build an orbital harvester to extract)'
+                              : ` · Harvesting +${selectedPlanet.economy.production.ore.toFixed(1)} Ore, +${selectedPlanet.economy.production.energy.toFixed(1)} Energy`}
+                          </div>
+                          <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <select
+                              className="select"
+                              style={{ flex: 1, minWidth: 110, height: 24, fontSize: 11, padding: '0 6px' }}
+                              value={ownerId}
+                              onChange={(e) => setHarvesterOwnerId(e.target.value)}
+                            >
+                              {galaxy.empires.map((e) => (
+                                <option key={e.id} value={e.id}>
+                                  {e.name}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              className="btn btn-sm"
+                              disabled={!ownerId}
+                              onClick={() =>
+                                onBuildHarvester(sys.id, selectedPlanet.id, 'MiningHub', ownerId || null)
+                              }
+                              title="Build Orbital Mining Hub around this body (100% Ore, 55% Energy)"
+                            >
+                              <Pickaxe size={11} /> Mining Hub
+                            </button>
+                            <button
+                              className="btn btn-sm"
+                              disabled={!ownerId}
+                              onClick={() =>
+                                onBuildHarvester(sys.id, selectedPlanet.id, 'EnergyHarvester', ownerId || null)
+                              }
+                              title="Build Orbital Energy Harvester around this body (100% Energy, 55% Ore)"
+                            >
+                              <Zap size={11} /> Energy Rig
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <div className="field-row" style={{ marginTop: 4 }}>
+                      <span className="field-label">Planetary Control</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {selectedPlanetEmp && (
+                          <NationEmblem
+                            empire={selectedPlanetEmp}
+                            species={selectedPlanetSp}
+                            size={22}
+                          />
+                        )}
+                        <select
+                          className="select"
+                          style={{ flex: 1 }}
+                          value={selectedPlanet.colonyEmpireId ?? ''}
+                          onChange={(e) =>
+                            onChangePlanetEmpire(sys.id, selectedPlanet.id, e.target.value || null)
+                          }
+                        >
+                          <option value="">Unclaimed / Independent</option>
+                          {galaxy.empires.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.name} ({e.status})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="stat-grid">
                     <div className="stat-box">
@@ -408,6 +503,9 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         <span>{m.name}</span>
                         <span>
                           {m.biome} · {m.radiusKm} km
+                          {m.ore !== undefined || m.energy !== undefined
+                            ? ` · Ore ${m.ore ?? 0} / En ${m.energy ?? 0}`
+                            : ''}
                         </span>
                       </div>
                     ))
@@ -452,6 +550,9 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   const stSp = stEmp
                     ? galaxy.species.find((s) => s.id === stEmp.speciesId) ?? null
                     : null;
+                  const targetPl = st.targetPlanetId
+                    ? sys.planets.find((p) => p.id === st.targetPlanetId) ?? null
+                    : null;
                   return (
                     <div
                       key={st.id}
@@ -478,6 +579,18 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         </span>
                         <span className="chip">{st.type}</span>
                       </div>
+                      {targetPl && (
+                        <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                          Orbiting <strong>{targetPl.name}</strong> ({targetPl.biome}) ·{' '}
+                          <span style={{ color: '#f97316' }}>
+                            +{targetPl.economy.production.ore.toFixed(1)} Ore
+                          </span>{' '}
+                          ·{' '}
+                          <span style={{ color: '#facc15' }}>
+                            +{targetPl.economy.production.energy.toFixed(1)} Energy
+                          </span>
+                        </div>
+                      )}
                       <select
                         className="select"
                         style={{ height: 24, fontSize: 11, padding: '0 6px' }}

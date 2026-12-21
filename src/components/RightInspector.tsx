@@ -1,5 +1,6 @@
 import React from 'react';
 import { Crown, Dice5, ExternalLink, Globe2, Orbit, Shield, Sparkles } from 'lucide-react';
+import { getPlanetHarvesters, isUninhabitablePlanet } from '../sim/economy';
 import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type {
@@ -288,8 +289,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <Globe2 size={13} />
             </div>
             {sys.planets.map((p) => {
-              const pEmp = p.colonyEmpireId
-                ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
+              const uninhab = isUninhabitablePlanet(p);
+              const harvesters = uninhab ? getPlanetHarvesters(sys, p.id) : [];
+              const activeOwnerId = uninhab
+                ? harvesters[0]?.empireId ?? null
+                : p.colonyEmpireId;
+              const pEmp = activeOwnerId
+                ? galaxy.empires.find((e) => e.id === activeOwnerId)
                 : null;
               return (
                 <div
@@ -304,19 +310,29 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <span
                           className="color-dot"
                           style={{ background: pEmp.color, width: 7, height: 7 }}
-                          title={`Controlled by ${pEmp.name}`}
+                          title={uninhab ? `Harvested by ${pEmp.name}` : `Controlled by ${pEmp.name}`}
                         />
                       )}
                       {p.name} {p.isHomeworld ? '★' : ''}
                     </strong>
                     <span style={{ fontSize: 10, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
-                      {p.biome} · {p.habitability}% Hab
+                      {p.biome} · {uninhab ? 'Uninhab.' : `${p.habitability}% Hab`}
                     </span>
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                    {pEmp ? `${pEmp.name} · ` : ''}
-                    {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
-                    {p.populationBillions > 0 ? `Pop ${p.populationBillions}B` : `${p.moons.length} moons`}
+                    {uninhab ? (
+                      <>
+                        {harvesters.length > 0
+                          ? `⛏ Harvested (${pEmp?.name ?? 'Station'}): +${p.economy.production.ore.toFixed(1)} Ore, +${p.economy.production.energy.toFixed(1)} En`
+                          : `Deposits: ${p.economy.capacity.ore.toFixed(1)} Ore · ${p.economy.capacity.energy.toFixed(1)} En (build station)`}
+                      </>
+                    ) : (
+                      <>
+                        {pEmp ? `${pEmp.name} · ` : ''}
+                        {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
+                        {p.populationBillions > 0 ? `Pop ${p.populationBillions}B` : `${p.moons.length} moons`}
+                      </>
+                    )}
                   </div>
                 </div>
               );
