@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import type {
   Empire,
   EmpireStatus,
@@ -355,6 +356,65 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   >
                     <Orbit size={12} /> Open Capital System View
                   </button>
+                </div>
+              )}
+
+              {/* National Economy (6 Resources) */}
+              {activeNation.empire.economy && (
+                <div className="section-card" style={{ gap: 6 }}>
+                  <div className="section-title">
+                    <span>National Economy (Prod / Cons / Trade / Net)</span>
+                    <span className="chip">
+                      {
+                        galaxy.tradeRoutes.filter(
+                          (tr) =>
+                            tr.fromEmpireId === activeNation.empire.id ||
+                            tr.toEmpireId === activeNation.empire.id
+                        ).length
+                      }{' '}
+                      routes
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 6,
+                    }}
+                  >
+                    {ALL_RESOURCES.map((res) => {
+                      const metaRes = RESOURCE_META[res];
+                      const eco = activeNation.empire.economy!;
+                      const net = eco.net[res];
+                      const tr = eco.tradeNet[res];
+                      return (
+                        <div key={res} className="stat-box">
+                          <div
+                            className="stat-label"
+                            style={{ color: metaRes.color, fontWeight: 700 }}
+                          >
+                            {metaRes.label}
+                          </div>
+                          <div
+                            className="stat-value"
+                            style={{
+                              fontSize: 12,
+                              fontFamily: 'var(--font-mono)',
+                              color: net >= 0 ? '#e6eefc' : '#fca5a5',
+                            }}
+                          >
+                            {net >= 0 ? `+${net.toFixed(1)}` : net.toFixed(1)}
+                          </div>
+                          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            P {eco.production[res].toFixed(0)} · C {eco.consumption[res].toFixed(0)}
+                            {Math.abs(tr) >= 0.5
+                              ? ` · T ${tr > 0 ? `+${tr.toFixed(0)}` : tr.toFixed(0)}`
+                              : ''}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

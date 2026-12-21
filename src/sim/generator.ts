@@ -38,6 +38,7 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
     subSectors: hierarchy.subSectors,
     systems,
     hyperlanes,
+    tradeRoutes: history.tradeRoutes,
     nebulae,
     species: history.species,
     empires: history.empires,

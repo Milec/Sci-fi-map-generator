@@ -11,7 +11,9 @@ import type {
   Species,
   SpeciesTrait,
   StarSystem,
+  TradeRoute,
 } from '../types/galaxy';
+import { simulateEconomyTick } from './economy';
 import { generateEmpireName, generateSpeciesName, generateSyllableName, PRNG } from './prng';
 
 const EMPIRE_COLORS = [
@@ -53,6 +55,7 @@ export interface HistorySimResult {
   empires: Empire[];
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
+  tradeRoutes: TradeRoute[];
   currentYear: number;
 }
 
@@ -171,6 +174,7 @@ export function simulateHistory(
 
   const stepYears = 25;
   const maxYear = Math.max(200, config.historyYears);
+  let latestTradeRoutes: TradeRoute[] = [];
 
   for (let year = stepYears; year <= maxYear; year += stepYears) {
     const battleSystemIds: string[] = [];
@@ -344,10 +348,17 @@ export function simulateHistory(
         continue;
       }
 
-      // Tech & Fleet growth
+      // Tech & Fleet growth (backed by industrial Alloys & Munitions output!)
       const techBonus = emp.ethics.includes('Materialist') ? 0.35 : 0.22;
       if (rng.chance(techBonus)) emp.techLevel++;
-      emp.fleetPower += Math.round(owned.size * (emp.ethics.includes('Militarist') ? 16 : 10) + emp.techLevel * 12);
+      const alloyBoost = emp.economy ? emp.economy.production.alloys * 0.9 : 0;
+      const munBoost = emp.economy ? emp.economy.production.munitions * 1.4 : 0;
+      emp.fleetPower += Math.round(
+        owned.size * (emp.ethics.includes('Militarist') ? 14 : 8) +
+          emp.techLevel * 10 +
+          alloyBoost +
+          munBoost
+      );
 
       // Find adjacent unclaimed systems & adjacent foreign empires
       const frontierUnclaimed: StarSystem[] = [];
@@ -707,22 +718,8 @@ export function simulateHistory(
       }
     }
 
-    // Grow populations on colonized planets (Ecumenopolis worlds support massive city-world populations!)
-    for (const s of systems) {
-      if (!s.empireId) continue;
-      for (const p of s.planets) {
-        if (p.colonyEmpireId) {
-          const isEcu = p.biome === 'Ecumenopolis';
-          const cap = isEcu
-            ? Math.max(35, p.size * 3.8)
-            : Math.max(2.0, (p.habitability / 100) * p.size * 1.05);
-          if (p.populationBillions < cap) {
-            const growth = isEcu ? rng.range(1.2, 3.4) : rng.range(0.25, 0.95);
-            p.populationBillions = Number(Math.min(cap, p.populationBillions + growth).toFixed(2));
-          }
-        }
-      }
-    }
+    // Run full 6-resource economy, intra/inter-empire trade, and hard food-sustained population cap!
+    latestTradeRoutes = simulateEconomyTick(systems, empires, true);
 
     snapshotState(year, battleSystemIds);
   }
@@ -732,6 +729,7 @@ export function simulateHistory(
     empires,
     events,
     snapshots,
+    tradeRoutes: latestTradeRoutes,
     currentYear: maxYear,
   };
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, Globe2, Orbit, Sparkles, X } from 'lucide-react';
+import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet, PlanetBiome } from '../types/galaxy';
 
@@ -392,6 +393,79 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Planetary Economy & Food Sustainability Table */}
+                {selectedPlanet.economy && (
+                  <div className="section-card" style={{ gap: 6 }}>
+                    <div className="section-title">
+                      <span>Planetary Economy</span>
+                      <span style={{ fontSize: 10, color: '#4ade80' }}>
+                        Food Cap: {selectedPlanet.economy.foodSustainedPop.toFixed(1)}B
+                      </span>
+                    </div>
+                    <table
+                      style={{
+                        width: '100%',
+                        borderCollapse: 'collapse',
+                        fontSize: 11,
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
+                      <thead>
+                        <tr style={{ color: 'var(--text-muted)', textAlign: 'right', fontSize: 10 }}>
+                          <th style={{ textAlign: 'left', paddingBottom: 4 }}>Resource</th>
+                          <th style={{ paddingBottom: 4 }}>Cap</th>
+                          <th style={{ paddingBottom: 4 }}>Prod</th>
+                          <th style={{ paddingBottom: 4 }}>Cons</th>
+                          <th style={{ paddingBottom: 4 }}>Trade</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ALL_RESOURCES.map((res) => {
+                          const metaRes = RESOURCE_META[res];
+                          const cap = selectedPlanet.economy.capacity[res];
+                          const prod = selectedPlanet.economy.production[res];
+                          const cons = selectedPlanet.economy.consumption[res];
+                          const tr = selectedPlanet.economy.tradeNet[res];
+                          return (
+                            <tr
+                              key={res}
+                              style={{ borderTop: '1px solid rgba(110,148,224,0.12)' }}
+                            >
+                              <td
+                                style={{
+                                  padding: '3px 0',
+                                  color: metaRes.color,
+                                  fontFamily: 'var(--font-sans)',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {metaRes.short}
+                              </td>
+                              <td style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
+                                {cap.toFixed(1)}
+                              </td>
+                              <td style={{ textAlign: 'right', color: '#e6eefc' }}>
+                                {prod.toFixed(1)}
+                              </td>
+                              <td style={{ textAlign: 'right', color: '#fca5a5' }}>
+                                {cons > 0 ? `-${cons.toFixed(1)}` : '0.0'}
+                              </td>
+                              <td
+                                style={{
+                                  textAlign: 'right',
+                                  color: tr > 0.05 ? '#4ade80' : tr < -0.05 ? '#fbbf24' : 'var(--text-muted)',
+                                }}
+                              >
+                                {tr > 0.05 ? `+${tr.toFixed(1)}` : tr < -0.05 ? tr.toFixed(1) : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 <div className="section-card">
                   <div className="section-title">

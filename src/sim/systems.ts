@@ -10,6 +10,7 @@ import type {
   SubSector,
 } from '../types/galaxy';
 import type { HierarchyResult } from './hierarchy';
+import { createInitialPlanetEconomy } from './economy';
 import { generateNebulaName, generatePlanetName, generateStarName, PRNG } from './prng';
 
 export const SPECTRAL_META: Record<
@@ -465,6 +466,9 @@ export function generateSystemsAndLanes(
       }
 
       const isRelicOrGaia = classified.biome === 'Relic' || classified.biome === 'Gaia';
+      const minerals = rng.int(isRelicOrGaia ? 5 : 1, 10);
+      const energy = rng.int(classified.biome === 'Molten' ? 5 : 1, 10);
+      const research = rng.int(isRelicOrGaia ? 6 : 1, 10);
 
       planets.push({
         id: `${id}-p${pi}`,
@@ -480,9 +484,9 @@ export function generateSystemsAndLanes(
         atmosphere: classified.atmosphere,
         hydrospherePct: classified.hydrospherePct,
         habitability: classified.habitability,
-        minerals: rng.int(isRelicOrGaia ? 5 : 1, 10),
-        energy: rng.int(classified.biome === 'Molten' ? 5 : 1, 10),
-        research: rng.int(isRelicOrGaia ? 6 : 1, 10),
+        minerals,
+        energy,
+        research,
         biosphere: 'None',
         techAge: 'None',
         nativeSpeciesId: null,
@@ -494,6 +498,13 @@ export function generateSystemsAndLanes(
         moons,
         anomaly: rng.chance(0.08) ? rng.pick(ANOMALIES) : undefined,
         notes: '',
+        economy: createInitialPlanetEconomy({
+          biome: classified.biome,
+          size,
+          minerals,
+          energy,
+          habitability: classified.habitability,
+        }),
       });
 
       orbitAU *= rng.range(1.48, 1.88);

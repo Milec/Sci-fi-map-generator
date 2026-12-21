@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { RESOURCE_META } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
 import { pointInPolygon } from '../sim/hierarchy';
 import { SPECTRAL_META } from '../sim/systems';
@@ -771,6 +772,26 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.lineTo(b.p3.sx, b.p3.sy);
           ctx.stroke();
         }
+      }
+
+      // 7b. Active Trade Routes (toggleable layer, off by default)
+      if (layers.tradeRoutes && galaxy.tradeRoutes.length > 0) {
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        for (const tr of galaxy.tradeRoutes) {
+          const a = projById.get(tr.fromSystemId);
+          const b = projById.get(tr.toSystemId);
+          if (!a || !b) continue;
+          const color = RESOURCE_META[tr.resource]?.color ?? '#fbbf24';
+          ctx.strokeStyle = tr.isInterEmpire ? `${color}cc` : `${color}77`;
+          ctx.lineWidth = tr.isInterEmpire ? 1.8 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(a.p3.sx, a.p3.sy);
+          ctx.lineTo(b.p3.sx, b.p3.sy);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       // 8. Depth-Sorted 3D Star Systems (back-to-front painter's order!)

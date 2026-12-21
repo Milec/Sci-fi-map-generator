@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
+import { ALL_RESOURCES } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
 import { classifyStellarisPlanet } from './systems';
@@ -272,5 +273,47 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     expect(
       g.events.some((ev) => ev.title.includes('Ecumenopolis'))
     ).toBe(true);
+  });
+
+  it('enforces planetary production capacity, 6-resource economy, trade, and hard food population caps', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'ECONOMY-2026',
+      historyYears: 3000,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.25,
+    });
+
+    expect(g.tradeRoutes.length).toBeGreaterThan(0);
+
+    let checkedColonies = 0;
+    for (const sys of g.systems) {
+      for (const p of sys.planets) {
+        // Capacity invariant: no planet can ever produce more than its capacity
+        for (const res of ALL_RESOURCES) {
+          expect(
+            p.economy.production[res],
+            `${p.name} ${res} exceeded capacity`
+          ).toBeLessThanOrEqual(p.economy.capacity[res] + 0.02);
+        }
+
+        // Food sustainability invariant: population cannot exceed local food + imported food
+        if (p.colonyEmpireId && p.populationBillions > 0) {
+          checkedColonies++;
+          const foodSupply = p.economy.production.food + Math.max(0, p.economy.tradeNet.food);
+          expect(
+            p.populationBillions,
+            `${p.name} pop exceeded food supply`
+          ).toBeLessThanOrEqual(foodSupply + 0.05);
+
+          if (p.biome === 'Ecumenopolis') {
+            expect(p.economy.capacity.food).toBe(0);
+            expect(p.economy.production.food).toBe(0);
+            expect(p.economy.tradeNet.food).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+    expect(checkedColonies).toBeGreaterThan(5);
   });
 });
