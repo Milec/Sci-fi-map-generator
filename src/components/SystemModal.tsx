@@ -464,6 +464,47 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         })}
                       </tbody>
                     </table>
+
+                    {/* Hyperlane Trade Routes linked to this Star System */}
+                    {(() => {
+                      const sysRoutes = galaxy.tradeRoutes.filter(
+                        (tr) => tr.fromSystemId === sys.id || tr.toSystemId === sys.id
+                      );
+                      if (sysRoutes.length === 0) return null;
+                      return (
+                        <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                            Active Hyperlane Shipments ({sysRoutes.length})
+                          </div>
+                          {sysRoutes.slice(0, 5).map((tr) => {
+                            const incoming = tr.toSystemId === sys.id;
+                            const peerId = incoming ? tr.fromSystemId : tr.toSystemId;
+                            const peer = galaxy.systems.find((s) => s.id === peerId);
+                            const rm = RESOURCE_META[tr.resource];
+                            const hops = Math.max(1, (tr.path?.length ?? 2) - 1);
+                            return (
+                              <div
+                                key={tr.id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontSize: 11,
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                <span style={{ color: rm.color, fontWeight: 600 }}>
+                                  {incoming ? '← +' : '→ -'}
+                                  {tr.amount.toFixed(1)} {rm.short}
+                                </span>
+                                <span>
+                                  {incoming ? 'from' : 'to'} {peer?.name ?? peerId} ({hops}h)
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

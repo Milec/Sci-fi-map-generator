@@ -1,5 +1,7 @@
 import type {
   Empire,
+  GalaxyData,
+  Hyperlane,
   Planet,
   PlanetBiome,
   PlanetEconomy,
@@ -89,7 +91,7 @@ const BIOME_ORE_MULT: Record<PlanetBiome, number> = {
   Gaia: 1.1,
   Toxic: 0.85,
   Frozen: 0.8,
-  Ecumenopolis: 0.25, // crust paved over
+  Ecumenopolis: 0.25,
   GasGiant: 0.15,
   IceGiant: 0.2,
 };
@@ -110,30 +112,26 @@ export function computePlanetCapacity(
   const isRelic = planet.biome === 'Relic';
   const isHabitable = planet.habitability > 0 || isEcu;
 
-  const food = isHabitable
-    ? round2(sizeFactor * 12.5 * foodMult * techMult)
-    : 0;
-
+  const food = isHabitable ? round2(sizeFactor * 12.5 * foodMult * techMult) : 0;
   const ore = round2(sizeFactor * (3.5 + planet.minerals * 1.15) * oreMult * techMult);
 
-  const energyBonus = isEcu ? 2.8 : planet.biome === 'Molten' || planet.biome === 'Desert' ? 1.35 : 1.0;
+  const energyBonus = isEcu
+    ? 2.8
+    : planet.biome === 'Molten' || planet.biome === 'Desert'
+    ? 1.35
+    : 1.0;
   const energy = round2(sizeFactor * (3.2 + planet.energy * 1.1) * energyBonus * techMult);
 
-  // Industrial manufacturing capacity (alloys, munitions, consumer goods)
   const indBase = isHabitable ? sizeFactor * 5.2 * techMult : 0;
   const indMult = isEcu ? 4.8 : isRelic ? 1.85 : 1.0;
-
-  const alloys = round2(indBase * 1.05 * indMult);
-  const consumerGoods = round2(indBase * 1.15 * indMult);
-  const munitions = round2(indBase * 0.75 * indMult);
 
   return {
     food,
     ore,
-    alloys,
+    alloys: round2(indBase * 1.05 * indMult),
     energy,
-    munitions,
-    consumerGoods,
+    munitions: round2(indBase * 0.75 * indMult),
+    consumerGoods: round2(indBase * 1.15 * indMult),
   };
 }
 
@@ -150,6 +148,18 @@ export function createInitialPlanetEconomy(
   };
 }
 
+export interface EconomyTickResult {
+  tradeRoutes: TradeRoute[];
+  famineColonies: {
+    systemId: string;
+    planetName: string;
+    empireId: string;
+    lostPop: number;
+  }[];
+  /** Keyed by sorted "empA|empB" -> total inter-empire traded volume */
+  interEmpireTradeVolume: Map<string, number>;
+}
+
 interface ColonyNode {
   system: StarSystem;
   planet: Planet;
@@ -157,21 +167,93 @@ interface ColonyNode {
   techLevel: number;
 }
 
+export function buildHyperlaneAdjacency(
+  systems: StarSystem[],
+  hyperlanes: Hyperlane[]
+): Map<string, string[]> {
+  const adj = new Map<string, string[]>();
+  for (const s of systems) adj.set(s.id, []);
+  for (const lane of hyperlanes) {
+    adj.get(lane.from)?.push(lane.to);
+    adj.get(lane.to)?.push(lane.from);
+  }
+  return adj;
+}
+
 /**
- * Runs one full galactic economy & trade simulation tick:
- * 1. Updates every planet's capacity for its current biome & tech level.
+ * Single-source BFS from `sourceSysId` returning shortest hop distances & parent pointers
+ * to all reachable systems within `maxHops` along hyperlanes, avoiding intermediate systems
+ * controlled by rivals of `sourceEmpId`.
+ */
+function buildReachabilityTree(
+  sourceSysId: string,
+  sourceEmpId: string,
+  adj: Map<string, string[]>,
+  systemById: Map<string, StarSystem>,
+  empireById: Map<string, Empire>,
+  maxHops = 10
+): { dist: Map<string, number>; parent: Map<string, string> } {
+  const emp = empireById.get(sourceEmpId);
+  const dist = new Map<string, number>([[sourceSysId, 0]]);
+  const parent = new Map<string, string>();
+  let frontier: string[] = [sourceSysId];
+
+  for (let depth = 0; depth < maxHops && frontier.length > 0; depth++) {
+    const nextFrontier: string[] = [];
+    for (const curr of frontier) {
+      const neighbors = adj.get(curr);
+      if (!neighbors) continue;
+      for (const nb of neighbors) {
+        if (dist.has(nb)) continue;
+        // Never transit through a rival empire's space (blockade!)
+        const owner = systemById.get(nb)?.empireId;
+        if (owner && emp && emp.rivals.includes(owner)) continue;
+        dist.set(nb, depth + 1);
+        parent.set(nb, curr);
+        nextFrontier.push(nb);
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  return { dist, parent };
+}
+
+function reconstructPath(
+  fromSysId: string,
+  toSysId: string,
+  parentFromTarget: Map<string, string>
+): string[] {
+  // parentFromTarget is rooted at toSysId, so walking parent pointers from fromSysId reaches toSysId!
+  const path: string[] = [fromSysId];
+  let curr = fromSysId;
+  let guard = 0;
+  while (curr !== toSysId && guard++ < 24) {
+    const next = parentFromTarget.get(curr);
+    if (!next) break;
+    path.push(next);
+    curr = next;
+  }
+  return path;
+}
+
+/**
+ * Runs one full hyperlane-routed galactic economy & trade simulation tick:
+ * 1. Updates planetary capacities for current biome & tech level.
  * 2. Computes capacity-bounded primary extraction (Food, Ore, Energy).
- * 3. Trades surplus primary goods intra-empire and inter-empire (allies/neutrals).
+ * 3. Routes surplus primary goods along SAFE HYPERLANE PATHS (blocked by rival empires!).
  * 4. Computes capacity- & input-bounded manufacturing (Alloys, Consumer Goods, Munitions).
- * 5. Trades surplus manufactured goods intra-empire and inter-empire.
- * 6. Enforces the hard food-sustained population cap on every planet!
+ * 5. Routes surplus manufactured goods along safe hyperlanes.
+ * 6. Enforces the hard food-sustained population cap & reports famines, stability, and munitions readiness.
  */
 export function simulateEconomyTick(
   systems: StarSystem[],
   empires: Empire[],
+  adj: Map<string, string[]>,
   growPopulations = true
-): TradeRoute[] {
+): EconomyTickResult {
   const empireById = new Map(empires.map((e) => [e.id, e]));
+  const systemById = new Map(systems.map((s) => [s.id, s]));
   const colonies: ColonyNode[] = [];
 
   for (const sys of systems) {
@@ -180,7 +262,6 @@ export function simulateEconomyTick(
       const emp = empId ? empireById.get(empId) : null;
       const tech = emp ? emp.techLevel : 1;
 
-      // Refresh capacity (e.g. after Ecumenopolis ascension or tech growth)
       p.economy.capacity = computePlanetCapacity(p, tech);
       p.economy.production = emptyBundle();
       p.economy.consumption = emptyBundle();
@@ -189,7 +270,7 @@ export function simulateEconomyTick(
       if (emp && empId) {
         colonies.push({ system: sys, planet: p, empireId: empId, techLevel: tech });
       } else if (p.populationBillions > 0) {
-        // Pre-FTL native world: strictly self-reliant on its own food capacity!
+        // Pre-FTL native world: strictly self-reliant on its own food capacity
         const cap = p.economy.capacity;
         const pop = Math.min(p.populationBillions, cap.food);
         p.populationBillions = round2(pop);
@@ -208,21 +289,31 @@ export function simulateEconomyTick(
     const { planet } = node;
     const cap = planet.economy.capacity;
     const pop = Math.max(0.25, planet.populationBillions);
-    // Workforce utilization rises smoothly toward 100% as population approaches planet size
     const workforceRatio = Math.min(1, 0.35 + (pop / Math.max(4, planet.size * 0.65)) * 0.65);
 
     planet.economy.production.food = round2(Math.min(cap.food, cap.food * workforceRatio));
     planet.economy.production.ore = round2(Math.min(cap.ore, cap.ore * workforceRatio));
     planet.economy.production.energy = round2(Math.min(cap.energy, cap.energy * workforceRatio));
 
-    // Base population consumption
     planet.economy.consumption.food = round2(pop * 1.0);
     planet.economy.consumption.consumerGoods = round2(pop * 0.52);
     planet.economy.consumption.energy = round2(pop * 0.38);
   }
 
   const tradeRoutes: TradeRoute[] = [];
+  const interEmpireTradeVolume = new Map<string, number>();
+  const reachCache = new Map<string, { dist: Map<string, number>; parent: Map<string, string> }>();
   let routeCounter = 0;
+
+  const getReachTree = (sysId: string, empId: string) => {
+    const key = `${sysId}|${empId}`;
+    let tree = reachCache.get(key);
+    if (!tree) {
+      tree = buildReachabilityTree(sysId, empId, adj, systemById, empireById, 10);
+      reachCache.set(key, tree);
+    }
+    return tree;
+  };
 
   const canTradeBetween = (empA: string, empB: string): boolean => {
     if (empA === empB) return true;
@@ -234,8 +325,8 @@ export function simulateEconomyTick(
   };
 
   /**
-   * Matches surplus exporter planets with deficit importer planets for a resource.
-   * Intra-empire logistics run first, followed by inter-empire trade (allies preferred).
+   * Matches surplus exporters with deficit importers ONLY along valid, un-blockaded
+   * hyperlane paths, preferring fewer hops (local logistics first!).
    */
   const runResourceTrade = (
     res: ResourceType,
@@ -244,86 +335,102 @@ export function simulateEconomyTick(
   ) => {
     const exporters = colonies
       .map((node) => ({ node, avail: getSurplus(node) }))
-      .filter((x) => x.avail > 0.25)
-      .sort((a, b) => b.avail - a.avail);
+      .filter((x) => x.avail > 0.25);
 
     const importers = colonies
       .map((node) => ({ node, need: getNeed(node) }))
       .filter((x) => x.need > 0.15)
       .sort((a, b) => b.need - a.need);
 
-    // Phase A: Intra-empire logistics (same empire first)
-    for (const imp of importers) {
-      if (imp.need <= 0.05) continue;
-      for (const exp of exporters) {
-        if (exp.avail <= 0.05) continue;
-        if (exp.node.empireId !== imp.node.empireId) continue;
-        if (exp.node.planet.id === imp.node.planet.id) continue;
-        const qty = round2(Math.min(imp.need, exp.avail));
-        if (qty <= 0.05) continue;
-        exp.avail = round2(exp.avail - qty);
-        imp.need = round2(imp.need - qty);
-        exp.node.planet.economy.tradeNet[res] = round2(
-          exp.node.planet.economy.tradeNet[res] - qty
-        );
-        imp.node.planet.economy.tradeNet[res] = round2(
-          imp.node.planet.economy.tradeNet[res] + qty
-        );
-        if (qty >= 0.8 && exp.node.system.id !== imp.node.system.id) {
-          tradeRoutes.push({
-            id: `tr-${routeCounter++}`,
-            fromSystemId: exp.node.system.id,
-            toSystemId: imp.node.system.id,
-            fromEmpireId: exp.node.empireId,
-            toEmpireId: imp.node.empireId,
-            resource: res,
-            amount: qty,
-            isInterEmpire: false,
-          });
-        }
-        if (imp.need <= 0.05) break;
-      }
-    }
+    const matchPhase = (intraOnly: boolean) => {
+      for (const imp of importers) {
+        if (imp.need <= 0.05) continue;
+        const tree = getReachTree(imp.node.system.id, imp.node.empireId);
 
-    // Phase B: Inter-empire trade (allies & neutral nations)
-    for (const imp of importers) {
-      if (imp.need <= 0.05) continue;
-      for (const exp of exporters) {
-        if (exp.avail <= 0.05) continue;
-        if (exp.node.empireId === imp.node.empireId) continue;
-        if (!canTradeBetween(exp.node.empireId, imp.node.empireId)) continue;
-        const qty = round2(Math.min(imp.need, exp.avail));
-        if (qty <= 0.05) continue;
-        exp.avail = round2(exp.avail - qty);
-        imp.need = round2(imp.need - qty);
-        exp.node.planet.economy.tradeNet[res] = round2(
-          exp.node.planet.economy.tradeNet[res] - qty
-        );
-        imp.node.planet.economy.tradeNet[res] = round2(
-          imp.node.planet.economy.tradeNet[res] + qty
-        );
-        if (qty >= 0.8) {
-          tradeRoutes.push({
-            id: `tr-${routeCounter++}`,
-            fromSystemId: exp.node.system.id,
-            toSystemId: imp.node.system.id,
-            fromEmpireId: exp.node.empireId,
-            toEmpireId: imp.node.empireId,
-            resource: res,
-            amount: qty,
-            isInterEmpire: true,
-          });
+        const candidates: { exp: (typeof exporters)[number]; hops: number }[] = [];
+        for (const exp of exporters) {
+          if (exp.avail <= 0.05) continue;
+          if (exp.node.planet.id === imp.node.planet.id) continue;
+          const sameEmp = exp.node.empireId === imp.node.empireId;
+          if (intraOnly && !sameEmp) continue;
+          if (!intraOnly && sameEmp) continue;
+          if (!intraOnly && !canTradeBetween(exp.node.empireId, imp.node.empireId)) continue;
+
+          const hops = tree.dist.get(exp.node.system.id);
+          if (hops === undefined) continue;
+          candidates.push({ exp, hops });
         }
-        if (imp.need <= 0.05) break;
+
+        candidates.sort((a, b) => {
+          if (a.hops !== b.hops) return a.hops - b.hops;
+          return b.exp.avail - a.exp.avail;
+        });
+
+        for (const { exp } of candidates) {
+          if (imp.need <= 0.05) break;
+          if (exp.avail <= 0.05) continue;
+
+          const path = reconstructPath(exp.node.system.id, imp.node.system.id, tree.parent);
+          // For inter-empire trade, also confirm exporter's rivals don't blockade the transit path
+          const isInter = exp.node.empireId !== imp.node.empireId;
+          if (isInter && path.length > 2) {
+            const expEmp = empireById.get(exp.node.empireId);
+            let blocked = false;
+            for (let pi = 1; pi < path.length - 1; pi++) {
+              const owner = systemById.get(path[pi])?.empireId;
+              if (owner && expEmp?.rivals.includes(owner)) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) continue;
+          }
+
+          const qty = round2(Math.min(imp.need, exp.avail));
+          if (qty <= 0.05) continue;
+
+          exp.avail = round2(exp.avail - qty);
+          imp.need = round2(imp.need - qty);
+          exp.node.planet.economy.tradeNet[res] = round2(
+            exp.node.planet.economy.tradeNet[res] - qty
+          );
+          imp.node.planet.economy.tradeNet[res] = round2(
+            imp.node.planet.economy.tradeNet[res] + qty
+          );
+
+          if (isInter) {
+            const pk =
+              exp.node.empireId < imp.node.empireId
+                ? `${exp.node.empireId}|${imp.node.empireId}`
+                : `${imp.node.empireId}|${exp.node.empireId}`;
+            interEmpireTradeVolume.set(pk, round2((interEmpireTradeVolume.get(pk) ?? 0) + qty));
+          }
+
+          if (qty >= 0.75 && path.length >= 2) {
+            tradeRoutes.push({
+              id: `tr-${routeCounter++}`,
+              fromSystemId: exp.node.system.id,
+              toSystemId: imp.node.system.id,
+              fromEmpireId: exp.node.empireId,
+              toEmpireId: imp.node.empireId,
+              resource: res,
+              amount: qty,
+              isInterEmpire: isInter,
+              path,
+            });
+          }
+        }
       }
-    }
+    };
+
+    matchPhase(true);
+    matchPhase(false);
   };
 
-  // 2. Trade primary resources (Food first so Ecumenopoleis & populous worlds get fed!)
+  // 2. Trade primary resources along hyperlanes (Food first so Ecumenopoleis & populous worlds get fed!)
   runResourceTrade(
     'food',
     (n) => {
-      // Request enough food for current population + room to grow (especially on Ecumenopoleis)
       const desired =
         n.planet.biome === 'Ecumenopolis'
           ? Math.max(n.planet.populationBillions * 1.15, n.planet.size * 1.6)
@@ -333,18 +440,17 @@ export function simulateEconomyTick(
     (n) => Math.max(0, n.planet.economy.production.food - n.planet.populationBillions * 1.05)
   );
 
-  // Trade raw Ore & Energy to industrial hubs (Ecumenopoleis / Forge worlds) before manufacturing
   runResourceTrade(
     'ore',
     (n) => {
-      const oreNeededForIndustry =
+      const oreNeed =
         n.planet.economy.capacity.alloys * 0.7 + n.planet.economy.capacity.consumerGoods * 0.5;
-      return Math.max(0, oreNeededForIndustry - n.planet.economy.production.ore);
+      return Math.max(0, oreNeed - n.planet.economy.production.ore);
     },
     (n) => {
-      const localNeed =
+      const oreNeed =
         n.planet.economy.capacity.alloys * 0.7 + n.planet.economy.capacity.consumerGoods * 0.5;
-      return Math.max(0, n.planet.economy.production.ore - localNeed);
+      return Math.max(0, n.planet.economy.production.ore - oreNeed);
     }
   );
 
@@ -367,7 +473,6 @@ export function simulateEconomyTick(
   );
 
   // 3. Secondary Manufacturing (Consumer Goods, Alloys, Munitions)
-  // Strictly bounded by BOTH planetary capacity AND available Ore / Energy / Alloys inputs!
   for (const node of colonies) {
     const { planet } = node;
     const eco = planet.economy;
@@ -381,7 +486,6 @@ export function simulateEconomyTick(
       eco.production.energy + eco.tradeNet.energy - eco.consumption.energy
     );
 
-    // Consumer Goods (0.55 ore + 0.35 energy per unit)
     const maxCGByCap = cap.consumerGoods * workforceRatio;
     const maxCGByInputs = Math.min(availOre / 0.55, availEnergy / 0.35);
     const cgProd = round2(Math.max(0, Math.min(cap.consumerGoods, maxCGByCap, maxCGByInputs)));
@@ -391,7 +495,6 @@ export function simulateEconomyTick(
     eco.consumption.ore = round2(eco.consumption.ore + cgProd * 0.55);
     eco.consumption.energy = round2(eco.consumption.energy + cgProd * 0.35);
 
-    // Alloys (0.75 ore + 0.45 energy per unit)
     const maxAlloysByCap = cap.alloys * workforceRatio;
     const maxAlloysByInputs = Math.min(availOre / 0.75, availEnergy / 0.45);
     const alloysProd = round2(
@@ -403,7 +506,6 @@ export function simulateEconomyTick(
     eco.consumption.ore = round2(eco.consumption.ore + alloysProd * 0.75);
     eco.consumption.energy = round2(eco.consumption.energy + alloysProd * 0.45);
 
-    // Munitions (0.45 alloys + 0.35 energy per unit)
     const maxMunByCap = cap.munitions * workforceRatio;
     const maxMunByInputs = Math.min(alloysProd / 0.45, availEnergy / 0.35);
     const munProd = round2(Math.max(0, Math.min(cap.munitions, maxMunByCap, maxMunByInputs)));
@@ -413,11 +515,19 @@ export function simulateEconomyTick(
     eco.consumption.munitions = round2(pop * 0.12);
   }
 
-  // 4. Trade manufactured goods (Consumer Goods, Alloys, Munitions)
+  // 4. Trade manufactured goods along hyperlanes
   runResourceTrade(
     'consumerGoods',
-    (n) => Math.max(0, n.planet.economy.consumption.consumerGoods - n.planet.economy.production.consumerGoods),
-    (n) => Math.max(0, n.planet.economy.production.consumerGoods - n.planet.economy.consumption.consumerGoods)
+    (n) =>
+      Math.max(
+        0,
+        n.planet.economy.consumption.consumerGoods - n.planet.economy.production.consumerGoods
+      ),
+    (n) =>
+      Math.max(
+        0,
+        n.planet.economy.production.consumerGoods - n.planet.economy.consumption.consumerGoods
+      )
   );
   runResourceTrade(
     'alloys',
@@ -426,20 +536,30 @@ export function simulateEconomyTick(
   );
   runResourceTrade(
     'munitions',
-    (n) => Math.max(0, n.planet.economy.consumption.munitions - n.planet.economy.production.munitions),
-    (n) => Math.max(0, n.planet.economy.production.munitions - n.planet.economy.consumption.munitions)
+    (n) =>
+      Math.max(0, n.planet.economy.consumption.munitions - n.planet.economy.production.munitions),
+    (n) =>
+      Math.max(0, n.planet.economy.production.munitions - n.planet.economy.consumption.munitions)
   );
 
-  // 5. HARD FOOD-SUSTAINED POPULATION CAP:
-  // A planet can NEVER sustain a population larger than (local food produced + food imported)!
+  // 5. HARD FOOD-SUSTAINED POPULATION CAP & FAMINE DETECTION
+  const famineColonies: EconomyTickResult['famineColonies'] = [];
   for (const node of colonies) {
-    const { planet } = node;
+    const { planet, system, empireId } = node;
     const eco = planet.economy;
     const foodAvailable = round2(Math.max(0, eco.production.food + eco.tradeNet.food));
     eco.foodSustainedPop = foodAvailable;
 
     if (planet.populationBillions > foodAvailable) {
-      // Starvation / contraction down to what local food + trade can sustain
+      const lostPop = round2(planet.populationBillions - foodAvailable);
+      if (lostPop >= 1.8) {
+        famineColonies.push({
+          systemId: system.id,
+          planetName: planet.name,
+          empireId,
+          lostPop,
+        });
+      }
       planet.populationBillions = round2(Math.max(0, foodAvailable));
       eco.consumption.food = planet.populationBillions;
     } else if (growPopulations) {
@@ -467,7 +587,7 @@ export function simulateEconomyTick(
     }
   }
 
-  // 6. Aggregate Empire-Wide Economy & Link Alloys/Munitions to Fleet Power
+  // 6. Aggregate Empire-Wide Economy, Stability & Munitions Combat Readiness
   for (const emp of empires) {
     const prod = emptyBundle();
     const cons = emptyBundle();
@@ -488,10 +608,72 @@ export function simulateEconomyTick(
       net[r] = round2(prod[r] + tradeNet[r] - cons[r]);
     }
 
-    emp.economy = { production: prod, consumption: cons, tradeNet, net };
+    const foodRatio =
+      cons.food > 0 ? Math.min(1.15, (prod.food + tradeNet.food) / cons.food) : 1;
+    const cgRatio =
+      cons.consumerGoods > 0
+        ? Math.min(1.15, (prod.consumerGoods + tradeNet.consumerGoods) / cons.consumerGoods)
+        : 1;
+    const energyRatio =
+      cons.energy > 0 ? Math.min(1.15, (prod.energy + tradeNet.energy) / cons.energy) : 1;
+    const munitionsRatio =
+      cons.munitions > 0
+        ? round2(Math.min(1.25, Math.max(0.45, (prod.munitions + tradeNet.munitions) / cons.munitions)))
+        : 1;
+
+    const stability = Math.max(
+      10,
+      Math.min(100, Math.round(foodRatio * 45 + cgRatio * 35 + energyRatio * 20))
+    );
+
+    emp.economy = {
+      production: prod,
+      consumption: cons,
+      tradeNet,
+      net,
+      stability,
+      munitionsRatio,
+    };
   }
 
-  // Keep top 90 most significant trade routes for clean visualization & serialization
   tradeRoutes.sort((a, b) => b.amount - a.amount);
-  return tradeRoutes.slice(0, 90);
+  return {
+    tradeRoutes: tradeRoutes.slice(0, 90),
+    famineColonies,
+    interEmpireTradeVolume,
+  };
+}
+
+/**
+ * Reactively recomputes the entire galaxy's economy & hyperlane trade corridors
+ * after live Map Editor mutations (painting territory or adding/removing hyperlanes).
+ */
+export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
+  // Deep-clone only the mutable systems/planets/empires slices needed by simulateEconomyTick
+  const clonedSystems: StarSystem[] = galaxy.systems.map((s) => ({
+    ...s,
+    planets: s.planets.map((p) => ({
+      ...p,
+      // Sync colonized planet ownership with its system's current empire
+      colonyEmpireId: p.colonyEmpireId ? s.empireId : null,
+      economy: {
+        capacity: { ...p.economy.capacity },
+        production: { ...p.economy.production },
+        consumption: { ...p.economy.consumption },
+        tradeNet: { ...p.economy.tradeNet },
+        foodSustainedPop: p.economy.foodSustainedPop,
+      },
+    })),
+  }));
+
+  const clonedEmpires: Empire[] = galaxy.empires.map((e) => ({ ...e }));
+  const adj = buildHyperlaneAdjacency(clonedSystems, galaxy.hyperlanes);
+  const { tradeRoutes } = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false);
+
+  return {
+    ...galaxy,
+    systems: clonedSystems,
+    empires: clonedEmpires,
+    tradeRoutes,
+  };
 }

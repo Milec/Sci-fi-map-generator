@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
-import { ALL_RESOURCES } from './economy';
+import { ALL_RESOURCES, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
 import { classifyStellarisPlanet } from './systems';
@@ -315,5 +315,66 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       }
     }
     expect(checkedColonies).toBeGreaterThan(5);
+  });
+
+  it('wires hyperlanes, rival blockades, trade routing, stability, and live editor recomputation together', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'WIRED-888',
+      historyYears: 2500,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.35,
+    });
+
+    // Build hyperlane edge lookup
+    const laneSet = new Set<string>();
+    for (const lane of g.hyperlanes) {
+      laneSet.add(`${lane.from}|${lane.to}`);
+      laneSet.add(`${lane.to}|${lane.from}`);
+    }
+    const sysMap = new Map(g.systems.map((s) => [s.id, s]));
+    const empMap = new Map(g.empires.map((e) => [e.id, e]));
+
+    expect(g.tradeRoutes.length).toBeGreaterThan(0);
+
+    // Every trade route must follow real hyperlane hops and never transit a hostile rival
+    for (const tr of g.tradeRoutes) {
+      expect(tr.path.length).toBeGreaterThanOrEqual(2);
+      expect(tr.path[0]).toBe(tr.fromSystemId);
+      expect(tr.path[tr.path.length - 1]).toBe(tr.toSystemId);
+
+      const empA = empMap.get(tr.fromEmpireId);
+      const empB = empMap.get(tr.toEmpireId);
+      for (let i = 0; i < tr.path.length - 1; i++) {
+        expect(laneSet.has(`${tr.path[i]}|${tr.path[i + 1]}`)).toBe(true);
+      }
+      for (let i = 1; i < tr.path.length - 1; i++) {
+        const transitOwner = sysMap.get(tr.path[i])?.empireId;
+        if (transitOwner) {
+          expect(empA?.rivals.includes(transitOwner)).toBe(false);
+          expect(empB?.rivals.includes(transitOwner)).toBe(false);
+        }
+      }
+    }
+
+    // Active empires expose computed stability and munitions supply readiness
+    const activeEmp = g.empires.find((e) => e.status === 'Active');
+    expect(activeEmp?.economy?.stability).toBeGreaterThanOrEqual(10);
+    expect(activeEmp?.economy?.stability).toBeLessThanOrEqual(100);
+    expect(activeEmp?.economy?.munitionsRatio).toBeGreaterThanOrEqual(0.45);
+
+    // Live editor reactivity: severing all hyperlanes to an importing system immediately cuts its trade!
+    const importedRoute = g.tradeRoutes[0];
+    const targetSysId = importedRoute.toSystemId;
+    const severed = recomputeLiveEconomy({
+      ...g,
+      hyperlanes: g.hyperlanes.filter(
+        (l) => l.from !== targetSysId && l.to !== targetSysId
+      ),
+    });
+    const routesToIsolated = severed.tradeRoutes.filter(
+      (tr) => tr.toSystemId === targetSysId || tr.fromSystemId === targetSysId
+    );
+    expect(routesToIsolated).toHaveLength(0);
   });
 });

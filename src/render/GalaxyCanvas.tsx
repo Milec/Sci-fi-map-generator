@@ -774,21 +774,32 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
-      // 7b. Active Trade Routes (toggleable layer, off by default)
-      if (layers.tradeRoutes && galaxy.tradeRoutes.length > 0) {
+      // 7b. Active Trade Routes following actual hyperlane paths (respects timeline scrubber!)
+      const activeTradeRoutes = isLiveYear
+        ? galaxy.tradeRoutes
+        : snapshot?.tradeRoutes ?? [];
+      if (layers.tradeRoutes && activeTradeRoutes.length > 0) {
         ctx.save();
-        ctx.setLineDash([5, 5]);
-        for (const tr of galaxy.tradeRoutes) {
-          const a = projById.get(tr.fromSystemId);
-          const b = projById.get(tr.toSystemId);
-          if (!a || !b) continue;
+        ctx.setLineDash([6, 5]);
+        for (const tr of activeTradeRoutes) {
+          const hops =
+            tr.path && tr.path.length >= 2 ? tr.path : [tr.fromSystemId, tr.toSystemId];
           const color = RESOURCE_META[tr.resource]?.color ?? '#fbbf24';
-          ctx.strokeStyle = tr.isInterEmpire ? `${color}cc` : `${color}77`;
-          ctx.lineWidth = tr.isInterEmpire ? 1.8 : 1.1;
+          ctx.strokeStyle = tr.isInterEmpire ? `${color}d8` : `${color}88`;
+          ctx.lineWidth = tr.isInterEmpire ? 2.1 : 1.3;
           ctx.beginPath();
-          ctx.moveTo(a.p3.sx, a.p3.sy);
-          ctx.lineTo(b.p3.sx, b.p3.sy);
-          ctx.stroke();
+          let started = false;
+          for (const sid of hops) {
+            const node = projById.get(sid);
+            if (!node) continue;
+            if (!started) {
+              ctx.moveTo(node.p3.sx, node.p3.sy);
+              started = true;
+            } else {
+              ctx.lineTo(node.p3.sx, node.p3.sy);
+            }
+          }
+          if (started) ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.restore();

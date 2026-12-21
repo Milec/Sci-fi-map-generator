@@ -30,6 +30,7 @@ import {
   parseGalaxyJSON,
 } from './export/exporters';
 import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
+import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
 import { generateRandomSeed } from './sim/prng';
 import {
@@ -184,13 +185,33 @@ export function App() {
     }
   };
 
-  // === EDITING MUTATIONS ===
+  // === EDITING MUTATIONS (reactively re-wire economy & hyperlane trade routes!) ===
   const handlePaintSystem = (systemId: string, empireId: string | null) => {
     setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) => ({
-      ...prev,
-      systems: prev.systems.map((s) => (s.id === systemId ? { ...s, empireId } : s)),
-    }));
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) =>
+          s.id === systemId
+            ? {
+                ...s,
+                empireId,
+                planets: s.planets.map((p) =>
+                  p.colonyEmpireId || (empireId && p.habitability >= 45 && p.populationBillions === 0 && p.orbitIndex === s.planets.find((hp) => hp.habitability >= 45)?.orbitIndex)
+                    ? {
+                        ...p,
+                        colonyEmpireId: empireId,
+                        populationBillions: empireId
+                          ? Math.max(0.5, p.populationBillions)
+                          : p.populationBillions,
+                      }
+                    : p
+                ),
+              }
+            : s
+        ),
+      })
+    );
   };
 
   const handleToggleHyperlane = (fromId: string, toId: string) => {
@@ -199,14 +220,14 @@ export function App() {
         (l) => (l.from === fromId && l.to === toId) || (l.from === toId && l.to === fromId)
       );
       if (exists) {
-        return {
+        return recomputeLiveEconomy({
           ...prev,
           hyperlanes: prev.hyperlanes.filter((l) => l.id !== exists.id),
-        };
+        });
       }
       const a = prev.systems.find((s) => s.id === fromId);
       const b = prev.systems.find((s) => s.id === toId);
-      return {
+      return recomputeLiveEconomy({
         ...prev,
         hyperlanes: [
           ...prev.hyperlanes,
@@ -217,7 +238,7 @@ export function App() {
             isMajor: a && b ? a.sectorId !== b.sectorId : false,
           },
         ],
-      };
+      });
     });
   };
 

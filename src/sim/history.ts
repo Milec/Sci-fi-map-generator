@@ -119,7 +119,11 @@ export function simulateHistory(
 
   const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-  const snapshotState = (year: number, battleSystemIds: string[]) => {
+  const snapshotState = (
+    year: number,
+    battleSystemIds: string[],
+    epochTradeRoutes: TradeRoute[]
+  ) => {
     const systemOwners: Record<string, string | null> = {};
     let colonizedSystemsCount = 0;
     for (const s of systems) {
@@ -140,6 +144,7 @@ export function simulateHistory(
       empireStatus,
       empireCapitals,
       battleSystemIds: [...battleSystemIds],
+      tradeRoutes: epochTradeRoutes.slice(0, 45),
       activeEmpiresCount,
       colonizedSystemsCount,
     });
@@ -170,11 +175,12 @@ export function simulateHistory(
     Math.min(18, Math.round((systems.length / 36) * (0.6 + config.lifeProbability * 0.9)))
   );
 
-  snapshotState(0, []);
+  snapshotState(0, [], []);
 
   const stepYears = 25;
   const maxYear = Math.max(200, config.historyYears);
   let latestTradeRoutes: TradeRoute[] = [];
+  let prevTradeVolume = new Map<string, number>();
 
   for (let year = stepYears; year <= maxYear; year += stepYears) {
     const battleSystemIds: string[] = [];
@@ -377,16 +383,28 @@ export function simulateHistory(
         }
       }
 
-      // Expand into 1-2 unclaimed frontier systems (preferring ones with habitable planets)
+      // Expand into 1-2 unclaimed frontier systems (guided by real economic deficits: Food / Ore / Energy!)
       const maxClaims = emp.ethics.includes('Authoritarian') || emp.ethics.includes('Xenophile') ? 2 : 1;
       const claimsToMake = Math.min(frontierUnclaimed.length, rng.chance(0.72) ? maxClaims : 1);
 
       if (claimsToMake > 0 && frontierUnclaimed.length > 0) {
-        frontierUnclaimed.sort((a, b) => {
-          const ha = Math.max(0, ...a.planets.map((p) => p.habitability));
-          const hb = Math.max(0, ...b.planets.map((p) => p.habitability));
-          return hb - ha;
-        });
+        const needFood = (emp.economy?.net.food ?? 5) < 4;
+        const needOre = (emp.economy?.net.ore ?? 5) < 3;
+        const needEnergy = (emp.economy?.net.energy ?? 5) < 3;
+
+        const scoreFrontier = (s: StarSystem) => {
+          let best = 0;
+          for (const p of s.planets) {
+            let sc = p.habitability;
+            if (needFood) sc += p.economy.capacity.food * 3.5;
+            if (needOre) sc += p.economy.capacity.ore * 2.5;
+            if (needEnergy) sc += p.economy.capacity.energy * 2.0;
+            if (sc > best) best = sc;
+          }
+          return best;
+        };
+
+        frontierUnclaimed.sort((a, b) => scoreFrontier(b) - scoreFrontier(a));
 
         const uniqueTargets: StarSystem[] = [];
         const seen = new Set<string>();
@@ -482,29 +500,74 @@ export function simulateHistory(
               { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
             );
           }
-        } else if (emp.rivals.includes(other.id) && rng.chance(0.18 * config.aggressionFactor)) {
-          // WAR / BORDER BATTLE!
+        } else if (
+          !emp.allies.includes(other.id) &&
+          !emp.rivals.includes(other.id) &&
+          (prevTradeVolume.get(pk) ?? 0) >= 8 &&
+          rng.chance(0.28)
+        ) {
+          // Strong cross-border trade warms neutral neighbors into a formal Trade Alliance!
+          emp.allies.push(other.id);
+          other.allies.push(emp.id);
+          pushEvent(
+            year,
+            'diplomacy',
+            `Commercial Alliance of ${emp.name} & ${other.name}`,
+            `Flourishing hyperlane trade (${Math.round(prevTradeVolume.get(pk) ?? 0)} units/epoch) united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
+            { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          );
+        } else if (
+          emp.rivals.includes(other.id) &&
+          rng.chance(
+            (0.16 + ((emp.economy?.net.food ?? 5) < 2 || (emp.economy?.net.ore ?? 5) < 1 ? 0.14 : 0)) *
+              config.aggressionFactor
+          )
+        ) {
+          // WAR / RESOURCE BORDER BATTLE!
           const otherOwned = empireSystems.get(other.id);
           if (!otherOwned || otherOwned.size === 0) continue;
 
-          // Find a border system belonging to `other`
-          let contested: StarSystem | null = null;
+          // Prefer targeting a border system that supplies our scarcest resource (Food / Ore)
+          const hungryForFood = (emp.economy?.net.food ?? 5) < 2;
+          const hungryForOre = (emp.economy?.net.ore ?? 5) < 1;
+          const borderTargets: StarSystem[] = [];
           for (const sid of owned) {
             for (const nid of adj.get(sid) ?? []) {
               const cand = systemById.get(nid);
               if (cand && cand.empireId === other.id) {
-                contested = cand;
-                break;
+                borderTargets.push(cand);
               }
             }
-            if (contested) break;
           }
+
+          borderTargets.sort((a, b) => {
+            const valA = a.planets.reduce(
+              (s, p) =>
+                s + (hungryForFood ? p.economy.capacity.food * 3 : 0) + (hungryForOre ? p.economy.capacity.ore * 2 : 0),
+              0
+            );
+            const valB = b.planets.reduce(
+              (s, p) =>
+                s + (hungryForFood ? p.economy.capacity.food * 3 : 0) + (hungryForOre ? p.economy.capacity.ore * 2 : 0),
+              0
+            );
+            return valB - valA;
+          });
+          const contested = borderTargets[0] ?? null;
 
           if (contested) {
             battleSystemIds.push(contested.id);
-            const atkStrength = emp.fleetPower * rng.range(0.75, 1.35);
-            const defStrength = other.fleetPower * rng.range(0.8, 1.35);
-            const warName = `The ${rng.pick(WAR_ADJECTIVES)} Battle of ${contested.name}`;
+            // Munitions supply readiness directly impacts fleet combat effectiveness!
+            const atkSupply = emp.economy?.munitionsRatio ?? 1.0;
+            const defSupply = other.economy?.munitionsRatio ?? 1.0;
+            const atkStrength = emp.fleetPower * atkSupply * rng.range(0.75, 1.35);
+            const defStrength = other.fleetPower * defSupply * rng.range(0.8, 1.35);
+            const casusBelli = hungryForFood
+              ? 'Grain War'
+              : hungryForOre
+              ? 'Ore Offensive'
+              : `${rng.pick(WAR_ADJECTIVES)} Battle`;
+            const warName = `The ${casusBelli} of ${contested.name}`;
 
             if (atkStrength > defStrength) {
               // Attacker conquers system
@@ -570,8 +633,13 @@ export function simulateHistory(
       }
 
       // 4. DWARF-FORTRESS & STELLARIS LEGENDS: ECUMENOPOLIS, WONDERS, SCHISMS & FALLEN EMPIRES
-      // High-tech nations can transform a densely populated core world into a planet-wide Ecumenopolis!
-      if (emp.techLevel >= 8 && owned.size >= 4) {
+      // High-tech nations with strong Alloys production AND empire Food surplus can build an Ecumenopolis!
+      const hasEcuInfra =
+        emp.techLevel >= 8 &&
+        owned.size >= 4 &&
+        (emp.economy?.production.alloys ?? 0) >= 8 &&
+        (emp.economy?.net.food ?? 0) >= 2.5;
+      if (hasEcuInfra) {
         const ecuChance = emp.ethics.includes('Materialist') ? 0.18 : 0.11;
         if (rng.chance(ecuChance)) {
           let candidate: { sys: StarSystem; planet: Planet } | null = null;
@@ -638,8 +706,14 @@ export function simulateHistory(
         }
       }
 
-      // Civil War / Schism in overextended empires
-      if (owned.size >= 16 && empires.length < maxNativeEmpires + 6 && rng.chance(0.045 * config.aggressionFactor)) {
+      // Civil War / Schism in overextended or economically unstable empires (shortages trigger unrest!)
+      const stability = emp.economy?.stability ?? 85;
+      const unrestMult = stability < 65 ? 2.8 : stability < 80 ? 1.5 : 0.7;
+      if (
+        owned.size >= 14 &&
+        empires.length < maxNativeEmpires + 6 &&
+        rng.chance(0.04 * unrestMult * config.aggressionFactor)
+      ) {
         const ownedList = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
         const rebelSeedId = rng.pick(ownedList);
         const rebelSeed = systemById.get(rebelSeedId);
@@ -689,11 +763,15 @@ export function simulateHistory(
               }
             }
             battleSystemIds.push(rebelSeedId);
+            const economicCause =
+              stability < 68
+                ? 'Amid severe food and consumer-goods shortages, outer'
+                : 'Outer';
             pushEvent(
               year,
               'schism',
               `The ${rebelName} Secession`,
-              `Outer provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${rebelSeed.name} as its capital (${rebelSet.size} systems).`,
+              `${economicCause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${rebelSeed.name} as its capital (${rebelSet.size} systems).`,
               {
                 systemId: rebelSeedId,
                 empireId: rebelId,
@@ -718,10 +796,27 @@ export function simulateHistory(
       }
     }
 
-    // Run full 6-resource economy, intra/inter-empire trade, and hard food-sustained population cap!
-    latestTradeRoutes = simulateEconomyTick(systems, empires, true);
+    // Run full hyperlane-routed 6-resource economy, trade, blockades & hard food population cap!
+    const ecoRes = simulateEconomyTick(systems, empires, adj, true);
+    latestTradeRoutes = ecoRes.tradeRoutes;
+    prevTradeVolume = ecoRes.interEmpireTradeVolume;
 
-    snapshotState(year, battleSystemIds);
+    // Log severe blockades / famines in the Galactic Chronicle (capped per epoch to avoid spam)
+    for (const fam of ecoRes.famineColonies.slice(0, 2)) {
+      const famEmp = empireById.get(fam.empireId);
+      const famSys = systemById.get(fam.systemId);
+      if (famEmp && famSys) {
+        pushEvent(
+          year,
+          'catastrophe',
+          `Famine on ${fam.planetName}`,
+          `Severed food supply lines triggered a famine on ${fam.planetName} (${famSys.name}), reducing ${famEmp.name}'s local population by ${fam.lostPop.toFixed(1)}B.`,
+          { systemId: famSys.id, empireId: famEmp.id, quadrantId: famSys.quadrantId }
+        );
+      }
+    }
+
+    snapshotState(year, battleSystemIds, latestTradeRoutes);
   }
 
   return {

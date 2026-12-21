@@ -134,6 +134,8 @@ export interface TradeRoute {
   resource: ResourceType;
   amount: number;
   isInterEmpire: boolean;
+  /** Ordered sequence of star system IDs along the hyperlane network */
+  path: string[];
 }
 export type AtmosphereType =
   | 'None'
@@ -345,6 +347,8 @@ export interface Empire {
     consumption: ResourceBundle;
     tradeNet: ResourceBundle;
     net: ResourceBundle;
+    stability: number; // 0..100 driven by food & consumer goods fulfillment
+    munitionsRatio: number; // 0..1.25 combat supply readiness
   };
 }
 
@@ -381,6 +385,8 @@ export interface HistorySnapshot {
   empireCapitals: Record<string, string>;
   /** systemIds that had a battle in this epoch */
   battleSystemIds: string[];
+  /** active trade corridors during this epoch */
+  tradeRoutes?: TradeRoute[];
   activeEmpiresCount: number;
   colonizedSystemsCount: number;
 }
