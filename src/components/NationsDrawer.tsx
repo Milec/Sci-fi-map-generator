@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import type {
   Empire,
   EmpireStatus,
@@ -36,6 +37,7 @@ interface EnrichedNation {
   ageYears: number;
   systemCount: number;
   colonizedWorlds: number;
+  ecumenopolisCount: number;
   populationBillions: number;
   stationsCount: number;
   capitalSystemName: string;
@@ -70,6 +72,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       const owned = galaxy.systems.filter((s) => s.empireId === emp.id);
       let populationBillions = 0;
       let colonizedWorlds = 0;
+      let ecumenopolisCount = 0;
       let stationsCount = 0;
       const quadSet = new Set<string>();
 
@@ -81,6 +84,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           if (p.colonyEmpireId === emp.id || (p.isHomeworld && sys.empireId === emp.id)) {
             colonizedWorlds++;
             populationBillions += p.populationBillions;
+            if (p.biome === 'Ecumenopolis') ecumenopolisCount++;
           }
         }
       }
@@ -100,6 +104,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         ageYears,
         systemCount: owned.length,
         colonizedWorlds,
+        ecumenopolisCount,
         populationBillions: Number(populationBillions.toFixed(2)),
         stationsCount,
         capitalSystemName: capSys?.name ?? 'Unknown',
@@ -276,6 +281,14 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 />
                 <span className="chip">{activeNation.empire.status}</span>
                 <span className="chip">{activeNation.empire.government}</span>
+                {activeNation.ecumenopolisCount > 0 && (
+                  <span
+                    className="chip"
+                    style={{ borderColor: '#f59e0b', color: '#fef08a', background: 'rgba(245, 158, 11, 0.16)' }}
+                  >
+                    ★ {activeNation.ecumenopolisCount} Ecumenopolis
+                  </span>
+                )}
               </div>
 
               {/* Key Nation Stats Grid */}
@@ -345,6 +358,115 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* National Economy (6 Resources + Stability + Hyperlane Trade Corridors) */}
+              {activeNation.empire.economy && (() => {
+                const empRoutes = galaxy.tradeRoutes.filter(
+                  (tr) =>
+                    tr.fromEmpireId === activeNation.empire.id ||
+                    tr.toEmpireId === activeNation.empire.id
+                );
+                const stab = activeNation.empire.economy.stability;
+                const munPct = Math.round(activeNation.empire.economy.munitionsRatio * 100);
+                return (
+                  <div className="section-card" style={{ gap: 6 }}>
+                    <div className="section-title">
+                      <span>National Economy & Logistics</span>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <span
+                          className="chip"
+                          style={{
+                            color: stab >= 75 ? '#4ade80' : stab >= 55 ? '#fbbf24' : '#fca5a5',
+                          }}
+                        >
+                          Stability {stab}%
+                        </span>
+                        <span className="chip">Supply {munPct}%</span>
+                        <span className="chip">{empRoutes.length} routes</span>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                        gap: 6,
+                      }}
+                    >
+                      {ALL_RESOURCES.map((res) => {
+                        const metaRes = RESOURCE_META[res];
+                        const eco = activeNation.empire.economy!;
+                        const net = eco.net[res];
+                        const tr = eco.tradeNet[res];
+                        return (
+                          <div key={res} className="stat-box">
+                            <div
+                              className="stat-label"
+                              style={{ color: metaRes.color, fontWeight: 700 }}
+                            >
+                              {metaRes.label}
+                            </div>
+                            <div
+                              className="stat-value"
+                              style={{
+                                fontSize: 12,
+                                fontFamily: 'var(--font-mono)',
+                                color: net >= 0 ? '#e6eefc' : '#fca5a5',
+                              }}
+                            >
+                              {net >= 0 ? `+${net.toFixed(1)}` : net.toFixed(1)}
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                              P {eco.production[res].toFixed(0)} · C {eco.consumption[res].toFixed(0)}
+                              {Math.abs(tr) >= 0.5
+                                ? ` · T ${tr > 0 ? `+${tr.toFixed(0)}` : tr.toFixed(0)}`
+                                : ''}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {empRoutes.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Top Hyperlane Trade Corridors
+                        </div>
+                        {empRoutes.slice(0, 4).map((tr) => {
+                          const fromSys = galaxy.systems.find((s) => s.id === tr.fromSystemId);
+                          const toSys = galaxy.systems.find((s) => s.id === tr.toSystemId);
+                          const isExport = tr.fromEmpireId === activeNation.empire.id;
+                          const resMeta = RESOURCE_META[tr.resource];
+                          const hops = Math.max(1, (tr.path?.length ?? 2) - 1);
+                          return (
+                            <div
+                              key={tr.id}
+                              className="event-row"
+                              style={{ padding: '4px 7px', fontSize: 11, alignItems: 'center' }}
+                              onClick={() => {
+                                onFocusSystem(isExport ? tr.toSystemId : tr.fromSystemId);
+                                onClose();
+                              }}
+                            >
+                              <span style={{ color: resMeta.color, fontWeight: 700, minWidth: 52 }}>
+                                {isExport ? '→' : '←'} {tr.amount.toFixed(1)} {resMeta.short}
+                              </span>
+                              <span style={{ flex: 1, color: 'var(--text-secondary)' }}>
+                                {fromSys?.name ?? tr.fromSystemId} → {toSys?.name ?? tr.toSystemId}{' '}
+                                ({hops} {hops === 1 ? 'hop' : 'hops'})
+                              </span>
+                              {tr.isInterEmpire && (
+                                <span className="chip" style={{ fontSize: 9 }}>
+                                  Inter-Empire
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Species, Ethics & Territory */}
               <div className="section-card" style={{ gap: 6 }}>

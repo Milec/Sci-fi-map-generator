@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { RESOURCE_META } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
 import { pointInPolygon } from '../sim/hierarchy';
 import { SPECTRAL_META } from '../sim/systems';
@@ -771,6 +772,37 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.lineTo(b.p3.sx, b.p3.sy);
           ctx.stroke();
         }
+      }
+
+      // 7b. Active Trade Routes following actual hyperlane paths (respects timeline scrubber!)
+      const activeTradeRoutes = isLiveYear
+        ? galaxy.tradeRoutes
+        : snapshot?.tradeRoutes ?? [];
+      if (layers.tradeRoutes && activeTradeRoutes.length > 0) {
+        ctx.save();
+        ctx.setLineDash([6, 5]);
+        for (const tr of activeTradeRoutes) {
+          const hops =
+            tr.path && tr.path.length >= 2 ? tr.path : [tr.fromSystemId, tr.toSystemId];
+          const color = RESOURCE_META[tr.resource]?.color ?? '#fbbf24';
+          ctx.strokeStyle = tr.isInterEmpire ? `${color}d8` : `${color}88`;
+          ctx.lineWidth = tr.isInterEmpire ? 2.1 : 1.3;
+          ctx.beginPath();
+          let started = false;
+          for (const sid of hops) {
+            const node = projById.get(sid);
+            if (!node) continue;
+            if (!started) {
+              ctx.moveTo(node.p3.sx, node.p3.sy);
+              started = true;
+            } else {
+              ctx.lineTo(node.p3.sx, node.p3.sy);
+            }
+          }
+          if (started) ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       // 8. Depth-Sorted 3D Star Systems (back-to-front painter's order!)

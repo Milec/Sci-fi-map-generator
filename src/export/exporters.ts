@@ -48,6 +48,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
   }
   return {
     ...parsed,
+    tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     formationFrames: Array.isArray(parsed.formationFrames) ? parsed.formationFrames : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
   };

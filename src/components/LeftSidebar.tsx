@@ -457,6 +457,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
+                <span>Trade Routes ({galaxy.tradeRoutes.length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.tradeRoutes}
+                  onChange={() => onToggleLayer('tradeRoutes')}
+                />
+              </label>
+              <label className="toggle-row">
                 <span>Star Systems ({galaxy.systems.length})</span>
                 <input
                   type="checkbox"

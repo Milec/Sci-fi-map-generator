@@ -1,4 +1,5 @@
 import type {
+  AtmosphereType,
   Hyperlane,
   Moon,
   Nebula,
@@ -9,23 +10,363 @@ import type {
   SubSector,
 } from '../types/galaxy';
 import type { HierarchyResult } from './hierarchy';
+import { createInitialPlanetEconomy } from './economy';
 import { generateNebulaName, generatePlanetName, generateStarName, PRNG } from './prng';
 
 export const SPECTRAL_META: Record<
   SpectralClass,
-  { color: string; glow: string; label: string; radius: number; habBonus: number }
+  {
+    color: string;
+    glow: string;
+    label: string;
+    radius: number;
+    habBonus: number;
+    luminositySolar: number;
+    tempK: number;
+    uvStrip: number; // 0 (gentle) to 1 (extreme atmospheric stripping)
+  }
 > = {
-  O: { color: '#9bb8ff', glow: '#5b8cff', label: 'Class O Blue Supergiant', radius: 4.8, habBonus: -20 },
-  B: { color: '#b4ccff', glow: '#7aa2ff', label: 'Class B Blue-White', radius: 4.2, habBonus: -10 },
-  A: { color: '#e2ecff', glow: '#b8d0ff', label: 'Class A White Star', radius: 3.7, habBonus: 0 },
-  F: { color: '#fff6d6', glow: '#ffe599', label: 'Class F Yellow-White', radius: 3.4, habBonus: 12 },
-  G: { color: '#ffe58f', glow: '#ffc53d', label: 'Class G Yellow Dwarf', radius: 3.2, habBonus: 18 },
-  K: { color: '#ffb870', glow: '#ff8c38', label: 'Class K Orange Dwarf', radius: 2.9, habBonus: 12 },
-  M: { color: '#ff7860', glow: '#e6392e', label: 'Class M Red Dwarf', radius: 2.4, habBonus: 2 },
-  BlackHole: { color: '#c084fc', glow: '#9333ea', label: 'Singularity / Black Hole', radius: 4.5, habBonus: -50 },
-  Neutron: { color: '#67e8f9', glow: '#06b6d4', label: 'Neutron Star / Pulsar', radius: 3.6, habBonus: -40 },
-  WhiteDwarf: { color: '#f1f5f9', glow: '#94a3b8', label: 'White Dwarf Remnant', radius: 2.3, habBonus: -15 },
+  O: {
+    color: '#9bb8ff',
+    glow: '#5b8cff',
+    label: 'Class O Blue Supergiant',
+    radius: 4.8,
+    habBonus: -22,
+    luminositySolar: 1200,
+    tempK: 34000,
+    uvStrip: 0.78,
+  },
+  B: {
+    color: '#b4ccff',
+    glow: '#7aa2ff',
+    label: 'Class B Blue-White',
+    radius: 4.2,
+    habBonus: -12,
+    luminositySolar: 180,
+    tempK: 18000,
+    uvStrip: 0.55,
+  },
+  A: {
+    color: '#e2ecff',
+    glow: '#b8d0ff',
+    label: 'Class A White Star',
+    radius: 3.7,
+    habBonus: 0,
+    luminositySolar: 18,
+    tempK: 8500,
+    uvStrip: 0.28,
+  },
+  F: {
+    color: '#fff6d6',
+    glow: '#ffe599',
+    label: 'Class F Yellow-White',
+    radius: 3.4,
+    habBonus: 10,
+    luminositySolar: 3.2,
+    tempK: 6600,
+    uvStrip: 0.14,
+  },
+  G: {
+    color: '#ffe58f',
+    glow: '#ffc53d',
+    label: 'Class G Yellow Dwarf',
+    radius: 3.2,
+    habBonus: 16,
+    luminositySolar: 1.0,
+    tempK: 5780,
+    uvStrip: 0.08,
+  },
+  K: {
+    color: '#ffb870',
+    glow: '#ff8c38',
+    label: 'Class K Orange Dwarf',
+    radius: 2.9,
+    habBonus: 12,
+    luminositySolar: 0.34,
+    tempK: 4500,
+    uvStrip: 0.06,
+  },
+  M: {
+    color: '#ff7860',
+    glow: '#e6392e',
+    label: 'Class M Red Dwarf',
+    radius: 2.4,
+    habBonus: 2,
+    luminositySolar: 0.055,
+    tempK: 3200,
+    uvStrip: 0.24, // M-dwarf flares
+  },
+  BlackHole: {
+    color: '#c084fc',
+    glow: '#9333ea',
+    label: 'Singularity / Black Hole',
+    radius: 4.5,
+    habBonus: -55,
+    luminositySolar: 0.002,
+    tempK: 0,
+    uvStrip: 0.95,
+  },
+  Neutron: {
+    color: '#67e8f9',
+    glow: '#06b6d4',
+    label: 'Neutron Star / Pulsar',
+    radius: 3.6,
+    habBonus: -48,
+    luminositySolar: 0.015,
+    tempK: 600000,
+    uvStrip: 0.92,
+  },
+  WhiteDwarf: {
+    color: '#f1f5f9',
+    glow: '#94a3b8',
+    label: 'White Dwarf Remnant',
+    radius: 2.3,
+    habBonus: -18,
+    luminositySolar: 0.012,
+    tempK: 11000,
+    uvStrip: 0.45,
+  },
 };
+
+export interface ScientificPlanetInput {
+  spectralClass: SpectralClass;
+  orbitRadiusAU: number;
+  size: number; // 8..36
+  waterSeed: number; // 0..1
+  greenhouseSeed: number; // 0..1
+  rareRoll: number; // 0..1
+}
+
+export interface ScientificPlanetOutput {
+  biome: PlanetBiome;
+  temperatureK: number;
+  gravityG: number;
+  atmosphere: AtmosphereType;
+  hydrospherePct: number;
+  habitability: number;
+}
+
+/**
+ * Scientifically classifies a planet into a Stellaris planet type based on:
+ * - Star spectral class / color / luminosity / UV atmospheric stripping
+ * - Orbital proximity (AU) vs stellar habitable zone & snow line (r_snow = 2.6 * sqrt(L))
+ * - Planet size & surface gravity (escape velocity / atmosphere retention)
+ * - Water inventory & greenhouse factor
+ */
+export function classifyStellarisPlanet(input: ScientificPlanetInput): ScientificPlanetOutput {
+  const { spectralClass, orbitRadiusAU, size, waterSeed, greenhouseSeed, rareRoll } = input;
+  const star = SPECTRAL_META[spectralClass];
+  const sqrtL = Math.sqrt(Math.max(0.001, star.luminositySolar));
+  const snowLineAU = 2.6 * sqrtL;
+
+  // Exotic remnants: extreme tidal shear & radiation
+  if (spectralClass === 'BlackHole' || spectralClass === 'Neutron') {
+    const gravityG = Number((0.35 + (size / 25) * 1.35).toFixed(2));
+    if (orbitRadiusAU < 0.8 && rareRoll < 0.35) {
+      return {
+        biome: 'Shattered',
+        temperatureK: 95,
+        gravityG: Number((gravityG * 0.5).toFixed(2)),
+        atmosphere: 'None',
+        hydrospherePct: 0,
+        habitability: 0,
+      };
+    }
+    if (size >= 26) {
+      return {
+        biome: orbitRadiusAU > 2.2 ? 'IceGiant' : 'GasGiant',
+        temperatureK: Math.round(45 + 30 / Math.max(0.4, orbitRadiusAU)),
+        gravityG: Number((1.6 + (size - 26) * 0.16).toFixed(2)),
+        atmosphere: 'HydrogenHelium',
+        hydrospherePct: 0,
+        habitability: 0,
+      };
+    }
+    const biome: PlanetBiome = rareRoll < 0.25 ? 'Toxic' : orbitRadiusAU > 1.8 ? 'Frozen' : 'BarrenCold';
+    return {
+      biome,
+      temperatureK: Math.round(55 + 45 / Math.max(0.4, orbitRadiusAU)),
+      gravityG,
+      atmosphere: biome === 'Toxic' ? 'Toxic' : 'None',
+      hydrospherePct: biome === 'Frozen' ? Math.round(waterSeed * 65) : 0,
+      habitability: 0,
+    };
+  }
+
+  // Raw radiative equilibrium temperature (Earth at 1 AU around G-star ≈ 255K before greenhouse)
+  const flux = star.luminositySolar / Math.max(0.001, orbitRadiusAU * orbitRadiusAU);
+  const rawTeq = 258 * Math.pow(flux, 0.25);
+
+  // Massive volatile giants past the snow line
+  if (size >= 26 && orbitRadiusAU >= snowLineAU * 0.72) {
+    const isIceGiant = orbitRadiusAU >= snowLineAU * 1.95 || rawTeq < 95;
+    return {
+      biome: isIceGiant ? 'IceGiant' : 'GasGiant',
+      temperatureK: Math.max(35, Math.round(rawTeq)),
+      gravityG: Number((1.4 + (size - 25) * 0.17).toFixed(2)),
+      atmosphere: 'HydrogenHelium',
+      hydrospherePct: 0,
+      habitability: 0,
+    };
+  }
+
+  // Terrestrial / rocky world gravity scales with size (size 16 ≈ 1.0g)
+  const gravityG = Number(Math.max(0.22, Math.min(2.35, 0.25 + ((size - 6) / 14) * 0.95)).toFixed(2));
+
+  // Scorched inner worlds
+  if (rawTeq > 560) {
+    if (rareRoll < 0.08) {
+      return {
+        biome: 'Shattered',
+        temperatureK: Math.round(rawTeq),
+        gravityG: Number((gravityG * 0.6).toFixed(2)),
+        atmosphere: 'None',
+        hydrospherePct: 0,
+        habitability: 0,
+      };
+    }
+    return {
+      biome: 'Molten',
+      temperatureK: Math.round(rawTeq + 90),
+      gravityG,
+      atmosphere: 'Trace',
+      hydrospherePct: 0,
+      habitability: 0,
+    };
+  }
+
+  // Can this planet retain a substantial atmosphere? (needs enough gravity vs thermal escape + star UV)
+  const escapeScore = gravityG - star.uvStrip * 0.42 - (rawTeq > 380 ? 0.18 : 0);
+  if (size < 10 || escapeScore < 0.24) {
+    const isCold = rawTeq < 210;
+    const biome: PlanetBiome = isCold ? (waterSeed > 0.55 ? 'Frozen' : 'BarrenCold') : 'Barren';
+    return {
+      biome,
+      temperatureK: Math.max(35, Math.round(rawTeq)),
+      gravityG,
+      atmosphere: escapeScore > 0.14 ? 'Trace' : 'None',
+      hydrospherePct: biome === 'Frozen' ? Math.round(35 + waterSeed * 55) : 0,
+      habitability: 0,
+    };
+  }
+
+  // Runaway greenhouse zone (Venus-like Toxic worlds between Molten and Dry Habitable Zone)
+  const greenhouseK = 18 + greenhouseSeed * 46 + (gravityG > 1.3 ? 18 : 0);
+  const surfTempK = Math.round(rawTeq + greenhouseK);
+
+  if (surfTempK > 375 || (surfTempK > 345 && greenhouseSeed > 0.78)) {
+    const isToxic = greenhouseSeed > 0.35 || gravityG > 0.85;
+    return {
+      biome: isToxic ? 'Toxic' : 'Barren',
+      temperatureK: Math.round(surfTempK + (isToxic ? 110 : 0)),
+      gravityG,
+      atmosphere: isToxic ? 'Toxic' : 'Trace',
+      hydrospherePct: 0,
+      habitability: 0,
+    };
+  }
+
+  // Outer cryogenic zone (beyond Cold Habitable Zone)
+  if (surfTempK < 200) {
+    const biome: PlanetBiome = waterSeed > 0.32 ? 'Frozen' : 'BarrenCold';
+    return {
+      biome,
+      temperatureK: Math.max(35, surfTempK),
+      gravityG,
+      atmosphere: gravityG > 0.75 ? 'Dense' : 'Trace',
+      hydrospherePct: biome === 'Frozen' ? Math.round(45 + waterSeed * 50) : 0,
+      habitability: 0,
+    };
+  }
+
+  // === HABITABLE ZONE (200 K .. 375 K): Assign exact Stellaris Dry / Wet / Cold / Rare classes ===
+  let biome: PlanetBiome;
+  let hydrospherePct: number;
+  let baseHab = 70;
+
+  // Rare Precursor Relic World or Gaia World
+  if (rareRoll < 0.014 && surfTempK >= 255 && surfTempK <= 315 && gravityG >= 0.75 && gravityG <= 1.35) {
+    return {
+      biome: 'Gaia',
+      temperatureK: 288,
+      gravityG,
+      atmosphere: 'Breathable',
+      hydrospherePct: 68,
+      habitability: 100,
+    };
+  }
+  if (rareRoll >= 0.014 && rareRoll < 0.024) {
+    return {
+      biome: 'Relic',
+      temperatureK: surfTempK,
+      gravityG,
+      atmosphere: 'Breathable',
+      hydrospherePct: Math.round(25 + waterSeed * 35),
+      habitability: 80,
+    };
+  }
+
+  if (surfTempK > 308) {
+    // DRY CLIMATE CLASS (Warm inner habitable zone: 309 K .. 375 K)
+    if (waterSeed < 0.36) {
+      biome = 'Desert';
+      hydrospherePct = Math.round(4 + waterSeed * 24);
+      baseHab = 62;
+    } else if (waterSeed < 0.68) {
+      biome = 'Arid';
+      hydrospherePct = Math.round(14 + waterSeed * 30);
+      baseHab = 66;
+    } else {
+      biome = 'Savanna';
+      hydrospherePct = Math.round(28 + waterSeed * 32);
+      baseHab = 72;
+    }
+  } else if (surfTempK >= 262) {
+    // WET CLIMATE CLASS (Temperate Goldilocks zone: 262 K .. 308 K)
+    if (waterSeed > 0.72) {
+      biome = 'Ocean';
+      hydrospherePct = Math.round(80 + (waterSeed - 0.72) * 65);
+      baseHab = 80;
+    } else if (surfTempK > 294 && waterSeed > 0.35) {
+      biome = 'Tropical';
+      hydrospherePct = Math.round(52 + waterSeed * 32);
+      baseHab = 78;
+    } else {
+      biome = 'Continental';
+      hydrospherePct = Math.round(45 + waterSeed * 32);
+      baseHab = 84;
+    }
+  } else {
+    // COLD CLIMATE CLASS (Outer habitable zone: 200 K .. 261 K)
+    if (surfTempK < 226) {
+      biome = 'Arctic';
+      hydrospherePct = Math.round(40 + waterSeed * 48);
+      baseHab = 58;
+    } else if (gravityG >= 1.12 || size >= 19) {
+      // High-gravity tectonic uplift creates dramatic cold Alpine ranges
+      biome = 'Alpine';
+      hydrospherePct = Math.round(26 + waterSeed * 38);
+      baseHab = 64;
+    } else {
+      biome = 'Tundra';
+      hydrospherePct = Math.round(22 + waterSeed * 42);
+      baseHab = 66;
+    }
+  }
+
+  // Gravity & star color fine-tune habitability
+  const gravPenalty = Math.round(Math.abs(gravityG - 1.0) * 18);
+  const habitability = Math.max(25, Math.min(98, baseHab + star.habBonus - gravPenalty));
+
+  return {
+    biome,
+    temperatureK: surfTempK,
+    gravityG,
+    atmosphere: gravityG > 1.55 ? 'Dense' : 'Breathable',
+    hydrospherePct: Math.max(0, Math.min(98, hydrospherePct)),
+    habitability,
+  };
+}
 
 const ANOMALIES = [
   'Precursor Orbital Ring',
@@ -68,81 +409,51 @@ export function generateSystemsAndLanes(
     const name = generateStarName(rng, usedStarNames);
 
     const spectralClass = rng.pickWeighted<SpectralClass>([
-      { value: 'M', weight: 32 },
-      { value: 'K', weight: 22 },
-      { value: 'G', weight: 18 },
-      { value: 'F', weight: 11 },
+      { value: 'M', weight: 30 },
+      { value: 'K', weight: 23 },
+      { value: 'G', weight: 19 },
+      { value: 'F', weight: 12 },
       { value: 'A', weight: 6 },
       { value: 'B', weight: 3.5 },
       { value: 'O', weight: 1.5 },
-      { value: 'WhiteDwarf', weight: 3 },
-      { value: 'Neutron', weight: 1.8 },
-      { value: 'BlackHole', weight: 1.2 },
+      { value: 'WhiteDwarf', weight: 2.5 },
+      { value: 'Neutron', weight: 1.4 },
+      { value: 'BlackHole', weight: 1.1 },
     ]);
 
     const meta = SPECTRAL_META[spectralClass];
+    const sqrtL = Math.sqrt(Math.max(0.015, meta.luminositySolar));
     const planetCount =
       spectralClass === 'BlackHole' || spectralClass === 'Neutron'
         ? rng.int(1, 3)
-        : rng.int(2, 7);
+        : rng.int(3, 8);
 
     const planets: Planet[] = [];
-    let orbitAU = rng.range(0.35, 0.7);
+    // Scale orbital spacing to sqrt(L) so habitable zone falls naturally inside the system!
+    let orbitAU = rng.range(0.24, 0.44) * sqrtL;
 
     for (let pi = 0; pi < planetCount; pi++) {
-      const zone = pi / Math.max(1, planetCount - 1); // 0 = inner, 0.5 = habitable, 1 = outer
-      let biome: PlanetBiome;
-      let baseHab = 0;
+      const snowLineAU = 2.6 * sqrtL;
+      const beyondSnow = orbitAU >= snowLineAU * 0.78;
+      // Stellaris sizes: terrestrial 8..25, gas/ice giants 26..36 (mostly beyond snow line)
+      const isGiant = beyondSnow && rng.chance(0.58);
+      const size = isGiant ? rng.int(26, 36) : rng.int(8, 25);
 
-      if (spectralClass === 'BlackHole' || spectralClass === 'Neutron') {
-        biome = rng.pick(['Barren', 'Molten', 'Toxic', 'IceGiant']);
-        baseHab = 0;
-      } else if (zone < 0.25) {
-        biome = rng.pickWeighted<PlanetBiome>([
-          { value: 'Molten', weight: 35 },
-          { value: 'Volcanic', weight: 30 },
-          { value: 'Desert', weight: 20 },
-          { value: 'Barren', weight: 15 },
-        ]);
-        baseHab = biome === 'Desert' ? rng.int(35, 65) : rng.int(0, 20);
-      } else if (zone <= 0.65) {
-        biome = rng.pickWeighted<PlanetBiome>([
-          { value: 'Continental', weight: 22 },
-          { value: 'Oceanic', weight: 18 },
-          { value: 'Savanna', weight: 15 },
-          { value: 'Tropical', weight: 14 },
-          { value: 'Desert', weight: 12 },
-          { value: 'Tundra', weight: 10 },
-          { value: 'Barren', weight: 6 },
-          { value: 'Toxic', weight: 2 },
-          { value: 'Gaia', weight: 1.5 },
-        ]);
-        if (biome === 'Gaia') baseHab = rng.int(92, 100);
-        else if (biome === 'Continental' || biome === 'Oceanic' || biome === 'Tropical')
-          baseHab = rng.int(65, 92);
-        else if (biome === 'Savanna' || biome === 'Desert' || biome === 'Tundra')
-          baseHab = rng.int(45, 76);
-        else baseHab = rng.int(5, 25);
-      } else {
-        biome = rng.pickWeighted<PlanetBiome>([
-          { value: 'GasGiant', weight: 42 },
-          { value: 'IceGiant', weight: 28 },
-          { value: 'Tundra', weight: 15 },
-          { value: 'Barren', weight: 15 },
-        ]);
-        baseHab = biome === 'Tundra' ? rng.int(30, 58) : 0;
-      }
-
-      const habitability = Math.max(0, Math.min(100, baseHab + (baseHab > 0 ? meta.habBonus : 0)));
-      const size =
-        biome === 'GasGiant'
-          ? rng.int(4, 5)
-          : biome === 'IceGiant'
-          ? rng.int(3, 5)
-          : rng.int(1, 4);
+      const classified = classifyStellarisPlanet({
+        spectralClass,
+        orbitRadiusAU: orbitAU,
+        size,
+        waterSeed: rng.next(),
+        greenhouseSeed: rng.next(),
+        rareRoll: rng.next(),
+      });
 
       const moonCount =
-        biome === 'GasGiant' || biome === 'IceGiant' ? rng.int(1, 4) : rng.chance(0.42) ? rng.int(1, 2) : 0;
+        classified.biome === 'GasGiant' || classified.biome === 'IceGiant'
+          ? rng.int(1, 4)
+          : rng.chance(0.42)
+          ? rng.int(1, 2)
+          : 0;
       const moons: Moon[] = [];
       for (let m = 0; m < moonCount; m++) {
         moons.push({
@@ -154,6 +465,11 @@ export function generateSystemsAndLanes(
         });
       }
 
+      const isRelicOrGaia = classified.biome === 'Relic' || classified.biome === 'Gaia';
+      const minerals = rng.int(isRelicOrGaia ? 5 : 1, 10);
+      const energy = rng.int(classified.biome === 'Molten' ? 5 : 1, 10);
+      const research = rng.int(isRelicOrGaia ? 6 : 1, 10);
+
       planets.push({
         id: `${id}-p${pi}`,
         systemId: id,
@@ -161,25 +477,37 @@ export function generateSystemsAndLanes(
         orbitIndex: pi,
         orbitRadiusAU: Number(orbitAU.toFixed(2)),
         angle: rng.range(0, Math.PI * 2),
-        biome,
+        biome: classified.biome,
         size,
-        habitability,
-        minerals: rng.int(1, 10),
-        energy: rng.int(1, 10),
-        research: rng.int(1, 10),
+        temperatureK: classified.temperatureK,
+        gravityG: classified.gravityG,
+        atmosphere: classified.atmosphere,
+        hydrospherePct: classified.hydrospherePct,
+        habitability: classified.habitability,
+        minerals,
+        energy,
+        research,
         biosphere: 'None',
         techAge: 'None',
         nativeSpeciesId: null,
         colonyEmpireId: null,
         populationBillions: 0,
         isHomeworld: false,
-        hasRings: (biome === 'GasGiant' || biome === 'IceGiant') && rng.chance(0.45),
+        hasRings:
+          (classified.biome === 'GasGiant' || classified.biome === 'IceGiant') && rng.chance(0.45),
         moons,
         anomaly: rng.chance(0.08) ? rng.pick(ANOMALIES) : undefined,
         notes: '',
+        economy: createInitialPlanetEconomy({
+          biome: classified.biome,
+          size,
+          minerals,
+          energy,
+          habitability: classified.habitability,
+        }),
       });
 
-      orbitAU *= rng.range(1.48, 1.95);
+      orbitAU *= rng.range(1.48, 1.88);
     }
 
     const sys: StarSystem = {
@@ -192,7 +520,7 @@ export function generateSystemsAndLanes(
       vy: p.vy,
       vz: p.vz,
       spectralClass,
-      luminosity: rng.range(0.4, 2.5),
+      luminosity: meta.luminositySolar,
       radius: meta.radius,
       quadrantId: assign.quadrantId,
       superSectorId: assign.superSectorId,
@@ -289,7 +617,6 @@ function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
   // Add short secondary hyperlanes for natural loops & strategic chokepoints
   for (let i = 0; i < n; i++) {
     const si = systems[i];
-    // Find 3 nearest neighbors
     const nearest: { idx: number; d2: number }[] = [];
     for (let j = 0; j < n; j++) {
       if (i === j) continue;

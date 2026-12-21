@@ -6,7 +6,7 @@ export interface EmpireBorderGeometry {
   loops: Vec2[][];
 }
 
-const GRID_RES = 128;
+const GRID_RES = 144;
 const WORLD_HALF = 1080;
 const THRESHOLD = 0.24;
 
@@ -277,7 +277,7 @@ export function computeEmpireBorders(
           const d2 = dx * dx + dy2;
           if (d2 > 220 * 220) continue;
           const halo = st.weight * Math.exp(-d2 * st.inv2Sigma2);
-          const core = d2 < 90 * 90 ? 1.8 * Math.exp(-d2 / (2 * 24 * 24)) : 0;
+          const core = d2 < 90 * 90 ? 4.8 * Math.exp(-d2 / (2 * 22 * 22)) : 0;
           const v = halo + core;
           const c = row + gx;
           if (v > maxTemp[c]) maxTemp[c] = v;

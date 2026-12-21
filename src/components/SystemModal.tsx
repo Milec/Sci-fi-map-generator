@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Crown, Globe2, Orbit, Sparkles, X } from 'lucide-react';
+import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
+import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import { SPECTRAL_META } from '../sim/systems';
-import type { GalaxyData, Planet, PlanetBiome } from '../types/galaxy';
+import type { GalaxyData, Planet } from '../types/galaxy';
 
 interface SystemModalProps {
   galaxy: GalaxyData;
@@ -11,22 +13,6 @@ interface SystemModalProps {
   onRenamePlanet: (systemId: string, planetId: string, name: string) => void;
   onUpdatePlanetNotes: (systemId: string, planetId: string, notes: string) => void;
 }
-
-const BIOME_COLORS: Record<PlanetBiome, { fill: string; stroke: string }> = {
-  Continental: { fill: '#22c55e', stroke: '#38bdf8' },
-  Oceanic: { fill: '#0ea5e9', stroke: '#7dd3fc' },
-  Tropical: { fill: '#10b981', stroke: '#34d399' },
-  Savanna: { fill: '#eab308', stroke: '#fde047' },
-  Desert: { fill: '#f59e0b', stroke: '#fcd34d' },
-  Tundra: { fill: '#94a3b8', stroke: '#e2e8f0' },
-  Barren: { fill: '#64748b', stroke: '#94a3b8' },
-  Volcanic: { fill: '#ef4444', stroke: '#fb923c' },
-  Molten: { fill: '#dc2626', stroke: '#facc15' },
-  Toxic: { fill: '#84cc16', stroke: '#a3e635' },
-  GasGiant: { fill: '#d97706', stroke: '#fed7aa' },
-  IceGiant: { fill: '#06b6d4', stroke: '#a5f3fc' },
-  Gaia: { fill: '#14b8a6', stroke: '#a7f3d0' },
-};
 
 export const SystemModal: React.FC<SystemModalProps> = ({
   galaxy,
@@ -52,11 +38,6 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   const ss = galaxy.superSectors.find((x) => x.id === sys.superSectorId);
   const sec = galaxy.sectors.find((x) => x.id === sys.sectorId);
   const sub = galaxy.subSectors.find((x) => x.id === sys.subSectorId);
-
-  const cx = 310;
-  const cy = 310;
-  const maxOrbitPx = 265;
-  const count = Math.max(1, sys.planets.length);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -84,175 +65,14 @@ export const SystemModal: React.FC<SystemModalProps> = ({
         </div>
 
         <div className="modal-body">
-          {/* Left: Interactive SVG Orbital Diagram */}
-          <div className="system-canvas-wrap">
-            <svg viewBox="0 0 620 620" style={{ width: '100%', height: '100%' }}>
-              <defs>
-                <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor={meta.color} stopOpacity="1" />
-                  <stop offset="40%" stopColor={meta.glow} stopOpacity="0.65" />
-                  <stop offset="100%" stopColor={meta.glow} stopOpacity="0" />
-                </radialGradient>
-              </defs>
-
-              {/* Habitable zone subtle green band */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={maxOrbitPx * 0.48}
-                fill="none"
-                stroke="rgba(16, 185, 129, 0.14)"
-                strokeWidth={maxOrbitPx * 0.22}
-              />
-
-              {/* Central Star */}
-              <circle cx={cx} cy={cy} r={54} fill="url(#starGlow)" />
-              <circle
-                cx={cx}
-                cy={cy}
-                r={sys.spectralClass === 'BlackHole' ? 18 : 22}
-                fill={sys.spectralClass === 'BlackHole' ? '#05030a' : meta.color}
-                stroke={sys.spectralClass === 'BlackHole' ? '#c084fc' : 'none'}
-                strokeWidth={2.5}
-              />
-
-              {/* Orbits & Planets */}
-              {sys.planets.map((p, idx) => {
-                const orbitR = 58 + ((idx + 1) / (count + 0.3)) * (maxOrbitPx - 58);
-                const px = cx + Math.cos(p.angle) * orbitR;
-                const py = cy + Math.sin(p.angle) * orbitR;
-                const pr = 6 + p.size * 2.4;
-                const colors = BIOME_COLORS[p.biome];
-                const isSel = selectedPlanet?.id === p.id;
-                const colEmp = p.colonyEmpireId
-                  ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
-                  : null;
-
-                return (
-                  <g
-                    key={p.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedPlanetId(p.id)}
-                  >
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={orbitR}
-                      fill="none"
-                      stroke={isSel ? 'rgba(76, 201, 240, 0.55)' : 'rgba(148, 179, 232, 0.2)'}
-                      strokeWidth={isSel ? 1.5 : 1}
-                      strokeDasharray={p.habitability >= 55 ? undefined : '4 4'}
-                    />
-
-                    {/* Colony / Homeworld nation halo (toggleable, off by default) */}
-                    {showNationHalos && colEmp && (
-                      <circle
-                        cx={px}
-                        cy={py}
-                        r={pr + 6}
-                        fill="none"
-                        stroke={colEmp.color}
-                        strokeWidth={2}
-                      />
-                    )}
-
-                    {isSel && (
-                      <circle
-                        cx={px}
-                        cy={py}
-                        r={pr + 10}
-                        fill="none"
-                        stroke="#4cc9f0"
-                        strokeWidth={1.6}
-                        strokeDasharray="3 3"
-                      />
-                    )}
-
-                    {/* Rings */}
-                    {p.hasRings && (
-                      <ellipse
-                        cx={px}
-                        cy={py}
-                        rx={pr * 1.9}
-                        ry={pr * 0.55}
-                        fill="none"
-                        stroke="rgba(226, 232, 240, 0.5)"
-                        strokeWidth={2}
-                        transform={`rotate(-18 ${px} ${py})`}
-                      />
-                    )}
-
-                    {/* Planet Body */}
-                    <circle
-                      cx={px}
-                      cy={py}
-                      r={pr}
-                      fill={colors.fill}
-                      stroke={colors.stroke}
-                      strokeWidth={1.5}
-                    />
-
-                    {/* Moons */}
-                    {p.moons.map((m, mi) => {
-                      const ma = mi * 1.9 + 0.6;
-                      const mr = pr + 6 + mi * 3;
-                      return (
-                        <circle
-                          key={m.id}
-                          cx={px + Math.cos(ma) * mr}
-                          cy={py + Math.sin(ma) * mr}
-                          r={2.2}
-                          fill="#cbd5e1"
-                        />
-                      );
-                    })}
-
-                    {/* Planet Label */}
-                    <text
-                      x={px}
-                      y={py + pr + 14}
-                      textAnchor="middle"
-                      fill={isSel ? '#ffffff' : '#cbd5e1'}
-                      fontSize={10}
-                      fontWeight={isSel ? 700 : 500}
-                    >
-                      {p.name}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Space Stations */}
-              {sys.stations.map((st, si) => {
-                const sr = 95 + si * 38;
-                const sx = cx + Math.cos(st.angle) * sr;
-                const sy = cy + Math.sin(st.angle) * sr;
-                return (
-                  <g key={st.id}>
-                    <rect
-                      x={sx - 5}
-                      y={sy - 5}
-                      width={10}
-                      height={10}
-                      fill="#f59e0b"
-                      stroke="#fff"
-                      strokeWidth={1}
-                      transform={`rotate(45 ${sx} ${sy})`}
-                    />
-                    <text
-                      x={sx}
-                      y={sy - 10}
-                      textAnchor="middle"
-                      fill="#fde68a"
-                      fontSize={9}
-                    >
-                      {st.type}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
+          {/* Left: Interactive 3D Orbital Orrery */}
+          <SystemCanvas3D
+            galaxy={galaxy}
+            system={sys}
+            selectedPlanetId={selectedPlanet?.id ?? null}
+            showNationHalos={showNationHalos}
+            onSelectPlanet={setSelectedPlanetId}
+          />
 
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
@@ -261,7 +81,16 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 <div className="section-card">
                   <div className="section-title">
                     <span>Selected World</span>
-                    <span className="chip">{selectedPlanet.biome}</span>
+                    <span
+                      className="chip"
+                      style={
+                        selectedPlanet.biome === 'Ecumenopolis'
+                          ? { borderColor: '#f59e0b', color: '#fef08a' }
+                          : undefined
+                      }
+                    >
+                      {PLANET_BIOME_PALETTE[selectedPlanet.biome]?.label ?? selectedPlanet.biome}
+                    </span>
                   </div>
                   <input
                     className="input"
@@ -270,11 +99,23 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     onChange={(e) => onRenamePlanet(sys.id, selectedPlanet.id, e.target.value)}
                   />
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    Orbit {selectedPlanet.orbitRadiusAU} AU · Size Class {selectedPlanet.size}
+                    Orbit {selectedPlanet.orbitRadiusAU} AU · Size {selectedPlanet.size}
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
                   </div>
 
                   <div className="stat-grid">
+                    <div className="stat-box">
+                      <div className="stat-label">Surface Temp</div>
+                      <div className="stat-value">
+                        {selectedPlanet.temperatureK} K ({selectedPlanet.temperatureK - 273}°C)
+                      </div>
+                    </div>
+                    <div className="stat-box">
+                      <div className="stat-label">Gravity & Atmo</div>
+                      <div className="stat-value">
+                        {selectedPlanet.gravityG}g · {selectedPlanet.atmosphere}
+                      </div>
+                    </div>
                     <div className="stat-box">
                       <div className="stat-label">Habitability</div>
                       <div
@@ -288,7 +129,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                               : '#94a3b8',
                         }}
                       >
-                        {selectedPlanet.habitability}%
+                        {selectedPlanet.habitability}% · {selectedPlanet.hydrospherePct}% H₂O
                       </div>
                     </div>
                     <div className="stat-box">
@@ -342,6 +183,120 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Planetary Economy & Food Sustainability Table */}
+                {selectedPlanet.economy && (
+                  <div className="section-card" style={{ gap: 6 }}>
+                    <div className="section-title">
+                      <span>Planetary Economy</span>
+                      <span style={{ fontSize: 10, color: '#4ade80' }}>
+                        Food Cap: {selectedPlanet.economy.foodSustainedPop.toFixed(1)}B
+                      </span>
+                    </div>
+                    <table
+                      style={{
+                        width: '100%',
+                        borderCollapse: 'collapse',
+                        fontSize: 11,
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
+                      <thead>
+                        <tr style={{ color: 'var(--text-muted)', textAlign: 'right', fontSize: 10 }}>
+                          <th style={{ textAlign: 'left', paddingBottom: 4 }}>Resource</th>
+                          <th style={{ paddingBottom: 4 }}>Cap</th>
+                          <th style={{ paddingBottom: 4 }}>Prod</th>
+                          <th style={{ paddingBottom: 4 }}>Cons</th>
+                          <th style={{ paddingBottom: 4 }}>Trade</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ALL_RESOURCES.map((res) => {
+                          const metaRes = RESOURCE_META[res];
+                          const cap = selectedPlanet.economy.capacity[res];
+                          const prod = selectedPlanet.economy.production[res];
+                          const cons = selectedPlanet.economy.consumption[res];
+                          const tr = selectedPlanet.economy.tradeNet[res];
+                          return (
+                            <tr
+                              key={res}
+                              style={{ borderTop: '1px solid rgba(110,148,224,0.12)' }}
+                            >
+                              <td
+                                style={{
+                                  padding: '3px 0',
+                                  color: metaRes.color,
+                                  fontFamily: 'var(--font-sans)',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {metaRes.short}
+                              </td>
+                              <td style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
+                                {cap.toFixed(1)}
+                              </td>
+                              <td style={{ textAlign: 'right', color: '#e6eefc' }}>
+                                {prod.toFixed(1)}
+                              </td>
+                              <td style={{ textAlign: 'right', color: '#fca5a5' }}>
+                                {cons > 0 ? `-${cons.toFixed(1)}` : '0.0'}
+                              </td>
+                              <td
+                                style={{
+                                  textAlign: 'right',
+                                  color: tr > 0.05 ? '#4ade80' : tr < -0.05 ? '#fbbf24' : 'var(--text-muted)',
+                                }}
+                              >
+                                {tr > 0.05 ? `+${tr.toFixed(1)}` : tr < -0.05 ? tr.toFixed(1) : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+
+                    {/* Hyperlane Trade Routes linked to this Star System */}
+                    {(() => {
+                      const sysRoutes = galaxy.tradeRoutes.filter(
+                        (tr) => tr.fromSystemId === sys.id || tr.toSystemId === sys.id
+                      );
+                      if (sysRoutes.length === 0) return null;
+                      return (
+                        <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                            Active Hyperlane Shipments ({sysRoutes.length})
+                          </div>
+                          {sysRoutes.slice(0, 5).map((tr) => {
+                            const incoming = tr.toSystemId === sys.id;
+                            const peerId = incoming ? tr.fromSystemId : tr.toSystemId;
+                            const peer = galaxy.systems.find((s) => s.id === peerId);
+                            const rm = RESOURCE_META[tr.resource];
+                            const hops = Math.max(1, (tr.path?.length ?? 2) - 1);
+                            return (
+                              <div
+                                key={tr.id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontSize: 11,
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                <span style={{ color: rm.color, fontWeight: 600 }}>
+                                  {incoming ? '← +' : '→ -'}
+                                  {tr.amount.toFixed(1)} {rm.short}
+                                </span>
+                                <span>
+                                  {incoming ? 'from' : 'to'} {peer?.name ?? peerId} ({hops}h)
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 <div className="section-card">
                   <div className="section-title">

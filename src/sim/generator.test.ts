@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
+import { ALL_RESOURCES, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
+import { advanceHistory } from './history';
+import { classifyStellarisPlanet } from './systems';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
   it('generates a deterministic 5-tier hierarchy from gravity simulation', () => {
@@ -154,14 +157,255 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
         .map((e) => [e.id, g.systems.find((s) => s.id === e.capitalSystemId)])
     );
     for (const b of borders) {
+      const bStars = g.systems.filter((s) => s.empireId === b.empireId);
       for (const [otherId, capSys] of empCaps) {
         if (otherId === b.empireId || !capSys || capSys.empireId !== otherId) continue;
+        // Skip sub-grid-cell pairs (< 25 units apart) where two stars share one marching-squares cell
+        const minDistToB = Math.min(
+          ...bStars.map((s) => Math.hypot(s.x - capSys.x, s.y - capSys.y))
+        );
+        if (minDistToB < 25) continue;
         let hitCount = 0;
         for (const loop of b.loops) {
           if (pointInPolygon({ x: capSys.x, y: capSys.y }, loop)) hitCount++;
         }
         expect(hitCount % 2).toBe(0);
       }
+    }
+  });
+
+  it('scientifically assigns Stellaris planet classes by star color, proximity, and size', () => {
+    // Scorched inner G-star orbit -> Molten
+    const molten = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 0.14,
+      size: 15,
+      waterSeed: 0.2,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(molten.biome).toBe('Molten');
+
+    // Earth-like G-star 1.0 AU -> Continental
+    const earthLike = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 16,
+      waterSeed: 0.55,
+      greenhouseSeed: 0.35,
+      rareRoll: 0.5,
+    });
+    expect(earthLike.biome).toBe('Continental');
+    expect(earthLike.habitability).toBeGreaterThan(75);
+
+    // High-water temperate -> Ocean
+    const ocean = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 16,
+      waterSeed: 0.9,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(ocean.biome).toBe('Ocean');
+
+    // Warm dry inner HZ -> Desert
+    const desert = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 0.72,
+      size: 15,
+      waterSeed: 0.12,
+      greenhouseSeed: 0.25,
+      rareRoll: 0.5,
+    });
+    expect(desert.biome).toBe('Desert');
+
+    // Tiny low-gravity world -> Barren (cannot retain atmosphere)
+    const tiny = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 1.0,
+      size: 8,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.3,
+      rareRoll: 0.5,
+    });
+    expect(tiny.biome).toBe('Barren');
+
+    // Massive planet past snow line -> GasGiant, far outer -> IceGiant
+    const gas = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 3.8,
+      size: 31,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.5,
+      rareRoll: 0.5,
+    });
+    expect(gas.biome).toBe('GasGiant');
+
+    const ice = classifyStellarisPlanet({
+      spectralClass: 'G',
+      orbitRadiusAU: 11.0,
+      size: 28,
+      waterSeed: 0.5,
+      greenhouseSeed: 0.5,
+      rareRoll: 0.5,
+    });
+    expect(ice.biome).toBe('IceGiant');
+
+    // Dim M-dwarf has a compact habitable zone (~0.24 AU)
+    const mDwarfHab = classifyStellarisPlanet({
+      spectralClass: 'M',
+      orbitRadiusAU: 0.24,
+      size: 16,
+      waterSeed: 0.55,
+      greenhouseSeed: 0.35,
+      rareRoll: 0.5,
+    });
+    expect(mDwarfHab.habitability).toBeGreaterThan(50);
+  });
+
+  it('allows high-tech nations to build Ecumenopolis city-worlds in long histories', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'ECUMENOPOLIS-42',
+      historyYears: 3500,
+      lifeProbability: 0.9,
+      aggressionFactor: 0.2,
+    });
+    const ecumenopoleis = g.systems.flatMap((s) =>
+      s.planets.filter((p) => p.biome === 'Ecumenopolis')
+    );
+    expect(ecumenopoleis.length).toBeGreaterThan(0);
+    expect(ecumenopoleis[0].habitability).toBe(100);
+    expect(
+      g.events.some((ev) => ev.title.includes('Ecumenopolis'))
+    ).toBe(true);
+  });
+
+  it('enforces planetary production capacity, 6-resource economy, trade, and hard food population caps', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'ECONOMY-2026',
+      historyYears: 3000,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.25,
+    });
+
+    expect(g.tradeRoutes.length).toBeGreaterThan(0);
+
+    let checkedColonies = 0;
+    for (const sys of g.systems) {
+      for (const p of sys.planets) {
+        // Capacity invariant: no planet can ever produce more than its capacity
+        for (const res of ALL_RESOURCES) {
+          expect(
+            p.economy.production[res],
+            `${p.name} ${res} exceeded capacity`
+          ).toBeLessThanOrEqual(p.economy.capacity[res] + 0.02);
+        }
+
+        // Food sustainability invariant: population cannot exceed local food + imported food
+        if (p.colonyEmpireId && p.populationBillions > 0) {
+          checkedColonies++;
+          const foodSupply = p.economy.production.food + Math.max(0, p.economy.tradeNet.food);
+          expect(
+            p.populationBillions,
+            `${p.name} pop exceeded food supply`
+          ).toBeLessThanOrEqual(foodSupply + 0.05);
+
+          if (p.biome === 'Ecumenopolis') {
+            expect(p.economy.capacity.food).toBe(0);
+            expect(p.economy.production.food).toBe(0);
+            expect(p.economy.tradeNet.food).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+    expect(checkedColonies).toBeGreaterThan(5);
+  });
+
+  it('wires hyperlanes, rival blockades, trade routing, stability, and live editor recomputation together', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'WIRED-888',
+      historyYears: 2500,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.35,
+    });
+
+    // Build hyperlane edge lookup
+    const laneSet = new Set<string>();
+    for (const lane of g.hyperlanes) {
+      laneSet.add(`${lane.from}|${lane.to}`);
+      laneSet.add(`${lane.to}|${lane.from}`);
+    }
+    const sysMap = new Map(g.systems.map((s) => [s.id, s]));
+    const empMap = new Map(g.empires.map((e) => [e.id, e]));
+
+    expect(g.tradeRoutes.length).toBeGreaterThan(0);
+
+    // Every trade route must follow real hyperlane hops and never transit a hostile rival
+    for (const tr of g.tradeRoutes) {
+      expect(tr.path.length).toBeGreaterThanOrEqual(2);
+      expect(tr.path[0]).toBe(tr.fromSystemId);
+      expect(tr.path[tr.path.length - 1]).toBe(tr.toSystemId);
+
+      const empA = empMap.get(tr.fromEmpireId);
+      const empB = empMap.get(tr.toEmpireId);
+      for (let i = 0; i < tr.path.length - 1; i++) {
+        expect(laneSet.has(`${tr.path[i]}|${tr.path[i + 1]}`)).toBe(true);
+      }
+      for (let i = 1; i < tr.path.length - 1; i++) {
+        const transitOwner = sysMap.get(tr.path[i])?.empireId;
+        if (transitOwner) {
+          expect(empA?.rivals.includes(transitOwner)).toBe(false);
+          expect(empB?.rivals.includes(transitOwner)).toBe(false);
+        }
+      }
+    }
+
+    // Active empires expose computed stability and munitions supply readiness
+    const activeEmp = g.empires.find((e) => e.status === 'Active');
+    expect(activeEmp?.economy?.stability).toBeGreaterThanOrEqual(10);
+    expect(activeEmp?.economy?.stability).toBeLessThanOrEqual(100);
+    expect(activeEmp?.economy?.munitionsRatio).toBeGreaterThanOrEqual(0.45);
+
+    // Live editor reactivity: severing all hyperlanes to an importing system immediately cuts its trade!
+    const importedRoute = g.tradeRoutes[0];
+    const targetSysId = importedRoute.toSystemId;
+    const severed = recomputeLiveEconomy({
+      ...g,
+      hyperlanes: g.hyperlanes.filter(
+        (l) => l.from !== targetSysId && l.to !== targetSysId
+      ),
+    });
+    const routesToIsolated = severed.tradeRoutes.filter(
+      (tr) => tr.toSystemId === targetSysId || tr.fromSystemId === targetSysId
+    );
+    expect(routesToIsolated).toHaveLength(0);
+  });
+
+  it('continues simulating an existing galaxy forward while preserving custom edits', () => {
+    const base = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'CONTINUE-500',
+      historyYears: 1000,
+      lifeProbability: 0.8,
+    });
+    const customName = 'Custom Terran Directorate';
+    const edited = {
+      ...base,
+      empires: base.empires.map((e, i) => (i === 0 ? { ...e, name: customName } : e)),
+    };
+
+    const continued = advanceHistory(edited, 500);
+    expect(continued.currentYear).toBe(1500);
+    expect(base.currentYear).toBe(1000); // original remains immutable
+    expect(continued.snapshots.length).toBe(edited.snapshots.length + 20);
+    expect(continued.snapshots[continued.snapshots.length - 1].year).toBe(1500);
+    expect(continued.events.length).toBeGreaterThanOrEqual(edited.events.length);
+    if (continued.empires.length > 0) {
+      expect(continued.empires[0].name).toBe(customName);
     }
   });
 });

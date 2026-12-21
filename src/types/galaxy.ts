@@ -73,19 +73,77 @@ export type SpectralClass =
   | 'WhiteDwarf';
 
 export type PlanetBiome =
-  | 'Continental'
-  | 'Oceanic'
+  // Dry Habitable (Stellaris)
   | 'Desert'
-  | 'Tundra'
-  | 'Tropical'
+  | 'Arid'
   | 'Savanna'
-  | 'Barren'
-  | 'Volcanic'
+  // Wet Habitable (Stellaris)
+  | 'Ocean'
+  | 'Continental'
+  | 'Tropical'
+  // Cold Habitable (Stellaris)
+  | 'Arctic'
+  | 'Alpine'
+  | 'Tundra'
+  // Special / Rare / Constructed Habitable (Stellaris)
+  | 'Gaia'
+  | 'Tomb'
+  | 'Relic'
+  | 'Ecumenopolis'
+  // Uninhabitable (Stellaris)
+  | 'Molten'
   | 'Toxic'
+  | 'Barren'
+  | 'BarrenCold'
+  | 'Frozen'
   | 'GasGiant'
   | 'IceGiant'
-  | 'Molten'
-  | 'Gaia';
+  | 'Shattered';
+
+export type ResourceType =
+  | 'food'
+  | 'ore'
+  | 'alloys'
+  | 'energy'
+  | 'munitions'
+  | 'consumerGoods';
+
+export interface ResourceBundle {
+  food: number;
+  ore: number;
+  alloys: number;
+  energy: number;
+  munitions: number;
+  consumerGoods: number;
+}
+
+export interface PlanetEconomy {
+  capacity: ResourceBundle;
+  production: ResourceBundle;
+  consumption: ResourceBundle;
+  tradeNet: ResourceBundle; // + imported, - exported
+  foodSustainedPop: number; // Max population (billions) sustainable by local food + food imports
+}
+
+export interface TradeRoute {
+  id: string;
+  fromSystemId: string;
+  toSystemId: string;
+  fromEmpireId: string;
+  toEmpireId: string;
+  resource: ResourceType;
+  amount: number;
+  isInterEmpire: boolean;
+  /** Ordered sequence of star system IDs along the hyperlane network */
+  path: string[];
+}
+export type AtmosphereType =
+  | 'None'
+  | 'Trace'
+  | 'Breathable'
+  | 'Dense'
+  | 'Toxic'
+  | 'HydrogenHelium';
 
 export type BiosphereStage =
   | 'None'
@@ -122,7 +180,11 @@ export interface Planet {
   orbitRadiusAU: number;
   angle: number;
   biome: PlanetBiome;
-  size: number; // 1 (small) to 5 (huge)
+  size: number; // Stellaris planet size (8..25 terrestrial, 26..36 giants)
+  temperatureK: number; // Equilibrium surface temperature in Kelvin
+  gravityG: number; // Surface gravity in Earth g
+  atmosphere: AtmosphereType;
+  hydrospherePct: number; // Surface liquid/ice water coverage (0..100%)
   habitability: number; // 0..100
   minerals: number; // 1..10
   energy: number; // 1..10
@@ -137,6 +199,7 @@ export interface Planet {
   moons: Moon[];
   anomaly?: string;
   notes: string;
+  economy: PlanetEconomy;
 }
 
 export interface SpaceStation {
@@ -279,6 +342,14 @@ export interface Empire {
   allies: string[];
   rivals: string[];
   lore: string;
+  economy?: {
+    production: ResourceBundle;
+    consumption: ResourceBundle;
+    tradeNet: ResourceBundle;
+    net: ResourceBundle;
+    stability: number; // 0..100 driven by food & consumer goods fulfillment
+    munitionsRatio: number; // 0..1.25 combat supply readiness
+  };
 }
 
 export type HistoryCategory =
@@ -314,6 +385,8 @@ export interface HistorySnapshot {
   empireCapitals: Record<string, string>;
   /** systemIds that had a battle in this epoch */
   battleSystemIds: string[];
+  /** active trade corridors during this epoch */
+  tradeRoutes?: TradeRoute[];
   activeEmpiresCount: number;
   colonizedSystemsCount: number;
 }
@@ -328,6 +401,7 @@ export interface GalaxyData {
   subSectors: SubSector[];
   systems: StarSystem[];
   hyperlanes: Hyperlane[];
+  tradeRoutes: TradeRoute[];
   nebulae: Nebula[];
   species: Species[];
   empires: Empire[];
@@ -348,6 +422,7 @@ export interface LayerVisibility {
   empires: boolean;
   starNationHalos: boolean;
   hyperlanes: boolean;
+  tradeRoutes: boolean;
   stars: boolean;
   regionLabels: boolean;
   starLabels: boolean;
@@ -367,6 +442,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     empires: true,
     starNationHalos: false,
     hyperlanes: true,
+    tradeRoutes: false,
     stars: true,
     regionLabels: true,
     starLabels: true,
@@ -382,6 +458,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     empires: false,
     starNationHalos: false,
     hyperlanes: false,
+    tradeRoutes: false,
     stars: true,
     regionLabels: true,
     starLabels: true,
@@ -397,6 +474,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     empires: false,
     starNationHalos: false,
     hyperlanes: true,
+    tradeRoutes: false,
     stars: true,
     regionLabels: false,
     starLabels: false,

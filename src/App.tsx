@@ -3,6 +3,7 @@ import {
   BookOpen,
   Compass,
   Download,
+  FastForward,
   FileCode2,
   Flag,
   Image as ImageIcon,
@@ -30,7 +31,9 @@ import {
   parseGalaxyJSON,
 } from './export/exporters';
 import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
+import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
+import { advanceHistory } from './sim/history';
 import { generateRandomSeed } from './sim/prng';
 import {
   DEFAULT_GALAXY_CONFIG,
@@ -55,9 +58,10 @@ export function App() {
   const [paintEmpireId, setPaintEmpireId] = useState<string | null>(null);
   const [openSystemId, setOpenSystemId] = useState<string | null>(null);
 
-  // Timeline playback state
+  // Timeline playback & live continue-simulation state
   const [displayYear, setDisplayYear] = useState<number>(galaxy.currentYear);
   const [isPlayingHistory, setIsPlayingHistory] = useState(false);
+  const [isLiveSimulating, setIsLiveSimulating] = useState(false);
   const [showChronicle, setShowChronicle] = useState(false);
   const [showNations, setShowNations] = useState(false);
 
@@ -75,11 +79,35 @@ export function App() {
     setGalaxy(nextGalaxy);
     setDisplayYear(nextGalaxy.currentYear);
     setIsPlayingHistory(false);
+    setIsLiveSimulating(false);
     setFormationFrameIndex(null);
     setSelection(null);
     setOpenSystemId(null);
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
+
+  const handleContinueSimulation = (years: number) => {
+    setIsPlayingHistory(false);
+    setFormationFrameIndex(null);
+    setGalaxy((prev) => {
+      const next = advanceHistory(prev, years);
+      setDisplayYear(next.currentYear);
+      return next;
+    });
+  };
+
+  // Live continuous forward simulation loop (+25 years per tick)
+  useEffect(() => {
+    if (!isLiveSimulating) return;
+    const timer = window.setInterval(() => {
+      setGalaxy((prev) => {
+        const next = advanceHistory(prev, 25);
+        setDisplayYear(next.currentYear);
+        return next;
+      });
+    }, 600);
+    return () => window.clearInterval(timer);
+  }, [isLiveSimulating]);
 
   // History timeline playback loop
   useEffect(() => {
@@ -184,13 +212,33 @@ export function App() {
     }
   };
 
-  // === EDITING MUTATIONS ===
+  // === EDITING MUTATIONS (reactively re-wire economy & hyperlane trade routes!) ===
   const handlePaintSystem = (systemId: string, empireId: string | null) => {
     setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) => ({
-      ...prev,
-      systems: prev.systems.map((s) => (s.id === systemId ? { ...s, empireId } : s)),
-    }));
+    setGalaxy((prev) =>
+      recomputeLiveEconomy({
+        ...prev,
+        systems: prev.systems.map((s) =>
+          s.id === systemId
+            ? {
+                ...s,
+                empireId,
+                planets: s.planets.map((p) =>
+                  p.colonyEmpireId || (empireId && p.habitability >= 45 && p.populationBillions === 0 && p.orbitIndex === s.planets.find((hp) => hp.habitability >= 45)?.orbitIndex)
+                    ? {
+                        ...p,
+                        colonyEmpireId: empireId,
+                        populationBillions: empireId
+                          ? Math.max(0.5, p.populationBillions)
+                          : p.populationBillions,
+                      }
+                    : p
+                ),
+              }
+            : s
+        ),
+      })
+    );
   };
 
   const handleToggleHyperlane = (fromId: string, toId: string) => {
@@ -199,14 +247,14 @@ export function App() {
         (l) => (l.from === fromId && l.to === toId) || (l.from === toId && l.to === fromId)
       );
       if (exists) {
-        return {
+        return recomputeLiveEconomy({
           ...prev,
           hyperlanes: prev.hyperlanes.filter((l) => l.id !== exists.id),
-        };
+        });
       }
       const a = prev.systems.find((s) => s.id === fromId);
       const b = prev.systems.find((s) => s.id === toId);
-      return {
+      return recomputeLiveEconomy({
         ...prev,
         hyperlanes: [
           ...prev.hyperlanes,
@@ -217,7 +265,7 @@ export function App() {
             isMajor: a && b ? a.sectorId !== b.sectorId : false,
           },
         ],
-      };
+      });
     });
   };
 
@@ -644,13 +692,14 @@ export function App() {
             />
           )}
 
-          {/* Bottom History Timeline Scrubber */}
+          {/* Bottom History Timeline Scrubber & Continue Simulation Controls */}
           <div className="hud-bottom-bar">
             <div className="timeline-bar">
               <button
                 className="btn btn-sm btn-icon"
-                title={isPlayingHistory ? 'Pause History' : 'Play History'}
+                title={isPlayingHistory ? 'Pause History Replay' : 'Replay History'}
                 onClick={() => {
+                  setIsLiveSimulating(false);
                   if (displayYear >= galaxy.currentYear) {
                     setDisplayYear(0);
                   }
@@ -665,6 +714,7 @@ export function App() {
                 title="Jump to Year 0 (Formation)"
                 onClick={() => {
                   setIsPlayingHistory(false);
+                  setIsLiveSimulating(false);
                   setDisplayYear(0);
                 }}
               >
@@ -682,13 +732,43 @@ export function App() {
                 value={displayYear}
                 onChange={(e) => {
                   setIsPlayingHistory(false);
+                  setIsLiveSimulating(false);
                   setDisplayYear(Number(e.target.value));
                 }}
               />
 
               <div className="timeline-stats">
-                {activeSnapshot?.activeEmpiresCount ?? 0} Empires ·{' '}
+                {activeSnapshot?.activeEmpiresCount ?? 0} Emp ·{' '}
                 {activeSnapshot?.colonizedSystemsCount ?? 0}/{galaxy.systems.length}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <button
+                  className="btn btn-sm"
+                  title="Continue simulation +100 years"
+                  onClick={() => handleContinueSimulation(100)}
+                >
+                  +100y
+                </button>
+                <button
+                  className="btn btn-sm hide-mobile"
+                  title="Continue simulation +500 years"
+                  onClick={() => handleContinueSimulation(500)}
+                >
+                  +500y
+                </button>
+                <button
+                  className={`btn btn-sm ${isLiveSimulating ? 'btn-active' : 'btn-primary'}`}
+                  title={isLiveSimulating ? 'Pause Live Simulation' : 'Continuously simulate forward in real time'}
+                  onClick={() => {
+                    setIsPlayingHistory(false);
+                    setFormationFrameIndex(null);
+                    setIsLiveSimulating((v) => !v);
+                  }}
+                >
+                  {isLiveSimulating ? <Pause size={12} /> : <FastForward size={12} />}
+                  <span className="hide-xs">{isLiveSimulating ? 'Stop' : 'Sim'}</span>
+                </button>
               </div>
             </div>
           </div>
