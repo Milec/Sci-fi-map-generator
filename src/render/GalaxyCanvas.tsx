@@ -40,12 +40,98 @@ interface HoverInfo {
   extra?: string;
 }
 
-function drawPolygonPath(ctx: CanvasRenderingContext2D, poly: Vec2[]) {
+interface Camera3D {
+  x: number;
+  y: number;
+  zoom: number;
+  yaw: number; // rotation around galactic Z axis (radians)
+  pitch: number; // tilt from top-down 0 (2D) to ~1.22 rad (~70° 3D)
+}
+
+interface ProjectedPoint {
+  sx: number;
+  sy: number;
+  scale: number;
+  depth: number;
+}
+
+const FOCAL = 2300;
+const DEFAULT_PITCH = 0.74; // ~42° dramatic 3D perspective
+const DEFAULT_YAW = -0.35;
+
+function projectPoint3D(
+  wx: number,
+  wy: number,
+  wz: number,
+  cam: Camera3D,
+  width: number,
+  height: number
+): ProjectedPoint {
+  const dx = wx - cam.x;
+  const dy = wy - cam.y;
+  const cosY = Math.cos(cam.yaw);
+  const sinY = Math.sin(cam.yaw);
+  const rx = dx * cosY - dy * sinY;
+  const ry = dx * sinY + dy * cosY;
+
+  const cosP = Math.cos(cam.pitch);
+  const sinP = Math.sin(cam.pitch);
+  const ty = ry * cosP - wz * sinP;
+  const tz = ry * sinP + wz * cosP;
+
+  const persp = FOCAL / Math.max(260, FOCAL - tz);
+  return {
+    sx: width * 0.5 + rx * cam.zoom * persp,
+    sy: height * 0.5 + ty * cam.zoom * persp,
+    scale: cam.zoom * persp,
+    depth: tz,
+  };
+}
+
+function unprojectToGalacticPlane(
+  sx: number,
+  sy: number,
+  cam: Camera3D,
+  width: number,
+  height: number
+): Vec2 {
+  const u = (sx - width * 0.5) / cam.zoom;
+  const v = (sy - height * 0.5) / cam.zoom;
+  const cosP = Math.cos(cam.pitch);
+  const sinP = Math.sin(cam.pitch);
+  const denom = Math.max(80, cosP * FOCAL + v * sinP);
+  const ry = (v * FOCAL) / denom;
+  const persp = FOCAL / Math.max(260, FOCAL - ry * sinP);
+  const rx = u / persp;
+
+  const cosY = Math.cos(cam.yaw);
+  const sinY = Math.sin(cam.yaw);
+  return {
+    x: cam.x + rx * cosY + ry * sinY,
+    y: cam.y - rx * sinY + ry * cosY,
+  };
+}
+
+/**
+ * Traces a smooth organic spline path in 3D screen space using midpoint quadratic curves.
+ */
+function traceSmoothProjectedPolygon(
+  ctx: CanvasRenderingContext2D,
+  poly: Vec2[],
+  cam: Camera3D,
+  width: number,
+  height: number
+) {
   if (poly.length < 3) return;
+  const pts = poly.map((p) => projectPoint3D(p.x, p.y, 0, cam, width, height));
+  const last = pts[pts.length - 1];
+  const first = pts[0];
   ctx.beginPath();
-  ctx.moveTo(poly[0].x, poly[0].y);
-  for (let i = 1; i < poly.length; i++) {
-    ctx.lineTo(poly[i].x, poly[i].y);
+  ctx.moveTo((last.sx + first.sx) * 0.5, (last.sy + first.sy) * 0.5);
+  for (let i = 0; i < pts.length; i++) {
+    const curr = pts[i];
+    const next = pts[(i + 1) % pts.length];
+    ctx.quadraticCurveTo(curr.sx, curr.sy, (curr.sx + next.sx) * 0.5, (curr.sy + next.sy) * 0.5);
   }
   ctx.closePath();
 }
@@ -70,18 +156,39 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
 
-    const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 0.34 });
+    const [camera, setCamera] = useState<Camera3D>({
+      x: 0,
+      y: 0,
+      zoom: 0.36,
+      yaw: DEFAULT_YAW,
+      pitch: DEFAULT_PITCH,
+    });
     const cameraRef = useRef(camera);
     cameraRef.current = camera;
 
     const dragRef = useRef<{
       active: boolean;
+      mode: 'pan' | 'orbit';
       moved: boolean;
       startX: number;
       startY: number;
       camX: number;
       camY: number;
-    }>({ active: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0 });
+      startYaw: number;
+      startPitch: number;
+      startWorld: Vec2;
+    }>({
+      active: false,
+      mode: 'pan',
+      moved: false,
+      startX: 0,
+      startY: 0,
+      camX: 0,
+      camY: 0,
+      startYaw: DEFAULT_YAW,
+      startPitch: DEFAULT_PITCH,
+      startWorld: { x: 0, y: 0 },
+    });
 
     const touchRef = useRef<{
       mode: 'none' | 'pan' | 'pinch';
@@ -92,6 +199,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       camY: number;
       pinchStartDist: number;
       pinchStartZoom: number;
+      pinchStartAngle: number;
+      pinchStartYaw: number;
+      pinchStartMidY: number;
+      pinchStartPitch: number;
       pinchWorldX: number;
       pinchWorldY: number;
       lastTapTime: number;
@@ -104,7 +215,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       camX: 0,
       camY: 0,
       pinchStartDist: 1,
-      pinchStartZoom: 0.34,
+      pinchStartZoom: 0.36,
+      pinchStartAngle: 0,
+      pinchStartYaw: DEFAULT_YAW,
+      pinchStartMidY: 0,
+      pinchStartPitch: DEFAULT_PITCH,
       pinchWorldX: 0,
       pinchWorldY: 0,
       lastTapTime: 0,
@@ -115,8 +230,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
     const [size, setSize] = useState({ width: 900, height: 640 });
+    const [orbitModeToggle, setOrbitModeToggle] = useState(false);
 
-    // Background static decorative stars
+    // Background deep-space starfield
     const bgStarsRef = useRef<{ x: number; y: number; r: number; a: number }[]>([]);
     if (bgStarsRef.current.length === 0) {
       const stars: { x: number; y: number; r: number; a: number }[] = [];
@@ -125,11 +241,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         s = (s * 16807) % 2147483647;
         return (s - 1) / 2147483646;
       };
-      for (let i = 0; i < 320; i++) {
+      for (let i = 0; i < 360; i++) {
         stars.push({
           x: rand(),
           y: rand(),
-          r: rand() * 1.3 + 0.3,
+          r: rand() * 1.4 + 0.3,
           a: rand() * 0.55 + 0.15,
         });
       }
@@ -139,6 +255,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     useImperativeHandle(ref, () => ({
       focusPoint(x: number, y: number, targetZoom?: number) {
         setCamera((prev) => ({
+          ...prev,
           x,
           y,
           zoom: targetZoom ?? Math.max(prev.zoom, 1.15),
@@ -146,8 +263,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       },
       resetView() {
         const minDim = Math.min(size.width, size.height);
-        const fitZoom = Math.max(0.22, (minDim * 0.44) / galaxy.radius);
-        setCamera({ x: 0, y: 0, zoom: fitZoom });
+        const fitZoom = Math.max(0.24, (minDim * 0.48) / galaxy.radius);
+        setCamera({
+          x: 0,
+          y: 0,
+          zoom: fitZoom,
+          yaw: DEFAULT_YAW,
+          pitch: DEFAULT_PITCH,
+        });
       },
       zoomBy(factor: number) {
         setCamera((prev) => ({
@@ -178,33 +301,25 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return () => ro.disconnect();
     }, []);
 
-    // Fit galaxy nicely on first mount or galaxy change
+    // Fit galaxy on first mount or new galaxy seed
     useEffect(() => {
       if (size.width > 0 && size.height > 0) {
         const minDim = Math.min(size.width, size.height);
-        const fitZoom = Math.max(0.22, (minDim * 0.44) / galaxy.radius);
-        setCamera({ x: 0, y: 0, zoom: fitZoom });
+        const fitZoom = Math.max(0.24, (minDim * 0.48) / galaxy.radius);
+        setCamera((prev) => ({ ...prev, x: 0, y: 0, zoom: fitZoom }));
       }
       setLaneStartId(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [galaxy.config.seed, galaxy.radius]);
 
-    // Coordinate transforms
-    const screenToWorld = (sx: number, sy: number): Vec2 => {
+    const findSystemAtScreen = (sx: number, sy: number, isTouch = false): StarSystem | null => {
+      const hitRadius = isTouch ? 26 : 15;
       const cam = cameraRef.current;
-      return {
-        x: (sx - size.width / 2) / cam.zoom + cam.x,
-        y: (sy - size.height / 2) / cam.zoom + cam.y,
-      };
-    };
-
-    const findSystemAt = (wx: number, wy: number, isTouch = false): StarSystem | null => {
-      const screenRadius = isTouch ? 24 : 14;
-      const hitRadius = Math.max(10, screenRadius / cameraRef.current.zoom);
       let best: StarSystem | null = null;
       let bestD2 = hitRadius * hitRadius;
       for (const sys of galaxy.systems) {
-        const d2 = (sys.x - wx) ** 2 + (sys.y - wy) ** 2;
+        const p = projectPoint3D(sys.x, sys.y, sys.z ?? 0, cam, size.width, size.height);
+        const d2 = (p.sx - sx) ** 2 + (p.sy - sy) ** 2;
         if (d2 < bestD2) {
           bestD2 = d2;
           best = sys;
@@ -213,7 +328,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return best;
     };
 
-    // Main Render Effect
+    // Main 3D Render Effect
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -225,87 +340,116 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       canvas.height = Math.floor(size.height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1. Deep space backdrop
-      ctx.fillStyle = '#050812';
-      ctx.fillRect(0, 0, size.width, size.height);
+      const W = size.width;
+      const H = size.height;
+      const proj = (wx: number, wy: number, wz = 0) => projectPoint3D(wx, wy, wz, camera, W, H);
 
-      // Distant background stars (parallax)
+      // 1. Deep space backdrop
+      ctx.fillStyle = '#040711';
+      ctx.fillRect(0, 0, W, H);
+
+      // Parallax background stars shifting with yaw & pan
       for (const st of bgStarsRef.current) {
-        const px = ((st.x * size.width - camera.x * 0.03) % size.width + size.width) % size.width;
-        const py = ((st.y * size.height - camera.y * 0.03) % size.height + size.height) % size.height;
-        ctx.fillStyle = `rgba(195, 218, 255, ${st.a})`;
+        const px =
+          ((st.x * W - camera.x * 0.025 + camera.yaw * 140) % W + W) % W;
+        const py =
+          ((st.y * H - camera.y * 0.025 + camera.pitch * 90) % H + H) % H;
+        ctx.fillStyle = `rgba(198, 220, 255, ${st.a})`;
         ctx.beginPath();
         ctx.arc(px, py, st.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
+      // 2. Projected 3D Galactic Core Glow & Equatorial Disk Halo
+      const coreP = proj(0, 0, 0);
+      const diskRx = galaxy.radius * 1.06 * coreP.scale;
+      const diskRy = Math.max(12, diskRx * Math.cos(camera.pitch));
       ctx.save();
-      ctx.translate(size.width / 2, size.height / 2);
-      ctx.scale(camera.zoom, camera.zoom);
-      ctx.translate(-camera.x, -camera.y);
-
-      // 2. Galactic Core Glow & Disk Aura
-      const coreGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, galaxy.radius * 1.05);
+      ctx.translate(coreP.sx, coreP.sy);
+      ctx.scale(1, Math.max(0.22, Math.cos(camera.pitch)));
+      const coreGrad = ctx.createRadialGradient(0, 0, 8 * coreP.scale, 0, 0, diskRx);
       coreGrad.addColorStop(0, 'rgba(255, 240, 200, 0.36)');
-      coreGrad.addColorStop(0.14, 'rgba(130, 175, 255, 0.16)');
-      coreGrad.addColorStop(0.55, 'rgba(56, 84, 168, 0.06)');
-      coreGrad.addColorStop(1, 'rgba(5, 8, 18, 0)');
+      coreGrad.addColorStop(0.15, 'rgba(130, 178, 255, 0.16)');
+      coreGrad.addColorStop(0.55, 'rgba(56, 84, 168, 0.07)');
+      coreGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
       ctx.fillStyle = coreGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, galaxy.radius * 1.05, 0, Math.PI * 2);
+      ctx.arc(0, 0, diskRx, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
-      // === GRAVITY FORMATION REPLAY MODE ===
+      // Subtle concentric galactic plane rings when in 3D tilted view
+      if (camera.pitch > 0.15) {
+        ctx.strokeStyle = 'rgba(110, 148, 224, 0.08)';
+        ctx.lineWidth = 1;
+        for (const frac of [0.33, 0.66, 1.0]) {
+          ctx.beginPath();
+          const steps = 48;
+          for (let i = 0; i <= steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            const rp = proj(Math.cos(a) * galaxy.radius * frac, Math.sin(a) * galaxy.radius * frac, 0);
+            if (i === 0) ctx.moveTo(rp.sx, rp.sy);
+            else ctx.lineTo(rp.sx, rp.sy);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // === 3D GRAVITY FORMATION REPLAY MODE ===
       if (formationFrameIndex !== null && galaxy.formationFrames.length > 0) {
         const clamped = Math.max(0, Math.min(galaxy.formationFrames.length - 1, formationFrameIndex));
         const frame = galaxy.formationFrames[clamped];
         const prevFrame = galaxy.formationFrames[Math.max(0, clamped - 1)];
+        const stride = frame.positions.length === galaxy.systems.length * 3 ? 3 : 2;
 
-        // Draw gravity field vectors softly underneath
-        ctx.strokeStyle = 'rgba(76, 201, 240, 0.22)';
-        ctx.lineWidth = 1.4 / camera.zoom;
+        // Gravity field vectors
+        ctx.strokeStyle = 'rgba(76, 201, 240, 0.24)';
+        ctx.lineWidth = 1.2;
         for (const gf of galaxy.gravityField) {
           const mag = Math.hypot(gf.ax, gf.ay);
           if (mag < 1e-4) continue;
           const len = Math.min(55, Math.log1p(mag * 45) * 18);
-          const dx = (gf.ax / mag) * len;
-          const dy = (gf.ay / mag) * len;
+          const p0 = proj(gf.x, gf.y, 0);
+          const p1 = proj(gf.x + (gf.ax / mag) * len, gf.y + (gf.ay / mag) * len, 0);
           ctx.beginPath();
-          ctx.moveTo(gf.x, gf.y);
-          ctx.lineTo(gf.x + dx, gf.y + dy);
+          ctx.moveTo(p0.sx, p0.sy);
+          ctx.lineTo(p1.sx, p1.sy);
           ctx.stroke();
         }
 
-        // Draw proto-stars & velocity trails
-        for (let i = 0; i < frame.positions.length; i += 2) {
+        // Proto-stars in 3D
+        for (let i = 0; i < frame.positions.length; i += stride) {
           const x = frame.positions[i];
           const y = frame.positions[i + 1];
+          const z = stride === 3 ? frame.positions[i + 2] : 0;
           const px = prevFrame.positions[i];
           const py = prevFrame.positions[i + 1];
+          const pz = stride === 3 ? prevFrame.positions[i + 2] : 0;
 
-          ctx.strokeStyle = 'rgba(120, 195, 255, 0.35)';
-          ctx.lineWidth = 1.5 / camera.zoom;
+          const pCur = proj(x, y, z);
+          const pPrev = proj(px, py, pz);
+
+          ctx.strokeStyle = 'rgba(120, 195, 255, 0.4)';
+          ctx.lineWidth = 1.3;
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(x, y);
+          ctx.moveTo(pPrev.sx, pPrev.sy);
+          ctx.lineTo(pCur.sx, pCur.sy);
           ctx.stroke();
 
           ctx.fillStyle = '#e0f2fe';
           ctx.beginPath();
-          ctx.arc(x, y, Math.max(2.2, 2.8 / Math.sqrt(camera.zoom)), 0, Math.PI * 2);
+          ctx.arc(pCur.sx, pCur.sy, Math.max(1.8, 2.8 * Math.sqrt(pCur.scale)), 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Supermassive Black Hole core marker
+        // Core SMBH
         ctx.fillStyle = '#000';
         ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 2.5 / camera.zoom;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.arc(coreP.sx, coreP.sy, Math.max(5, 11 * coreP.scale), 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-
-        ctx.restore();
         return;
       }
 
@@ -318,108 +462,80 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const empireMap = new Map(galaxy.empires.map((e) => [e.id, e]));
       const systemMap = new Map(galaxy.systems.map((s) => [s.id, s]));
 
-      // 3. Nebulae
+      // 3. Nebulae (soft 3D clouds)
       if (layers.nebulae) {
         for (const neb of galaxy.nebulae) {
-          const g = ctx.createRadialGradient(neb.x, neb.y, neb.radius * 0.08, neb.x, neb.y, neb.radius);
-          g.addColorStop(0, `${neb.color}40`);
-          g.addColorStop(0.55, `${neb.color}18`);
+          const np = proj(neb.x, neb.y, 0);
+          const r = neb.radius * np.scale;
+          if (r < 2) continue;
+          const g = ctx.createRadialGradient(np.sx, np.sy, r * 0.08, np.sx, np.sy, r);
+          g.addColorStop(0, `${neb.color}38`);
+          g.addColorStop(0.55, `${neb.color}16`);
           g.addColorStop(1, `${neb.color}00`);
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(neb.x, neb.y, neb.radius, 0, Math.PI * 2);
+          ctx.arc(np.sx, np.sy, r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // 4. Empire Territories (Sub-sector fill for majority-owned sub-sectors + system territory auras)
+      // 4. Organic Empire Territories (soft nebula-like contour blobs instead of rigid cells)
       if (layers.empires) {
-        // Soft aura around each owned star system
         for (const sys of galaxy.systems) {
           const ownerId = getSystemOwner(sys);
           if (!ownerId) continue;
           const emp = empireMap.get(ownerId);
           if (!emp) continue;
-          const r = 56;
-          const g = ctx.createRadialGradient(sys.x, sys.y, 4, sys.x, sys.y, r);
-          g.addColorStop(0, `${emp.color}44`);
-          g.addColorStop(0.65, `${emp.color}22`);
+          const sp = proj(sys.x, sys.y, 0);
+          const r = 74 * sp.scale;
+          const g = ctx.createRadialGradient(sp.sx, sp.sy, r * 0.08, sp.sx, sp.sy, r);
+          g.addColorStop(0, `${emp.color}42`);
+          g.addColorStop(0.55, `${emp.color}1e`);
           g.addColorStop(1, `${emp.color}00`);
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(sys.x, sys.y, r, 0, Math.PI * 2);
+          ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2);
           ctx.fill();
-        }
-
-        // Sub-sector political tint where an empire controls >= 50% of systems
-        for (const sub of galaxy.subSectors) {
-          if (sub.polygon.length < 3 || sub.systemIds.length === 0) continue;
-          const counts = new Map<string, number>();
-          for (const sid of sub.systemIds) {
-            const s = systemMap.get(sid);
-            if (!s) continue;
-            const owner = getSystemOwner(s);
-            if (owner) counts.set(owner, (counts.get(owner) ?? 0) + 1);
-          }
-          let topEmp: string | null = null;
-          let topCount = 0;
-          for (const [eid, cnt] of counts) {
-            if (cnt > topCount) {
-              topCount = cnt;
-              topEmp = eid;
-            }
-          }
-          if (topEmp && topCount >= Math.ceil(sub.systemIds.length * 0.5)) {
-            const emp = empireMap.get(topEmp);
-            if (emp) {
-              drawPolygonPath(ctx, sub.polygon);
-              ctx.fillStyle = `${emp.color}1e`;
-              ctx.fill();
-              ctx.strokeStyle = `${emp.color}55`;
-              ctx.lineWidth = 1.2 / camera.zoom;
-              ctx.stroke();
-            }
-          }
         }
       }
 
-      // 5. Hierarchy Borders (Sub-Sectors -> Sectors -> Super Sectors -> Quadrants)
-      if (layers.subSectors && camera.zoom >= 0.45) {
-        const alpha = Math.min(0.45, (camera.zoom - 0.45) * 0.55);
+      // 5. Organic Flowing Hierarchy Borders on the Galactic Plane (smooth splines!)
+      if (layers.subSectors && camera.zoom >= 0.48) {
+        const alpha = Math.min(0.38, (camera.zoom - 0.48) * 0.5);
         ctx.strokeStyle = `rgba(148, 179, 232, ${alpha})`;
-        ctx.lineWidth = 0.85 / camera.zoom;
-        ctx.setLineDash([4 / camera.zoom, 4 / camera.zoom]);
+        ctx.lineWidth = 0.85;
+        ctx.setLineDash([4, 5]);
         for (const sub of galaxy.subSectors) {
-          drawPolygonPath(ctx, sub.polygon);
+          traceSmoothProjectedPolygon(ctx, sub.polygon, camera, W, H);
           ctx.stroke();
         }
         ctx.setLineDash([]);
       }
 
-      if (layers.sectors && camera.zoom >= 0.25) {
-        const alpha = Math.min(0.55, 0.2 + camera.zoom * 0.28);
+      if (layers.sectors && camera.zoom >= 0.28) {
+        const alpha = Math.min(0.45, 0.16 + camera.zoom * 0.22);
         ctx.strokeStyle = `rgba(125, 175, 255, ${alpha})`;
-        ctx.lineWidth = 1.15 / camera.zoom;
+        ctx.lineWidth = 1.05;
         for (const sec of galaxy.sectors) {
-          drawPolygonPath(ctx, sec.polygon);
+          traceSmoothProjectedPolygon(ctx, sec.polygon, camera, W, H);
           ctx.stroke();
         }
       }
 
       if (layers.superSectors) {
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.52)';
-        ctx.lineWidth = 1.8 / camera.zoom;
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.4)';
+        ctx.lineWidth = 1.45;
         for (const ss of galaxy.superSectors) {
-          drawPolygonPath(ctx, ss.polygon);
+          traceSmoothProjectedPolygon(ctx, ss.polygon, camera, W, H);
           ctx.stroke();
         }
       }
 
       if (layers.quadrants) {
-        ctx.lineWidth = 2.6 / camera.zoom;
+        ctx.lineWidth = 2.0;
         for (const q of galaxy.quadrants) {
-          drawPolygonPath(ctx, q.polygon);
-          ctx.strokeStyle = `${q.color}99`;
+          traceSmoothProjectedPolygon(ctx, q.polygon, camera, W, H);
+          ctx.strokeStyle = `${q.color}7a`;
           ctx.stroke();
         }
       }
@@ -437,11 +553,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           poly = galaxy.subSectors.find((x) => x.id === selection.id)?.polygon ?? null;
         }
         if (poly && poly.length >= 3) {
-          drawPolygonPath(ctx, poly);
-          ctx.fillStyle = 'rgba(76, 201, 240, 0.12)';
+          traceSmoothProjectedPolygon(ctx, poly, camera, W, H);
+          ctx.fillStyle = 'rgba(76, 201, 240, 0.13)';
           ctx.fill();
           ctx.strokeStyle = '#4cc9f0';
-          ctx.lineWidth = 3 / camera.zoom;
+          ctx.lineWidth = 2.4;
           ctx.stroke();
         }
       }
@@ -449,121 +565,163 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // 6. Gravity Vector Field Overlay
       if (layers.gravityVectors) {
         ctx.strokeStyle = 'rgba(76, 201, 240, 0.55)';
-        ctx.fillStyle = 'rgba(76, 201, 240, 0.75)';
-        ctx.lineWidth = 1.3 / camera.zoom;
+        ctx.fillStyle = 'rgba(76, 201, 240, 0.78)';
+        ctx.lineWidth = 1.25;
         for (const gf of galaxy.gravityField) {
           const mag = Math.hypot(gf.ax, gf.ay);
           if (mag < 1e-4) continue;
           const len = Math.min(58, Math.log1p(mag * 45) * 20);
           const ux = gf.ax / mag;
           const uy = gf.ay / mag;
-          const ex = gf.x + ux * len;
-          const ey = gf.y + uy * len;
+          const p0 = proj(gf.x, gf.y, 0);
+          const p1 = proj(gf.x + ux * len, gf.y + uy * len, 0);
 
           ctx.beginPath();
-          ctx.moveTo(gf.x, gf.y);
-          ctx.lineTo(ex, ey);
+          ctx.moveTo(p0.sx, p0.sy);
+          ctx.lineTo(p1.sx, p1.sy);
           ctx.stroke();
 
-          // Arrowhead
-          const head = 5 / Math.sqrt(camera.zoom);
-          ctx.beginPath();
-          ctx.moveTo(ex, ey);
-          ctx.lineTo(ex - ux * head - uy * head * 0.5, ey - uy * head + ux * head * 0.5);
-          ctx.lineTo(ex - ux * head + uy * head * 0.5, ey - uy * head - ux * head * 0.5);
-          ctx.closePath();
-          ctx.fill();
+          const dx = p1.sx - p0.sx;
+          const dy = p1.sy - p0.sy;
+          const slen = Math.hypot(dx, dy);
+          if (slen > 4) {
+            const sux = dx / slen;
+            const suy = dy / slen;
+            const head = 5;
+            ctx.beginPath();
+            ctx.moveTo(p1.sx, p1.sy);
+            ctx.lineTo(p1.sx - sux * head - suy * head * 0.5, p1.sy - suy * head + sux * head * 0.5);
+            ctx.lineTo(p1.sx - sux * head + suy * head * 0.5, p1.sy - suy * head - sux * head * 0.5);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
       }
 
-      // 7. Hyperlanes
+      // Pre-project all stars in 3D (and their plane shadow) for lanes + depth-sorted rendering
+      const projectedStars = galaxy.systems.map((sys) => ({
+        sys,
+        p3: proj(sys.x, sys.y, sys.z ?? 0),
+        pPlane: proj(sys.x, sys.y, 0),
+      }));
+      const projById = new Map(projectedStars.map((item) => [item.sys.id, item]));
+
+      // 7. 3D Hyperlanes connecting star systems in 3D space
       if (layers.hyperlanes) {
         for (const lane of galaxy.hyperlanes) {
-          const a = systemMap.get(lane.from);
-          const b = systemMap.get(lane.to);
+          const a = projById.get(lane.from);
+          const b = projById.get(lane.to);
           if (!a || !b) continue;
-          const oa = getSystemOwner(a);
-          const ob = getSystemOwner(b);
+          const oa = getSystemOwner(a.sys);
+          const ob = getSystemOwner(b.sys);
           const sharedEmp = oa && oa === ob ? empireMap.get(oa) : null;
 
           if (sharedEmp && layers.empires) {
             ctx.strokeStyle = `${sharedEmp.color}88`;
-            ctx.lineWidth = (lane.isMajor ? 1.8 : 1.15) / camera.zoom;
+            ctx.lineWidth = lane.isMajor ? 1.65 : 1.05;
           } else {
             ctx.strokeStyle = lane.isMajor
-              ? 'rgba(130, 176, 245, 0.34)'
-              : 'rgba(110, 145, 205, 0.2)';
-            ctx.lineWidth = (lane.isMajor ? 1.35 : 0.85) / camera.zoom;
+              ? 'rgba(130, 176, 245, 0.32)'
+              : 'rgba(110, 145, 205, 0.18)';
+            ctx.lineWidth = lane.isMajor ? 1.2 : 0.8;
           }
 
           ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
+          ctx.moveTo(a.p3.sx, a.p3.sy);
+          ctx.lineTo(b.p3.sx, b.p3.sy);
           ctx.stroke();
         }
       }
 
-      // 8. Star Systems
+      // 8. Depth-Sorted 3D Star Systems (back-to-front painter's order!)
       if (layers.stars) {
-        for (const sys of galaxy.systems) {
+        projectedStars.sort((a, b) => a.p3.depth - b.p3.depth);
+        const showStems = camera.pitch > 0.14;
+
+        for (const { sys, p3, pPlane } of projectedStars) {
           const meta = SPECTRAL_META[sys.spectralClass];
           const ownerId = getSystemOwner(sys);
           const ownerEmp = ownerId ? empireMap.get(ownerId) : null;
           const isCapital = ownerEmp
-            ? (isLiveYear ? sys.isCapital : snapshot?.empireCapitals[ownerEmp.id] === sys.id)
+            ? isLiveYear
+              ? sys.isCapital
+              : snapshot?.empireCapitals[ownerEmp.id] === sys.id
             : false;
           const isSelected = selection?.type === 'system' && selection.id === sys.id;
           const isHovered = hoveredSystemId === sys.id;
           const isLaneStart = laneStartId === sys.id;
-          const r = Math.max(2.1, sys.radius / Math.pow(camera.zoom, 0.35));
+
+          const r = Math.max(1.8, sys.radius * Math.pow(p3.scale, 0.62) * 1.45);
+
+          // Tactical 3D elevation stem connecting star to galactic equatorial plane
+          if (showStems && Math.abs(p3.sy - pPlane.sy) > 2.5) {
+            ctx.strokeStyle = ownerEmp
+              ? `${ownerEmp.color}55`
+              : 'rgba(148, 179, 232, 0.24)';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(pPlane.sx, pPlane.sy);
+            ctx.lineTo(p3.sx, p3.sy);
+            ctx.stroke();
+
+            ctx.fillStyle = ownerEmp
+              ? `${ownerEmp.color}88`
+              : 'rgba(148, 179, 232, 0.35)';
+            ctx.beginPath();
+            ctx.arc(pPlane.sx, pPlane.sy, 1.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           // Star outer glow
           const glowR = r * 3.1;
-          const glow = ctx.createRadialGradient(sys.x, sys.y, r * 0.2, sys.x, sys.y, glowR);
+          const glow = ctx.createRadialGradient(p3.sx, p3.sy, r * 0.2, p3.sx, p3.sy, glowR);
           glow.addColorStop(0, `${meta.glow}cc`);
           glow.addColorStop(1, `${meta.glow}00`);
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(sys.x, sys.y, glowR, 0, Math.PI * 2);
+          ctx.arc(p3.sx, p3.sy, glowR, 0, Math.PI * 2);
           ctx.fill();
 
           // Star core
           ctx.fillStyle = sys.spectralClass === 'BlackHole' ? '#090514' : meta.color;
           ctx.beginPath();
-          ctx.arc(sys.x, sys.y, r, 0, Math.PI * 2);
+          ctx.arc(p3.sx, p3.sy, r, 0, Math.PI * 2);
           ctx.fill();
 
           if (sys.spectralClass === 'BlackHole') {
             ctx.strokeStyle = '#c084fc';
-            ctx.lineWidth = 1.4 / camera.zoom;
+            ctx.lineWidth = 1.4;
             ctx.stroke();
           }
 
           // Empire ring around owned stars
           if (ownerEmp && layers.empires) {
             ctx.strokeStyle = ownerEmp.color;
-            ctx.lineWidth = (isCapital ? 2.4 : 1.25) / camera.zoom;
+            ctx.lineWidth = isCapital ? 2.2 : 1.2;
             ctx.beginPath();
-            ctx.arc(sys.x, sys.y, r + (isCapital ? 5.5 : 3) / camera.zoom, 0, Math.PI * 2);
+            ctx.arc(p3.sx, p3.sy, r + (isCapital ? 5.2 : 2.8), 0, Math.PI * 2);
             ctx.stroke();
           }
 
           // Selection / Hover / Lane start reticle
           if (isSelected || isHovered || isLaneStart) {
             ctx.strokeStyle = isLaneStart ? '#f59e0b' : '#4cc9f0';
-            ctx.lineWidth = 2 / camera.zoom;
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(sys.x, sys.y, r + 8 / camera.zoom, 0, Math.PI * 2);
+            ctx.arc(p3.sx, p3.sy, r + 7.5, 0, Math.PI * 2);
             ctx.stroke();
           }
 
           // Star label at close zoom (or capitals at mid zoom)
-          if (layers.starLabels && (camera.zoom >= 1.15 || (isCapital && camera.zoom >= 0.55) || isSelected)) {
-            ctx.font = `${isCapital ? '600 ' : ''}${Math.max(9, 11) / camera.zoom}px Inter, sans-serif`;
+          if (
+            layers.starLabels &&
+            (camera.zoom >= 1.1 || (isCapital && camera.zoom >= 0.5) || isSelected)
+          ) {
+            ctx.font = `${isCapital ? '600 ' : ''}11px Inter, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             ctx.fillStyle = isCapital ? '#fef08a' : '#dbeafe';
-            ctx.fillText(sys.name, sys.x, sys.y + r + 5 / camera.zoom);
+            ctx.fillText(sys.name, p3.sx, p3.sy + r + 5);
           }
         }
       }
@@ -571,19 +729,19 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // 9. Battle markers in the current epoch
       if (layers.battles && snapshot && snapshot.battleSystemIds.length > 0) {
         ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 2.2 / camera.zoom;
+        ctx.lineWidth = 2;
         for (const bsid of snapshot.battleSystemIds) {
-          const s = systemMap.get(bsid);
-          if (!s) continue;
-          const br = 13 / camera.zoom;
+          const item = projById.get(bsid);
+          if (!item) continue;
+          const br = 12;
           ctx.beginPath();
-          ctx.arc(s.x, s.y, br, 0, Math.PI * 2);
+          ctx.arc(item.p3.sx, item.p3.sy, br, 0, Math.PI * 2);
           ctx.stroke();
           ctx.beginPath();
-          ctx.moveTo(s.x - br * 0.7, s.y - br * 0.7);
-          ctx.lineTo(s.x + br * 0.7, s.y + br * 0.7);
-          ctx.moveTo(s.x + br * 0.7, s.y - br * 0.7);
-          ctx.lineTo(s.x - br * 0.7, s.y + br * 0.7);
+          ctx.moveTo(item.p3.sx - br * 0.65, item.p3.sy - br * 0.65);
+          ctx.lineTo(item.p3.sx + br * 0.65, item.p3.sy + br * 0.65);
+          ctx.moveTo(item.p3.sx + br * 0.65, item.p3.sy - br * 0.65);
+          ctx.lineTo(item.p3.sx - br * 0.65, item.p3.sy + br * 0.65);
           ctx.stroke();
         }
       }
@@ -593,80 +751,82 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        // Quadrant labels (far zoom)
-        if (layers.quadrants && camera.zoom < 0.75) {
-          ctx.font = `700 ${16 / camera.zoom}px Inter, sans-serif`;
+        if (layers.quadrants && camera.zoom < 0.72) {
+          ctx.font = '700 13px Inter, sans-serif';
           for (const q of galaxy.quadrants) {
-            ctx.fillStyle = `${q.color}d8`;
-            ctx.fillText(q.name.toUpperCase(), q.centroid.x, q.centroid.y);
+            const qp = proj(q.centroid.x, q.centroid.y, 0);
+            ctx.fillStyle = `${q.color}cc`;
+            ctx.fillText(q.name.toUpperCase(), qp.sx, qp.sy);
           }
         }
 
-        // Super Sector labels (mid-far zoom)
-        if (layers.superSectors && camera.zoom >= 0.38 && camera.zoom < 1.15) {
-          ctx.font = `600 ${12 / camera.zoom}px Inter, sans-serif`;
+        if (layers.superSectors && camera.zoom >= 0.42 && camera.zoom < 1.15) {
+          ctx.font = '600 11px Inter, sans-serif';
           ctx.fillStyle = 'rgba(191, 219, 254, 0.72)';
           for (const ss of galaxy.superSectors) {
-            ctx.fillText(ss.name, ss.centroid.x, ss.centroid.y);
+            const ssp = proj(ss.centroid.x, ss.centroid.y, 0);
+            ctx.fillText(ss.name, ssp.sx, ssp.sy);
           }
         }
 
-        // Sector labels (mid zoom)
-        if (layers.sectors && camera.zoom >= 0.72 && camera.zoom < 1.8) {
-          ctx.font = `600 ${11 / camera.zoom}px Inter, sans-serif`;
+        if (layers.sectors && camera.zoom >= 0.75 && camera.zoom < 1.8) {
+          ctx.font = '600 11px Inter, sans-serif';
           ctx.fillStyle = 'rgba(148, 197, 255, 0.72)';
           for (const sec of galaxy.sectors) {
-            ctx.fillText(sec.name, sec.centroid.x, sec.centroid.y);
+            const sp = proj(sec.centroid.x, sec.centroid.y, 0);
+            ctx.fillText(sec.name, sp.sx, sp.sy);
           }
         }
 
-        // Sub-Sector labels (close zoom)
         if (layers.subSectors && camera.zoom >= 1.35) {
-          ctx.font = `500 ${10 / camera.zoom}px Inter, sans-serif`;
+          ctx.font = '500 10px Inter, sans-serif';
           ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
           for (const sub of galaxy.subSectors) {
-            ctx.fillText(sub.name, sub.centroid.x, sub.centroid.y);
+            const sp = proj(sub.centroid.x, sub.centroid.y, 0);
+            ctx.fillText(sub.name, sp.sx, sp.sy);
           }
         }
 
-        // Empire names at their territory centroid
-        if (layers.empires && camera.zoom >= 0.28 && camera.zoom < 1.55) {
-          const empCoords = new Map<string, { sx: number; sy: number; n: number }>();
+        // Empire names floating above their territory centroid in 3D
+        if (layers.empires && camera.zoom >= 0.28 && camera.zoom < 1.6) {
+          const empCoords = new Map<string, { sx: number; sy: number; sz: number; n: number }>();
           for (const sys of galaxy.systems) {
             const owner = getSystemOwner(sys);
             if (!owner) continue;
-            const cur = empCoords.get(owner) ?? { sx: 0, sy: 0, n: 0 };
+            const cur = empCoords.get(owner) ?? { sx: 0, sy: 0, sz: 0, n: 0 };
             cur.sx += sys.x;
             cur.sy += sys.y;
+            cur.sz += sys.z ?? 0;
             cur.n++;
             empCoords.set(owner, cur);
           }
-          ctx.font = `700 ${13 / camera.zoom}px Inter, sans-serif`;
+          ctx.font = '700 12px Inter, sans-serif';
           for (const [eid, acc] of empCoords) {
             if (acc.n < 2) continue;
             const emp = empireMap.get(eid);
             if (!emp) continue;
-            const cx = acc.sx / acc.n;
-            const cy = acc.sy / acc.n;
-            ctx.strokeStyle = 'rgba(5, 8, 18, 0.85)';
-            ctx.lineWidth = 3.5 / camera.zoom;
-            ctx.strokeText(emp.name, cx, cy);
+            const ep = proj(acc.sx / acc.n, acc.sy / acc.n, acc.sz / acc.n + 26);
+            ctx.strokeStyle = 'rgba(4, 7, 17, 0.88)';
+            ctx.lineWidth = 3.5;
+            ctx.strokeText(emp.name, ep.sx, ep.sy);
             ctx.fillStyle = emp.color;
-            ctx.fillText(emp.name, cx, cy);
+            ctx.fillText(emp.name, ep.sx, ep.sy);
           }
         }
       }
 
       // Galactic Core SMBH visual
       ctx.fillStyle = '#03050b';
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
-      ctx.lineWidth = 2 / camera.zoom;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, 9 / Math.pow(camera.zoom, 0.3), 0, Math.PI * 2);
+      ctx.arc(coreP.sx, coreP.sy, Math.max(4.5, 9 * Math.sqrt(coreP.scale)), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.restore();
+      // Suppress unused warning for diskRy
+      void diskRy;
+      void systemMap;
     }, [
       galaxy,
       displayYear,
@@ -685,38 +845,50 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
-      const worldBefore = screenToWorld(sx, sy);
+      const cam = cameraRef.current;
+      const worldBefore = unprojectToGalacticPlane(sx, sy, cam, size.width, size.height);
 
-      const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
-      const nextZoom = Math.max(0.16, Math.min(8, cameraRef.current.zoom * factor));
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      const nextZoom = Math.max(0.16, Math.min(8, cam.zoom * factor));
+      const nextCam: Camera3D = { ...cam, zoom: nextZoom };
+      const worldAfter = unprojectToGalacticPlane(sx, sy, nextCam, size.width, size.height);
 
-      const nextCamX = worldBefore.x - (sx - size.width / 2) / nextZoom;
-      const nextCamY = worldBefore.y - (sy - size.height / 2) / nextZoom;
-      setCamera({ x: nextCamX, y: nextCamY, zoom: nextZoom });
+      setCamera({
+        ...nextCam,
+        x: cam.x + (worldBefore.x - worldAfter.x),
+        y: cam.y + (worldBefore.y - worldAfter.y),
+      });
     };
 
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (e.button !== 0) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
 
-      if (tool === 'paint-empire') {
-        const w = screenToWorld(sx, sy);
-        const sys = findSystemAt(w.x, w.y);
+      // Right-click or Shift+Left-click or Orbit toggle => 3D Orbit & Tilt!
+      const isOrbit = e.button === 2 || e.shiftKey || orbitModeToggle;
+      if (!isOrbit && e.button !== 0) return;
+
+      if (!isOrbit && tool === 'paint-empire') {
+        const sys = findSystemAtScreen(sx, sy, false);
         if (sys) {
           onPaintSystem(sys.id, paintEmpireId);
           return;
         }
       }
 
+      const cam = cameraRef.current;
       dragRef.current = {
         active: true,
+        mode: isOrbit ? 'orbit' : 'pan',
         moved: false,
         startX: e.clientX,
         startY: e.clientY,
-        camX: cameraRef.current.x,
-        camY: cameraRef.current.y,
+        camX: cam.x,
+        camY: cam.y,
+        startYaw: cam.yaw,
+        startPitch: cam.pitch,
+        startWorld: unprojectToGalacticPlane(sx, sy, cam, size.width, size.height),
       };
     };
 
@@ -731,17 +903,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
           dragRef.current.moved = true;
         }
-        setCamera((prev) => ({
-          ...prev,
-          x: dragRef.current.camX - dx / prev.zoom,
-          y: dragRef.current.camY - dy / prev.zoom,
-        }));
+        if (dragRef.current.mode === 'orbit') {
+          setCamera((prev) => ({
+            ...prev,
+            yaw: dragRef.current.startYaw + dx * 0.006,
+            pitch: Math.max(0, Math.min(1.22, dragRef.current.startPitch + dy * 0.0055)),
+          }));
+        } else {
+          // Pan aligned to current 3D yaw & pitch
+          const cam = cameraRef.current;
+          const cosY = Math.cos(cam.yaw);
+          const sinY = Math.sin(cam.yaw);
+          const cosP = Math.max(0.28, Math.cos(cam.pitch));
+          const vx = -dx / cam.zoom;
+          const vy = -dy / (cam.zoom * cosP);
+          setCamera((prev) => ({
+            ...prev,
+            x: dragRef.current.camX + vx * cosY + vy * sinY,
+            y: dragRef.current.camY - vx * sinY + vy * cosY,
+          }));
+        }
         setHoverInfo(null);
         return;
       }
 
-      const w = screenToWorld(sx, sy);
-      const sys = findSystemAt(w.x, w.y);
+      const sys = findSystemAtScreen(sx, sy, false);
       if (sys) {
         setHoveredSystemId(sys.id);
         const emp = sys.empireId ? galaxy.empires.find((em) => em.id === sys.empireId) : null;
@@ -760,8 +946,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const handlePointAction = (sx: number, sy: number, isTouch: boolean) => {
-      const w = screenToWorld(sx, sy);
-      const sys = findSystemAt(w.x, w.y, isTouch);
+      const sys = findSystemAtScreen(sx, sy, isTouch);
 
       if (tool === 'hyperlane') {
         if (sys) {
@@ -782,7 +967,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         return;
       }
 
-      // Select tool
       if (sys) {
         if (isTouch) {
           const now = Date.now();
@@ -803,7 +987,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         return;
       }
 
-      // Pick region according to current zoom LOD
+      // Region hit test on galactic plane
+      const w = unprojectToGalacticPlane(sx, sy, cameraRef.current, size.width, size.height);
       const z = cameraRef.current.zoom;
       if (z >= 1.25) {
         const sub = galaxy.subSectors.find((s) => pointInPolygon(w, s.polygon));
@@ -836,8 +1021,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
       const wasMoved = dragRef.current.moved;
+      const wasOrbit = dragRef.current.mode === 'orbit';
       dragRef.current.active = false;
-      if (wasMoved) return;
+      if (wasMoved || wasOrbit) return;
 
       const rect = e.currentTarget.getBoundingClientRect();
       handlePointAction(e.clientX - rect.left, e.clientY - rect.top, false);
@@ -845,35 +1031,40 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
+      const cam = cameraRef.current;
       if (e.touches.length === 1) {
         const t = e.touches[0];
         const sx = t.clientX - rect.left;
         const sy = t.clientY - rect.top;
-        if (tool === 'paint-empire') {
-          const w = screenToWorld(sx, sy);
-          const sys = findSystemAt(w.x, w.y, true);
-          if (sys) {
-            onPaintSystem(sys.id, paintEmpireId);
-          }
+        if (!orbitModeToggle && tool === 'paint-empire') {
+          const sys = findSystemAtScreen(sx, sy, true);
+          if (sys) onPaintSystem(sys.id, paintEmpireId);
         }
         touchRef.current.mode = 'pan';
         touchRef.current.moved = false;
         touchRef.current.startX = t.clientX;
         touchRef.current.startY = t.clientY;
-        touchRef.current.camX = cameraRef.current.x;
-        touchRef.current.camY = cameraRef.current.y;
+        touchRef.current.camX = cam.x;
+        touchRef.current.camY = cam.y;
+        touchRef.current.pinchStartYaw = cam.yaw;
+        touchRef.current.pinchStartPitch = cam.pitch;
       } else if (e.touches.length >= 2) {
         const t1 = e.touches[0];
         const t2 = e.touches[1];
         const midX = (t1.clientX + t2.clientX) * 0.5 - rect.left;
         const midY = (t1.clientY + t2.clientY) * 0.5 - rect.top;
         const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
-        const worldMid = screenToWorld(midX, midY);
+        const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
+        const worldMid = unprojectToGalacticPlane(midX, midY, cam, size.width, size.height);
 
         touchRef.current.mode = 'pinch';
         touchRef.current.moved = true;
         touchRef.current.pinchStartDist = dist;
-        touchRef.current.pinchStartZoom = cameraRef.current.zoom;
+        touchRef.current.pinchStartZoom = cam.zoom;
+        touchRef.current.pinchStartAngle = angle;
+        touchRef.current.pinchStartYaw = cam.yaw;
+        touchRef.current.pinchStartMidY = midY;
+        touchRef.current.pinchStartPitch = cam.pitch;
         touchRef.current.pinchWorldX = worldMid.x;
         touchRef.current.pinchWorldY = worldMid.y;
       }
@@ -888,34 +1079,54 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
           touchRef.current.moved = true;
         }
+        if (orbitModeToggle) {
+          setCamera((prev) => ({
+            ...prev,
+            yaw: touchRef.current.pinchStartYaw + dx * 0.007,
+            pitch: Math.max(0, Math.min(1.22, touchRef.current.pinchStartPitch + dy * 0.006)),
+          }));
+          return;
+        }
         if (tool === 'paint-empire') {
-          const w = screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
-          const sys = findSystemAt(w.x, w.y, true);
+          const sys = findSystemAtScreen(t.clientX - rect.left, t.clientY - rect.top, true);
           if (sys) onPaintSystem(sys.id, paintEmpireId);
           return;
         }
+        const cam = cameraRef.current;
+        const cosY = Math.cos(cam.yaw);
+        const sinY = Math.sin(cam.yaw);
+        const cosP = Math.max(0.28, Math.cos(cam.pitch));
+        const vx = -dx / cam.zoom;
+        const vy = -dy / (cam.zoom * cosP);
         setCamera((prev) => ({
           ...prev,
-          x: touchRef.current.camX - dx / prev.zoom,
-          y: touchRef.current.camY - dy / prev.zoom,
+          x: touchRef.current.camX + vx * cosY + vy * sinY,
+          y: touchRef.current.camY - vx * sinY + vy * cosY,
         }));
       } else if (touchRef.current.mode === 'pinch' && e.touches.length >= 2) {
         const t1 = e.touches[0];
         const t2 = e.touches[1];
-        const midX = (t1.clientX + t2.clientX) * 0.5 - rect.left;
-        const midY = (t1.clientY + t2.clientY) * 0.5 - rect.top;
         const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
         const scale = dist / touchRef.current.pinchStartDist;
         const nextZoom = Math.max(0.16, Math.min(8, touchRef.current.pinchStartZoom * scale));
-        const nextCamX = touchRef.current.pinchWorldX - (midX - size.width / 2) / nextZoom;
-        const nextCamY = touchRef.current.pinchWorldY - (midY - size.height / 2) / nextZoom;
-        setCamera({ x: nextCamX, y: nextCamY, zoom: nextZoom });
+        const deltaAngle = angle - touchRef.current.pinchStartAngle;
+        setCamera((prev) => ({
+          ...prev,
+          zoom: nextZoom,
+          yaw: touchRef.current.pinchStartYaw + deltaAngle * 0.65,
+        }));
       }
     };
 
     const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
       if (e.touches.length === 0) {
-        if (touchRef.current.mode === 'pan' && !touchRef.current.moved && e.changedTouches[0]) {
+        if (
+          touchRef.current.mode === 'pan' &&
+          !touchRef.current.moved &&
+          !orbitModeToggle &&
+          e.changedTouches[0]
+        ) {
           const rect = e.currentTarget.getBoundingClientRect();
           const t = e.changedTouches[0];
           handlePointAction(t.clientX - rect.left, t.clientY - rect.top, true);
@@ -923,36 +1134,38 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         touchRef.current.mode = 'none';
       } else if (e.touches.length === 1 && touchRef.current.mode === 'pinch') {
         const t = e.touches[0];
+        const cam = cameraRef.current;
         touchRef.current.mode = 'pan';
         touchRef.current.moved = true;
         touchRef.current.startX = t.clientX;
         touchRef.current.startY = t.clientY;
-        touchRef.current.camX = cameraRef.current.x;
-        touchRef.current.camY = cameraRef.current.y;
+        touchRef.current.camX = cam.x;
+        touchRef.current.camY = cam.y;
       }
     };
 
     const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
-      const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-      const sys = findSystemAt(w.x, w.y);
+      const sys = findSystemAtScreen(e.clientX - rect.left, e.clientY - rect.top, false);
       if (sys) {
         onOpenSystem(sys.id);
       }
     };
 
     const zoomPercent = Math.round(camera.zoom * 100);
+    const is3D = camera.pitch > 0.1;
     const lodLabel =
       camera.zoom < 0.45
         ? 'Quadrant / Super Sector'
         : camera.zoom < 0.95
         ? 'Sector / Empire'
-        : 'Sub-Sector / Star Systems';
+        : 'Sub-Sector / Systems';
 
     return (
       <div ref={containerRef} className="canvas-stage">
         <canvas
           ref={canvasRef}
+          onContextMenu={(e) => e.preventDefault()}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -970,19 +1183,41 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }}
           style={{
             touchAction: 'none',
-            cursor:
-              tool === 'paint-empire'
-                ? 'crosshair'
-                : tool === 'hyperlane'
-                ? 'cell'
-                : dragRef.current.active
-                ? 'grabbing'
-                : 'grab',
+            cursor: orbitModeToggle
+              ? 'move'
+              : tool === 'paint-empire'
+              ? 'crosshair'
+              : tool === 'hyperlane'
+              ? 'cell'
+              : dragRef.current.active
+              ? 'grabbing'
+              : 'grab',
           }}
         />
 
-        {/* Floating Zoom Controls (especially handy on touch devices) */}
+        {/* Floating 3D Orbit / Tilt / Zoom Controls */}
         <div className="canvas-zoom-controls">
+          <button
+            className={`btn btn-icon ${is3D ? 'btn-active' : ''}`}
+            style={{ fontSize: 11, fontWeight: 700 }}
+            title={is3D ? 'Switch to Top-Down 2D' : 'Switch to 3D Perspective'}
+            onClick={() =>
+              setCamera((prev) => ({
+                ...prev,
+                pitch: prev.pitch > 0.1 ? 0 : DEFAULT_PITCH,
+              }))
+            }
+          >
+            {is3D ? '3D' : '2D'}
+          </button>
+          <button
+            className={`btn btn-icon ${orbitModeToggle ? 'btn-active' : ''}`}
+            style={{ fontSize: 13 }}
+            title="Toggle Drag-to-Orbit 3D (or Right-Click / Shift+Drag)"
+            onClick={() => setOrbitModeToggle((v) => !v)}
+          >
+            ⟳
+          </button>
           <button
             className="btn btn-icon"
             title="Zoom In"
@@ -1010,25 +1245,33 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           <div className="hud-pill">
             <strong style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
             <span>·</span>
-            <span>Zoom {zoomPercent}%</span>
+            <span>{zoomPercent}%</span>
             <span>·</span>
-            <span style={{ color: '#4cc9f0' }}>LOD: {lodLabel}</span>
+            <span style={{ color: '#4cc9f0' }}>{lodLabel}</span>
+            <span className="hide-mobile" style={{ color: 'var(--text-muted)' }}>
+              · Right-drag to 3D orbit
+            </span>
           </div>
+          {orbitModeToggle && (
+            <div className="hud-pill" style={{ borderColor: '#4cc9f0', color: '#bae6fd' }}>
+              3D Orbit Mode: Drag to rotate & tilt galaxy
+            </div>
+          )}
           {tool === 'hyperlane' && (
             <div className="hud-pill" style={{ borderColor: '#f59e0b', color: '#fde68a' }}>
               {laneStartId
-                ? 'Click a second star system to add/remove hyperlane'
-                : 'Hyperlane Tool: Click first star system'}
+                ? 'Tap a second star system to add/remove hyperlane'
+                : 'Hyperlane Tool: Tap first star system'}
             </div>
           )}
           {tool === 'paint-empire' && (
             <div className="hud-pill" style={{ borderColor: '#4cc9f0', color: '#bae6fd' }}>
-              Territory Brush: Click star systems to assign ownership
+              Territory Brush: Tap star systems to assign ownership
             </div>
           )}
           {formationFrameIndex !== null && (
             <div className="hud-pill" style={{ borderColor: '#a78bfa', color: '#ddd6fe' }}>
-              Gravity Formation Replay · Step{' '}
+              3D Gravity Formation · Step{' '}
               {galaxy.formationFrames[formationFrameIndex]?.step ?? 0} / {galaxy.config.simSteps}
             </div>
           )}
