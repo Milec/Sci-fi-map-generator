@@ -2,11 +2,13 @@ import type {
   Empire,
   GalaxyData,
   Hyperlane,
+  Moon,
   Planet,
   PlanetBiome,
   PlanetEconomy,
   ResourceBundle,
   ResourceType,
+  SpaceStation,
   StarSystem,
   TradeRoute,
 } from '../types/galaxy';
@@ -73,54 +75,108 @@ const BIOME_FOOD_MULT: Record<PlanetBiome, number> = {
 };
 
 const BIOME_ORE_MULT: Record<PlanetBiome, number> = {
+  Shattered: 1.85,
+  Molten: 1.55,
   Alpine: 1.45,
-  Barren: 1.3,
-  BarrenCold: 1.25,
-  Molten: 1.35,
+  Barren: 1.4,
+  BarrenCold: 1.35,
   Desert: 1.2,
-  Arid: 1.15,
   Relic: 1.25,
+  Arid: 1.15,
+  Toxic: 1.15,
   Tomb: 1.1,
-  Shattered: 1.4,
+  Gaia: 1.1,
+  Tundra: 1.05,
   Continental: 1.0,
   Savanna: 1.0,
-  Tundra: 1.05,
   Arctic: 1.0,
+  Frozen: 0.95,
   Tropical: 0.9,
   Ocean: 0.75,
-  Gaia: 1.1,
-  Toxic: 0.85,
-  Frozen: 0.8,
+  IceGiant: 0.45,
+  GasGiant: 0.35,
   Ecumenopolis: 0.25,
-  GasGiant: 0.15,
-  IceGiant: 0.2,
 };
+
+const BIOME_ENERGY_MULT: Record<PlanetBiome, number> = {
+  Ecumenopolis: 2.8,
+  GasGiant: 1.9,
+  Molten: 1.65,
+  IceGiant: 1.55,
+  Toxic: 1.4,
+  Desert: 1.35,
+  Frozen: 1.25,
+  Shattered: 1.15,
+  Arid: 1.15,
+  Relic: 1.15,
+  Gaia: 1.1,
+  Savanna: 1.05,
+  Continental: 1.0,
+  Tropical: 1.0,
+  Ocean: 0.95,
+  Barren: 0.95,
+  BarrenCold: 0.9,
+  Alpine: 0.95,
+  Tundra: 0.9,
+  Arctic: 0.85,
+  Tomb: 0.9,
+};
+
+export function isUninhabitablePlanet(
+  planet: Pick<Planet, 'habitability' | 'biome'>
+): boolean {
+  return planet.habitability <= 0 && planet.biome !== 'Ecumenopolis';
+}
+
+export function isHarvestingStation(station: Pick<SpaceStation, 'type'>): boolean {
+  return station.type === 'MiningHub' || station.type === 'EnergyHarvester';
+}
+
+export function getPlanetHarvesters(sys: StarSystem, planetId: string): SpaceStation[] {
+  return sys.stations.filter(
+    (st) => st.targetPlanetId === planetId && isHarvestingStation(st) && st.empireId !== null
+  );
+}
 
 /**
  * Computes a planet's maximum production capacity for all 6 resources based on
- * its biome, size, mineral/energy deposits, and controlling nation's tech level.
+ * its biome, size, mineral/energy deposits, moon yields, and controlling nation's tech level.
+ * Uninhabitable bodies carry rich Ore & Energy deposits that require orbital harvesting stations.
  */
 export function computePlanetCapacity(
-  planet: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability'>,
+  planet: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability'> & {
+    moons?: Moon[];
+  },
   techLevel = 1
 ): ResourceBundle {
   const techMult = 1 + Math.max(0, techLevel - 1) * 0.06;
   const sizeFactor = Math.max(0.5, planet.size / 14);
   const foodMult = BIOME_FOOD_MULT[planet.biome] ?? 0;
   const oreMult = BIOME_ORE_MULT[planet.biome] ?? 0.5;
+  const energyBonus = BIOME_ENERGY_MULT[planet.biome] ?? 1.0;
   const isEcu = planet.biome === 'Ecumenopolis';
   const isRelic = planet.biome === 'Relic';
   const isHabitable = planet.habitability > 0 || isEcu;
 
-  const food = isHabitable ? round2(sizeFactor * 12.5 * foodMult * techMult) : 0;
-  const ore = round2(sizeFactor * (3.5 + planet.minerals * 1.15) * oreMult * techMult);
+  // Include natural satellite (moon) mineral & energy yields in the body's orbital deposit capacity!
+  let moonOreBonus = 0;
+  let moonEnergyBonus = 0;
+  if (planet.moons && planet.moons.length > 0) {
+    for (const m of planet.moons) {
+      moonOreBonus += (m.ore ?? (m.biome === 'Volcanic' ? 4 : m.biome === 'Barren' ? 3 : 2)) * 0.45;
+      moonEnergyBonus +=
+        (m.energy ?? (m.biome === 'Volcanic' || m.biome === 'Toxic' ? 4 : m.biome === 'Ice' ? 3 : 1.5)) *
+        0.45;
+    }
+  }
 
-  const energyBonus = isEcu
-    ? 2.8
-    : planet.biome === 'Molten' || planet.biome === 'Desert'
-    ? 1.35
-    : 1.0;
-  const energy = round2(sizeFactor * (3.2 + planet.energy * 1.1) * energyBonus * techMult);
+  const food = isHabitable ? round2(sizeFactor * 12.5 * foodMult * techMult) : 0;
+  const ore = round2(
+    (sizeFactor * (3.5 + planet.minerals * 1.15) * oreMult + moonOreBonus) * techMult
+  );
+  const energy = round2(
+    (sizeFactor * (3.2 + planet.energy * 1.1) * energyBonus + moonEnergyBonus) * techMult
+  );
 
   const indBase = isHabitable ? sizeFactor * 5.2 * techMult : 0;
   const indMult = isEcu ? 4.8 : isRelic ? 1.85 : 1.0;
@@ -136,7 +192,9 @@ export function computePlanetCapacity(
 }
 
 export function createInitialPlanetEconomy(
-  planet: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability'>
+  planet: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability'> & {
+    moons?: Moon[];
+  }
 ): PlanetEconomy {
   const capacity = computePlanetCapacity(planet, 1);
   return {
@@ -165,6 +223,9 @@ interface ColonyNode {
   planet: Planet;
   empireId: string;
   techLevel: number;
+  isOrbitalHarvester: boolean;
+  harvesterOreRatio: number;
+  harvesterEnergyRatio: number;
 }
 
 export function buildHyperlaneAdjacency(
@@ -205,9 +266,14 @@ function buildReachabilityTree(
       if (!neighbors) continue;
       for (const nb of neighbors) {
         if (dist.has(nb)) continue;
-        // Never transit through a rival empire's space (blockade!)
-        const owner = systemById.get(nb)?.empireId;
-        if (owner && emp && emp.rivals.includes(owner)) continue;
+        // Never transit through a hostile rival empire's space (blockade!), unless we hold a foothold there
+        const nbSys = systemById.get(nb);
+        const owner = nbSys?.empireId;
+        const hasFoothold =
+          !!nbSys &&
+          (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
+            nbSys.stations.some((st) => st.empireId === sourceEmpId));
+        if (!hasFoothold && owner && emp && emp.rivals.includes(owner)) continue;
         dist.set(nb, depth + 1);
         parent.set(nb, curr);
         nextFrontier.push(nb);
@@ -258,8 +324,15 @@ export function simulateEconomyTick(
 
   for (const sys of systems) {
     for (const p of sys.planets) {
-      const empId = p.colonyEmpireId;
-      const emp = empId ? empireById.get(empId) : null;
+      const uninhabitable = isUninhabitablePlanet(p);
+      const harvesters = uninhabitable ? getPlanetHarvesters(sys, p.id) : [];
+      const primaryHarvester = harvesters[0] ?? null;
+
+      // For uninhabitable bodies, an orbital harvesting station is REQUIRED to extract resources!
+      const activeEmpId = uninhabitable
+        ? primaryHarvester?.empireId ?? null
+        : p.colonyEmpireId;
+      const emp = activeEmpId ? empireById.get(activeEmpId) : null;
       const tech = emp ? emp.techLevel : 1;
 
       p.economy.capacity = computePlanetCapacity(p, tech);
@@ -267,8 +340,30 @@ export function simulateEconomyTick(
       p.economy.consumption = emptyBundle();
       p.economy.tradeNet = emptyBundle();
 
-      if (emp && empId) {
-        colonies.push({ system: sys, planet: p, empireId: empId, techLevel: tech });
+      if (uninhabitable) {
+        if (emp && activeEmpId && harvesters.length > 0) {
+          const hasMining = harvesters.some((st) => st.type === 'MiningHub');
+          const hasEnergy = harvesters.some((st) => st.type === 'EnergyHarvester');
+          colonies.push({
+            system: sys,
+            planet: p,
+            empireId: activeEmpId,
+            techLevel: tech,
+            isOrbitalHarvester: true,
+            harvesterOreRatio: hasMining ? 1.0 : 0.55,
+            harvesterEnergyRatio: hasEnergy ? 1.0 : 0.55,
+          });
+        }
+      } else if (emp && activeEmpId) {
+        colonies.push({
+          system: sys,
+          planet: p,
+          empireId: activeEmpId,
+          techLevel: tech,
+          isOrbitalHarvester: false,
+          harvesterOreRatio: 1,
+          harvesterEnergyRatio: 1,
+        });
       } else if (p.populationBillions > 0) {
         // Pre-FTL native world: strictly self-reliant on its own food capacity
         const cap = p.economy.capacity;
@@ -284,10 +379,23 @@ export function simulateEconomyTick(
     }
   }
 
-  // 1. Primary Extraction (Food, Ore, Energy) — bounded strictly by capacity & workforce
+  // 1. Primary Extraction (Food, Ore, Energy) — bounded strictly by capacity & workforce/harvester
   for (const node of colonies) {
     const { planet } = node;
     const cap = planet.economy.capacity;
+
+    if (node.isOrbitalHarvester) {
+      // Automated orbital station harvesting an uninhabitable body (zero planetary population!)
+      planet.economy.production.food = 0;
+      planet.economy.production.ore = round2(Math.min(cap.ore, cap.ore * node.harvesterOreRatio));
+      planet.economy.production.energy = round2(
+        Math.min(cap.energy, cap.energy * node.harvesterEnergyRatio)
+      );
+      planet.economy.consumption.energy = round2(Math.min(1.5, cap.energy * 0.08));
+      planet.economy.foodSustainedPop = 0;
+      continue;
+    }
+
     const pop = Math.max(0.25, planet.populationBillions);
     const workforceRatio = Math.min(1, 0.35 + (pop / Math.max(4, planet.size * 0.65)) * 0.65);
 
@@ -472,8 +580,9 @@ export function simulateEconomyTick(
     }
   );
 
-  // 3. Secondary Manufacturing (Consumer Goods, Alloys, Munitions)
+  // 3. Secondary Manufacturing (Consumer Goods, Alloys, Munitions — inhabited worlds only!)
   for (const node of colonies) {
+    if (node.isOrbitalHarvester) continue;
     const { planet } = node;
     const eco = planet.economy;
     const cap = eco.capacity;
@@ -545,6 +654,7 @@ export function simulateEconomyTick(
   // 5. HARD FOOD-SUSTAINED POPULATION CAP & FAMINE DETECTION
   const famineColonies: EconomyTickResult['famineColonies'] = [];
   for (const node of colonies) {
+    if (node.isOrbitalHarvester) continue;
     const { planet, system, empireId } = node;
     const eco = planet.economy;
     const foodAvailable = round2(Math.max(0, eco.production.food + eco.tradeNet.food));
@@ -604,6 +714,15 @@ export function simulateEconomyTick(
       }
     }
 
+    // Credit stellar Dyson Swarms with direct solar energy harvesting
+    for (const sys of systems) {
+      for (const st of sys.stations) {
+        if (st.empireId === emp.id && st.type === 'DysonSwarm') {
+          prod.energy = round2(prod.energy + 35);
+        }
+      }
+    }
+
     for (const r of ALL_RESOURCES) {
       net[r] = round2(prod[r] + tradeNet[r] - cons[r]);
     }
@@ -649,13 +768,13 @@ export function simulateEconomyTick(
  * after live Map Editor mutations (painting territory or adding/removing hyperlanes).
  */
 export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
-  // Deep-clone only the mutable systems/planets/empires slices needed by simulateEconomyTick
+  // Deep-clone only the mutable systems/planets/stations/empires slices needed by simulateEconomyTick,
+  // preserving per-planet & per-station multi-nation ownership inside shared systems!
   const clonedSystems: StarSystem[] = galaxy.systems.map((s) => ({
     ...s,
+    stations: s.stations.map((st) => ({ ...st })),
     planets: s.planets.map((p) => ({
       ...p,
-      // Sync colonized planet ownership with its system's current empire
-      colonyEmpireId: p.colonyEmpireId ? s.empireId : null,
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },

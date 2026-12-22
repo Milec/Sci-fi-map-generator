@@ -1,11 +1,14 @@
 import React from 'react';
-import { Crown, ExternalLink, Globe2, Orbit, Shield, Sparkles } from 'lucide-react';
+import { Crown, Dice5, ExternalLink, Globe2, Orbit, Shield, Sparkles } from 'lucide-react';
+import { getPlanetHarvesters, isUninhabitablePlanet } from '../sim/economy';
+import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type {
   Empire,
   GalaxyData,
   SelectionTarget,
 } from '../types/galaxy';
+import { NationEmblem } from './NationEmblem';
 
 interface RightInspectorProps {
   galaxy: GalaxyData;
@@ -16,6 +19,7 @@ interface RightInspectorProps {
   onUpdateLore: (target: NonNullable<SelectionTarget>, lore: string) => void;
   onChangeSystemEmpire: (systemId: string, empireId: string | null) => void;
   onChangeEmpireColor: (empireId: string, color: string) => void;
+  onRerollEmblem: (empireId: string) => void;
 }
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
@@ -27,6 +31,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onUpdateLore,
   onChangeSystemEmpire,
   onChangeEmpireColor,
+  onRerollEmblem,
 }) => {
   // Default: Galactic Overview
   if (!selection) {
@@ -100,7 +105,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {galaxy.empires.map((emp) => {
-                  const sysCount = galaxy.systems.filter((s) => s.empireId === emp.id).length;
+                  const sysCount = galaxy.systems.filter((s) =>
+                    getSystemEmpires(s).includes(emp.id)
+                  ).length;
+                  const sp = galaxy.species.find((s) => s.id === emp.speciesId);
                   return (
                     <div
                       key={emp.id}
@@ -108,7 +116,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       style={{ alignItems: 'center' }}
                       onClick={() => onSelect({ type: 'empire', id: emp.id })}
                     >
-                      <span className="color-dot" style={{ background: emp.color }} />
+                      <NationEmblem empire={emp} species={sp} size={24} />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600, color: '#fff' }}>{emp.name}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
@@ -139,6 +147,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const ss = galaxy.superSectors.find((x) => x.id === sys.superSectorId);
     const sec = galaxy.sectors.find((x) => x.id === sys.sectorId);
     const sub = galaxy.subSectors.find((x) => x.id === sys.subSectorId);
+    const holdings = getSystemEmpireHoldings(sys);
+    const isShared = holdings.length >= 2;
     const emp = sys.empireId ? galaxy.empires.find((e) => e.id === sys.empireId) : null;
     const sysEvents = galaxy.events.filter((ev) => ev.systemId === sys.id).slice(-12).reverse();
 
@@ -170,7 +180,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </button>
 
             <div className="field-row" style={{ marginTop: 4 }}>
-              <span className="field-label">Controlling Empire</span>
+              <span className="field-label">
+                {isShared ? 'Primary Controller (Shared System)' : 'Controlling Empire'}
+              </span>
               <select
                 className="select"
                 value={sys.empireId ?? ''}
@@ -184,7 +196,37 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 ))}
               </select>
             </div>
-            {emp && (
+            {holdings.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {isShared && (
+                  <div style={{ fontSize: 10, color: '#fef08a', fontWeight: 600 }}>
+                    Shared by {holdings.length} Nations (edit per planet/station in System View)
+                  </div>
+                )}
+                {holdings.map((h) => {
+                  const he = galaxy.empires.find((e) => e.id === h.empireId);
+                  if (!he) return null;
+                  const hsp = galaxy.species.find((s) => s.id === he.speciesId);
+                  return (
+                    <button
+                      key={h.empireId}
+                      className="btn btn-sm"
+                      style={{ justifyContent: 'space-between' }}
+                      onClick={() => onSelect({ type: 'empire', id: he.id })}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <NationEmblem empire={he} species={hsp} size={18} />
+                        <span>{he.name}</span>
+                      </span>
+                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        {h.planetCount}w · {h.stationCount}s
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {holdings.length === 0 && emp && (
               <button
                 className="btn btn-sm"
                 onClick={() => onSelect({ type: 'empire', id: emp.id })}
@@ -246,27 +288,55 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>Planets ({sys.planets.length})</span>
               <Globe2 size={13} />
             </div>
-            {sys.planets.map((p) => (
-              <div
-                key={p.id}
-                className="event-row"
-                style={{ flexDirection: 'column', gap: 2 }}
-                onClick={() => onOpenSystem(sys.id)}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <strong style={{ color: '#fff' }}>
-                    {p.name} {p.isHomeworld ? '★' : ''}
-                  </strong>
-                  <span style={{ fontSize: 10, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
-                    {p.biome} · {p.habitability}% Hab
-                  </span>
+            {sys.planets.map((p) => {
+              const uninhab = isUninhabitablePlanet(p);
+              const harvesters = uninhab ? getPlanetHarvesters(sys, p.id) : [];
+              const activeOwnerId = uninhab
+                ? harvesters[0]?.empireId ?? null
+                : p.colonyEmpireId;
+              const pEmp = activeOwnerId
+                ? galaxy.empires.find((e) => e.id === activeOwnerId)
+                : null;
+              return (
+                <div
+                  key={p.id}
+                  className="event-row"
+                  style={{ flexDirection: 'column', gap: 2 }}
+                  onClick={() => onOpenSystem(sys.id)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+                    <strong style={{ color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      {pEmp && (
+                        <span
+                          className="color-dot"
+                          style={{ background: pEmp.color, width: 7, height: 7 }}
+                          title={uninhab ? `Harvested by ${pEmp.name}` : `Controlled by ${pEmp.name}`}
+                        />
+                      )}
+                      {p.name} {p.isHomeworld ? '★' : ''}
+                    </strong>
+                    <span style={{ fontSize: 10, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
+                      {p.biome} · {uninhab ? 'Uninhab.' : `${p.habitability}% Hab`}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    {uninhab ? (
+                      <>
+                        {harvesters.length > 0
+                          ? `⛏ Harvested (${pEmp?.name ?? 'Station'}): +${p.economy.production.ore.toFixed(1)} Ore, +${p.economy.production.energy.toFixed(1)} En`
+                          : `Deposits: ${p.economy.capacity.ore.toFixed(1)} Ore · ${p.economy.capacity.energy.toFixed(1)} En (build station)`}
+                      </>
+                    ) : (
+                      <>
+                        {pEmp ? `${pEmp.name} · ` : ''}
+                        {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
+                        {p.populationBillions > 0 ? `Pop ${p.populationBillions}B` : `${p.moons.length} moons`}
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                  {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
-                  {p.populationBillions > 0 ? `Pop ${p.populationBillions}B` : `${p.moons.length} moons`}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="section-card">
@@ -303,7 +373,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const emp: Empire | undefined = galaxy.empires.find((e) => e.id === selection.id);
     if (!emp) return null;
     const sp = galaxy.species.find((s) => s.id === emp.speciesId);
-    const ownedSystems = galaxy.systems.filter((s) => s.empireId === emp.id);
+    const ownedSystems = galaxy.systems.filter((s) => getSystemEmpires(s).includes(emp.id));
+    const sharedSystemsCount = ownedSystems.filter((s) => getSystemEmpires(s).length >= 2).length;
     const capSys = galaxy.systems.find((s) => s.id === emp.capitalSystemId);
     const empEvents = galaxy.events
       .filter((ev) => ev.empireId === emp.id || ev.secondaryEmpireId === emp.id)
@@ -318,23 +389,36 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>Galactic Empire</span>
               <span className="chip">{emp.status}</span>
             </div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input
-                type="color"
-                value={emp.color}
-                onChange={(e) => onChangeEmpireColor(emp.id, e.target.value)}
-                style={{ width: 28, height: 28, border: 'none', background: 'transparent', cursor: 'pointer' }}
-              />
-              <input
-                className="input"
-                style={{ flex: 1, fontSize: 14, fontWeight: 700 }}
-                value={emp.name}
-                onChange={(e) => onRenameEntity(selection, e.target.value)}
-              />
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-              {emp.government} · Founded Year {emp.foundedYear}
-              {emp.collapsedYear ? ` · Fell Year ${emp.collapsedYear}` : ''}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <NationEmblem empire={emp} species={sp} size={46} />
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <input
+                    type="color"
+                    value={emp.color}
+                    onChange={(e) => onChangeEmpireColor(emp.id, e.target.value)}
+                    style={{ width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                  />
+                  <input
+                    className="input"
+                    style={{ flex: 1, fontSize: 13, fontWeight: 700 }}
+                    value={emp.name}
+                    onChange={(e) => onRenameEntity(selection, e.target.value)}
+                  />
+                  <button
+                    className="btn btn-sm btn-icon"
+                    title="Re-roll Procedural Emblem"
+                    onClick={() => onRerollEmblem(emp.id)}
+                  >
+                    <Dice5 size={13} />
+                  </button>
+                </div>
+                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                  {emp.government} · Yr {emp.foundedYear}
+                  {emp.doctrine ? ` · ${emp.doctrine}` : ''}
+                  {sharedSystemsCount > 0 ? ` · ${sharedSystemsCount} shared` : ''}
+                </div>
+              </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               {emp.ethics.map((et) => (

@@ -216,11 +216,42 @@ function marchingSquares(field: Float32Array, res: number, cellSize: number, ori
 export function computeEmpireBorders(
   systems: StarSystem[],
   getOwner: (sys: StarSystem) => string | null,
-  getIsCapital: (sys: StarSystem, ownerId: string) => boolean
+  getIsCapital: (sys: StarSystem, ownerId: string) => boolean,
+  getHoldings?: (sys: StarSystem) => { empireId: string; share: number }[]
 ): EmpireBorderGeometry[] {
-  // Group claimed stars by empire
-  const starsByEmpire = new Map<string, { x: number; y: number; weight: number; inv2Sigma2: number }[]>();
+  // Group claimed stars by empire (supporting shared multi-nation star systems!)
+  const starsByEmpire = new Map<
+    string,
+    { x: number; y: number; weight: number; coreScale: number; inv2Sigma2: number }[]
+  >();
   for (const sys of systems) {
+    const holdings = getHoldings ? getHoldings(sys) : [];
+    if (holdings.length > 0) {
+      const multi = holdings.length > 1;
+      holdings.forEach((h, idx) => {
+        const isCap = getIsCapital(sys, h.empireId);
+        const sigma = isCap ? 74 : multi ? 54 + h.share * 10 : 62;
+        const weight = (isCap ? 1.38 : 1.0) * (multi ? 0.55 + h.share * 0.65 : 1.0);
+        const coreScale = multi ? 0.45 + h.share * 0.6 : 1.0;
+        // Tiny deterministic angular offset for co-owners so shared systems sit cleanly on the frontier
+        const ang = multi ? (idx / holdings.length) * Math.PI * 2 : 0;
+        const off = multi ? 7.5 : 0;
+        let list = starsByEmpire.get(h.empireId);
+        if (!list) {
+          list = [];
+          starsByEmpire.set(h.empireId, list);
+        }
+        list.push({
+          x: sys.x + Math.cos(ang) * off,
+          y: sys.y + Math.sin(ang) * off,
+          weight,
+          coreScale,
+          inv2Sigma2: 1 / (2 * sigma * sigma),
+        });
+      });
+      continue;
+    }
+
     const owner = getOwner(sys);
     if (!owner) continue;
     const isCap = getIsCapital(sys, owner);
@@ -235,6 +266,7 @@ export function computeEmpireBorders(
       x: sys.x,
       y: sys.y,
       weight,
+      coreScale: 1.0,
       inv2Sigma2: 1 / (2 * sigma * sigma),
     });
   }
@@ -277,7 +309,7 @@ export function computeEmpireBorders(
           const d2 = dx * dx + dy2;
           if (d2 > 220 * 220) continue;
           const halo = st.weight * Math.exp(-d2 * st.inv2Sigma2);
-          const core = d2 < 90 * 90 ? 4.8 * Math.exp(-d2 / (2 * 22 * 22)) : 0;
+          const core = d2 < 90 * 90 ? 4.8 * st.coreScale * Math.exp(-d2 / (2 * 22 * 22)) : 0;
           const v = halo + core;
           const c = row + gx;
           if (v > maxTemp[c]) maxTemp[c] = v;

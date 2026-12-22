@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { generateRandomSeed } from '../sim/prng';
+import { NationEmblem } from './NationEmblem';
 import type {
   EditorTool,
   GalaxyConfig,
@@ -384,6 +385,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   }
                 />
               </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Empire Consolidation</span>
+                  <span className="field-val">
+                    {Math.round((config.consolidationFactor ?? 0.65) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.0}
+                  max={1.0}
+                  step={0.05}
+                  value={config.consolidationFactor ?? 0.65}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, consolidationFactor: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span>Power Imbalance</span>
+                  <span className="field-val">
+                    {Math.round((config.powerImbalance ?? 0.7) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0.0}
+                  max={1.0}
+                  step={0.05}
+                  value={config.powerImbalance ?? 0.7}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, powerImbalance: Number(e.target.value) })
+                  }
+                />
+              </div>
             </div>
 
             <button className="btn btn-primary" style={{ height: 36 }} onClick={() => onGenerate(config)}>
@@ -565,32 +604,35 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   Unclaimed / Erase Ownership
                 </button>
 
-                {galaxy.empires.map((emp) => (
-                  <div key={emp.id} style={{ display: 'flex', gap: 4 }}>
-                    <button
-                      className={`btn btn-sm ${
-                        tool === 'paint-empire' && paintEmpireId === emp.id ? 'btn-active' : ''
-                      }`}
-                      style={{ flex: 1, justifyContent: 'flex-start', overflow: 'hidden' }}
-                      onClick={() => {
-                        onSelectTool('paint-empire');
-                        onSelectPaintEmpire(emp.id);
-                      }}
-                    >
-                      <span className="color-dot" style={{ background: emp.color }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {emp.name}
-                      </span>
-                    </button>
-                    <button
-                      className="btn btn-sm"
-                      title="Inspect Empire"
-                      onClick={() => onSelectAndFocus({ type: 'empire', id: emp.id })}
-                    >
-                      Info
-                    </button>
-                  </div>
-                ))}
+                {galaxy.empires.map((emp) => {
+                  const sp = galaxy.species.find((s) => s.id === emp.speciesId);
+                  return (
+                    <div key={emp.id} style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        className={`btn btn-sm ${
+                          tool === 'paint-empire' && paintEmpireId === emp.id ? 'btn-active' : ''
+                        }`}
+                        style={{ flex: 1, justifyContent: 'flex-start', overflow: 'hidden' }}
+                        onClick={() => {
+                          onSelectTool('paint-empire');
+                          onSelectPaintEmpire(emp.id);
+                        }}
+                      >
+                        <NationEmblem empire={emp} species={sp} size={18} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {emp.name}
+                        </span>
+                      </button>
+                      <button
+                        className="btn btn-sm"
+                        title="Inspect Empire"
+                        onClick={() => onSelectAndFocus({ type: 'empire', id: emp.id })}
+                      >
+                        Info
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </>

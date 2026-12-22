@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 
@@ -373,6 +374,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           });
 
           const hits: { planetId: string; sx: number; sy: number; r: number }[] = [];
+          const systemIsShared = isSharedSystem(system);
 
           // Planets & Moons
           for (const st of planetStates) {
@@ -449,10 +451,10 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 // Back half of 3D planetary rings (behind planet)
                 drawRingHalf(false);
 
-                // Selection reticle & optional Nation Colony Halo
-                if (showNationHalos && colEmp) {
+                // Selection reticle & Nation Colony Halo (always shown in shared multi-nation systems!)
+                if ((showNationHalos || systemIsShared) && colEmp) {
                   ctx.strokeStyle = colEmp.color;
-                  ctx.lineWidth = 1.8;
+                  ctx.lineWidth = systemIsShared ? 2.2 : 1.8;
                   ctx.beginPath();
                   ctx.arc(projP.sx, projP.sy, pr + 5, 0, Math.PI * 2);
                   ctx.stroke();
@@ -503,40 +505,87 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 // Front half of 3D planetary rings (wrapping in front of planet!)
                 drawRingHalf(true);
 
-                // Planet Name Label
+                // Planet Name Label (+ owner indicator pip in shared systems)
                 ctx.font = `${isSel ? '700 ' : '500 '}10px Inter, sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
                 ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
                 ctx.fillText(p.name, projP.sx, projP.sy + pr + 6);
+                if (systemIsShared && colEmp) {
+                  ctx.font = '600 9px Inter, sans-serif';
+                  ctx.fillStyle = colEmp.color;
+                  ctx.fillText(colEmp.name.split(' ')[0], projP.sx, projP.sy + pr + 18);
+                }
               },
             });
           }
 
-          // Orbital Space Stations
+          // Orbital Space Stations (orbiting their target uninhabitable planet when bound, or central star!)
+          const planetStateById = new Map(planetStates.map((ps) => [ps.planet.id, ps]));
           system.stations.forEach((st, si) => {
-            const sr = Math.min(maxOrbitR * 0.9, 82 + si * 34);
-            const theta = st.angle + t * 0.25;
-            const pos3 = orbitPos3D(sr, theta, 0.18 * (si % 2 === 0 ? 1 : -1), si * 1.3);
+            const targetState = st.targetPlanetId ? planetStateById.get(st.targetPlanetId) : undefined;
+            const stEmp = st.empireId ? galaxy.empires.find((e) => e.id === st.empireId) : null;
+            const stColor = stEmp ? stEmp.color : '#f59e0b';
+
+            let pos3: { x: number; y: number; z: number };
+            let tetherTarget: Proj3D | null = null;
+
+            if (targetState) {
+              const pBaseR = 5.2 + Math.min(13.5, (targetState.planet.size / 36) * 12.5);
+              const localDist = pBaseR + 14 + (si % 3) * 4.5;
+              const localTheta = st.angle + t * 1.15;
+              pos3 = {
+                x: targetState.pos3.x + Math.cos(localTheta) * localDist,
+                y: targetState.pos3.y + Math.sin(localTheta) * localDist,
+                z: targetState.pos3.z + Math.sin(localTheta * 1.2) * 5,
+              };
+              tetherTarget = targetState.projP;
+            } else {
+              const sr = Math.min(maxOrbitR * 0.9, 82 + si * 34);
+              const theta = st.angle + t * 0.25;
+              pos3 = orbitPos3D(sr, theta, 0.18 * (si % 2 === 0 ? 1 : -1), si * 1.3);
+            }
+
             const sp = proj(pos3.x, pos3.y, pos3.z);
+            const shortLabel =
+              st.type === 'EnergyHarvester'
+                ? 'Harvester'
+                : st.type === 'MiningHub'
+                ? 'Mining'
+                : st.type;
+
             drawables.push({
               depth: sp.depth,
               draw: () => {
+                // Harvesting beam tether from orbital station down to the uninhabitable body!
+                if (tetherTarget) {
+                  ctx.save();
+                  ctx.strokeStyle = `${stColor}88`;
+                  ctx.lineWidth = 1.2;
+                  ctx.setLineDash([2, 2]);
+                  ctx.beginPath();
+                  ctx.moveTo(sp.sx, sp.sy);
+                  ctx.lineTo(tetherTarget.sx, tetherTarget.sy);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                  ctx.restore();
+                }
+
                 ctx.save();
                 ctx.translate(sp.sx, sp.sy);
                 ctx.rotate(Math.PI / 4);
-                ctx.fillStyle = '#f59e0b';
+                ctx.fillStyle = stColor;
                 ctx.strokeStyle = '#fff';
                 ctx.lineWidth = 1;
-                ctx.fillRect(-4.5, -4.5, 9, 9);
-                ctx.strokeRect(-4.5, -4.5, 9, 9);
+                ctx.fillRect(-4, -4, 8, 8);
+                ctx.strokeRect(-4, -4, 8, 8);
                 ctx.restore();
 
-                ctx.font = '600 9px Inter, sans-serif';
+                ctx.font = '600 8.5px Inter, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillStyle = '#fde68a';
-                ctx.fillText(st.type, sp.sx, sp.sy - 8);
+                ctx.fillStyle = stEmp ? stEmp.color : '#fde68a';
+                ctx.fillText(shortLabel, sp.sx, sp.sy - 7);
               },
             });
           });

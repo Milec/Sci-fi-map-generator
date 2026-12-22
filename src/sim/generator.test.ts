@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
+import { buildEmblemSVG, generateNationEmblem } from '../render/emblem';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
-import { ALL_RESOURCES, recomputeLiveEconomy } from './economy';
+import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
 import { pointInPolygon } from './hierarchy';
 import { advanceHistory } from './history';
+import { computePrimarySystemOwner, getSystemBorderShares, getSystemEmpires, isSharedSystem } from './ownership';
 import { classifyStellarisPlanet } from './systems';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
@@ -433,5 +435,297 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     const minEmpireSystems = sortedCounts[sortedCounts.length - 1] ?? 1;
     expect(topShare >= 0.28 || topEmpireSystems >= minEmpireSystems * 3).toBe(true);
     expect(g.empires.some((e) => e.doctrine !== undefined)).toBe(true);
+  });
+
+  it('responds to editable consolidationFactor and powerImbalance controls', () => {
+    const fragmented = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'BALANCE-55',
+      historyYears: 2600,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.7,
+      consolidationFactor: 0.05,
+      powerImbalance: 0.05,
+    });
+    const hegemonic = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'BALANCE-55',
+      historyYears: 2600,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.7,
+      consolidationFactor: 0.95,
+      powerImbalance: 0.95,
+    });
+
+    const getTopShare = (g: typeof fragmented) => {
+      const counts = new Map<string, number>();
+      let total = 0;
+      for (const s of g.systems) {
+        if (s.empireId) {
+          total++;
+          counts.set(s.empireId, (counts.get(s.empireId) ?? 0) + 1);
+        }
+      }
+      const maxOwned = Math.max(0, ...counts.values());
+      return total > 0 ? maxOwned / total : 0;
+    };
+
+    const ambSpread = (g: typeof fragmented) => {
+      const ambs = g.empires.map((e) => e.ambition ?? 1);
+      return ambs.length > 0 ? Math.max(...ambs) - Math.min(...ambs) : 0;
+    };
+
+    expect(ambSpread(hegemonic)).toBeGreaterThan(ambSpread(fragmented));
+    expect(getTopShare(hegemonic)).toBeGreaterThan(getTopShare(fragmented));
+  });
+
+  it('supports shared multi-nation ownership of planets and stations inside the same star system', () => {
+    const base = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'SHARED-707',
+      historyYears: 2200,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.35,
+    });
+
+    const activeEmpires = base.empires.filter((e) => e.status === 'Active');
+    expect(activeEmpires.length).toBeGreaterThanOrEqual(2);
+    const empA = activeEmpires[0];
+    const empB = activeEmpires[1];
+
+    // Pick a system with at least 2 planets and assign one planet to empA and another to empB!
+    const multiPlanetSys = base.systems.find((s) => s.planets.length >= 2);
+    expect(multiPlanetSys).toBeDefined();
+    const sid = multiPlanetSys!.id;
+    const p0Id = multiPlanetSys!.planets[0].id;
+    const p1Id = multiPlanetSys!.planets[1].id;
+
+    const edited = recomputeLiveEconomy({
+      ...base,
+      systems: base.systems.map((s) => {
+        if (s.id !== sid) return s;
+        const planets = s.planets.map((p) => {
+          if (p.id === p0Id) {
+            return { ...p, colonyEmpireId: empA.id, populationBillions: 4.5, habitability: Math.max(65, p.habitability) };
+          }
+          if (p.id === p1Id) {
+            return { ...p, colonyEmpireId: empB.id, populationBillions: 3.2, habitability: Math.max(65, p.habitability) };
+          }
+          return p;
+        });
+        const stations = [
+          ...s.stations,
+          {
+            id: 'st-shared-test',
+            name: 'Joint Enclave',
+            type: 'ResearchArray' as const,
+            empireId: empB.id,
+            orbitRadiusAU: 2.1,
+            angle: 1.1,
+          },
+        ];
+        const nextSys = { ...s, planets, stations };
+        return { ...nextSys, empireId: computePrimarySystemOwner(nextSys, false) };
+      }),
+    });
+
+    const sharedSys = edited.systems.find((s) => s.id === sid)!;
+    // Per-planet & per-station ownership MUST NOT be overwritten by recomputeLiveEconomy!
+    expect(sharedSys.planets.find((p) => p.id === p0Id)?.colonyEmpireId).toBe(empA.id);
+    expect(sharedSys.planets.find((p) => p.id === p1Id)?.colonyEmpireId).toBe(empB.id);
+    expect(sharedSys.stations.find((st) => st.id === 'st-shared-test')?.empireId).toBe(empB.id);
+    expect(isSharedSystem(sharedSys)).toBe(true);
+
+    const holders = getSystemEmpires(sharedSys);
+    expect(holders).toContain(empA.id);
+    expect(holders).toContain(empB.id);
+
+    // Proportional border shares sum to 1 and feed cleanly into computeEmpireBorders
+    const shares = getSystemBorderShares(sharedSys);
+    expect(shares.length).toBeGreaterThanOrEqual(2);
+    const totalShare = shares.reduce((acc, h) => acc + h.share, 0);
+    expect(totalShare).toBeCloseTo(1, 3);
+
+    const borders = computeEmpireBorders(
+      edited.systems,
+      (s) => s.empireId,
+      (s) => s.isCapital,
+      (s) => getSystemBorderShares(s)
+    );
+    expect(borders.length).toBeGreaterThan(0);
+
+    // Advancing history records shared co-owners in snapshots without crashing
+    const continued = advanceHistory(edited, 100);
+    expect(continued.currentYear).toBe(edited.currentYear + 100);
+  });
+
+  it('generates deterministic, politics-driven procedural nation emblems and embeds them in SVG', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'EMBLEMS-108',
+      historyYears: 2000,
+      lifeProbability: 0.85,
+    });
+    expect(g.empires.length).toBeGreaterThanOrEqual(2);
+
+    // Every generated empire has a procedural emblem
+    for (const emp of g.empires) {
+      expect(emp.emblem).toBeDefined();
+      const sp = g.species.find((s) => s.id === emp.speciesId);
+      const svg = buildEmblemSVG(emp, sp, 64);
+      expect(svg).toContain('<svg ');
+      expect(svg).toContain('clipPath');
+      expect(svg).toContain('</svg>');
+    }
+
+    // Politics & species archetype drive distinct heraldry
+    const militarist = generateNationEmblem(
+      {
+        id: 'test-mil',
+        name: 'Iron Imperium',
+        color: '#ef4444',
+        government: 'Star Imperium',
+        ethics: ['Militarist', 'Authoritarian'],
+        doctrine: 'Galactic Conqueror',
+      },
+      { archetype: 'Avian', traits: ['Resilient'] },
+      0
+    );
+    const technocrat = generateNationEmblem(
+      {
+        id: 'test-tech',
+        name: 'Synth Directorate',
+        color: '#38bdf8',
+        government: 'Technocracy',
+        ethics: ['Materialist', 'Egalitarian'],
+        doctrine: 'Ascendant Power',
+      },
+      { archetype: 'Machine', traits: ['Cybernetic'] },
+      0
+    );
+    expect(militarist).not.toEqual(technocrat);
+
+    // Deterministic for same inputs, distinct on reroll
+    const militaristAgain = generateNationEmblem(
+      {
+        id: 'test-mil',
+        name: 'Iron Imperium',
+        color: '#ef4444',
+        government: 'Star Imperium',
+        ethics: ['Militarist', 'Authoritarian'],
+        doctrine: 'Galactic Conqueror',
+      },
+      { archetype: 'Avian', traits: ['Resilient'] },
+      0
+    );
+    expect(militaristAgain).toEqual(militarist);
+
+    const rerolled = generateNationEmblem(
+      {
+        id: 'test-mil',
+        name: 'Iron Imperium',
+        color: '#ef4444',
+        government: 'Star Imperium',
+        ethics: ['Militarist', 'Authoritarian'],
+        doctrine: 'Galactic Conqueror',
+      },
+      { archetype: 'Avian', traits: ['Resilient'] },
+      3
+    );
+    expect(rerolled.variantSeed).toBe(3);
+
+    // Exported SVG includes embedded nation emblems
+    const mapSvg = buildGalaxySVG(g, DEFAULT_LAYERS, g.currentYear);
+    expect(mapSvg).toContain('svg-emb-');
+  });
+
+  it('assigns resource capacities to uninhabitable bodies and requires orbital harvesting stations to extract them', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'HARVEST-303',
+      historyYears: 2400,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.3,
+    });
+
+    // History simulation automatically deploys orbital harvesters targeting uninhabitable bodies
+    const autoHarvesters = g.systems.flatMap((s) =>
+      s.stations.filter(
+        (st) =>
+          st.targetPlanetId &&
+          (st.type === 'MiningHub' || st.type === 'EnergyHarvester') &&
+          st.empireId !== null
+      )
+    );
+    expect(autoHarvesters.length).toBeGreaterThan(0);
+
+    // Every uninhabitable planet has non-zero ore & energy deposit capacities,
+    // and produces resources ONLY if an orbital harvesting station is orbiting it!
+    let checkedUnharvested = 0;
+    let checkedHarvested = 0;
+    let unharvestedSample: { sysId: string; planetId: string } | null = null;
+
+    for (const s of g.systems) {
+      for (const p of s.planets) {
+        if (!isUninhabitablePlanet(p)) continue;
+        expect(p.economy.capacity.ore).toBeGreaterThan(0);
+        expect(p.economy.capacity.energy).toBeGreaterThan(0);
+        expect(p.economy.capacity.food).toBe(0);
+
+        const harvesters = getPlanetHarvesters(s, p.id);
+        if (harvesters.length === 0) {
+          checkedUnharvested++;
+          expect(p.economy.production.ore).toBe(0);
+          expect(p.economy.production.energy).toBe(0);
+          if (!unharvestedSample) {
+            unharvestedSample = { sysId: s.id, planetId: p.id };
+          }
+        } else {
+          checkedHarvested++;
+          expect(p.economy.production.ore).toBeGreaterThan(0);
+          expect(p.economy.production.energy).toBeGreaterThan(0);
+          expect(p.economy.production.ore).toBeLessThanOrEqual(p.economy.capacity.ore + 0.02);
+          expect(p.economy.production.energy).toBeLessThanOrEqual(p.economy.capacity.energy + 0.02);
+        }
+      }
+    }
+    expect(checkedUnharvested).toBeGreaterThan(0);
+    expect(checkedHarvested).toBeGreaterThan(0);
+    expect(unharvestedSample).not.toBeNull();
+
+    // Building a MiningHub around an unharvested uninhabitable planet immediately turns on extraction!
+    const emp = g.empires.find((e) => e.status === 'Active')!;
+    const beforeOre = emp.economy?.production.ore ?? 0;
+
+    const withStation = recomputeLiveEconomy({
+      ...g,
+      systems: g.systems.map((s) =>
+        s.id !== unharvestedSample!.sysId
+          ? s
+          : {
+              ...s,
+              stations: [
+                ...s.stations,
+                {
+                  id: 'st-test-mining',
+                  name: 'Test Mining Hub',
+                  type: 'MiningHub' as const,
+                  empireId: emp.id,
+                  targetPlanetId: unharvestedSample!.planetId,
+                  orbitRadiusAU: 2.5,
+                  angle: 0.7,
+                },
+              ],
+            }
+      ),
+    });
+
+    const targetSys = withStation.systems.find((s) => s.id === unharvestedSample!.sysId)!;
+    const targetPl = targetSys.planets.find((p) => p.id === unharvestedSample!.planetId)!;
+    const updatedEmp = withStation.empires.find((e) => e.id === emp.id)!;
+
+    expect(targetPl.economy.production.ore).toBeGreaterThan(0);
+    expect(targetPl.economy.production.energy).toBeGreaterThan(0);
+    expect(updatedEmp.economy!.production.ore).toBeGreaterThan(beforeOre);
   });
 });
