@@ -180,9 +180,21 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const consolidation = Math.max(0, Math.min(1, config.consolidationFactor ?? 0.65));
   const imbalance = Math.max(0, Math.min(1, config.powerImbalance ?? 0.7));
 
+  const systemHoldersCache = new Map<string, string[]>();
+  const getHoldersCached = (sys: StarSystem): string[] => {
+    let list = systemHoldersCache.get(sys.id);
+    if (!list) {
+      list = getSystemEmpires(sys);
+      systemHoldersCache.set(sys.id, list);
+    }
+    return list;
+  };
+
   const syncSystemMembership = (sys: StarSystem) => {
     syncSystemPrimaryOwner(sys, true);
-    const present = new Set(getSystemEmpires(sys));
+    const holders = getSystemEmpires(sys);
+    systemHoldersCache.set(sys.id, holders);
+    const present = new Set(holders);
     for (const [eid, set] of empireSystems) {
       if (present.has(eid)) {
         set.add(sys.id);
@@ -477,7 +489,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       const curSys = systemById.get(sid);
       if (curSys) {
         // Any co-owner sharing this star system is automatically in border contact!
-        for (const holderId of getSystemEmpires(curSys)) {
+        for (const holderId of getHoldersCached(curSys)) {
           if (holderId !== emp.id) borderingEmpires.add(holderId);
         }
       }
@@ -485,7 +497,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       for (const nid of neighbors) {
         const nSys = systemById.get(nid);
         if (!nSys) continue;
-        const nHolders = getSystemEmpires(nSys);
+        const nHolders = getHoldersCached(nSys);
         if (nHolders.length === 0 && nSys.empireId === null) {
           frontierUnclaimed.push(nSys);
         } else {
@@ -848,13 +860,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           const borderTargetSet = new Set<StarSystem>();
           for (const sid of owned) {
             const cur = systemById.get(sid);
-            if (cur && getSystemEmpires(cur).includes(other.id)) {
+            if (cur && getHoldersCached(cur).includes(other.id)) {
               // Already contested shared system — prime frontline target!
               borderTargetSet.add(cur);
             }
             for (const nid of adj.get(sid) ?? []) {
               const cand = systemById.get(nid);
-              if (cand && (cand.empireId === other.id || getSystemEmpires(cand).includes(other.id))) {
+              if (cand && (cand.empireId === other.id || getHoldersCached(cand).includes(other.id))) {
                 borderTargetSet.add(cand);
               }
             }
@@ -946,7 +958,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   if (conquered.length >= maxSpoils) break;
                   if (seenConq.has(nid)) continue;
                   const ns = systemById.get(nid);
-                  if (ns && (ns.empireId === other.id || getSystemEmpires(ns).includes(other.id))) {
+                  if (ns && (ns.empireId === other.id || getHoldersCached(ns).includes(other.id))) {
                     seenConq.add(nid);
                     conquered.push(ns);
                     queue.push(nid);

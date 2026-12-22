@@ -61,7 +61,8 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
 
   it('keeps stars well-spread across the galactic disk without collapsing into the core', () => {
     for (const preset of ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding'] as const) {
-      const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, preset });
+      // Gravity formation is independent of historyYears; use 200y to keep 5-preset CI run fast
+      const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, preset, historyYears: 200 });
       const rs = g.systems.map((s) => Math.hypot(s.x, s.y)).sort((a, b) => a - b);
       const p50 = rs[Math.floor(rs.length * 0.5)];
       const p75 = rs[Math.floor(rs.length * 0.75)];
