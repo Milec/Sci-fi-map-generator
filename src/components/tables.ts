@@ -1,6 +1,9 @@
 import { partitionEmpires } from '../sim/chronicle';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
+import { LANE_TIERS, tierOf } from '../sim/roads';
+import { DEFAULT_TRAVEL } from '../sim/routing';
+import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
 import type { GalaxyData, SelectionTarget } from '../types/galaxy';
@@ -90,6 +93,27 @@ export function buildTable(g: GalaxyData, id: string): Table {
         })),
       };
     }
+    case 'routes': {
+      const at = new Map(g.systems.map((s) => [s.id, s]));
+      const ly = (g.travel ?? DEFAULT_TRAVEL).radiusLy / g.radius;
+      return {
+        id, label: 'Routes',
+        columns: ['Name', 'From', 'To', 'Stops', 'Length (ly)', 'Nations crossed', 'Founded', 'Ended'],
+        rows: (g.majorRoutes ?? []).map((r) => {
+          const stops = r.systemIds.map((x) => at.get(x)).filter((s) => s !== undefined);
+          const length = stops.reduce((n, s, i) => (i ? n + Math.hypot(s.x - stops[i - 1].x, s.y - stops[i - 1].y, s.z - stops[i - 1].z) : 0), 0);
+          const mid = stops[Math.floor(stops.length / 2)];
+          return {
+            key: r.id,
+            target: mid ? { type: 'system' as const, id: mid.id } : null,
+            cells: [
+              r.name, stops[0]?.name ?? '', stops[stops.length - 1]?.name ?? '', stops.length, Math.round(length * ly),
+              new Set(stops.map((s) => s.empireId).filter(Boolean)).size, r.foundedYear, r.endedYear ?? '',
+            ],
+          };
+        }),
+      };
+    }
     case 'markers': {
       const star = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
@@ -104,17 +128,26 @@ export function buildTable(g: GalaxyData, id: string): Table {
     }
     default: {
       const lanes = new Map<string, number>();
-      for (const l of g.hyperlanes) for (const end of [l.from, l.to]) lanes.set(end, (lanes.get(end) ?? 0) + 1);
+      const best = new Map<string, number>();
+      const ships = new Map<string, number>();
+      for (const l of g.hyperlanes) {
+        for (const end of [l.from, l.to]) {
+          lanes.set(end, (lanes.get(end) ?? 0) + 1);
+          best.set(end, Math.max(best.get(end) ?? 1, tierOf(l)));
+          ships.set(end, (ships.get(end) ?? 0) + (l.traffic ?? 0));
+        }
+      }
       return {
         id: 'systems', label: 'Systems',
-        columns: ['Name', 'Star', 'Owner', 'Sector', 'Quadrant', 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Notes'],
+        columns: ['Name', 'Star', 'Owner', 'Sector', 'Quadrant', 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Best lane', 'Traffic', 'Square', 'Notes'],
         rows: g.systems.map((s) => ({
           key: s.id,
           target: { type: 'system', id: s.id },
           cells: [
             s.name, SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
             region.get(s.quadrantId) ?? '', s.planets.length, s.planets.filter((p) => p.habitability >= 50).length,
-            round(people(s)), s.stations.length, lanes.get(s.id) ?? 0, s.lore,
+            round(people(s)), s.stations.length, lanes.get(s.id) ?? 0,
+            LANE_TIERS[(best.get(s.id) ?? 1) as 1 | 2 | 3 | 4].label, Math.round(ships.get(s.id) ?? 0), gridRef(g, s), s.lore,
           ],
         })),
       };
@@ -123,7 +156,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['worlds', 'Worlds'], ['species', 'Species'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

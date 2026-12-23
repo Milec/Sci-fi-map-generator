@@ -316,7 +316,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
   const handleToggleLayer = (key: keyof LayerVisibility) => {
     // A data view keeps its colors whichever layers are on
-    if (!isLens(mapMode)) setMapMode('custom');
+    if (!isLens(mapMode) && mapMode !== 'regions') setMapMode('custom');
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 

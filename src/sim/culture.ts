@@ -1,4 +1,5 @@
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
+import { laneBetween, tierOf } from './roads';
 import type { HistoryContext } from './context';
 import { normalizeMix } from './population';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -232,6 +233,9 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
     if (src.empire.id !== c.empire.id) p *= c.empire.rivals.includes(src.empire.id) ? 0.3 : 0.7;
     if (c.empire.stateFaithId) p *= c.empire.stateFaithId === faith ? 3 : 0.5;
     if (rulerHas(src.empire, 'Zealot')) p *= 1.6;
+    // Preachers take the same roads as merchants
+    const lane = laneBetween(ctx.lanes, src.system.id, c.system.id);
+    if (lane) p *= 0.85 + 0.15 * tierOf(lane);
     if (rng.chance(Math.min(0.8, p))) changes.push([c.planet, faith]);
   }
   for (const [planet, faith] of changes) planet.faithId = faith;

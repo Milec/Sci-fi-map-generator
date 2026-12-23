@@ -97,7 +97,7 @@ export const TablesDialog: React.FC<{
                         {c || 'Unnamed'}
                       </button>
                     ) : typeof c === 'number' ? (
-                      c.toLocaleString(undefined, { useGrouping: table.columns[i] !== 'Founded' })
+                      c.toLocaleString(undefined, { useGrouping: !['Founded', 'Ended'].includes(table.columns[i]) })
                     ) : (
                       c
                     )}

@@ -9,6 +9,9 @@ import { SPECTRAL_META } from '../sim/systems';
 import { drawEmpireEmblemOnCanvas, resolveEmpireEmblem } from './emblem';
 import { computeEmpireBorders, resolveSpaceClickTarget } from './empireBorders';
 import { layoutLabels, type LabelInput } from './labelLayout';
+import { tierIn } from '../sim/roads';
+import { drawRegionBase, drawRegionTop } from './drawRegions';
+import { BANDS, buildRegions, gridRef } from './regions';
 import { buildLens, isLens, lensReadout, LENSES } from './lenses';
 import { drawMarker, MARKER_ICONS } from './markers';
 import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
@@ -455,6 +458,22 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     }, [galaxy.systems, galaxy.empires, galaxy.federations, galaxy.snapshots, galaxy.currentYear, displayYear]);
 
     const lens = isLens(mapMode) ? mapMode : null;
+    const isAtlas = mapMode === 'regions' && formationFrameIndex === null;
+    const epoch = getSnapshotForYear(galaxy, displayYear);
+    const isLatest = displayYear >= galaxy.currentYear;
+    const regionMap = useMemo(
+      () => (isAtlas ? buildRegions(galaxy, isLatest ? galaxy.currentYear : epoch?.year ?? displayYear, epoch, empireBorders) : null),
+      // Years between two snapshots look the same, so the map is only worked out once for each
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [isAtlas, galaxy, epoch, isLatest]
+    );
+    // The atlas is a flat, north-up page; other views get their tilt back afterwards
+    const wasAtlas = useRef(false);
+    useEffect(() => {
+      if (isAtlas === wasAtlas.current) return;
+      wasAtlas.current = isAtlas;
+      setCamera((c) => ({ ...c, yaw: isAtlas ? 0 : DEFAULT_YAW, pitch: isAtlas ? 0 : DEFAULT_PITCH }));
+    }, [isAtlas]);
     const style = useMemo(() => resolveStyle(galaxy.style), [galaxy.style]);
     const onLight = isLight(style);
     const lensMap = useMemo(() => (lens ? buildLens(galaxy, lens, onLight) : null), [galaxy, lens, onLight]);
@@ -625,8 +644,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           x: 0,
           y: 0,
           zoom: fitZoom,
-          yaw: DEFAULT_YAW,
-          pitch: DEFAULT_PITCH,
+          yaw: mapMode === 'regions' ? 0 : DEFAULT_YAW,
+          pitch: mapMode === 'regions' ? 0 : DEFAULT_PITCH,
         });
       },
       zoomBy(factor: number) {
@@ -1548,7 +1567,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const isUnionsMode = mapMode === 'unions';
       const activeBorders = lensMap ? lensMap.borders : isUnionsMode ? unionData.borders : empireBorders;
 
-      if (layers.empires && activeBorders.length > 0) {
+      const flat = (p: Vec2) => {
+        const q = proj(p.x, p.y, 0);
+        return { x: q.sx, y: q.sy };
+      };
+      if (regionMap) drawRegionBase(ctx, galaxy, regionMap, layers, look, flat, normZoom / 0.42);
+      if (layers.empires && !regionMap && activeBorders.length > 0) {
         const traceProjectedLoops = (pLoops: ProjectedPoint[][]) => {
           ctx.beginPath();
           for (const pLoop of pLoops) {
@@ -1843,22 +1867,22 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const projById = new Map(projectedStars.map((item) => [item.sys.id, item]));
 
       // 7. 3D Hyperlanes connecting star systems in 3D space
-      if (layers.hyperlanes) {
+      if (layers.hyperlanes && !regionMap) {
         for (const lane of galaxy.hyperlanes) {
           const a = projById.get(lane.from);
           const b = projById.get(lane.to);
           if (!a || !b) continue;
           const oa = getSystemOwner(a.sys);
           const ob = getSystemOwner(b.sys);
+          const tier = tierIn(lane, displayYear);
           const sharedEmp = oa && oa === ob ? empireMap.get(oa) : null;
 
           if (sharedEmp && layers.empires && !lensMap) {
-            ctx.strokeStyle = fade(sharedEmp.color, 0.27 * look.laneOpacity);
-            ctx.lineWidth = lane.isMajor ? 1.15 : 0.8;
+            ctx.strokeStyle = fade(sharedEmp.color, [0.2, 0.3, 0.5, 0.85][tier - 1] * look.laneOpacity);
           } else {
-            ctx.strokeStyle = fade(look.ink, (lane.isMajor ? 0.18 : 0.09) * look.laneOpacity);
-            ctx.lineWidth = lane.isMajor ? 0.9 : 0.6;
+            ctx.strokeStyle = fade(look.ink, [0.09, 0.15, 0.27, 0.5][tier - 1] * look.laneOpacity);
           }
+          ctx.lineWidth = [0.7, 0.95, 1.4, 2.2][tier - 1];
 
           ctx.beginPath();
           ctx.moveTo(a.p3.sx, a.p3.sy);
@@ -2039,7 +2063,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // 8. Depth-Sorted 3D Star Systems (back-to-front painter's order, subtle refined star colors!)
-      if (layers.stars) {
+      if (layers.stars && !regionMap) {
         projectedStars.sort((a, b) => a.p3.depth - b.p3.depth);
         const showStems = camera.pitch > 0.14;
 
@@ -2171,7 +2195,23 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // 8b. Central Luminous Galactic Nuclei (sit cleanly inside each star-free core clearance)
-      drawGalacticNuclei(true);
+      if (!regionMap) drawGalacticNuclei(true);
+      else {
+        for (const c of galaxyCores) {
+          const p = proj(c.x, c.y, 0);
+          nextCoreHitTargets.push({ id: c.id, sx: p.sx, sy: p.sy, r: galaxy.radius * 0.05 * p.scale });
+        }
+        drawRegionTop(ctx, galaxy, regionMap, layers, look, flat, {
+          w: W,
+          h: H,
+          zoom: normZoom / 0.42,
+          flat: camera.pitch < 0.02 && Math.abs(camera.yaw) < 0.02,
+          // Keeps the grid letters out from under the toolbar
+          topInset: W < 640 ? 92 : 44,
+          selectedId: selection?.type === 'system' ? selection.id : null,
+          hoveredId: hoveredSystemId,
+        });
+      }
 
       // 8c. Physicalized Military Fleets patrolling, escorting, and engaging along 3D hyperlanes
       if (layers.militaryFleets && activeFleets.length > 0) {
@@ -2399,7 +2439,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // 10. Stellaris-Style Auto-Fitted Nation / Union Emblems & Names + Hierarchy Region Labels
-      if (layers.regionLabels) {
+      if (layers.regionLabels && !regionMap) {
         // 10a. Emblems & Auto-Fitted Names centered inside each empire or union bloc's borders
         if (layers.empires && activeBorders.length > 0) {
           const labelMeta = new Map<
@@ -2650,6 +2690,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       empireBorders,
       unionData,
       lensMap,
+      regionMap,
       style,
       route,
       activeFleets,
@@ -2822,7 +2863,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : holderNames.length === 1
               ? `Controlled by ${holderNames[0]}`
               : 'Unclaimed Frontier',
-          detail: lens && lensMap ? lensReadout(galaxy, lens, lensMap, sys) : undefined,
+          detail: lens && lensMap ? lensReadout(galaxy, lens, lensMap, sys) : regionMap ? `${regionMap.bandOf.has(sys.id) ? BANDS[regionMap.bandOf.get(sys.id)!].label : 'Beyond the rim'}, square ${gridRef(galaxy, sys)}` : undefined,
           hint: 'Double-click to open System View',
         });
         return;
@@ -3245,6 +3286,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               onClick={() => onSelectMapMode('hierarchy')}
             >
               Hierarchy
+            </button>
+            <button
+              className={`btn btn-sm ${mapMode === 'regions' ? 'btn-active' : ''}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+              title="Regions and main trade routes, drawn like an atlas"
+              onClick={() => onSelectMapMode('regions')}
+            >
+              Regions
             </button>
             <button
               className={`btn btn-sm ${mapMode === 'space' ? 'btn-active' : ''}`}

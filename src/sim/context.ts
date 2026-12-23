@@ -9,6 +9,8 @@ import type {
   HistoryCategory,
   HistoryEvent,
   HistorySnapshot,
+  Hyperlane,
+  MajorRoute,
   MilitaryFleet,
   Planet,
   Species,
@@ -26,6 +28,9 @@ export interface HistoryContext {
   config: GalaxyConfig;
   systems: StarSystem[];
   adj: Map<string, string[]>;
+  /** Hyperlanes by the pair of systems they join */
+  lanes: Map<string, Hyperlane>;
+  majorRoutes: MajorRoute[];
   systemById: Map<string, StarSystem>;
   species: Species[];
   empires: Empire[];

@@ -4,7 +4,7 @@ import { simulateHistory } from '../sim/history';
 import { getSystemEmpires } from '../sim/ownership';
 import { PRNG } from '../sim/prng';
 import { generateStarAndPlanets, SPECTRAL_META } from '../sim/systems';
-import type { GalaxyData, HistorySnapshot, Planet, StarSystem } from '../types/galaxy';
+import type { GalaxyData, HistorySnapshot, Hyperlane, Planet, StarSystem } from '../types/galaxy';
 import { WORLD_PROFILES } from './operations';
 
 /** Too little free space leaves no room for new nations to appear. */
@@ -105,12 +105,16 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
   const open = free.map((s) => emptied(g, s, newWorlds, seed));
   const openIds = new Set(open.map((s) => s.id));
   // New nations rise on the free stars alone, so nothing they do contradicts a locked nation
+  const fresh = (l: Hyperlane): Hyperlane => ({ id: l.id, from: l.from, to: l.to, isMajor: l.isMajor });
+  const roads = g.hyperlanes.filter((l) => openIds.has(l.from) && openIds.has(l.to)).map(fresh);
   const h = simulateHistory(
     open,
-    g.hyperlanes.filter((l) => openIds.has(l.from) && openIds.has(l.to)),
+    roads,
     { ...g.config, seed, historyYears: g.currentYear }
   );
   const systems = new Map(open.map((s) => [s.id, s]));
+  // Lanes among locked stars keep their class; the rest are local again until the new history widens them
+  const lanes = new Map(roads.map((l) => [l.id, l]));
 
   const past = { snapshots: kept.snapshots } as unknown as GalaxyData;
   const snapshots = h.snapshots.map((s): HistorySnapshot => {
@@ -141,6 +145,11 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
     wars: h.wars,
     faiths: [...h.faiths, ...kept.faiths],
     crises: h.crises,
+    hyperlanes: g.hyperlanes.map((l) => lanes.get(l.id) ?? (land.has(l.from) && land.has(l.to) ? l : fresh(l))),
+    majorRoutes: [
+      ...(h.majorRoutes ?? []),
+      ...(g.majorRoutes ?? []).filter((r) => r.systemIds.every((id) => land.has(id))).map((r) => ({ ...r, id: `kept-${r.id}` })),
+    ],
     fleets: h.fleets,
     tradeRoutes: [],
     tradeFleets: [],

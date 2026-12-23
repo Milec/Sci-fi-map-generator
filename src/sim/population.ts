@@ -1,4 +1,5 @@
-import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector } from '../types/galaxy';
+import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
+import { bestTiers } from './roads';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
 import { hasTech } from './technology';
@@ -320,6 +321,7 @@ export function sendSettlers(ctx: HistoryContext, emp: Empire, to: Planet, billi
 /** People move toward space, work, and safety; nations call up crews and feel the strain. */
 export function stepPopulation(ctx: HistoryContext, year: number) {
   const nations = ctx.empires.filter(isNation);
+  const ports = bestTiers(ctx.lanes.values());
   const worlds = new Map(nations.map((e) => [e.id, worldsOf(ctx, e)]));
 
   for (const emp of nations) {
@@ -346,20 +348,22 @@ export function stepPopulation(ctx: HistoryContext, year: number) {
       // Many young adults, few posts for them
       if (p.children > 0.36 && p.unemployment > 0.06) addUnrest(emp, 1.5);
     }
-    resettle(worlds.get(emp.id)!);
+    resettle(worlds.get(emp.id)!, ports);
   }
   emigrate(ctx, nations, worlds, year);
   for (const emp of nations) if (emp.population) markMilestones(ctx, emp, worlds.get(emp.id)!, year);
 }
 
 /** Inside a nation, families leave crowded worlds for emptier ones. */
-function resettle(worlds: Planet[]) {
+function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
   if (worlds.length < 2) return;
-  const byPressure = [...worlds].sort((a, b) => pressure(b) - pressure(a));
+  // Work gathers where the ships stop, so people put up with more crowding on a main road
+  const crowding = (p: Planet) => pressure(p) - 0.07 * ((ports.get(p.systemId) ?? 1) - 1);
+  const byPressure = [...worlds].sort((a, b) => crowding(b) - crowding(a));
   const routes = Math.min(6, Math.ceil(worlds.length / 6));
   for (let i = 0; i < routes && i < byPressure.length - 1 - i; i++) {
     const [from, to] = [byPressure[i], byPressure[byPressure.length - 1 - i]];
-    const gap = pressure(from) - pressure(to);
+    const gap = crowding(from) - crowding(to);
     if (gap < 0.2) break;
     movePeople(from, to, Math.min(from.populationBillions * 0.1 * gap, livingSpace(to) * 0.12));
   }

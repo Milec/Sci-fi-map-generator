@@ -392,6 +392,23 @@ export interface Hyperlane {
   from: string; // systemId
   to: string; // systemId
   isMajor: boolean; // cross-sector or trade spine
+  /** 1 local lane, 2 collector, 3 arterial, 4 hyperway; absent means local */
+  tier?: LaneTier;
+  /** Ships per season, averaged over recent generations */
+  traffic?: number;
+  /** [year, class] each time the lane was widened or fell into disrepair */
+  tierHistory?: [number, LaneTier][];
+}
+
+export type LaneTier = 1 | 2 | 3 | 4;
+
+/** A named road made of hyperways. */
+export interface MajorRoute {
+  id: string;
+  name: string;
+  systemIds: string[];
+  foundedYear: number;
+  endedYear: number | null;
 }
 
 export interface Nebula {
@@ -522,6 +539,7 @@ export type WarGoal =
   | 'Humiliation'
   | 'Holy War'
   | 'Containment'
+  | 'Trade Route'
   | 'Independence'
   | 'Reunification';
 
@@ -910,7 +928,8 @@ export type HistoryCategory =
   | 'culture'
   | 'population'
   | 'technology'
-  | 'crisis';
+  | 'crisis'
+  | 'trade';
 
 export interface BattleRecord {
   /** Nation that opened the engagement (HistoryEvent.empireId is always the victor) */
@@ -984,6 +1003,8 @@ export interface GalaxyData {
   subSectors: SubSector[];
   systems: StarSystem[];
   hyperlanes: Hyperlane[];
+  /** Named hyperways, past and present; absent in older saves */
+  majorRoutes?: MajorRoute[];
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
   tradeFleets: TradeFleet[];
@@ -1080,9 +1101,29 @@ export interface LayerVisibility {
 
 export type MapLens = 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
-export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | MapLens;
+export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 
 export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility> = {
+  regions: {
+    galacticDust: true,
+    nebulae: false,
+    gravityVectors: false,
+    quadrants: false,
+    superSectors: false,
+    sectors: false,
+    subSectors: false,
+    empires: true,
+    starNationHalos: false,
+    hyperlanes: true,
+    tradeRoutes: false,
+    militaryFleets: false,
+    tradeFleets: false,
+    stars: true,
+    regionLabels: true,
+    starLabels: true,
+    battles: false,
+    markers: true,
+  },
   political: {
     galacticDust: true,
     nebulae: true,

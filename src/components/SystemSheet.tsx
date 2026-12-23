@@ -3,6 +3,8 @@ import { Printer } from 'lucide-react';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { DEFAULT_TRAVEL, formatDays } from '../sim/routing';
+import { LANE_TIERS, tierOf } from '../sim/roads';
+import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
 import type { GalaxyData } from '../types/galaxy';
@@ -31,9 +33,13 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
   ].filter(Boolean);
   const neighbours = galaxy.hyperlanes
     .filter((l) => l.from === sys.id || l.to === sys.id)
-    .map((l) => galaxy.systems.find((s) => s.id === (l.from === sys.id ? l.to : l.from)))
-    .filter((s) => s !== undefined)
-    .map((s) => ({ s, days: ((Math.hypot(s.x - sys.x, s.y - sys.y, s.z - sys.z) / galaxy.radius) * travel.radiusLy) / travel.lyPerDay }))
+    .flatMap((l) => {
+      const s = galaxy.systems.find((x) => x.id === (l.from === sys.id ? l.to : l.from));
+      if (!s) return [];
+      const lane = LANE_TIERS[tierOf(l)];
+      const ly = (Math.hypot(s.x - sys.x, s.y - sys.y, s.z - sys.z) / galaxy.radius) * travel.radiusLy;
+      return [{ s, lane: lane.label.toLowerCase(), days: ly / travel.lyPerDay / lane.speed }];
+    })
     .sort((a, b) => a.days - b.days);
   const events = galaxy.events.filter((e) => e.systemId === sys.id).slice(-8);
   const markers = (galaxy.markers ?? []).filter((m) => m.systemId === sys.id && (withNotes || !m.secret));
@@ -68,7 +74,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
         <header>
           <div>
             <h1>{sys.name}</h1>
-            <p>{SPECTRAL_META[sys.spectralClass].label} · {regions.join(', ')}</p>
+            <p>{SPECTRAL_META[sys.spectralClass].label} · {regions.join(', ')} · Square {gridRef(galaxy, sys)}</p>
             <p>
               <strong>{owners}</strong>
               {sys.isCapital ? ' (capital)' : ''} · Year {galaxy.currentYear}
@@ -77,9 +83,9 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
               <>
                 <h2>Hyperlanes</h2>
                 <ul>
-                  {neighbours.map(({ s, days }) => (
+                  {neighbours.map(({ s, lane, days }) => (
                     <li key={s.id}>
-                      {s.name}, {formatDays(days)}
+                      {s.name}, {formatDays(days)} by {lane}
                       {s.empireId !== sys.empireId ? ` (${name(s.empireId) ?? 'unclaimed'})` : ''}
                     </li>
                   ))}

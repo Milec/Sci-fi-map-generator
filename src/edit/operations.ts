@@ -8,6 +8,7 @@ import type {
   Empire,
   GalaxyData,
   Hyperlane,
+  LaneTier,
   MapMarker,
   Planet,
   PlanetBiome,
@@ -15,6 +16,7 @@ import type {
   StarSystem,
   Vec2,
 } from '../types/galaxy';
+import { setTier } from '../sim/roads';
 
 /**
  * Hand edits to the map. Every function returns a new galaxy, or the same one when there was
@@ -227,6 +229,18 @@ export function moveSystem(g: GalaxyData, id: string, point: Vec2): GalaxyData {
   };
 }
 
+export function setLaneClass(g: GalaxyData, laneId: string, tier: LaneTier): GalaxyData {
+  return {
+    ...g,
+    hyperlanes: g.hyperlanes.map((l) => {
+      if (l.id !== laneId) return l;
+      const lane = { ...l };
+      setTier(lane, tier, g.currentYear);
+      return lane;
+    }),
+  };
+}
+
 /** Lanes that rejoin the parts a deleted star used to hold together. */
 function bridgesAround(g: GalaxyData, id: string, lanes: Hyperlane[]): Hyperlane[] {
   const ends = g.hyperlanes.filter((l) => l.from === id || l.to === id).map((l) => (l.from === id ? l.to : l.from));
@@ -272,6 +286,7 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
     systems: g.systems.filter((s) => s.id !== id),
     subSectors: placeInRegion(g, id, null),
     hyperlanes: [...lanes, ...bridgesAround(g, id, lanes)],
+    majorRoutes: g.majorRoutes?.map((r) => (r.systemIds.includes(id) ? { ...r, systemIds: r.systemIds.filter((s) => s !== id) } : r)),
     fleets: g.fleets
       .filter((f) => f.systemId !== id)
       .map((f) => (f.route.includes(id) || f.targetSystemId === id ? { ...f, targetSystemId: f.systemId, route: [f.systemId], status: 'Docked' } : f)),

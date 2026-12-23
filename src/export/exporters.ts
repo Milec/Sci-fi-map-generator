@@ -1,6 +1,10 @@
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
+import { tierIn } from '../sim/roads';
+import { drawRegionBase, drawRegionTop } from '../render/drawRegions';
+import { buildRegions } from '../render/regions';
+import { SvgCanvas } from '../render/svgCanvas';
 import { buildLens, isLens } from '../render/lenses';
 import { MARKER_ICONS, markerSVG } from '../render/markers';
 import { isLight, resolveStyle } from '../render/mapStyle';
@@ -47,6 +51,8 @@ export function exportGalaxyJSON(galaxy: GalaxyData) {
   triggerDownload(blob, `${slug}-${galaxy.config.seed}.json`);
 }
 
+const isTier = (t: unknown) => t === 1 || t === 2 || t === 3 || t === 4;
+
 export function parseGalaxyJSON(text: string): GalaxyData {
   const parsed = JSON.parse(text) as GalaxyData;
   if (
@@ -66,6 +72,16 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(
       (m) => m?.id && m.icon in MARKER_ICONS && Number.isFinite(m.x) && Number.isFinite(m.y) && /^#[0-9a-f]{6}$/i.test(m.color)
     ),
+    hyperlanes: (Array.isArray(parsed.hyperlanes) ? parsed.hyperlanes : []).map((l) =>
+      l.tier === undefined && !l.tierHistory
+        ? l
+        : {
+            ...l,
+            tier: isTier(l.tier) ? l.tier : 1,
+            tierHistory: (Array.isArray(l.tierHistory) ? l.tierHistory : []).filter((t) => Array.isArray(t) && Number.isFinite(t[0]) && isTier(t[1])),
+          }
+    ),
+    majorRoutes: (Array.isArray(parsed.majorRoutes) ? parsed.majorRoutes : []).filter((r) => r?.id && Array.isArray(r.systemIds)),
     federations: Array.isArray(parsed.federations) ? parsed.federations : [],
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
@@ -123,6 +139,25 @@ export function buildGalaxySVG(
 
   const getOwner = (sysId: string, liveOwner: string | null) =>
     isLive ? liveOwner : snap?.systemOwners[sysId] ?? null;
+
+  const territories = () =>
+    computeEmpireBorders(
+      galaxy.systems,
+      (sys) => getOwner(sys.id, sys.empireId),
+      (sys, ownerId) => (isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id),
+      (sys) => {
+        if (isLive) return getSystemBorderShares(sys);
+        const co = snap?.systemCoOwners?.[sys.id];
+        if (co && co.length >= 2) {
+          return co.map((id, i) => ({
+            empireId: id,
+            share: i === 0 ? 0.55 : 0.45 / (co.length - 1),
+          }));
+        }
+        const single = snap?.systemOwners[sys.id];
+        return single ? [{ empireId: single, share: 1 }] : [];
+      }
+    );
 
   const lines: string[] = [];
   lines.push(
@@ -243,24 +278,8 @@ export function buildGalaxySVG(
         );
       }
     }
-  } else if (layers.empires) {
-    const borders = computeEmpireBorders(
-      galaxy.systems,
-      (sys) => getOwner(sys.id, sys.empireId),
-      (sys, ownerId) => (isLive ? sys.isCapital : snap?.empireCapitals[ownerId] === sys.id),
-      (sys) => {
-        if (isLive) return getSystemBorderShares(sys);
-        const co = snap?.systemCoOwners?.[sys.id];
-        if (co && co.length >= 2) {
-          return co.map((id, i) => ({
-            empireId: id,
-            share: i === 0 ? 0.55 : 0.45 / (co.length - 1),
-          }));
-        }
-        const single = snap?.systemOwners[sys.id];
-        return single ? [{ empireId: single, share: 1 }] : [];
-      }
-    );
+  } else if (layers.empires && mapMode !== 'regions') {
+    const borders = territories();
     lines.push('<g id="empires">');
     const labelInputs: LabelInput[] = [];
     let hatchIdx = 0;
@@ -404,26 +423,37 @@ export function buildGalaxySVG(
     lines.push('</g>');
   }
 
+  if (mapMode === 'regions') {
+    const map = buildRegions(galaxy, isLive ? galaxy.currentYear : snap?.year ?? displayYear, snap, territories());
+    const pen = new SvgCanvas();
+    const ctx = pen as unknown as CanvasRenderingContext2D;
+    // Drawn on a page the size of a large window, so that names keep a readable size next to the map
+    const page = 1500;
+    const k = page / (r * 2);
+    const to = (p: Vec2) => ({ x: (p.x + r) * k, y: (p.y + r) * k });
+    drawRegionBase(ctx, galaxy, map, layers, look, to, 1.6);
+    drawRegionTop(ctx, galaxy, map, layers, look, to, { w: page, h: page, zoom: 1.6, flat: true, topInset: 0, selectedId: null, hoveredId: null });
+    lines.push(`<g id="atlas" transform="translate(${-r} ${-r}) scale(${(1 / k).toFixed(5)})">`, ...pen.out, '</g>');
+  }
+
   // Hyperlanes
-  if (layers.hyperlanes) {
+  if (layers.hyperlanes && mapMode !== 'regions') {
     lines.push('<g id="hyperlanes" stroke-linecap="round">');
     for (const lane of galaxy.hyperlanes) {
       const a = systemMap.get(lane.from);
       const b = systemMap.get(lane.to);
       if (!a || !b) continue;
+      const tier = tierIn(lane, displayYear) - 1;
+      const opacity = Math.min(1, [0.18, 0.28, 0.45, 0.75][tier] * (look.sky ? 1 : 1.5)).toFixed(2);
       lines.push(
-        `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(
-          1
-        )}" stroke="${look.ink}" stroke-opacity="${Math.min(1, (lane.isMajor ? 0.4 : 0.22) * (look.sky ? 1 : 1.5)).toFixed(2)}" stroke-width="${
-          lane.isMajor ? '1.8' : '1.1'
-        }" />`
+        `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${look.ink}" stroke-opacity="${opacity}" stroke-width="${[1.1, 1.7, 2.8, 4.6][tier]}" />`
       );
     }
     lines.push('</g>');
   }
 
   // Star Systems
-  if (layers.stars) {
+  if (layers.stars && mapMode !== 'regions') {
     lines.push('<g id="stars">');
     for (const sys of galaxy.systems) {
       const meta = SPECTRAL_META[sys.spectralClass];

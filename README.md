@@ -56,9 +56,10 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Both military warships and merchant freighters animate live along 3D hyperlanes on the galaxy map and can be hovered or clicked to inspect their rosters, upkeep, and highlighted routes.
 
 ### 3D Map Modes, Shared Systems, Orbital View & Export
-- **3D Galaxy Canvas, 4 Map Modes & 7 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 7 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
+  - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
   - *Color by* species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
   - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
@@ -66,6 +67,12 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Reactive Live Editor & Export (`src/App.tsx`, `src/export/exporters.ts`)**
   - Paint empire territories, create custom nations, edit names/colors/emblems/lore, add/remove hyperlanes, and watch trade convoys, fleet patrols, borders, and national budgets recompute live.
   - Export/Import `.json` saves, `.png` map snapshots, and layered `.svg` vector maps (with cross-hatched shared zones and embedded procedural emblems).
+
+### Lane Classes & Trade Routes
+- Hyperlanes come in four classes: **local lanes**, **collectors**, **arterials** and **hyperways** (`src/sim/roads.ts`). All of them start as local lanes in Year 0.
+- **They emerge from the simulation.** Each generation, freight, travellers between populous worlds, and navies take the quickest way there. Nations widen the lanes that fill up, as far as their technology and budget allow, and wider lanes are quicker, so they draw more traffic.
+- **They feed back into history.** Wide lanes extend trade, boost industry, attract settlers, carry plagues and faiths, and guide invasions. Nations go to war over them, battles damage them, and neglected ones shrink.
+- Long hyperways are named in the Chronicle when they open and when they fall apart.
 
 ### Map Editor
 - **Add, move, change and delete** stars, worlds, nations and hyperlanes, and paint territory with an adjustable brush (`src/edit/operations.ts`).
@@ -123,6 +130,7 @@ src/
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, new species, faiths & unrest
 │   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
+│   ├── roads.ts          # Lane classes, traffic & named trade routes
 │   ├── routing.ts        # Shortest routes & travel times
 │   ├── technology.ts     # Technologies, prerequisites & effects
 │   ├── crises.ts         # Plagues, machine revolts & swarms
@@ -140,6 +148,9 @@ src/
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware clicks
 │   ├── labelLayout.ts    # Nation label sizing by system count & collision-free placement
 │   ├── lenses.ts         # Data views (species, faith, population, …)
+│   ├── regions.ts        # Regions of settled space, roads & grid for the Regions view
+│   ├── drawRegions.ts    # Draws the Regions view
+│   ├── svgCanvas.ts      # Lets the same drawing code write SVG
 │   ├── mapStyle.ts       # Map styles, fonts & backgrounds
 │   ├── markers.ts        # Marker icons (Canvas & SVG)
 │   ├── emblem.ts         # Procedural heraldic nation emblem generator (Canvas & SVG)

@@ -12,6 +12,7 @@ import type {
   HistorySnapshot,
   DeepTime,
   Hyperlane,
+  MajorRoute,
   MilitaryFleet,
   Planet,
   Species,
@@ -20,6 +21,7 @@ import type {
   TradeRoute,
   WarRecord,
 } from '../types/galaxy';
+import { bestTiers, indexLanes, laneBetween, stepRoads, tierOf } from './roads';
 import { generateNationEmblem } from '../render/emblem';
 import {
   buildHyperlaneAdjacency,
@@ -81,6 +83,7 @@ const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citade
 ];
 
 export interface HistorySimResult {
+  majorRoutes: MajorRoute[];
   species: Species[];
   empires: Empire[];
   federations: Federation[];
@@ -224,6 +227,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   } = ctx;
 
   const battleSystemIds: string[] = [];
+  /** Classes of the best lanes at each system, which decide what is worth settling or fighting over */
+  const ports = bestTiers(ctx.lanes.values());
   const battleLossMult = new Map<string, number>();
   const recordBattleLoss = (empId: string, retainMult: number, war: WarRecord) => {
     loseCrews(ctx, empireById.get(empId)!, 1 - retainMult, war);
@@ -232,6 +237,18 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   };
   const consolidation = Math.max(0, Math.min(1, config.consolidationFactor ?? 0.65));
   const imbalance = Math.max(0, Math.min(1, config.powerImbalance ?? 0.7));
+
+  const laneTier = (a: string, b: string) => {
+    const lane = laneBetween(ctx.lanes, a, b);
+    return lane ? tierOf(lane) : 1;
+  };
+  const crossings = new Map<string, number>();
+  for (const l of ctx.lanes.values()) {
+    const [a, b] = [systemById.get(l.from)?.empireId, systemById.get(l.to)?.empireId];
+    if (a && b && a !== b) crossings.set(pairKey(a, b), Math.max(crossings.get(pairKey(a, b)) ?? 1, tierOf(l)));
+  }
+  /** Class of the busiest lane crossing the border between two nations */
+  const sharedRoad = (a: string, b: string) => crossings.get(pairKey(a, b)) ?? 1;
 
   const systemHoldersCache = new Map<string, string[]>();
   const getHoldersCached = (sys: StarSystem): string[] => {
@@ -835,6 +852,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (needEnergy) sc += p.economy.capacity.energy * 2.0;
           if (sc > best) best = sc;
         }
+        // Settlers follow the main roads, and leave quiet branches for later
+        best += 7 * (Math.max(1, ...(adj.get(s.id) ?? []).map((id) => ports.get(id) ?? 1)) - 1);
         // Even conquerors would rather not begin by governing billions of strangers
         return s.planets.some(hasNatives) ? best * (emp.ethics.includes('Xenophobe') ? 0.8 : 0.35) : best;
       };
@@ -1201,6 +1220,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         const warDesire =
           (isRival ? 0.22 : opportunisticConquest ? 0.34 : opinion <= -18 ? 0.1 : 0) *
           tensionBoost *
+          (1 + 0.3 * Math.max(0, sharedRoad(emp.id, other.id) - 2)) *
           (0.45 + consolidation * 1.1) *
           (doctrine === 'Galactic Conqueror' ? 1.75 : doctrine === 'Struggling Minor' ? 0.45 : 1.0) *
           (powerRatio >= 2.0 ? 1.55 : powerRatio < 0.7 ? 0.35 : 1.0) *
@@ -1241,6 +1261,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           }
           const borderTargets = Array.from(borderTargetSet);
 
+          // Whoever holds a junction holds the traffic through it
+          const roadValue = (s: StarSystem) =>
+            ((ports.get(s.id) ?? 1) - 1) * (war!.goal === 'Trade Route' ? 60 : 14);
           borderTargets.sort((a, b) => {
             const valA = a.planets.reduce(
               (s, p) =>
@@ -1248,7 +1271,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 (hungryForFood ? p.economy.capacity.food * 3 : 0) +
                 (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
                 p.habitability * 0.5,
-              0
+              roadValue(a)
             );
             const valB = b.planets.reduce(
               (s, p) =>
@@ -1256,7 +1279,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 (hungryForFood ? p.economy.capacity.food * 3 : 0) +
                 (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
                 p.habitability * 0.5,
-              0
+              roadValue(b)
             );
             return valB - valA;
           });
@@ -1327,7 +1350,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               const queue: string[] = [contested.id];
               while (queue.length > 0 && conquered.length < maxSpoils) {
                 const curId = queue.shift()!;
-                for (const nid of adj.get(curId) ?? []) {
+                // Armies advance along the widest lanes first
+                const onward = [...(adj.get(curId) ?? [])].sort((x, y) => laneTier(curId, y) - laneTier(curId, x));
+                for (const nid of onward) {
                   if (conquered.length >= maxSpoils) break;
                   if (seenConq.has(nid)) continue;
                   const ns = systemById.get(nid);
@@ -1879,10 +1904,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
-  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets);
+  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
+  stepRoads(ctx, ecoRes.flows, battleSystemIds, year);
 
   for (const fam of ecoRes.famineColonies.filter((f) => !empireById.get(f.empireId)?.crisisId).slice(0, 2)) {
     const famEmp = empireById.get(fam.empireId);
@@ -1941,6 +1967,8 @@ export function simulateHistory(
     systems,
     adj,
     systemById,
+    lanes: indexLanes(hyperlanes),
+    majorRoutes: [],
     species,
     empires: [],
     federations: [],
@@ -1990,6 +2018,7 @@ export function simulateHistory(
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    majorRoutes: ctx.majorRoutes,
     currentYear: maxYear,
   };
 }
@@ -2095,7 +2124,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
   const events: HistoryEvent[] = galaxy.events.slice();
   const snapshots: HistorySnapshot[] = galaxy.snapshots.slice();
 
-  const adj = buildHyperlaneAdjacency(systems, galaxy.hyperlanes);
+  const hyperlanes = galaxy.hyperlanes.map((l) => ({ ...l }));
+  const adj = buildHyperlaneAdjacency(systems, hyperlanes);
   const systemById = new Map(systems.map((s) => [s.id, s]));
   const empireById = new Map(empires.map((e) => [e.id, e]));
   const empireSystems = new Map<string, Set<string>>();
@@ -2166,6 +2196,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     systems,
     adj,
     systemById,
+    lanes: indexLanes(hyperlanes),
+    majorRoutes: (galaxy.majorRoutes ?? []).map((r) => ({ ...r, systemIds: [...r.systemIds] })),
     species,
     empires,
     federations,
@@ -2217,6 +2249,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    hyperlanes,
+    majorRoutes: ctx.majorRoutes,
     currentYear: year,
   };
 }

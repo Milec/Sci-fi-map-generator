@@ -4,6 +4,7 @@ import type {
   FiscalHealth,
   GalaxyData,
   Hyperlane,
+  LaneTier,
   MilitaryFleet,
   Moon,
   Planet,
@@ -18,6 +19,7 @@ import type {
   TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
+import { bestTiers, indexLanes, laneBetween, type LaneIndex, tierOf } from './roads';
 import { techEffects, type TechEffects } from './technology';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import {
@@ -238,6 +240,8 @@ export interface EconomyTickResult {
     empireId: string;
     lostPop: number;
   }[];
+  /** Every shipment with the way it took, including those too small to list as routes */
+  flows: { path: string[]; amount: number }[];
   /** Keyed by sorted "empA|empB" -> total inter-empire traded volume */
   interEmpireTradeVolume: Map<string, number>;
 }
@@ -265,31 +269,35 @@ export function buildHyperlaneAdjacency(
   return adj;
 }
 
+const TRADE_REACH = 60;
+const LANE_COST: Record<LaneTier, number> = { 1: 6, 2: 5, 3: 4, 4: 3 };
+/** Ports on busy roads get more out of the same factories. */
+const PORT_BONUS: Record<LaneTier, number> = { 1: 0, 2: 0.03, 3: 0.08, 4: 0.15 };
+
 /**
- * Single-source BFS from `sourceSysId` returning shortest hop distances & parent pointers
- * to all reachable systems within `maxHops` along hyperlanes, avoiding intermediate systems
+ * Quickest ways from `sourceSysId` to all systems a freighter can profitably reach. Wider lanes cost
+ * less of the budget, so trade carries twice as far on hyperways. Avoids intermediate systems
  * controlled by rivals of `sourceEmpId`.
  */
 function buildReachabilityTree(
   sourceSysId: string,
   sourceEmpId: string,
-  adj: Map<string, string[]>,
   systemById: Map<string, StarSystem>,
   empireById: Map<string, Empire>,
-  maxHops = 10
+  ways: Map<string, { to: string; cost: number }[]>
 ): { dist: Map<string, number>; parent: Map<string, string> } {
   const emp = empireById.get(sourceEmpId);
   const dist = new Map<string, number>([[sourceSysId, 0]]);
   const parent = new Map<string, string>();
-  let frontier: string[] = [sourceSysId];
+  // One list of systems for each unit of the budget: ten local lanes, or twenty hyperways
+  const waves: string[][] = [[sourceSysId]];
 
-  for (let depth = 0; depth < maxHops && frontier.length > 0; depth++) {
-    const nextFrontier: string[] = [];
-    for (const curr of frontier) {
-      const neighbors = adj.get(curr);
-      if (!neighbors) continue;
-      for (const nb of neighbors) {
-        if (dist.has(nb)) continue;
+  for (let spent = 0; spent < waves.length; spent++) {
+    for (const curr of waves[spent] ?? []) {
+      if (dist.get(curr) !== spent) continue;
+      for (const { to: nb, cost: toll } of ways.get(curr) ?? []) {
+        const cost = spent + toll;
+        if (cost > TRADE_REACH || cost >= (dist.get(nb) ?? Infinity)) continue;
         // Never transit through a hostile rival empire's space (blockade!); adjacent footholds may be endpoints only
         const nbSys = systemById.get(nb);
         const owner = nbSys?.empireId;
@@ -299,14 +307,11 @@ function buildReachabilityTree(
           (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
             nbSys.stations.some((st) => st.empireId === sourceEmpId));
         if (isHostilePrimary && !hasFoothold) continue;
-        dist.set(nb, depth + 1);
+        dist.set(nb, cost);
         parent.set(nb, curr);
-        if (!isHostilePrimary) {
-          nextFrontier.push(nb);
-        }
+        if (!isHostilePrimary) (waves[cost] ??= []).push(nb);
       }
     }
-    frontier = nextFrontier;
   }
 
   return { dist, parent };
@@ -345,8 +350,20 @@ export function simulateEconomyTick(
   adj: Map<string, string[]>,
   /** Species of the galaxy when a generation should pass, or null to leave populations as they are */
   growAs: Species[] | null,
-  fleets: MilitaryFleet[] = []
+  fleets: MilitaryFleet[] = [],
+  roads: LaneIndex = new Map()
 ): EconomyTickResult {
+  const ports = bestTiers(roads.values());
+  const flows: EconomyTickResult['flows'] = [];
+  const ways = new Map(
+    [...adj].map(([id, next]) => [
+      id,
+      next.map((to) => {
+        const lane = laneBetween(roads, id, to);
+        return { to, cost: LANE_COST[lane ? tierOf(lane) : 1] };
+      }),
+    ])
+  );
   const traitsFor = growthTraits({ species: growAs ?? [] });
   const staffing = new Map<string, ReturnType<typeof assignWork>>();
   const empireById = new Map(empires.map((e) => [e.id, e]));
@@ -373,6 +390,11 @@ export function simulateEconomyTick(
       const tech = emp ? emp.techLevel : 1;
 
       p.economy.capacity = computePlanetCapacity(p, tech);
+      if (emp) {
+        const cap = p.economy.capacity;
+        const port = 1 + PORT_BONUS[ports.get(sys.id) ?? 1];
+        for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) cap[good] = round2(cap[good] * port);
+      }
       if (emp?.technologies?.length) {
         const fx = effectsOf(emp);
         const cap = p.economy.capacity;
@@ -465,7 +487,7 @@ export function simulateEconomyTick(
     const key = `${sysId}|${empId}`;
     let tree = reachCache.get(key);
     if (!tree) {
-      tree = buildReachabilityTree(sysId, empId, adj, systemById, empireById, 10);
+      tree = buildReachabilityTree(sysId, empId, systemById, empireById, ways);
       reachCache.set(key, tree);
     }
     return tree;
@@ -562,6 +584,7 @@ export function simulateEconomyTick(
             interEmpireTradeVolume.set(pk, round2((interEmpireTradeVolume.get(pk) ?? 0) + qty));
           }
 
+          if (path.length >= 2) flows.push({ path, amount: qty });
           if (qty >= 0.75 && path.length >= 2) {
             tradeRoutes.push({
               id: `tr-${routeCounter++}`,
@@ -1060,6 +1083,7 @@ export function simulateEconomyTick(
     tradeRoutes: activeTradeRoutes,
     tradeFleets,
     famineColonies,
+    flows,
     interEmpireTradeVolume,
   };
 }
@@ -1092,9 +1116,10 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
     upkeep: { ...f.upkeep },
   }));
   const adj = buildHyperlaneAdjacency(clonedSystems, galaxy.hyperlanes);
+  const roads = indexLanes(galaxy.hyperlanes);
 
   // First evaluate trade & base production, then reconcile physical fleets & re-apply exact upkeep
-  const pass1 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, clonedFleets);
+  const pass1 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, clonedFleets, roads);
   const reconciledFleets = reconcileGalaxyMilitaryFleets({
     empires: clonedEmpires,
     systems: clonedSystems,
@@ -1103,7 +1128,7 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
     existingFleets: clonedFleets,
     battleSystemIds: [],
   });
-  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, reconciledFleets);
+  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, reconciledFleets, roads);
 
   return {
     ...galaxy,

@@ -1,3 +1,6 @@
+import { LANE_TIERS, tierOf } from '../sim/roads';
+import { setLaneClass } from '../edit/operations';
+import type { LaneTier } from '../types/galaxy';
 import React, { useState } from 'react';
 import { Lock, MapPin, Paintbrush, Shuffle, Trash2, Type } from 'lucide-react';
 import { parseNameList, type NameOptions } from '../edit/names';
@@ -388,6 +391,45 @@ export const NamesCard: React.FC<{ onRename: (options: Omit<NameOptions, 'seed'>
         </div>
       </details>
       <p className="life-dim">Capitals and storied places get your names first. The chronicle is updated to match, and locked stars keep their names.</p>
+    </div>
+  );
+};
+
+/** The lanes leaving a star, with how wide and how busy each one is. */
+export const LanesCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Edit; onSelect: (id: string) => void }> = ({ galaxy, systemId, edit, onSelect }) => {
+  const lanes = galaxy.hyperlanes
+    .filter((l) => l.from === systemId || l.to === systemId)
+    .map((l) => ({ l, other: galaxy.systems.find((s) => s.id === (l.from === systemId ? l.to : l.from)) }))
+    .sort((a, b) => tierOf(b.l) - tierOf(a.l) || (b.l.traffic ?? 0) - (a.l.traffic ?? 0));
+  const routes = (galaxy.majorRoutes ?? []).filter((r) => r.endedYear === null && r.systemIds.includes(systemId));
+  return (
+    <div className="section-card">
+      <div className="section-title">Hyperlanes</div>
+      {routes.length > 0 && <p className="life-dim">On the {routes.map((r) => r.name).join(' and the ')}</p>}
+      {lanes.map(({ l, other }) => other && (
+        <div key={l.id} className="lane-row">
+          <button className="link-button" onClick={() => onSelect(other.id)}>{other.name}</button>
+          <span className="life-dim" title="Ships in an average season, relative to other lanes">{l.traffic ? `traffic ${Math.round(l.traffic).toLocaleString()}` : ''}</span>
+          {galaxy.playerCopy ? (
+            <span>{LANE_TIERS[tierOf(l)].label}</span>
+          ) : (
+            <select
+              className="select"
+              aria-label={`Class of the lane to ${other.name}`}
+              value={tierOf(l)}
+              onChange={(e) => {
+                const tier = Number(e.target.value) as LaneTier;
+                edit('Change hyperlane class', (g) => setLaneClass(g, l.id, tier));
+              }}
+            >
+              {([1, 2, 3, 4] as LaneTier[]).map((t) => (
+                <option key={t} value={t}>{LANE_TIERS[t].label}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      ))}
+      {lanes.length === 0 && <p className="life-dim">No lanes reach this star.</p>}
     </div>
   );
 };

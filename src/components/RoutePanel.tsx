@@ -59,6 +59,9 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
               {Math.round(route.lightYears).toLocaleString()} light-years, {route.systemIds.length - 1} jumps
             </span>
           </p>
+          {route.mainRoadLy > 0 && (
+            <p className="life-dim">{Math.round((route.mainRoadLy / route.lightYears) * 100)}% on hyperways and arterials</p>
+          )}
           <table className="mini-table">
             <tbody>
               {SHIP_CLASSES.map((c) => (
@@ -94,7 +97,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
       {editing && (
         <>
           {field('Galaxy radius (ly)', 'radiusLy', 1, 10000000)}
-          {field('Speed (ly per day)', 'lyPerDay', 0.01, 10000000)}
+          {field('Speed on local lanes (ly per day)', 'lyPerDay', 0.01, 10000000)}
           {field('Hours per stop', 'hoursPerStop', 0, 10000)}
         </>
       )}

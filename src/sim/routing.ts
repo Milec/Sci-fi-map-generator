@@ -1,5 +1,6 @@
+import { LANE_TIERS, tierOf } from './roads';
 import { dangerOf } from '../render/lenses';
-import type { GalaxyData, TravelSettings } from '../types/galaxy';
+import type { GalaxyData, LaneTier, TravelSettings } from '../types/galaxy';
 
 /** Travel along hyperlanes: which way to go, how far it is, and how long it takes. */
 
@@ -15,28 +16,33 @@ export const SHIP_CLASSES = [
 export interface Route {
   systemIds: string[];
   lightYears: number;
+  /** The distance on local lanes that would take as long, since wider lanes are quicker */
+  effectiveLy: number;
+  /** Light-years travelled on main roads: hyperways and arterials */
+  mainRoadLy: number;
   /** Nations whose space is entered, in order; null is unclaimed space */
   borders: { empireId: string | null; from: string }[];
   riskiest: { systemId: string; danger: number } | null;
 }
 
-/** Shortest way between two stars, or null if no lanes join them. */
+/** Quickest way between two stars, or null if no lanes join them. */
 export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger = false): Route | null {
   const systems = new Map(g.systems.map((s) => [s.id, s]));
   if (!systems.has(from) || !systems.has(to)) return null;
   const ly = (g.travel ?? DEFAULT_TRAVEL).radiusLy / g.radius;
   const danger = dangerOf(g);
-  const next = new Map<string, { id: string; length: number }[]>();
+  const next = new Map<string, { id: string; length: number; tier: LaneTier }[]>();
   for (const l of g.hyperlanes) {
     const a = systems.get(l.from);
     const b = systems.get(l.to);
     if (!a || !b) continue;
     const length = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * ly;
-    next.set(a.id, [...(next.get(a.id) ?? []), { id: b.id, length }]);
-    next.set(b.id, [...(next.get(b.id) ?? []), { id: a.id, length }]);
+    const tier = tierOf(l);
+    next.set(a.id, [...(next.get(a.id) ?? []), { id: b.id, length, tier }]);
+    next.set(b.id, [...(next.get(b.id) ?? []), { id: a.id, length, tier }]);
   }
 
-  const best = new Map([[from, { cost: 0, length: 0, back: null as string | null }]]);
+  const best = new Map([[from, { cost: 0, length: 0, time: 0, main: 0, back: null as string | null }]]);
   const done = new Set<string>();
   for (;;) {
     let at: string | null = null;
@@ -47,8 +53,11 @@ export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger =
     const here = best.get(at)!;
     for (const n of next.get(at) ?? []) {
       const risk = avoidDanger && n.id !== to ? 1 + danger(systems.get(n.id)!) : 1;
-      const cost = here.cost + n.length * risk;
-      if (cost < (best.get(n.id)?.cost ?? Infinity)) best.set(n.id, { cost, length: here.length + n.length, back: at });
+      const time = n.length / LANE_TIERS[n.tier].speed;
+      const cost = here.cost + time * risk;
+      if (cost < (best.get(n.id)?.cost ?? Infinity)) {
+        best.set(n.id, { cost, length: here.length + n.length, time: here.time + time, main: here.main + (n.tier >= 3 ? n.length : 0), back: at });
+      }
     }
   }
 
@@ -62,12 +71,13 @@ export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger =
     const d = danger(s);
     if (!riskiest || d > riskiest.danger) riskiest = { systemId: id, danger: d };
   }
-  return { systemIds: ids, lightYears: best.get(to)!.length, borders, riskiest };
+  const { length, time, main } = best.get(to)!;
+  return { systemIds: ids, lightYears: length, effectiveLy: time, mainRoadLy: main, borders, riskiest };
 }
 
 export function travelDays(route: Route, settings: TravelSettings, speed: number): number {
   const stops = Math.max(0, route.systemIds.length - 2);
-  return route.lightYears / (settings.lyPerDay * speed) + (stops * settings.hoursPerStop) / 24;
+  return route.effectiveLy / (settings.lyPerDay * speed) + (stops * settings.hoursPerStop) / 24;
 }
 
 export function formatDays(days: number): string {

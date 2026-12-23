@@ -130,10 +130,15 @@ describe('editing nations', () => {
 
 describe('regenerating', () => {
   it('writes a new history on the same stars', () => {
+    const lanesBefore = JSON.stringify(base.hyperlanes);
     const g = regenerateHistory(base, 'again', false);
     check(g);
     expect(g.systems.map((s) => [s.id, s.name, s.x, s.spectralClass])).toEqual(base.systems.map((s) => [s.id, s.name, s.x, s.spectralClass]));
-    expect(g.hyperlanes).toBe(base.hyperlanes);
+    // The same lanes, but how wide each one is belongs to the new history
+    expect(g.hyperlanes.map((l) => [l.id, l.from, l.to])).toEqual(base.hyperlanes.map((l) => [l.id, l.from, l.to]));
+    const ids = new Set(g.hyperlanes.map((l) => l.id));
+    expect(g.hyperlanes.some((l) => (l.tier ?? 1) > 1) && ids.size === g.hyperlanes.length).toBe(true);
+    expect(JSON.stringify(base.hyperlanes)).toBe(lanesBefore);
     expect(g.empires.map((e) => e.name)).not.toEqual(base.empires.map((e) => e.name));
     expect(g.currentYear).toBe(base.currentYear);
   });

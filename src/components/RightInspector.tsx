@@ -15,7 +15,7 @@ import {
   Swords,
   Users,
 } from 'lucide-react';
-import { MarkerInspector, NationEditCard, SystemEditCard, type Edit } from './EditorPanels';
+import { LanesCard, MarkerInspector, NationEditCard, SystemEditCard, type Edit } from './EditorPanels';
 import type { MapItem } from '../render/GalaxyCanvas';
 import type { StarSystem } from '../types/galaxy';
 import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, RESOURCE_META } from '../sim/economy';
@@ -653,6 +653,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          <LanesCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <SystemEditCard
             galaxy={galaxy}
             system={sys}

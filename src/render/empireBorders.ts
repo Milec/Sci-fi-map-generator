@@ -367,6 +367,10 @@ function stitchSegmentsToLoops(segments: Seg[]): Vec2[][] {
   return loops;
 }
 
+/** Closed, smoothed outlines of the area where a square field is above zero. */
+export const contourLoops = (field: Float32Array, res: number, cellSize: number, origin: number): Vec2[][] =>
+  stitchSegmentsToLoops(marchingSquares(field, res, cellSize, origin));
+
 /**
  * Extracts zero-contour segments from a 2D scalar field using Marching Squares.
  */
