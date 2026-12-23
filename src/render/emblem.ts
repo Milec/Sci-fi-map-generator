@@ -408,3 +408,481 @@ export function buildEmblemSVG(
     clipId
   )}</svg>`;
 }
+
+function traceCanvasFrame(ctx: CanvasRenderingContext2D, frame: EmblemFrame) {
+  ctx.beginPath();
+  switch (frame) {
+    case 'shield':
+      ctx.moveTo(50, 10);
+      ctx.lineTo(84, 20);
+      ctx.lineTo(82, 54);
+      ctx.bezierCurveTo(80, 73, 66, 85, 50, 92);
+      ctx.bezierCurveTo(34, 85, 20, 73, 18, 54);
+      ctx.lineTo(16, 20);
+      ctx.closePath();
+      break;
+    case 'hex':
+      ctx.moveTo(50, 9);
+      ctx.lineTo(85, 29);
+      ctx.lineTo(85, 71);
+      ctx.lineTo(50, 91);
+      ctx.lineTo(15, 71);
+      ctx.lineTo(15, 29);
+      ctx.closePath();
+      break;
+    case 'circle':
+      ctx.arc(50, 50, 40, 0, Math.PI * 2);
+      ctx.closePath();
+      break;
+    case 'diamond':
+      ctx.moveTo(50, 8);
+      ctx.lineTo(88, 50);
+      ctx.lineTo(50, 92);
+      ctx.lineTo(12, 50);
+      ctx.closePath();
+      break;
+    case 'crest':
+      ctx.moveTo(22, 14);
+      ctx.lineTo(50, 8);
+      ctx.lineTo(78, 14);
+      ctx.lineTo(84, 44);
+      ctx.lineTo(74, 74);
+      ctx.lineTo(50, 92);
+      ctx.lineTo(26, 74);
+      ctx.lineTo(16, 44);
+      ctx.closePath();
+      break;
+    case 'banner':
+      ctx.moveTo(18, 12);
+      ctx.lineTo(82, 12);
+      ctx.lineTo(82, 72);
+      ctx.lineTo(50, 92);
+      ctx.lineTo(18, 72);
+      ctx.closePath();
+      break;
+  }
+}
+
+function drawCanvasCharge(
+  ctx: CanvasRenderingContext2D,
+  charge: EmblemCharge,
+  ink: string,
+  cutout: string
+) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  switch (charge) {
+    case 'swords':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(31, 71);
+      ctx.lineTo(69, 29);
+      ctx.moveTo(69, 71);
+      ctx.lineTo(31, 29);
+      ctx.moveTo(29, 58);
+      ctx.lineTo(42, 71);
+      ctx.moveTo(71, 58);
+      ctx.lineTo(58, 71);
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(50, 50, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'crown':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(26, 64);
+      ctx.lineTo(23, 37);
+      ctx.lineTo(39, 49);
+      ctx.lineTo(50, 29);
+      ctx.lineTo(61, 49);
+      ctx.lineTo(77, 37);
+      ctx.lineTo(74, 64);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(26, 67, 48, 5.5);
+      break;
+    case 'stars': {
+      ctx.fillStyle = ink;
+      const pts: [number, number][] = [
+        [50, 23],
+        [54.8, 37.5],
+        [70, 37.5],
+        [58, 46.5],
+        [62.5, 61.5],
+        [50, 52.5],
+        [37.5, 61.5],
+        [42, 46.5],
+        [30, 37.5],
+        [45.2, 37.5],
+      ];
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+      for (const [cx, cy, r] of [
+        [31, 68, 3.6],
+        [50, 73, 4.3],
+        [69, 68, 3.6],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'atom':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.2;
+      for (const deg of [30, -30, 90]) {
+        ctx.save();
+        ctx.translate(50, 50);
+        ctx.rotate((deg * Math.PI) / 180);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 24, 9.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(50, 50, 6, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'halo':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(50, 50, 19, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(50, 20);
+      ctx.lineTo(54.5, 45.5);
+      ctx.lineTo(80, 50);
+      ctx.lineTo(54.5, 54.5);
+      ctx.lineTo(50, 80);
+      ctx.lineTo(45.5, 54.5);
+      ctx.lineTo(20, 50);
+      ctx.lineTo(45.5, 45.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = cutout;
+      ctx.beginPath();
+      ctx.arc(50, 50, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'orbit':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.arc(41.5, 50, 14.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(58.5, 50, 14.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(50, 50, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'bastion':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(29, 31);
+      ctx.lineTo(38, 31);
+      ctx.lineTo(38, 40);
+      ctx.lineTo(46, 40);
+      ctx.lineTo(46, 31);
+      ctx.lineTo(54, 31);
+      ctx.lineTo(54, 40);
+      ctx.lineTo(62, 40);
+      ctx.lineTo(62, 31);
+      ctx.lineTo(71, 31);
+      ctx.lineTo(71, 69);
+      ctx.lineTo(50, 77);
+      ctx.lineTo(29, 69);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = cutout;
+      ctx.fillRect(44.5, 52, 11, 15);
+      break;
+    case 'olive':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(33, 69);
+      ctx.bezierCurveTo(25, 52, 29, 33, 45, 26);
+      ctx.moveTo(67, 69);
+      ctx.bezierCurveTo(75, 52, 71, 33, 55, 26);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(50, 48, 10.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(50, 48, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'eagle':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(50, 24);
+      ctx.lineTo(57.5, 38);
+      ctx.lineTo(79, 32.5);
+      ctx.lineTo(66.5, 50);
+      ctx.lineTo(76, 61);
+      ctx.lineTo(56, 58.5);
+      ctx.lineTo(50, 76);
+      ctx.lineTo(44, 58.5);
+      ctx.lineTo(24, 61);
+      ctx.lineTo(33.5, 50);
+      ctx.lineTo(21, 32.5);
+      ctx.lineTo(42.5, 38);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'circuit':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.4;
+      ctx.strokeRect(37, 37, 26, 26);
+      ctx.beginPath();
+      ctx.moveTo(50, 23);
+      ctx.lineTo(50, 37);
+      ctx.moveTo(50, 63);
+      ctx.lineTo(50, 77);
+      ctx.moveTo(23, 50);
+      ctx.lineTo(37, 50);
+      ctx.moveTo(63, 50);
+      ctx.lineTo(77, 50);
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      for (const [cx, cy, r] of [
+        [50, 50, 5],
+        [50, 23, 3.2],
+        [50, 77, 3.2],
+        [23, 50, 3.2],
+        [77, 50, 3.2],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    case 'crystal':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(50, 21);
+      ctx.lineTo(69, 44);
+      ctx.lineTo(58.5, 77);
+      ctx.lineTo(41.5, 77);
+      ctx.lineTo(31, 44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = cutout;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(50, 21);
+      ctx.lineTo(50, 77);
+      ctx.moveTo(31, 44);
+      ctx.lineTo(50, 52.5);
+      ctx.lineTo(69, 44);
+      ctx.stroke();
+      break;
+    case 'nova':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(50, 19);
+      ctx.lineTo(56.5, 40.5);
+      ctx.lineTo(77, 33.5);
+      ctx.lineTo(61.5, 50);
+      ctx.lineTo(77, 66.5);
+      ctx.lineTo(56.5, 59.5);
+      ctx.lineTo(50, 81);
+      ctx.lineTo(43.5, 59.5);
+      ctx.lineTo(23, 66.5);
+      ctx.lineTo(38.5, 50);
+      ctx.lineTo(23, 33.5);
+      ctx.lineTo(43.5, 40.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = cutout;
+      ctx.beginPath();
+      ctx.arc(50, 50, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+  }
+}
+
+function drawCanvasOrnament(ctx: CanvasRenderingContext2D, ornament: EmblemOrnament, ink: string) {
+  switch (ornament) {
+    case 'none':
+      break;
+    case 'stars':
+      ctx.fillStyle = ink;
+      for (const [cx, cy, r] of [
+        [36, 15.5, 2.4],
+        [50, 12.5, 3.1],
+        [64, 15.5, 2.4],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    case 'wreath':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([3.5, 3]);
+      ctx.beginPath();
+      ctx.arc(50, 53, 42, Math.PI * 0.2, Math.PI * 0.8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    case 'spikes':
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(50, 1);
+      ctx.lineTo(54.5, 10);
+      ctx.lineTo(45.5, 10);
+      ctx.closePath();
+      ctx.moveTo(95, 50);
+      ctx.lineTo(86, 54.5);
+      ctx.lineTo(86, 45.5);
+      ctx.closePath();
+      ctx.moveTo(5, 50);
+      ctx.lineTo(14, 54.5);
+      ctx.lineTo(14, 45.5);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'halo':
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(50, 50, 45.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+  }
+}
+
+/**
+ * Draws a crisp, luminous Stellaris-style map emblem directly on a 2D canvas centered at (cx, cy).
+ * Uses the empire's procedural heraldic frame, subtle field pattern, central charge, and outer ornament.
+ */
+export function drawEmpireEmblemOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  emblem: EmpireEmblem,
+  primaryColor: string,
+  cx: number,
+  cy: number,
+  size: number,
+  alpha = 0.94
+): void {
+  if (size < 4 || alpha <= 0.02) return;
+  const s = size / 100;
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx - size * 0.5, cy - size * 0.5);
+  ctx.scale(s, s);
+
+  // Crisp dark drop shadow so the bright white-silver emblem pops over any territory or nebula
+  ctx.shadowColor = 'rgba(2, 5, 14, 0.92)';
+  ctx.shadowBlur = Math.max(3, size * 0.22);
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = Math.max(1, size * 0.04);
+
+  // Outer ornament
+  drawCanvasOrnament(ctx, emblem.ornament, 'rgba(241, 245, 249, 0.84)');
+
+  // Translucent dark-tinted heraldic shield backing so stars/lines behind don't clutter the emblem
+  traceCanvasFrame(ctx, emblem.frame);
+  ctx.fillStyle = 'rgba(7, 11, 24, 0.52)';
+  ctx.fill();
+
+  // Clipped inner subtle pattern & bright incandescent heraldic charge
+  ctx.save();
+  traceCanvasFrame(ctx, emblem.frame);
+  ctx.clip();
+
+  // Disable outer shadow inside clip for crisp internal geometry
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  // Subtle translucent tint from the empire's primary color + delicate pattern division
+  ctx.fillStyle = `${primaryColor}2e`;
+  ctx.fillRect(0, 0, 100, 100);
+
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.13)';
+  switch (emblem.pattern) {
+    case 'split-v':
+      ctx.fillRect(0, 0, 50, 100);
+      break;
+    case 'split-h':
+      ctx.fillRect(0, 0, 100, 50);
+      break;
+    case 'diagonal':
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(100, 0);
+      ctx.lineTo(0, 100);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'quarters':
+      ctx.fillRect(0, 0, 50, 50);
+      ctx.fillRect(50, 50, 50, 50);
+      break;
+    case 'sunburst':
+      for (let i = 0; i < 8; i++) {
+        const a1 = (i / 8) * Math.PI * 2;
+        const a2 = ((i + 0.45) / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(50, 50);
+        ctx.lineTo(50 + Math.cos(a1) * 70, 50 + Math.sin(a1) * 70);
+        ctx.lineTo(50 + Math.cos(a2) * 70, 50 + Math.sin(a2) * 70);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    case 'rings':
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.18)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(50, 50, 34, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'chevron':
+      ctx.beginPath();
+      ctx.moveTo(0, 62);
+      ctx.lineTo(50, 24);
+      ctx.lineTo(100, 62);
+      ctx.lineTo(100, 82);
+      ctx.lineTo(50, 44);
+      ctx.lineTo(0, 82);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'solid':
+      break;
+  }
+
+  // Luminous crisp white central charge
+  drawCanvasCharge(ctx, emblem.charge, 'rgba(250, 252, 255, 0.96)', 'rgba(10, 15, 30, 0.88)');
+  ctx.restore();
+
+  // Crisp luminous rim around frame
+  traceCanvasFrame(ctx, emblem.frame);
+  ctx.strokeStyle = 'rgba(248, 250, 255, 0.9)';
+  ctx.lineWidth = 3.2;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.restore();
+}

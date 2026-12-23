@@ -22,7 +22,9 @@ export interface GravitySimulationResult {
   gravityField: GravityFieldSample[];
 }
 
-const GALAXY_RADIUS = 1000;
+const SIM_RADIUS = 1000;
+const GALAXY_RADIUS = 1520;
+export const GALACTIC_CORE_CLEARANCE = 290;
 const SOFTENING_CORE = 95;
 const SOFTENING_NBODY = 68;
 
@@ -238,7 +240,7 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
       const baseAngle = (a * Math.PI * 2) / m + rng.range(-0.18, 0.18);
       // 3 proto-clumps along each primordial filament (radial, NOT pre-spiraled!)
       for (const frac of [0.28, 0.56, 0.82]) {
-        const cr = frac * GALAXY_RADIUS * 0.92;
+        const cr = frac * SIM_RADIUS * 0.92;
         const jitter = rng.range(-0.16, 0.16);
         clumpCenters.push({
           x: Math.cos(baseAngle + jitter) * cr,
@@ -332,12 +334,13 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
   const dt = config.preset === 'colliding' ? 2.4 : 3.2;
   const frameStride = Math.max(1, Math.floor(totalSteps / 36));
 
+  const spaceRatio = GALAXY_RADIUS / SIM_RADIUS;
   const recordFrame = (step: number) => {
     const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      arr[i * 3] = px[i];
-      arr[i * 3 + 1] = py[i];
-      arr[i * 3 + 2] = pz[i];
+      arr[i * 3] = px[i] * spaceRatio;
+      arr[i * 3 + 1] = py[i] * spaceRatio;
+      arr[i * 3 + 2] = pz[i] * spaceRatio;
     }
     formationFrames.push({ step, positions: arr });
   };
@@ -378,7 +381,7 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
 
       // Soft outer rim containment so escapers don't fly off to infinity
       const r = Math.hypot(px[i], py[i]);
-      const maxR = GALAXY_RADIUS * 0.96;
+      const maxR = SIM_RADIUS * 0.96;
       if (r > maxR) {
         const s = maxR / r;
         px[i] *= s;
@@ -415,7 +418,8 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
     }
   }
 
-  // Re-center galaxy on its center of mass and gently fit within GALAXY_RADIUS
+  // Re-center galaxy on its center of mass and map into spacious GALAXY_RADIUS
+  // with a clear luminous galactic core exclusion zone and comfortable star separation.
   let comX = 0;
   let comY = 0;
   for (let i = 0; i < n; i++) {
@@ -432,14 +436,69 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
     const r = Math.hypot(px[i], py[i]);
     if (r > maxR) maxR = r;
   }
-  const scale = maxR > GALAXY_RADIUS * 0.96 || maxR < GALAXY_RADIUS * 0.72
-    ? (GALAXY_RADIUS * 0.92) / maxR
-    : 1;
+
+  const targetOuter = GALAXY_RADIUS * 0.94;
+  const coreClearance =
+    config.preset === 'colliding'
+      ? 190
+      : config.preset === 'ring'
+      ? 395
+      : GALACTIC_CORE_CLEARANCE;
+
+  for (let i = 0; i < n; i++) {
+    const r = Math.hypot(px[i], py[i]);
+    const rNorm = Math.min(1, r / maxR);
+    // Smooth radial remapping: keeps stars outside the galactic core without creating an artificial hard wall
+    const rNew = coreClearance + (targetOuter - coreClearance) * Math.pow(rNorm, 0.88);
+    if (r > 1e-4) {
+      const ratio = rNew / r;
+      px[i] *= ratio;
+      py[i] *= ratio;
+    } else {
+      const ang = i * 2.399963229728653;
+      px[i] = Math.cos(ang) * coreClearance;
+      py[i] = Math.sin(ang) * coreClearance;
+    }
+    pz[i] *= spaceRatio * 0.92;
+  }
+
+  // Gentle pairwise minimum-spacing relaxation so stars have open breathing room without losing spiral structure
+  const minSep = 54;
+  const minSep2 = minSep * minSep;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = px[j] - px[i];
+        const dy = py[j] - py[i];
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= minSep2) continue;
+        const d = Math.sqrt(d2) || 0.01;
+        const push = (minSep - d) * 0.34;
+        const ux = dx / d;
+        const uy = dy / d;
+        px[i] -= ux * push;
+        py[i] -= uy * push;
+        px[j] += ux * push;
+        py[j] += uy * push;
+      }
+    }
+    // Keep relaxed stars smoothly outside the galactic core and inside the outer rim
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot(px[i], py[i]);
+      if (r < coreClearance) {
+        const s = coreClearance / (r || 1);
+        px[i] *= s;
+        py[i] *= s;
+      } else if (r > GALAXY_RADIUS * 0.96) {
+        const s = (GALAXY_RADIUS * 0.96) / r;
+        px[i] *= s;
+        py[i] *= s;
+      }
+    }
+  }
 
   const particles: SimulatedParticle[] = [];
   for (let i = 0; i < n; i++) {
-    px[i] *= scale;
-    py[i] *= scale;
     particles.push({
       x: px[i],
       y: py[i],
@@ -453,19 +512,21 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
 
   // Sample gravitational acceleration vector field for the Gravity Vectors overlay
   const gravityField: GravityFieldSample[] = [];
-  const sampleStep = 145;
-  const eps2 = SOFTENING_NBODY * SOFTENING_NBODY;
-  const gNbody = config.clumpingGravity * 14.0;
-  const coreG = config.coreMass * 26000;
-  const haloG = config.darkMatterHalo * 48;
+  const sampleStep = 210;
+  const eps2 = (SOFTENING_NBODY * spaceRatio) ** 2;
+  const gNbody = config.clumpingGravity * 14.0 * spaceRatio * spaceRatio;
+  const coreG = config.coreMass * 26000 * spaceRatio * spaceRatio;
+  const haloG = config.darkMatterHalo * 48 * spaceRatio;
+  const softCoreScaled2 = (SOFTENING_CORE * spaceRatio) ** 2;
+  const haloRsScaled2 = (320 * spaceRatio) ** 2;
 
-  for (let sy = -GALAXY_RADIUS + 80; sy <= GALAXY_RADIUS - 80; sy += sampleStep) {
-    for (let sx = -GALAXY_RADIUS + 80; sx <= GALAXY_RADIUS - 80; sx += sampleStep) {
+  for (let sy = -GALAXY_RADIUS + 120; sy <= GALAXY_RADIUS - 120; sy += sampleStep) {
+    for (let sx = -GALAXY_RADIUS + 120; sx <= GALAXY_RADIUS - 120; sx += sampleStep) {
       const r2 = sx * sx + sy * sy;
-      if (r2 > (GALAXY_RADIUS * 0.94) ** 2 || r2 < 65 * 65) continue;
-      const dCore = r2 + SOFTENING_CORE * SOFTENING_CORE;
-      let fx = (-coreG * sx) / (dCore * Math.sqrt(dCore)) - (haloG * sx) / (r2 + 320 * 320);
-      let fy = (-coreG * sy) / (dCore * Math.sqrt(dCore)) - (haloG * sy) / (r2 + 320 * 320);
+      if (r2 > (GALAXY_RADIUS * 0.94) ** 2 || r2 < (coreClearance * 0.82) ** 2) continue;
+      const dCore = r2 + softCoreScaled2;
+      let fx = (-coreG * sx) / (dCore * Math.sqrt(dCore)) - (haloG * sx) / (r2 + haloRsScaled2);
+      let fy = (-coreG * sy) / (dCore * Math.sqrt(dCore)) - (haloG * sy) / (r2 + haloRsScaled2);
       if (gNbody > 0.001) {
         for (let i = 0; i < n; i += 2) {
           const dx = px[i] - sx;

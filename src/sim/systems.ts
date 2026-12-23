@@ -27,100 +27,100 @@ export const SPECTRAL_META: Record<
   }
 > = {
   O: {
-    color: '#9bb8ff',
-    glow: '#5b8cff',
+    color: '#dce8ff',
+    glow: '#9dbaf2',
     label: 'Class O Blue Supergiant',
-    radius: 4.8,
+    radius: 4.4,
     habBonus: -22,
     luminositySolar: 1200,
     tempK: 34000,
     uvStrip: 0.78,
   },
   B: {
-    color: '#b4ccff',
-    glow: '#7aa2ff',
+    color: '#e5eeff',
+    glow: '#b1c9f2',
     label: 'Class B Blue-White',
-    radius: 4.2,
+    radius: 3.9,
     habBonus: -12,
     luminositySolar: 180,
     tempK: 18000,
     uvStrip: 0.55,
   },
   A: {
-    color: '#e2ecff',
-    glow: '#b8d0ff',
+    color: '#f2f6ff',
+    glow: '#ccd9f2',
     label: 'Class A White Star',
-    radius: 3.7,
+    radius: 3.4,
     habBonus: 0,
     luminositySolar: 18,
     tempK: 8500,
     uvStrip: 0.28,
   },
   F: {
-    color: '#fff6d6',
-    glow: '#ffe599',
+    color: '#faf7ef',
+    glow: '#e8dec5',
     label: 'Class F Yellow-White',
-    radius: 3.4,
+    radius: 3.1,
     habBonus: 10,
     luminositySolar: 3.2,
     tempK: 6600,
     uvStrip: 0.14,
   },
   G: {
-    color: '#ffe58f',
-    glow: '#ffc53d',
+    color: '#f9f1da',
+    glow: '#e4cea0',
     label: 'Class G Yellow Dwarf',
-    radius: 3.2,
+    radius: 2.9,
     habBonus: 16,
     luminositySolar: 1.0,
     tempK: 5780,
     uvStrip: 0.08,
   },
   K: {
-    color: '#ffb870',
-    glow: '#ff8c38',
+    color: '#f5e0c8',
+    glow: '#d8b08a',
     label: 'Class K Orange Dwarf',
-    radius: 2.9,
+    radius: 2.6,
     habBonus: 12,
     luminositySolar: 0.34,
     tempK: 4500,
     uvStrip: 0.06,
   },
   M: {
-    color: '#ff7860',
-    glow: '#e6392e',
+    color: '#ecc9be',
+    glow: '#c98d7e',
     label: 'Class M Red Dwarf',
-    radius: 2.4,
+    radius: 2.2,
     habBonus: 2,
     luminositySolar: 0.055,
     tempK: 3200,
     uvStrip: 0.24, // M-dwarf flares
   },
   BlackHole: {
-    color: '#c084fc',
-    glow: '#9333ea',
+    color: '#bca8d9',
+    glow: '#816aa8',
     label: 'Singularity / Black Hole',
-    radius: 4.5,
+    radius: 4.1,
     habBonus: -55,
     luminositySolar: 0.002,
     tempK: 0,
     uvStrip: 0.95,
   },
   Neutron: {
-    color: '#67e8f9',
-    glow: '#06b6d4',
+    color: '#cde9f0',
+    glow: '#84bcc9',
     label: 'Neutron Star / Pulsar',
-    radius: 3.6,
+    radius: 3.3,
     habBonus: -48,
     luminositySolar: 0.015,
     tempK: 600000,
     uvStrip: 0.92,
   },
   WhiteDwarf: {
-    color: '#f1f5f9',
-    glow: '#94a3b8',
+    color: '#eef2f7',
+    glow: '#a8b6c8',
     label: 'White Dwarf Remnant',
-    radius: 2.3,
+    radius: 2.1,
     habBonus: -18,
     luminositySolar: 0.012,
     tempK: 11000,
@@ -569,15 +569,15 @@ export function generateSystemsAndLanes(
 
   // Generate scenic Nebulae centered near random star clusters
   const nebulae: Nebula[] = [];
-  const nebulaCount = rng.int(10, 16);
+  const nebulaCount = rng.int(11, 17);
   for (let i = 0; i < nebulaCount; i++) {
     const anchor = rng.pick(systems);
     nebulae.push({
       id: `neb-${i}`,
       name: generateNebulaName(rng),
-      x: anchor.x + rng.range(-90, 90),
-      y: anchor.y + rng.range(-90, 90),
-      radius: rng.range(110, 260),
+      x: anchor.x + rng.range(-135, 135),
+      y: anchor.y + rng.range(-135, 135),
+      radius: rng.range(175, 390),
       color: rng.pick(NEBULA_PALETTE),
       opacity: rng.range(0.1, 0.22),
     });
@@ -647,7 +647,7 @@ function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
       const d2 = (si.x - systems[j].x) ** 2 + (si.y - systems[j].y) ** 2;
-      if (d2 > 260 * 260) continue;
+      if (d2 > 395 * 395) continue;
       if (nearest.length < 3) {
         nearest.push({ idx: j, d2 });
         nearest.sort((a, b) => a.d2 - b.d2);
@@ -657,7 +657,7 @@ function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
       }
     }
     for (const nb of nearest) {
-      if (nb.d2 < 145 * 145 && rng.chance(0.42)) {
+      if (nb.d2 < 225 * 225 && rng.chance(0.42)) {
         addLane(i, nb.idx);
       }
     }
