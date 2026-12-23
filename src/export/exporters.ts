@@ -9,6 +9,7 @@ import { SvgCanvas } from '../render/svgCanvas';
 import { buildLens, isLens } from '../render/lenses';
 import { MARKER_ICONS, markerSVG } from '../render/markers';
 import { isLight, resolveStyle } from '../render/mapStyle';
+import { galaxyInYear } from '../sim/administration';
 import { getSnapshotForYear } from '../sim/generator';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
@@ -130,10 +131,11 @@ export function buildGalaxySVG(
   mapMode: MapMode | 'custom' = 'political'
 ): string {
   const look = resolveStyle(galaxy.style);
-  const lens = isLens(mapMode) ? buildLens(galaxy, mapMode, isLight(look)) : null;
   const pad = 120;
   const r = galaxy.radius + pad;
   const snap = getSnapshotForYear(galaxy, displayYear);
+  const past = mapMode === 'divisions' && snap && displayYear < galaxy.currentYear;
+  const lens = isLens(mapMode) ? buildLens(past ? galaxyInYear(galaxy, snap.year, snap) : galaxy, mapMode, isLight(look)) : null;
   const isLive = displayYear >= galaxy.currentYear;
   const empireMap = new Map(galaxy.empires.map((e) => [e.id, e]));
   const systemMap = new Map(galaxy.systems.map((s) => [s.id, s]));
@@ -256,7 +258,8 @@ export function buildGalaxySVG(
     }
     lines.push('</g>');
     lines.push('<g id="legend">');
-    lens.legend.forEach((l, i) => {
+    // Divisions are named on the map, and there are too many of them to list
+    (mapMode === 'divisions' ? [] : lens.legend).forEach((l, i) => {
       const y = r - 40 - (lens.legend.length - i) * 46;
       lines.push(
         `  <rect x="${-r + 40}" y="${y - 24}" width="30" height="30" rx="5" fill="${l.color}" />`,

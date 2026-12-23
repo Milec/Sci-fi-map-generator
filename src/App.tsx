@@ -1120,6 +1120,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               }
               onChangeEmpireColor={handleChangeEmpireColor}
               onRerollEmblem={handleRerollEmpireEmblem}
+              edit={edit}
               onClose={() => setShowNations(false)}
             />
           )}

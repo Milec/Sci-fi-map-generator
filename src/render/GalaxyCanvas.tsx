@@ -12,6 +12,7 @@ import { layoutLabels, type LabelInput } from './labelLayout';
 import { tierIn } from '../sim/roads';
 import { drawRegionBase, drawRegionTop } from './drawRegions';
 import { BANDS, buildRegions, gridRef } from './regions';
+import { galaxyInYear } from '../sim/administration';
 import { buildLens, isLens, lensReadout, LENSES } from './lenses';
 import { drawMarker, MARKER_ICONS } from './markers';
 import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
@@ -118,6 +119,7 @@ const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
 const VIEWS: { id: MapMode; label: string; title: string }[] = [
   { id: 'political', label: 'Political', title: 'Nations and their borders' },
   { id: 'unions', label: 'Unions', title: 'Federations, overlords, and their subjects' },
+  { id: 'divisions', label: 'Divisions', title: 'How each nation divides its territory' },
   { id: 'hierarchy', label: 'Hierarchy', title: 'Quadrants, sectors, and sub-sectors' },
   { id: 'regions', label: 'Regions', title: 'Regions and main trade routes, drawn like an atlas' },
   { id: 'space', label: 'Space', title: 'Stars, dust, and nebulae' },
@@ -488,7 +490,21 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     }, [isAtlas]);
     const style = useMemo(() => resolveStyle(galaxy.style), [galaxy.style]);
     const onLight = isLight(style);
-    const lensMap = useMemo(() => (lens ? buildLens(galaxy, lens, onLight) : null), [galaxy, lens, onLight]);
+    // Divisions follow the borders of the year on show; the other views only know the present
+    const pastEpoch = lens === 'divisions' && !isLatest ? epoch : null;
+    const lensGalaxy = useMemo(() => (pastEpoch ? galaxyInYear(galaxy, pastEpoch.year, pastEpoch) : galaxy), [galaxy, pastEpoch]);
+    const lensMap = useMemo(() => (lens ? buildLens(lensGalaxy, lens, onLight) : null), [lensGalaxy, lens, onLight]);
+
+    // Listing every division of every nation would fill the screen, so only the selected nation's are shown
+    const divided =
+      lens === 'divisions' && selection
+        ? galaxy.empires.find(
+            (e) => e.id === (selection.type === 'empire' ? selection.id : selection.type === 'system' ? lensGalaxy.systems.find((s) => s.id === selection.id)?.empireId : null)
+          )
+        : undefined;
+    const legendRows = (lensMap?.legend ?? []).filter(
+      (l) => lens !== 'divisions' || (divided && (l.key === divided.id || l.key.startsWith(`${divided.id}/`)))
+    );
 
     // Rich multi-layer parallax skybox (deep cosmic dust, tinted stars, beacon glints, distant galaxies)
     const skyboxRef = useRef<{
@@ -1745,12 +1761,29 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
         }
 
+        if (lensMap?.inner && normZoom >= 0.8) {
+          ctx.save();
+          ctx.strokeStyle = fade(look.labelColor, Math.min(0.34, (normZoom - 0.8) * 0.5 + 0.1));
+          ctx.lineWidth = 0.7;
+          for (const b of lensMap.inner) {
+            traceProjectedLoops(b.loops.filter((l) => l.length >= 3).map((l) => l.map((p) => proj(p.x, p.y, 0))));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         // In Unions mode, draw subtle dashed internal borders so member states & vassals remain discernible inside blocs
         if ((isUnionsMode || lensMap) && empireBorders.length > 0) {
           ctx.save();
           ctx.setLineDash([4, 5]);
           ctx.strokeStyle = fade(look.labelColor, lensMap ? 0.5 : 0.22);
           ctx.lineWidth = 0.85;
+          if (lens === 'divisions') {
+            // The border of the nation has to outrank the lines inside it
+            ctx.setLineDash([]);
+            ctx.strokeStyle = fade(look.labelColor, 0.75);
+            ctx.lineWidth = 1.5 * look.border;
+          }
           for (const mb of empireBorders) {
             for (const loop of mb.loops) {
               if (loop.length < 3) continue;
@@ -2884,7 +2917,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : holderNames.length === 1
               ? `Controlled by ${holderNames[0]}`
               : 'Unclaimed Frontier',
-          detail: lens && lensMap ? lensReadout(galaxy, lens, lensMap, sys) : regionMap ? `${regionMap.bandOf.has(sys.id) ? BANDS[regionMap.bandOf.get(sys.id)!].label : 'Beyond the rim'}, square ${gridRef(galaxy, sys)}` : undefined,
+          detail: lens && lensMap ? lensReadout(lensGalaxy, lens, lensMap, lensGalaxy === galaxy ? sys : lensGalaxy.systems.find((s) => s.id === sys.id) ?? sys) : regionMap ? `${regionMap.bandOf.has(sys.id) ? BANDS[regionMap.bandOf.get(sys.id)!].label : 'Beyond the rim'}, square ${gridRef(galaxy, sys)}` : undefined,
           hint: 'Double-click to open the system',
         });
         return;
@@ -3301,9 +3334,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               </button>
             ))}
             <select
-              className={`select hud-select hide-mobile ${lens ? 'is-on' : ''}`}
+              className={`select hud-select hide-mobile ${lens && lens !== 'divisions' ? 'is-on' : ''}`}
               aria-label="Color the map by"
-              value={lens ?? ''}
+              value={lens && lens !== 'divisions' ? lens : ''}
               onChange={(e) => onSelectMapMode((e.target.value || 'political') as MapMode)}
             >
               <option value="">Color by…</option>
@@ -3520,10 +3553,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
         {lens && lensMap && formationFrameIndex === null && (
           <div className={`lens-legend ${showKey ? '' : 'hide-mobile'}`}>
-            <strong>{LENSES.find((l) => l.id === lens)!.describes}</strong>
+            <strong>{divided ? `Divisions of ${divided.name}` : lens === 'divisions' ? 'Largest divisions of each nation' : LENSES.find((l) => l.id === lens)!.describes}</strong>
+            {lens === 'divisions' && !divided && <span className="life-dim">Select a nation to list its divisions. Zoom in to see the smaller ones.</span>}
             {lensMap.legend.length === 0 && <span className="life-dim">Nothing to show in this galaxy yet.</span>}
             <ul>
-              {lensMap.legend.map((l) => (
+              {legendRows.map((l) => (
                 <li key={l.key}>
                   <span className="color-dot" style={{ background: l.color }} />
                   <span>{l.label}</span>
@@ -3532,7 +3566,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ))}
             </ul>
             <span className="life-dim">
-              Star systems in each group{displayYear < galaxy.currentYear ? `. Shows Year ${galaxy.currentYear}, not the replay` : ''}
+              {legendRows.length > 0 ? 'Star systems in each group' : 'Hover over a star to see who runs it'}{lens !== 'divisions' && displayYear < galaxy.currentYear ? `. Shows Year ${galaxy.currentYear}, not the replay` : ''}
             </span>
           </div>
         )}

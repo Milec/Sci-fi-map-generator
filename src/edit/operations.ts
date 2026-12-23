@@ -442,6 +442,14 @@ export function patchNation(g: GalaxyData, id: string, patch: Partial<Empire>): 
   return { ...g, empires: g.empires.map((e) => (e.id === id ? { ...e, ...patch } : e)) };
 }
 
+/** Names a division, its officeholder, or both. An empty name brings back the generated one. */
+export function nameOffice(g: GalaxyData, id: string, patch: { name?: string; holder?: string }): GalaxyData {
+  const next = { ...g.offices?.[id], ...patch };
+  const kept = Object.fromEntries(Object.entries(next).filter(([, v]) => v?.trim()));
+  const { [id]: _old, ...others } = g.offices ?? {};
+  return { ...g, offices: Object.keys(kept).length > 0 ? { ...others, [id]: kept } : others };
+}
+
 /** Removes a nation from the present and the past. Its worlds become unclaimed. */
 export function deleteNation(g: GalaxyData, id: string): GalaxyData {
   const nation = g.empires.find((e) => e.id === id);

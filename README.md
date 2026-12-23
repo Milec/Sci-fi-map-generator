@@ -33,6 +33,10 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
   - **Number of Nations** sets how many nations are alive when generation ends, up to 30 (one per five systems at most); left on Automatic, history decides.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
+- **Administration (`src/sim/administration.ts`)**
+  - Each of the 18 governments divides its territory by its own rule: sectors and sub-sectors, equal populations, fleet bases, holy sites, trade junctions, bands or rays around the capital, branches of the lane network, species, or industries.
+  - Every division, system, and world has an officeholder. An empire has dukes, counts, barons, and governors; a junta has marshals and colonels; a machine mind has numbered clusters. Small nations skip the upper posts.
+  - The **Divisions** map view, the nation and system panels, the tables, and printed sheets show them. They follow the borders as they stand; only names typed by the user are stored.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
   - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:
     - **Democratic**: `Constitutional Republic`, `Workers Union`, `Elite Democracy`

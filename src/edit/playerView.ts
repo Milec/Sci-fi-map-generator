@@ -49,5 +49,6 @@ export function playerView(g: GalaxyData): GalaxyData {
     }
     return value;
   };
-  return clean(open);
+  const offices = open.offices && Object.fromEntries(Object.entries(open.offices).filter(([k]) => !ids.has(k.split('/')[2])));
+  return clean({ ...open, offices });
 }

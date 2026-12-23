@@ -39,6 +39,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { AdministrationPanel, ChainOfCommand } from './AdministrationPanel';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -666,6 +667,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             onAddMarker={onAddMarker}
             onDelete={(s) => onDeleteItem({ type: 'system', id: s.id })}
           />
+
+          <ChainOfCommand galaxy={galaxy} system={sys} onGoTo={(id) => onSelect({ type: 'system', id })} />
 
           <div className="section-card">
             <div className="section-title">Galactic Coordinates (5-Tier)</div>
@@ -1366,7 +1369,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
                 <div>{govDef.description}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                  Internal Structure: <span style={{ color: '#93c5fd' }}>{govDef.internalDivisionStyle}</span>
+                  Divided into: <span style={{ color: '#93c5fd' }}>{govDef.internalDivisionStyle}</span>
                 </div>
               </div>
             )}
@@ -1407,6 +1410,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
+          {!isFallen && (
+            <AdministrationPanel key={emp.id} galaxy={galaxy} empire={emp} edit={edit} onGoTo={(id) => onSelect({ type: 'system', id })} />
+          )}
 
           {/* National Budget, Real Upkeep & Naval Capacity */}
           {emp.economy && (() => {

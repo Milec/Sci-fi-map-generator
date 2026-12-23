@@ -2194,3 +2194,112 @@ button.chip.is-on {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Administration of a nation */
+.office-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.office-ladder li:not(:last-child)::after {
+  content: '›';
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.office-ladder li.is-unused {
+  opacity: 0.5;
+}
+
+.office-list {
+  list-style: none;
+  padding-left: 12px;
+  margin-left: 8px;
+  border-left: 1px dashed rgba(110, 148, 224, 0.22);
+}
+
+.office-list.is-top {
+  padding-left: 0;
+  margin-left: 0;
+  border-left: none;
+}
+
+.office-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 0;
+}
+
+.office-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 3px 0;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.office-open:disabled {
+  cursor: default;
+}
+
+.office-open svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.office-open > span > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.office-open .life-dim {
+  font-size: 11px;
+}
+
+.office-holder {
+  color: var(--text-secondary);
+}
+
+.office-holder svg {
+  display: inline;
+  vertical-align: -1px;
+}
+
+.office-names {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 0 8px 18px;
+}
+
+.command-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.command-chain .office-holder {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .office-row .btn-icon {
+    width: 34px;
+    height: 34px;
+  }
+}

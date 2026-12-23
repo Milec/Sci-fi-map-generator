@@ -31,6 +31,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { AdministrationPanel } from './AdministrationPanel';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -91,6 +92,7 @@ interface NationsDrawerProps {
   onRenameEmpire: (empireId: string, name: string) => void;
   onChangeEmpireColor: (empireId: string, color: string) => void;
   onRerollEmblem: (empireId: string) => void;
+  edit: (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
   onClose: () => void;
 }
 
@@ -123,6 +125,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   onRenameEmpire,
   onChangeEmpireColor,
   onRerollEmblem,
+  edit,
   onClose,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Living' | 'Fallen'>('All');
@@ -565,7 +568,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     {activeGovDef.description}
                   </span>
                   <span style={{ fontSize: 11, color: '#93c5fd', whiteSpace: 'nowrap' }}>
-                    Divisions: {activeGovDef.internalDivisionStyle}
+                    {activeGovDef.internalDivisionStyle}
                   </span>
                 </div>
               )}
@@ -621,6 +624,20 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 empire={activeNation.empire}
                 displayYear={displayYear}
               />
+
+              {!fallenRecord && (
+                <AdministrationPanel
+                  key={`admin-${activeNation.empire.id}`}
+                  galaxy={galaxy}
+                  empire={activeNation.empire}
+                  displayYear={displayYear}
+                  edit={edit}
+                  onGoTo={(sid) => {
+                    onFocusSystem(sid);
+                    onClose();
+                  }}
+                />
+              )}
 
               {/* Capital Quick Actions */}
               {activeNation.empire.capitalSystemId && (

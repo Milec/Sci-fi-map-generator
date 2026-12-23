@@ -1027,6 +1027,8 @@ export interface GalaxyData {
   playerCopy?: boolean;
   style?: MapStyleSettings;
   markers?: MapMarker[];
+  /** Names the user gave to divisions of nations and to those who run them, by office */
+  offices?: Record<string, { name?: string; holder?: string }>;
   travel?: TravelSettings;
   currentYear: number;
   cores: GalacticCore[];
@@ -1101,7 +1103,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

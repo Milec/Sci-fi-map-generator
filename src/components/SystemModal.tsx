@@ -12,6 +12,7 @@ import {
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel } from '../sim/narrative';
+import { holderText, localOffice } from '../sim/administration';
 import { PopulationPanel } from './PopulationPanel';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
@@ -302,6 +303,15 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {selectedPlanetEmp && !selectedPlanetEmp.crisisId && (() => {
+                    const o = localOffice(galaxy, selectedPlanetEmp, sys, selectedPlanet);
+                    return (
+                      <div style={{ fontSize: 12 }} title={o.duty}>
+                        <span className="life-dim">Run by</span> {holderText(o.holder)}
+                      </div>
+                    );
+                  })()}
 
                   <div className="stat-grid">
                     <div className="stat-box">

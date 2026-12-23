@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
+import { chainOfCommand, holderText } from '../sim/administration';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { DEFAULT_TRAVEL, formatDays } from '../sim/routing';
@@ -26,6 +27,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
   const travel = galaxy.travel ?? DEFAULT_TRAVEL;
   const name = (id: string | null) => galaxy.empires.find((e) => e.id === id)?.name;
   const owners = getSystemEmpires(sys).map(name).filter(Boolean).join(', ') || 'Unclaimed';
+  const command = sys.empireId ? chainOfCommand(galaxy, sys.empireId, sys) : [];
   const regions = [
     galaxy.sectors.find((r) => r.id === sys.sectorId)?.name,
     galaxy.superSectors.find((r) => r.id === sys.superSectorId)?.name,
@@ -79,6 +81,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
               <strong>{owners}</strong>
               {sys.isCapital ? ' (capital)' : ''} · Year {galaxy.currentYear}
             </p>
+            {command.length > 0 && <p>{command.map((c) => `${c.place}: ${holderText(c.holder)}`).join(' · ')}</p>}
             {neighbours.length > 0 && (
               <>
                 <h2>Hyperlanes</h2>
