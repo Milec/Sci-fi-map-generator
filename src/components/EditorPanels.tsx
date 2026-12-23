@@ -1,0 +1,391 @@
+import React, { useState } from 'react';
+import { Lock, MapPin, Paintbrush, Shuffle, Trash2, Type } from 'lucide-react';
+import { parseNameList, type NameOptions } from '../edit/names';
+import {
+  addPlanet, changeStar, deletePlanet, isProtected, newId, patchMarker, patchNation, patchSystem, updatePlanet, WORLD_PROFILES,
+} from '../edit/operations';
+import { MARKER_ICONS } from '../render/markers';
+import { biomeLabel } from '../sim/narrative';
+import { getSystemEmpires } from '../sim/ownership';
+import { ALL_GOVERNMENT_SUBTYPES, GOVERNMENT_CATALOG } from '../sim/politics';
+import { SPECTRAL_META } from '../sim/systems';
+import type {
+  Empire, Ethic, GalaxyData, GovernmentSubType, MapMarker, MarkerIcon, Planet, PlanetBiome, SelectionTarget, SpectralClass, StarSystem,
+} from '../types/galaxy';
+
+/** Applies a change to the galaxy as one undo step. Edits that share a key merge while typing. */
+export type Edit = (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
+
+const Toggle: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }> = ({
+  label, hint, checked, onChange,
+}) => (
+  <label className="toggle-row" title={hint}>
+    <span>{label}</span>
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+  </label>
+);
+
+const MarkerGlyph: React.FC<{ icon: MarkerIcon; color?: string; size?: number }> = ({ icon, color, size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={MARKER_ICONS[icon].path} />
+  </svg>
+);
+
+export const SystemEditCard: React.FC<{
+  galaxy: GalaxyData;
+  system: StarSystem;
+  edit: Edit;
+  onAddMarker: (system: StarSystem) => void;
+  onDelete: (system: StarSystem) => void;
+}> = ({ galaxy, system, edit, onAddMarker, onDelete }) => {
+  const owner = galaxy.empires.find((e) => e.id === system.empireId);
+  const guarded = isProtected(galaxy, system);
+  return (
+    <div className="section-card">
+      <div className="section-title">Edit star</div>
+      <label className="style-row">
+        <span>Star type</span>
+        <select
+          className="select"
+          value={system.spectralClass}
+          onChange={(e) => edit('Change star type', (g) => changeStar(g, system.id, e.target.value as SpectralClass))}
+        >
+          {Object.entries(SPECTRAL_META).map(([id, m]) => (
+            <option key={id} value={id}>{m.label}</option>
+          ))}
+        </select>
+      </label>
+      <Toggle
+        label="Lock"
+        hint="Locked stars keep their name, worlds, and owner when you paint, delete, or regenerate"
+        checked={!!system.locked}
+        onChange={(locked) => edit(locked ? 'Lock star' : 'Unlock star', (g) => patchSystem(g, system.id, { locked }))}
+      />
+      <Toggle
+        label="Secret (hidden from players)"
+        checked={!!system.secret}
+        onChange={(secret) => edit('Change secrecy', (g) => patchSystem(g, system.id, { secret }))}
+      />
+      <div className="button-grid">
+        <button className="btn btn-sm" onClick={() => onAddMarker(system)}>
+          <MapPin size={12} /> Add marker
+        </button>
+        {owner && !system.isCapital && getSystemEmpires(system).includes(owner.id) && (
+          <button
+            className="btn btn-sm"
+            onClick={() =>
+              edit('Move capital', (g) =>
+                patchNation(
+                  { ...g, systems: g.systems.map((s) => (s.id === system.id ? { ...s, isCapital: true } : s.id === owner.capitalSystemId ? { ...s, isCapital: false } : s)) },
+                  owner.id,
+                  { capitalSystemId: system.id }
+                )
+              )
+            }
+          >
+            Make capital
+          </button>
+        )}
+        <button
+          className="btn btn-sm btn-danger"
+          disabled={guarded}
+          title={guarded ? 'This star or its nation is locked' : 'Undo brings it back'}
+          onClick={() => onDelete(system)}
+        >
+          <Trash2 size={12} /> Delete star
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const ETHICS: Ethic[] = ['Militarist', 'Pacifist', 'Materialist', 'Spiritualist', 'Egalitarian', 'Authoritarian', 'Xenophile', 'Xenophobe'];
+const OPPOSITE = (e: Ethic) => ETHICS[ETHICS.indexOf(e) ^ 1];
+
+export const NationEditCard: React.FC<{
+  galaxy: GalaxyData;
+  empire: Empire;
+  edit: Edit;
+  onPaint: (id: string) => void;
+  onDelete: (empire: Empire) => void;
+}> = ({ galaxy, empire, edit, onPaint, onDelete }) => (
+  <div className="section-card">
+    <div className="section-title">Edit nation</div>
+    <label className="style-row">
+      <span>Government</span>
+      <select
+        className="select"
+        value={empire.governmentSubType ?? ''}
+        onChange={(e) => {
+          const sub = e.target.value as GovernmentSubType;
+          edit('Change government', (g) =>
+            patchNation(g, empire.id, { governmentSubType: sub, government: sub, authority: GOVERNMENT_CATALOG[sub].authority })
+          );
+        }}
+      >
+        {!empire.governmentSubType && <option value="">{empire.government}</option>}
+        {ALL_GOVERNMENT_SUBTYPES.map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+    </label>
+    <label className="style-row">
+      <span>Species</span>
+      <select
+        className="select"
+        value={empire.speciesId}
+        onChange={(e) => edit('Change species', (g) => patchNation(g, empire.id, { speciesId: e.target.value }))}
+      >
+        {galaxy.species.map((s) => (
+          <option key={s.id} value={s.id}>{s.name}</option>
+        ))}
+      </select>
+    </label>
+    <fieldset className="chip-picker">
+      <legend>Ethics</legend>
+      {ETHICS.map((e) => {
+        const on = empire.ethics.includes(e);
+        return (
+          <button
+            key={e}
+            className={`chip ${on ? 'is-on' : ''}`}
+            aria-pressed={on}
+            onClick={() =>
+              edit('Change ethics', (g) =>
+                patchNation(g, empire.id, {
+                  ethics: on ? empire.ethics.filter((x) => x !== e) : [...empire.ethics.filter((x) => x !== OPPOSITE(e)), e],
+                })
+              )
+            }
+          >
+            {e}
+          </button>
+        );
+      })}
+    </fieldset>
+    <Toggle
+      label="Lock"
+      hint="Locked nations keep their land, people, and past when you paint, delete, or regenerate"
+      checked={!!empire.locked}
+      onChange={(locked) => edit(locked ? 'Lock nation' : 'Unlock nation', (g) => patchNation(g, empire.id, { locked }))}
+    />
+    <div className="button-grid">
+      <button className="btn btn-sm" onClick={() => onPaint(empire.id)}>
+        <Paintbrush size={12} /> Paint territory
+      </button>
+      <button
+        className="btn btn-sm btn-danger"
+        disabled={empire.locked}
+        title={empire.locked ? 'Unlock this nation first' : 'Undo brings it back'}
+        onClick={() => onDelete(empire)}
+      >
+        <Trash2 size={12} /> Delete nation
+      </button>
+    </div>
+  </div>
+);
+
+export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | undefined; edit: Edit; onSelectPlanet: (id: string) => void }> = ({
+  system, planet, edit, onSelectPlanet,
+}) => {
+  const [kind, setKind] = useState<PlanetBiome>('Continental');
+  const biomes = (Object.keys(WORLD_PROFILES) as PlanetBiome[]).map((b) => (
+    <option key={b} value={b}>{biomeLabel(b)}</option>
+  ));
+  const change = (patch: Parameters<typeof updatePlanet>[3], key?: string) =>
+    planet && edit('Edit world', (g) => updatePlanet(g, system.id, planet.id, patch), key && `${key}-${planet.id}`);
+  return (
+    <div className="section-card">
+      <div className="section-title">Edit worlds</div>
+      {planet && (
+        <>
+          <label className="style-row">
+            <span>Type</span>
+            <select className="select" aria-label="World type" value={planet.biome} onChange={(e) => change({ biome: e.target.value as PlanetBiome })}>
+              {biomes}
+            </select>
+          </label>
+          <label className="style-row">
+            <span>Size</span>
+            <input className="range-slider" type="range" min={6} max={36} value={planet.size} onChange={(e) => change({ size: Number(e.target.value) }, 'size')} />
+          </label>
+          <label className="style-row">
+            <span>People (billions)</span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step={0.1}
+              value={planet.populationBillions}
+              onChange={(e) => change({ populationBillions: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) }, 'pop')}
+            />
+          </label>
+          <Toggle label="Rings" checked={planet.hasRings} onChange={(hasRings) => change({ hasRings })} />
+          <label className="style-row">
+            <span>Anomaly</span>
+            <input className="input" value={planet.anomaly ?? ''} onChange={(e) => change({ anomaly: e.target.value || undefined }, 'anomaly')} />
+          </label>
+          <button className="btn btn-sm btn-danger" disabled={system.locked} onClick={() => edit('Delete world', (g) => deletePlanet(g, system.id, planet.id))}>
+            <Trash2 size={12} /> Delete {planet.name}
+          </button>
+        </>
+      )}
+      <div className="inline-form">
+        <select className="select" aria-label="Type of new world" value={kind} onChange={(e) => setKind(e.target.value as PlanetBiome)}>
+          {biomes}
+        </select>
+        <button
+          className="btn btn-sm"
+          onClick={() => {
+            const id = newId('world');
+            edit('Add world', (g) => addPlanet(g, system.id, id, kind));
+            onSelectPlanet(id);
+          }}
+        >
+          Add world
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const MarkerInspector: React.FC<{
+  galaxy: GalaxyData;
+  marker: MapMarker;
+  edit: Edit;
+  onSelect: (t: SelectionTarget) => void;
+  onDelete: (id: string) => void;
+}> = ({ galaxy, marker, edit, onSelect, onDelete }) => {
+  const at = galaxy.systems.find((s) => s.id === marker.systemId);
+  const patch = (p: Partial<MapMarker>, key?: string) =>
+    edit('Edit marker', (g) => patchMarker(g, marker.id, p), key && `${key}-${marker.id}`);
+  return (
+    <div className="section-card">
+      <div className="section-title">Marker</div>
+      <input className="input" aria-label="Marker name" value={marker.name} onChange={(e) => patch({ name: e.target.value }, 'name')} />
+      <div className="icon-picker" role="group" aria-label="Icon">
+        {(Object.keys(MARKER_ICONS) as MarkerIcon[]).map((icon) => (
+          <button
+            key={icon}
+            className={`btn btn-icon ${marker.icon === icon ? 'btn-active' : ''}`}
+            aria-label={MARKER_ICONS[icon].label}
+            title={MARKER_ICONS[icon].label}
+            aria-pressed={marker.icon === icon}
+            onClick={() => patch({ icon, color: marker.color === MARKER_ICONS[marker.icon].color ? MARKER_ICONS[icon].color : marker.color })}
+          >
+            <MarkerGlyph icon={icon} />
+          </button>
+        ))}
+      </div>
+      <label className="style-row">
+        <span>Color</span>
+        <input type="color" value={marker.color} onChange={(e) => patch({ color: e.target.value }, 'color')} />
+      </label>
+      <Toggle label="Secret (hidden from players)" checked={!!marker.secret} onChange={(secret) => patch({ secret })} />
+      <textarea
+        className="textarea"
+        rows={6}
+        aria-label="Marker notes"
+        placeholder="What is here?"
+        value={marker.notes}
+        onChange={(e) => patch({ notes: e.target.value }, 'notes')}
+      />
+      <div className="button-grid">
+        {at && (
+          <button className="btn btn-sm" onClick={() => onSelect({ type: 'system', id: at.id })}>
+            Go to {at.name}
+          </button>
+        )}
+        <button className="btn btn-sm btn-danger" onClick={() => onDelete(marker.id)}>
+          <Trash2 size={12} /> Delete marker
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const MarkerList: React.FC<{ markers: MapMarker[]; onSelect: (t: SelectionTarget) => void }> = ({ markers, onSelect }) => (
+  <div className="section-card">
+    <div className="section-title">Markers ({markers.length})</div>
+    {markers.length === 0 && <p className="life-dim">Pick the marker tool, then click a star or an empty spot.</p>}
+    {markers.map((m) => (
+      <button key={m.id} className="btn btn-sm row-button" onClick={() => onSelect({ type: 'marker', id: m.id })}>
+        <MarkerGlyph icon={m.icon} color={m.color} size={14} />
+        <span>{m.name || MARKER_ICONS[m.icon].label}</span>
+        {m.secret && <span className="life-dim">secret</span>}
+      </button>
+    ))}
+  </div>
+);
+
+export type Remake = 'history' | 'worlds';
+
+export const RegenerateCard: React.FC<{ galaxy: GalaxyData; onRegenerate: (what: Remake) => void }> = ({ galaxy, onRegenerate }) => {
+  const stars = galaxy.systems.filter((s) => s.locked).length;
+  const nations = galaxy.empires.filter((e) => e.locked).length;
+  return (
+    <div className="section-card">
+      <div className="section-title">
+        <span>Regenerate the rest</span>
+        <Lock size={12} />
+      </div>
+      <p className="life-dim">
+        Star positions, lanes, markers, and notes on stars always stay. Locked now: {stars} {stars === 1 ? 'star' : 'stars'} and {nations}{' '}
+        {nations === 1 ? 'nation' : 'nations'}.
+      </p>
+      <button className="btn" onClick={() => onRegenerate('history')}>
+        <Shuffle size={13} /> New nations and history
+      </button>
+      <button className="btn" onClick={() => onRegenerate('worlds')}>
+        <Shuffle size={13} /> New worlds, nations, and history
+      </button>
+    </div>
+  );
+};
+
+export const NamesCard: React.FC<{ onRename: (options: Omit<NameOptions, 'seed'>) => void }> = ({ onRename }) => {
+  const [text, setText] = useState('');
+  const [invent, setInvent] = useState(true);
+  const list = parseNameList(text);
+  return (
+    <div className="section-card">
+      <div className="section-title">
+        <span>Star names</span>
+        <Type size={12} />
+      </div>
+      <button className="btn" onClick={() => onRename({})}>
+        <Shuffle size={13} /> New random names
+      </button>
+      <details>
+        <summary>Use my own names</summary>
+        <div className="style-custom">
+          <textarea
+            className="textarea"
+            rows={5}
+            aria-label="Your names"
+            placeholder={'One name per line, or separated by commas'}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <label className="btn btn-sm file-button">
+            Load a text file
+            <input
+              type="file"
+              accept=".txt,.csv,text/plain"
+              onChange={(e) => {
+                void e.target.files?.[0]?.text().then(setText);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <Toggle label="Make up similar names for the rest" checked={invent} onChange={setInvent} />
+          <button className="btn btn-primary" disabled={list.length < (invent ? 5 : 1)} onClick={() => onRename({ list, invent })}>
+            Rename stars with {list.length} {list.length === 1 ? 'name' : 'names'}
+          </button>
+          {invent && list.length < 5 && <p className="life-dim">Making up similar names needs at least 5 examples.</p>}
+        </div>
+      </details>
+      <p className="life-dim">Capitals and storied places get your names first. The chronicle is updated to match, and locked stars keep their names.</p>
+    </div>
+  );
+};

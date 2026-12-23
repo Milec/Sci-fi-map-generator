@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
 import {
@@ -15,6 +16,7 @@ import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 
 interface SystemModalProps {
+  edit: Edit;
   galaxy: GalaxyData;
   systemId: string;
   showNationHalos: boolean;
@@ -33,6 +35,7 @@ interface SystemModalProps {
 }
 
 export const SystemModal: React.FC<SystemModalProps> = ({
+  edit,
   galaxy,
   systemId,
   showNationHalos,
@@ -545,6 +548,8 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </div>
               </>
             )}
+
+            <WorldEditCard system={sys} planet={selectedPlanet} edit={edit} onSelectPlanet={setSelectedPlanetId} />
 
             <div className="section-card">
               <div className="section-title">

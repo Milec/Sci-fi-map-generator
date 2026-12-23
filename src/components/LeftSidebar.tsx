@@ -7,6 +7,11 @@ import {
   GitBranch,
   Info,
   Layers,
+  MapPin,
+  Move,
+  Route,
+  Star,
+  Trash2,
   MousePointer2,
   Paintbrush,
   Plus,
@@ -17,6 +22,8 @@ import { partitionEmpires } from '../sim/chronicle';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import { StylePanel } from './StylePanel';
+import { MarkerList, NamesCard, RegenerateCard, type Remake } from './EditorPanels';
+import type { NameOptions } from '../edit/names';
 import type {
   EditorTool,
   GalaxyConfig,
@@ -40,11 +47,26 @@ interface LeftSidebarProps {
   onStyleChange: (style: MapStyleSettings) => void;
   onSelectTool: (tool: EditorTool) => void;
   onSelectPaintEmpire: (empireId: string | null) => void;
+  brushSize: number;
+  onBrushSize: (size: number) => void;
+  onRegenerate: (what: Remake) => void;
+  onRenameStars: (options: Omit<NameOptions, 'seed'>) => void;
   onCreateCustomEmpire: () => void;
   onSelectAndFocus: (target: SelectionTarget) => void;
 }
 
 type Tab = 'generate' | 'layers' | 'editor' | 'atlas';
+
+const TOOLS: { id: EditorTool; label: string; Icon: typeof Star }[] = [
+  { id: 'select', label: 'Select', Icon: MousePointer2 },
+  { id: 'paint-empire', label: 'Territory', Icon: Paintbrush },
+  { id: 'move', label: 'Move', Icon: Move },
+  { id: 'add-system', label: 'Add star', Icon: Star },
+  { id: 'hyperlane', label: 'Hyperlanes', Icon: GitBranch },
+  { id: 'marker', label: 'Marker', Icon: MapPin },
+  { id: 'measure', label: 'Travel times', Icon: Route },
+  { id: 'delete', label: 'Delete', Icon: Trash2 },
+];
 
 const PRESETS: { id: GalaxyPreset; label: string }[] = [
   { id: 'spiral', label: 'Grand Spiral' },
@@ -88,6 +110,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onStyleChange,
   onSelectTool,
   onSelectPaintEmpire,
+  brushSize,
+  onBrushSize,
+  onRegenerate,
+  onRenameStars,
   onCreateCustomEmpire,
   onSelectAndFocus,
 }) => {
@@ -736,6 +762,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
+                <span>Your Markers ({galaxy.markers?.length ?? 0})</span>
+                <input type="checkbox" checked={layers.markers} onChange={() => onToggleLayer('markers')} />
+              </label>
+              <label className="toggle-row">
                 <span>Epoch Battle Markers</span>
                 <input
                   type="checkbox"
@@ -771,24 +801,32 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <>
             <div className="section-card">
               <div className="section-title">Map Tools</div>
-              <button
-                className={`btn ${tool === 'select' ? 'btn-active' : ''}`}
-                onClick={() => onSelectTool('select')}
-              >
-                <MousePointer2 size={13} /> Select & Inspect
-              </button>
-              <button
-                className={`btn ${tool === 'paint-empire' ? 'btn-active' : ''}`}
-                onClick={() => onSelectTool('paint-empire')}
-              >
-                <Paintbrush size={13} /> Empire Territory Brush
-              </button>
-              <button
-                className={`btn ${tool === 'hyperlane' ? 'btn-active' : ''}`}
-                onClick={() => onSelectTool('hyperlane')}
-              >
-                <GitBranch size={13} /> Add / Remove Hyperlane
-              </button>
+              <div className="tool-grid">
+                {TOOLS.map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    className={`btn ${tool === id ? 'btn-active' : ''}`}
+                    aria-pressed={tool === id}
+                    onClick={() => onSelectTool(id)}
+                  >
+                    <Icon size={13} /> {label}
+                  </button>
+                ))}
+              </div>
+              {tool === 'paint-empire' && (
+                <label className="style-row">
+                  <span>Brush: {brushSize === 0 ? '1 star' : brushSize < 120 ? 'small' : brushSize < 260 ? 'medium' : 'large'}</span>
+                  <input
+                    className="range-slider"
+                    type="range"
+                    min={0}
+                    max={400}
+                    step={20}
+                    value={brushSize}
+                    onChange={(e) => onBrushSize(Number(e.target.value))}
+                  />
+                </label>
+              )}
             </div>
 
             <div className="section-card">
@@ -848,6 +886,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 })}
               </div>
             </div>
+          </>
+        )}
+
+        {tab === 'editor' && (
+          <>
+            <MarkerList markers={galaxy.markers ?? []} onSelect={onSelectAndFocus} />
+            <NamesCard onRename={onRenameStars} />
+            <RegenerateCard galaxy={galaxy} onRegenerate={onRegenerate} />
           </>
         )}
 

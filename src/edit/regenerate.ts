@@ -1,0 +1,149 @@
+import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
+import { getSnapshotForYear } from '../sim/generator';
+import { simulateHistory } from '../sim/history';
+import { getSystemEmpires } from '../sim/ownership';
+import { PRNG } from '../sim/prng';
+import { generateStarAndPlanets, SPECTRAL_META } from '../sim/systems';
+import type { GalaxyData, HistorySnapshot, Planet, StarSystem } from '../types/galaxy';
+import { WORLD_PROFILES } from './operations';
+
+/** Too little free space leaves no room for new nations to appear. */
+const MIN_FREE_SYSTEMS = 12;
+
+/** The world as it was before anyone lived there. */
+function untouched(p: Planet): Planet {
+  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, ...rest } = p;
+  // Cities and dead worlds are the marks of a history that no longer happened
+  const biome = p.biome === 'Ecumenopolis' || p.biome === 'Tomb' ? 'Continental' : p.biome;
+  const world: Planet = {
+    ...rest,
+    ...(biome !== p.biome && { biome, ...WORLD_PROFILES[biome], size: p.size }),
+    biosphere: 'None', techAge: 'None', nativeSpeciesId: null, colonyEmpireId: null,
+    populationBillions: 0, isHomeworld: false,
+    moons: p.moons.map((m) => ({ ...m, hasBase: false })),
+  };
+  return { ...world, economy: createInitialPlanetEconomy(world) };
+}
+
+function emptied(g: GalaxyData, s: StarSystem, newWorlds: boolean, seed: string): StarSystem {
+  const bare = { ...s, stations: [], empireId: null, isCapital: false, discoveredYear: null };
+  if (!newWorlds || s.locked) return { ...bare, planets: s.planets.map(untouched) };
+  const { spectralClass, planets } = generateStarAndPlanets(new PRNG(`${seed}:${s.id}`), s.id, s.name);
+  const meta = SPECTRAL_META[spectralClass];
+  return { ...bare, spectralClass, luminosity: meta.luminositySolar, radius: meta.radius, planets };
+}
+
+/** The locked nations and everything that belongs to them, renamed so no id meets a new one. */
+function keepNations(g: GalaxyData) {
+  const empires = g.empires.filter((e) => e.locked && !e.crisisId);
+  const ids = new Set(empires.map((e) => e.id));
+  const systems = g.systems.filter((s) => getSystemEmpires(s).some((id) => ids.has(id)));
+  const mine = (id?: string | null) => !!id && ids.has(id);
+
+  const land = systems.map((s): StarSystem => ({
+    ...s,
+    empireId: mine(s.empireId) ? s.empireId : getSystemEmpires(s).find((id) => ids.has(id))!,
+    stations: s.stations.filter((st) => mine(st.empireId)),
+    planets: s.planets.map((p) => (p.colonyEmpireId && !mine(p.colonyEmpireId) ? untouched(p) : p)),
+  }));
+
+  const speciesIds = new Set(empires.map((e) => e.speciesId));
+  const faithIds = new Set(empires.map((e) => e.stateFaithId));
+  for (const p of land.flatMap((s) => s.planets)) {
+    if (p.nativeSpeciesId) speciesIds.add(p.nativeSpeciesId);
+    Object.keys(p.demographics ?? {}).forEach((id) => speciesIds.add(id));
+    if (p.faithId) faithIds.add(p.faithId);
+  }
+  const events = g.events
+    .filter((e) => mine(e.empireId) && (!e.secondaryEmpireId || mine(e.secondaryEmpireId)))
+    .map((e) => ({ ...e, warId: undefined }));
+
+  const bundle = {
+    empires: empires.map((e) => ({
+      ...e,
+      allies: e.allies.filter(mine),
+      rivals: e.rivals.filter(mine),
+      vassalIds: e.vassalIds?.filter(mine),
+      overlordId: mine(e.overlordId) ? e.overlordId : null,
+      subjectType: mine(e.overlordId) ? e.subjectType : null,
+      relations: Object.fromEntries(Object.entries(e.relations ?? {}).filter(([id]) => ids.has(id))),
+      federationId: null,
+    })),
+    species: g.species.filter((s) => speciesIds.has(s.id)).map((s) => ({ ...s, parentSpeciesId: s.parentSpeciesId && speciesIds.has(s.parentSpeciesId) ? s.parentSpeciesId : undefined })),
+    faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
+    land,
+    events,
+    /** Year by year, which of these nations held what */
+    snapshots: g.snapshots.map((s) => ({
+      year: s.year,
+      owners: Object.fromEntries(Object.entries(s.systemOwners).filter(([, id]) => mine(id))) as Record<string, string>,
+      status: Object.fromEntries(Object.entries(s.empireStatus).filter(([id]) => ids.has(id))),
+      capitals: Object.fromEntries(Object.entries(s.empireCapitals).filter(([id]) => ids.has(id))),
+      populations: Object.fromEntries(Object.entries(s.empirePopulations ?? {}).filter(([id]) => ids.has(id))),
+    })),
+  };
+
+  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.events]
+    .map((x) => x.id)
+    .filter((id) => !id.startsWith('kept-'));
+  const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
+  const text = JSON.stringify(bundle).replace(/"([\w:-]+)"/g, (whole, id) => (swap.has(id) ? `"${swap.get(id)}"` : whole));
+  return JSON.parse(text) as typeof bundle;
+}
+
+/**
+ * Writes a new history on the same star map: star positions, lanes, regions, markers, and notes
+ * all stay. Locked stars keep their worlds, and locked nations keep their land, people, and past.
+ */
+export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolean): GalaxyData {
+  const kept = keepNations(g);
+  const land = new Map(kept.land.map((s) => [s.id, s]));
+  const free = g.systems.filter((s) => !land.has(s.id));
+  if (free.length < Math.min(MIN_FREE_SYSTEMS, g.systems.length)) {
+    throw new Error('The locked nations hold almost the whole map. Unlock some to make room for new ones.');
+  }
+  const open = free.map((s) => emptied(g, s, newWorlds, seed));
+  const openIds = new Set(open.map((s) => s.id));
+  // New nations rise on the free stars alone, so nothing they do contradicts a locked nation
+  const h = simulateHistory(
+    open,
+    g.hyperlanes.filter((l) => openIds.has(l.from) && openIds.has(l.to)),
+    { ...g.config, seed, historyYears: g.currentYear }
+  );
+  const systems = new Map(open.map((s) => [s.id, s]));
+
+  const past = { snapshots: kept.snapshots } as unknown as GalaxyData;
+  const snapshots = h.snapshots.map((s): HistorySnapshot => {
+    const old = getSnapshotForYear(past, s.year) as unknown as (typeof kept.snapshots)[number] | null;
+    if (!kept.empires.length || !old) return s;
+    // Free stars may have belonged to a locked nation once; the new history has them now
+    const owners = Object.entries(old.owners).filter(([id]) => land.has(id));
+    return {
+      ...s,
+      systemOwners: { ...s.systemOwners, ...Object.fromEntries([...land.keys()].map((id) => [id, null])), ...Object.fromEntries(owners) },
+      empireStatus: { ...s.empireStatus, ...old.status },
+      empireCapitals: { ...s.empireCapitals, ...old.capitals },
+      empirePopulations: { ...s.empirePopulations, ...old.populations },
+      activeEmpiresCount: s.activeEmpiresCount + Object.values(old.status).filter((x) => x === 'Active').length,
+      colonizedSystemsCount: s.colonizedSystemsCount + owners.length,
+    };
+  });
+
+  return recomputeLiveEconomy({
+    ...g,
+    systems: g.systems.map((s) => land.get(s.id) ?? systems.get(s.id)!),
+    species: [...h.species, ...kept.species],
+    empires: [...h.empires, ...kept.empires],
+    federations: h.federations,
+    events: [...h.events, ...kept.events].sort((a, b) => a.year - b.year),
+    snapshots,
+    deepTime: h.deepTime,
+    wars: h.wars,
+    faiths: [...h.faiths, ...kept.faiths],
+    crises: h.crises,
+    fleets: h.fleets,
+    tradeRoutes: [],
+    tradeFleets: [],
+    currentYear: h.currentYear,
+  });
+}

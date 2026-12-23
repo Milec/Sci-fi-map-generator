@@ -10,6 +10,7 @@ import { drawEmpireEmblemOnCanvas, resolveEmpireEmblem } from './emblem';
 import { computeEmpireBorders, resolveSpaceClickTarget } from './empireBorders';
 import { layoutLabels, type LabelInput } from './labelLayout';
 import { buildLens, isLens, lensReadout, LENSES } from './lenses';
+import { drawMarker, MARKER_ICONS } from './markers';
 import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
 import type {
   EditorTool,
@@ -46,8 +47,27 @@ interface GalaxyCanvasProps {
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
   onOpenCoreModal: (coreId: string) => void;
-  onPaintSystem: (systemId: string, empireId: string | null) => void;
+  /** Brush radius in map units; 0 paints one star at a time */
+  brushSize: number;
+  /** Stars along the route being measured */
+  route: string[] | null;
+  /** Called once per brush stroke, with every star it touched */
+  onPaintSystems: (systemIds: string[], empireId: string | null) => void;
   onToggleHyperlane: (fromId: string, toId: string) => void;
+  onMoveItem: (item: MapItem, to: Vec2) => void;
+  onDeleteItem: (item: MapItem) => void;
+  onAddSystem: (at: Vec2) => void;
+  onAddMarker: (at: Vec2, systemId: string | null) => void;
+  onMeasure: (systemId: string) => void;
+}
+
+export type MapItem = { type: 'system' | 'marker'; id: string };
+
+/** What the current brush stroke or drag looks like, drawn over the map until it is committed */
+interface Gesture {
+  brush?: { sx: number; sy: number };
+  stroke?: string[];
+  ghost?: { sx: number; sy: number; label: string };
 }
 
 interface HoverInfo {
@@ -81,6 +101,15 @@ const DEFAULT_YAW = -0.35;
 /** Below this normalized zoom the whole galaxy is in view, so only the main fleets and marks are drawn */
 const OVERVIEW_ZOOM = 0.55;
 const OVERVIEW_FLEETS_PER_EMPIRE = 2;
+
+const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
+  'paint-empire': 'Territory brush: drag over stars to hand them over',
+  move: 'Move: drag a star or a marker',
+  'add-system': 'New star: click where it should go',
+  marker: 'Marker: click a star or an empty spot',
+  delete: 'Delete: click a star or a marker',
+  measure: 'Travel times: click two stars',
+};
 
 /** Zoom that shows the full tilted disk, whose near edge reaches further down than its far edge does up. */
 function fitZoomFor(size: { width: number; height: number }, radius: number): number {
@@ -179,8 +208,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       onSelect,
       onOpenSystem,
       onOpenCoreModal,
-      onPaintSystem,
+      brushSize,
+      route,
+      onPaintSystems,
       onToggleHyperlane,
+      onMoveItem,
+      onDeleteItem,
+      onAddSystem,
+      onAddMarker,
+      onMeasure,
     },
     ref
   ) {
@@ -222,7 +258,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     });
 
     const touchRef = useRef<{
-      mode: 'none' | 'pan' | 'pinch';
+      mode: 'none' | 'pan' | 'pinch' | 'tool';
       moved: boolean;
       startX: number;
       startY: number;
@@ -257,6 +293,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       lastTapSystemId: null,
     });
 
+    const [gesture, setGesture] = useState<Gesture>({});
+    const strokeRef = useRef<Set<string> | null>(null);
+    const moveRef = useRef<{ item: MapItem; label: string; start: Vec2; origin: Vec2 } | null>(null);
+    const markerHitTargetsRef = useRef<{ id: string; sx: number; sy: number; r: number }[]>([]);
     const [laneStartId, setLaneStartId] = useState<string | null>(null);
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
@@ -602,6 +642,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       },
     }));
 
+    useEffect(() => {
+      strokeRef.current = null;
+      moveRef.current = null;
+      setGesture({});
+      setLaneStartId(null);
+    }, [tool]);
+
     // Observe container resize
     useEffect(() => {
       const el = containerRef.current;
@@ -719,6 +766,93 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
       return best;
+    };
+
+    const findMarkerAtScreen = (sx: number, sy: number, isTouch = false) => {
+      const hit = markerHitTargetsRef.current
+        .filter((m) => Math.hypot(m.sx - sx, m.sy - sy) <= m.r + (isTouch ? 12 : 3))
+        .sort((a, b) => Math.hypot(a.sx - sx, a.sy - sy) - Math.hypot(b.sx - sx, b.sy - sy))[0];
+      return hit ? galaxy.markers?.find((m) => m.id === hit.id) ?? null : null;
+    };
+
+    const toWorld = (sx: number, sy: number) => unprojectToGalacticPlane(sx, sy, cameraRef.current, size.width, size.height);
+
+    /** The brush as it looks on the tilted disc. */
+    const brushEllipse = (sx: number, sy: number) => {
+      const cam = cameraRef.current;
+      const w = toWorld(sx, sy);
+      const rx = brushSize * projectPoint3D(w.x, w.y, 0, cam, size.width, size.height).scale;
+      return { rx, ry: rx * Math.max(0.2, Math.cos(cam.pitch)) };
+    };
+
+    const systemsUnderBrush = (sx: number, sy: number, isTouch: boolean): string[] => {
+      if (brushSize === 0) {
+        const sys = findSystemAtScreen(sx, sy, isTouch);
+        return sys ? [sys.id] : [];
+      }
+      const { rx, ry } = brushEllipse(sx, sy);
+      return galaxy.systems
+        .filter((s) => {
+          const p = projectPoint3D(s.x, s.y, s.z ?? 0, cameraRef.current, size.width, size.height);
+          return ((p.sx - sx) / rx) ** 2 + ((p.sy - sy) / ry) ** 2 <= 1;
+        })
+        .map((s) => s.id);
+    };
+
+    /** Starts a brush stroke or a drag. False when there is nothing here for the tool to grab. */
+    const startGesture = (sx: number, sy: number, isTouch: boolean): boolean => {
+      if (tool === 'paint-empire') {
+        const ids = systemsUnderBrush(sx, sy, isTouch);
+        if (!ids.length && brushSize === 0 && !isTouch) return false;
+        strokeRef.current = new Set(ids);
+        setGesture({ brush: { sx, sy }, stroke: ids });
+        return true;
+      }
+      if (tool === 'move') {
+        const marker = findMarkerAtScreen(sx, sy, isTouch);
+        const found = marker ?? findSystemAtScreen(sx, sy, isTouch);
+        if (!found) return false;
+        moveRef.current = {
+          item: { type: marker ? 'marker' : 'system', id: found.id },
+          label: found.name,
+          start: toWorld(sx, sy),
+          origin: { x: found.x, y: found.y },
+        };
+        setHoverInfo(null);
+        setGesture({ ghost: { sx, sy, label: found.name } });
+        return true;
+      }
+      return false;
+    };
+
+    const continueGesture = (sx: number, sy: number, isTouch: boolean) => {
+      if (strokeRef.current) {
+        for (const id of systemsUnderBrush(sx, sy, isTouch)) strokeRef.current.add(id);
+        setGesture({ brush: { sx, sy }, stroke: [...strokeRef.current] });
+      } else if (moveRef.current) {
+        setGesture({ ghost: { sx, sy, label: moveRef.current.label } });
+      }
+    };
+
+    const cancelGesture = () => {
+      strokeRef.current = null;
+      moveRef.current = null;
+      setGesture({});
+    };
+
+    const finishGesture = (sx: number, sy: number) => {
+      const stroke = strokeRef.current;
+      const move = moveRef.current;
+      cancelGesture();
+      if (stroke?.size) onPaintSystems([...stroke], paintEmpireId);
+      if (move) {
+        const to = toWorld(sx, sy);
+        const dx = to.x - move.start.x;
+        const dy = to.y - move.start.y;
+        if (Math.hypot(dx, dy) * cameraRef.current.zoom > 3) {
+          onMoveItem(move.item, { x: move.origin.x + dx, y: move.origin.y + dy });
+        }
+      }
     };
 
     // Main 3D Render Effect (animates live military fleets & trade convoys via rAF when visible)
@@ -2442,6 +2576,39 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
+      // 11. The measured route, and the user's own markers on top of everything else
+      if (route && route.length > 1) {
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const path = new Path2D();
+        route.forEach((id, i) => {
+          const s = galaxy.systems.find((x) => x.id === id);
+          if (!s) return;
+          const p = proj(s.x, s.y, s.z ?? 0);
+          if (i === 0) path.moveTo(p.sx, p.sy);
+          else path.lineTo(p.sx, p.sy);
+        });
+        ctx.strokeStyle = fade(look.labelHalo, 0.9);
+        ctx.lineWidth = 6;
+        ctx.stroke(path);
+        ctx.strokeStyle = look.capitalColor;
+        ctx.lineWidth = 2.6;
+        ctx.stroke(path);
+        ctx.restore();
+      }
+      markerHitTargetsRef.current = [];
+      if (layers.markers) {
+        const pins = (galaxy.markers ?? []).map((m) => {
+          const s = m.systemId ? galaxy.systems.find((x) => x.id === m.systemId) : undefined;
+          return { m, p: proj(m.x, m.y, s?.z ?? 0) };
+        });
+        for (const { m, p } of pins.sort((a, b) => a.p.sy - b.p.sy)) {
+          const chosen = selection?.type === 'marker' && selection.id === m.id;
+          markerHitTargetsRef.current.push({ id: m.id, ...drawMarker(ctx, m, p.sx, p.sy, look, chosen, true) });
+        }
+      }
+
         fleetHitTargetsRef.current = nextHitTargets;
         coreHitTargetsRef.current = nextCoreHitTargets;
       };
@@ -2484,6 +2651,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       unionData,
       lensMap,
       style,
+      route,
       activeFleets,
       activeTradeFleets,
       galaxyCores,
@@ -2520,13 +2688,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const isOrbit = e.button === 2 || e.shiftKey || orbitModeToggle;
       if (!isOrbit && e.button !== 0) return;
 
-      if (!isOrbit && tool === 'paint-empire') {
-        const sys = findSystemAtScreen(sx, sy, false);
-        if (sys) {
-          onPaintSystem(sys.id, paintEmpireId);
-          return;
-        }
-      }
+      if (!isOrbit && startGesture(sx, sy, false)) return;
 
       const cam = cameraRef.current;
       dragRef.current = {
@@ -2548,6 +2710,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
 
+      if (strokeRef.current || moveRef.current) {
+        continueGesture(sx, sy, false);
+        return;
+      }
       if (dragRef.current.active) {
         const dx = e.clientX - dragRef.current.startX;
         const dy = e.clientY - dragRef.current.startY;
@@ -2575,6 +2741,22 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }));
         }
         setHoverInfo(null);
+        return;
+      }
+
+      if (tool === 'paint-empire' && brushSize > 0) setGesture({ brush: { sx, sy } });
+
+      const pin = findMarkerAtScreen(sx, sy);
+      if (pin) {
+        setHoveredSystemId(null);
+        setHoveredCoreId(null);
+        setHoverInfo({
+          screenX: sx + 14,
+          screenY: sy + 14,
+          title: pin.name || MARKER_ICONS[pin.icon].label,
+          subtitle: pin.secret ? `${MARKER_ICONS[pin.icon].label} · Secret` : MARKER_ICONS[pin.icon].label,
+          extra: pin.notes.length > 140 ? `${pin.notes.slice(0, 140)}…` : pin.notes || undefined,
+        });
         return;
       }
 
@@ -2681,6 +2863,32 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handlePointAction = (sx: number, sy: number, isTouch: boolean) => {
       const sys = findSystemAtScreen(sx, sy, isTouch);
+      const marker = findMarkerAtScreen(sx, sy, isTouch);
+
+      if (tool === 'add-system') {
+        onAddSystem(toWorld(sx, sy));
+        return;
+      }
+      if (tool === 'marker') {
+        if (marker) onSelect({ type: 'marker', id: marker.id });
+        else if (sys) onAddMarker({ x: sys.x, y: sys.y }, sys.id);
+        else onAddMarker(toWorld(sx, sy), null);
+        return;
+      }
+      if (tool === 'delete') {
+        if (marker) onDeleteItem({ type: 'marker', id: marker.id });
+        else if (sys) onDeleteItem({ type: 'system', id: sys.id });
+        return;
+      }
+      if (tool === 'measure') {
+        if (sys) onMeasure(sys.id);
+        return;
+      }
+      if (tool === 'move' || tool === 'paint-empire') return;
+      if (marker && tool === 'select') {
+        onSelect({ type: 'marker', id: marker.id });
+        return;
+      }
 
       if (tool === 'hyperlane') {
         if (sys) {
@@ -2693,11 +2901,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             setLaneStartId(null);
           }
         }
-        return;
-      }
-
-      if (tool === 'paint-empire') {
-        if (sys) onPaintSystem(sys.id, paintEmpireId);
         return;
       }
 
@@ -2760,6 +2963,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (strokeRef.current || moveRef.current) {
+        const box = e.currentTarget.getBoundingClientRect();
+        finishGesture(e.clientX - box.left, e.clientY - box.top);
+        return;
+      }
+      if (!dragRef.current.active) return;
       const wasMoved = dragRef.current.moved;
       const wasOrbit = dragRef.current.mode === 'orbit';
       dragRef.current.active = false;
@@ -2776,9 +2985,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         const t = e.touches[0];
         const sx = t.clientX - rect.left;
         const sy = t.clientY - rect.top;
-        if (!orbitModeToggle && tool === 'paint-empire') {
-          const sys = findSystemAtScreen(sx, sy, true);
-          if (sys) onPaintSystem(sys.id, paintEmpireId);
+        if (!orbitModeToggle && startGesture(sx, sy, true)) {
+          touchRef.current.mode = 'tool';
+          return;
         }
         touchRef.current.mode = 'pan';
         touchRef.current.moved = false;
@@ -2789,6 +2998,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         touchRef.current.pinchStartYaw = cam.yaw;
         touchRef.current.pinchStartPitch = cam.pitch;
       } else if (e.touches.length >= 2) {
+        // A second finger means the user wants to zoom, not paint
+        cancelGesture();
         const t1 = e.touches[0];
         const t2 = e.touches[1];
         const midX = (t1.clientX + t2.clientX) * 0.5 - rect.left;
@@ -2812,7 +3023,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
-      if (touchRef.current.mode === 'pan' && e.touches.length === 1) {
+      if (touchRef.current.mode === 'tool' && e.touches.length === 1) {
+        continueGesture(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top, true);
+      } else if (touchRef.current.mode === 'pan' && e.touches.length === 1) {
         const t = e.touches[0];
         const dx = t.clientX - touchRef.current.startX;
         const dy = t.clientY - touchRef.current.startY;
@@ -2825,11 +3038,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             yaw: touchRef.current.pinchStartYaw + dx * 0.007,
             pitch: Math.max(0, Math.min(1.22, touchRef.current.pinchStartPitch + dy * 0.006)),
           }));
-          return;
-        }
-        if (tool === 'paint-empire') {
-          const sys = findSystemAtScreen(t.clientX - rect.left, t.clientY - rect.top, true);
-          if (sys) onPaintSystem(sys.id, paintEmpireId);
           return;
         }
         const cam = cameraRef.current;
@@ -2861,6 +3069,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
       if (e.touches.length === 0) {
+        if (touchRef.current.mode === 'tool' && e.changedTouches[0]) {
+          const box = e.currentTarget.getBoundingClientRect();
+          finishGesture(e.changedTouches[0].clientX - box.left, e.changedTouches[0].clientY - box.top);
+          // Stops the browser from replaying the touch as a mouse click
+          if (e.cancelable) e.preventDefault();
+        }
         if (
           touchRef.current.mode === 'pan' &&
           !touchRef.current.moved &&
@@ -2885,6 +3099,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (tool !== 'select') return;
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -2900,6 +3115,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
     };
 
+    const brushColor = galaxy.empires.find((e) => e.id === paintEmpireId)?.color ?? '#cbd5e1';
     const zoomPercent = Math.round(camera.zoom * 100);
     const is3D = camera.pitch > 0.1;
 
@@ -2921,7 +3137,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
-          onMouseLeave={() => {
+          onMouseLeave={(e) => {
+            if (strokeRef.current) {
+              const box = e.currentTarget.getBoundingClientRect();
+              finishGesture(e.clientX - box.left, e.clientY - box.top);
+            } else cancelGesture();
             dragRef.current.active = false;
             setHoveredSystemId(null);
             setHoveredCoreId(null);
@@ -2932,14 +3152,19 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={() => {
+            cancelGesture();
             touchRef.current.mode = 'none';
           }}
           style={{
             touchAction: 'none',
             cursor: orbitModeToggle
               ? 'move'
-              : tool === 'paint-empire'
+              : tool === 'move'
+              ? 'move'
+              : tool === 'paint-empire' || tool === 'add-system' || tool === 'marker' || tool === 'measure'
               ? 'crosshair'
+              : tool === 'delete'
+              ? 'not-allowed'
               : tool === 'hyperlane'
               ? 'cell'
               : hoveredCoreId
@@ -3082,9 +3307,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                 : 'Hyperlane Tool: Tap first star system'}
             </div>
           )}
-          {tool === 'paint-empire' && (
+          {TOOL_HINTS[tool] && (
             <div className="hud-pill" style={{ borderColor: '#4cc9f0', color: '#bae6fd' }}>
-              Territory Brush: Tap star systems to assign ownership
+              {TOOL_HINTS[tool]}
             </div>
           )}
           {formationFrameIndex !== null && (
@@ -3188,6 +3413,36 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               </button>
             </div>
           </div>
+        )}
+
+        {(gesture.brush || gesture.ghost) && (
+          <svg className="gesture-overlay" width={size.width} height={size.height}>
+            {gesture.stroke?.map((id) => {
+              const s = galaxy.systems.find((x) => x.id === id);
+              if (!s) return null;
+              const p = projectPoint3D(s.x, s.y, s.z ?? 0, camera, size.width, size.height);
+              return <circle key={id} cx={p.sx} cy={p.sy} r={7} fill="none" stroke={brushColor} strokeWidth={2.5} />;
+            })}
+            {gesture.brush && brushSize > 0 && (
+              <ellipse
+                cx={gesture.brush.sx}
+                cy={gesture.brush.sy}
+                {...brushEllipse(gesture.brush.sx, gesture.brush.sy)}
+                fill={brushColor}
+                fillOpacity={0.12}
+                stroke={brushColor}
+                strokeWidth={1.5}
+              />
+            )}
+            {gesture.ghost && (
+              <>
+                <circle cx={gesture.ghost.sx} cy={gesture.ghost.sy} r={9} fill="none" stroke="#fde68a" strokeWidth={2} strokeDasharray="4 3" />
+                <text x={gesture.ghost.sx + 14} y={gesture.ghost.sy + 4} fill="#fde68a" fontSize={12} stroke="#03060f" strokeWidth={3} paintOrder="stroke">
+                  {gesture.ghost.label}
+                </text>
+              </>
+            )}
+          </svg>
         )}
 
         {lens && lensMap && formationFrameIndex === null && (

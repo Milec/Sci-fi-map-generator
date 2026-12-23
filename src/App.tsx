@@ -18,11 +18,18 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { regenerateHistory } from './edit/regenerate';
+import { rerollNames } from './edit/names';
+import {
+  addMarker, addSystem, createNation, deleteMarker, deleteNation, deleteSystem, isProtected, moveSystem, newId, paintSystems, patchMarker,
+} from './edit/operations';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
+import type { Remake } from './components/EditorPanels';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
+import { RoutePanel } from './components/RoutePanel';
 import { RightInspector } from './components/RightInspector';
 import { SystemModal } from './components/SystemModal';
 import {
@@ -36,12 +43,14 @@ import { saveMap, switchWorkingCopy } from './state/mapStore';
 import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
 import { isLens } from './render/lenses';
-import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
+import { MARKER_ICONS } from './render/markers';
+import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
 import { runGravitySimulation } from './sim/gravity';
 import { advanceHistory } from './sim/history';
 import { computePrimarySystemOwner } from './sim/ownership';
+import { findRoute } from './sim/routing';
 import { generateRandomSeed } from './sim/prng';
 import {
   DEFAULT_LAYERS,
@@ -53,6 +62,7 @@ import {
   type LayerVisibility,
   type MapMode,
   type SelectionTarget,
+  type Vec2,
 } from './types/galaxy';
 
 interface AppProps {
@@ -78,7 +88,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   );
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
   const [mapMode, setMapMode] = useState<MapMode | 'custom'>('political');
-  const [selection, setSelection] = useState<SelectionTarget>(null);
+  const [picked, setSelection] = useState<SelectionTarget>(null);
+  const [brushSize, setBrushSize] = useState(0);
+  const [trip, setTrip] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
+  const [avoidDanger, setAvoidDanger] = useState(false);
   const [tool, setTool] = useState<EditorTool>('select');
   const [paintEmpireId, setPaintEmpireId] = useState<string | null>(null);
   const [openSystemId, setOpenSystemId] = useState<string | null>(null);
@@ -139,6 +152,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) setTool('select');
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       // Text fields keep their own undo
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
@@ -204,7 +218,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   );
 
   const selectionSummary = useMemo(() => {
+    const selection = picked;
     if (!selection) return null;
+    if (selection.type === 'marker') {
+      const m = galaxy.markers?.find((x) => x.id === selection.id);
+      return m ? { label: m.name || MARKER_ICONS[m.icon].label, badge: 'Marker', systemId: m.systemId, coreId: null } : null;
+    }
     if (selection.type === 'core') {
       const c = (galaxy.cores ?? []).find((x) => x.id === selection.id);
       return c
@@ -255,7 +274,14 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null, coreId: null } : null;
     }
     return null;
-  }, [galaxy, selection]);
+  }, [galaxy, picked]);
+  // An undo or a deletion can remove what was selected
+  const selection = selectionSummary ? picked : null;
+
+  const route = useMemo(
+    () => (tool === 'measure' && trip.from && trip.to ? findRoute(galaxy, trip.from, trip.to, avoidDanger) : null),
+    [galaxy, tool, trip, avoidDanger]
+  );
 
   const handleToggleLayer = (key: keyof LayerVisibility) => {
     // A data view keeps its colors whichever layers are on
@@ -281,6 +307,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     if (target.type === 'core') {
       const c = (galaxy.cores ?? []).find((x) => x.id === target.id);
       if (c) canvasRef.current?.focusPoint(c.x, c.y, 0.68);
+    } else if (target.type === 'marker') {
+      const m = galaxy.markers?.find((x) => x.id === target.id);
+      if (m) canvasRef.current?.focusPoint(m.x, m.y, 0.95);
     } else if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
       if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.35);
@@ -318,38 +347,60 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   // === EDITING MUTATIONS (reactively re-wire economy & hyperlane trade routes!) ===
-  const handlePaintSystem = (systemId: string, empireId: string | null) => {
+  const handlePaintSystems = (systemIds: string[], empireId: string | null) => {
     setReplayYear(null);
-    edit('Paint territory', (prev) =>
-      recomputeLiveEconomy({
-        ...prev,
-        systems: prev.systems.map((s) =>
-          s.id === systemId
-            ? {
-                ...s,
-                empireId,
-                stations: s.stations.map((st) => ({ ...st, empireId })),
-                planets: s.planets.map((p) =>
-                  p.colonyEmpireId ||
-                  (empireId &&
-                    p.habitability >= 45 &&
-                    p.populationBillions === 0 &&
-                    p.orbitIndex === s.planets.find((hp) => hp.habitability >= 45)?.orbitIndex)
-                    ? {
-                        ...p,
-                        colonyEmpireId: empireId,
-                        populationBillions: empireId
-                          ? Math.max(0.5, p.populationBillions)
-                          : p.populationBillions,
-                      }
-                    : p
-                ),
-              }
-            : s
-        ),
-      })
-    , 'paint');
+    if (paintSystems(galaxy, systemIds, empireId) === galaxy) {
+      const locked = galaxy.systems.some((s) => systemIds.includes(s.id) && isProtected(galaxy, s, empireId));
+      if (locked) setNotice('That territory is locked. Unlock the star or its nation to change it.');
+      return;
+    }
+    edit('Paint territory', (g) => paintSystems(g, systemIds, empireId));
   };
+
+  const handleDeleteItem = (item: MapItem) => {
+    if (item.type === 'marker') return edit('Delete marker', (g) => deleteMarker(g, item.id));
+    if (deleteSystem(galaxy, item.id) === galaxy) {
+      setNotice('That star is locked. Unlock it or its nation to delete it.');
+      return;
+    }
+    setReplayYear(null);
+    edit('Delete star', (g) => deleteSystem(g, item.id));
+  };
+
+  const handleMoveItem = (item: MapItem, to: Vec2) =>
+    item.type === 'system'
+      ? edit('Move star', (g) => moveSystem(g, item.id, to))
+      : edit('Move marker', (g) => patchMarker(g, item.id, { ...to, systemId: null }));
+
+  const handleAddSystem = (at: Vec2) => {
+    const id = newId('sys');
+    setReplayYear(null);
+    edit('Add star', (g) => addSystem(g, id, at));
+    setSelection({ type: 'system', id });
+  };
+
+  const handleAddMarker = (at: Vec2, systemId: string | null) => {
+    const id = newId('mark');
+    const icon = 'flag' as const;
+    edit('Add marker', (g) =>
+      addMarker(g, { id, ...at, systemId, icon, name: 'New marker', notes: '', color: MARKER_ICONS[icon].color })
+    );
+    setSelection({ type: 'marker', id });
+  };
+
+  const handleRegenerate = (what: Remake) => {
+    try {
+      const next = regenerateHistory(galaxy, generateRandomSeed(), what === 'worlds');
+      setReplayYear(null);
+      setIsLiveSimulating(false);
+      edit(what === 'worlds' ? 'Regenerate worlds' : 'Regenerate history', () => next);
+    } catch (err) {
+      setNotice((err as Error).message);
+    }
+  };
+
+  const handleMeasure = (id: string) =>
+    setTrip((t) => (!t.from || t.to ? { from: id, to: null } : t.from === id ? t : { from: t.from, to: id }));
 
   const handleChangePlanetEmpire = (
     systemId: string,
@@ -502,44 +553,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleCreateCustomEmpire = () => {
-    const id = `emp-custom-${Date.now()}`;
-    const palette = ['#38bdf8', '#f43f5e', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
-    const color = palette[galaxy.empires.length % palette.length];
-    const cap = galaxy.systems.find((s) => !s.empireId) ?? galaxy.systems[0];
-    const baseEmp = {
-      id,
-      name: `New Star Republic ${galaxy.empires.length + 1}`,
-      color,
-      speciesId: galaxy.species[0]?.id ?? 'custom',
-      capitalSystemId: cap?.id ?? '',
-      government: 'Constitutional Republic',
-      authority: 'Democratic' as const,
-      governmentSubType: 'Constitutional Republic' as const,
-      ethics: ['Materialist', 'Egalitarian'] as GalaxyData['empires'][number]['ethics'],
-      foundedYear: galaxy.currentYear,
-      collapsedYear: null,
-      status: 'Active' as const,
-      doctrine: 'Regional Power' as const,
-      ambition: 1.1,
-      techLevel: 5,
-      fleetPower: 500,
-      allies: [],
-      rivals: [],
-      relations: {},
-      overlordId: null,
-      vassalIds: [],
-      subjectType: null,
-      federationId: null,
-      lore: 'Created in the Map Editor.',
-    };
-    const newEmp = {
-      ...baseEmp,
-      emblem: generateNationEmblem(baseEmp, galaxy.species[0] ?? null, 0),
-    };
-    edit('New nation', (prev) => ({
-      ...prev,
-      empires: [...prev.empires, newEmp],
-    }));
+    const id = newId('emp');
+    edit('New nation', (g) => createNation(g, id));
     setPaintEmpireId(id);
     setTool('paint-empire');
     setSelection({ type: 'empire', id });
@@ -908,6 +923,20 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             }}
             onStyleChange={(style) => edit('Change map style', (g) => ({ ...g, style }), 'style')}
             onSelectPaintEmpire={setPaintEmpireId}
+            brushSize={brushSize}
+            onBrushSize={setBrushSize}
+            onRegenerate={handleRegenerate}
+            onRenameStars={(options) => {
+              const seed = generateRandomSeed();
+              const next = rerollNames(galaxy, { ...options, seed });
+              const before = new Map(galaxy.systems.map((s) => [s.id, s.name]));
+              const changed = next.systems.filter((s) => s.name !== before.get(s.id)).length;
+              edit('Rename stars', () => next);
+              setNotice(
+                `Renamed ${changed} of ${galaxy.systems.length} stars.` +
+                  (options.invent && changed < galaxy.systems.length * 0.9 ? ' A longer list gives more similar names to work from.' : '')
+              );
+            }}
             onCreateCustomEmpire={handleCreateCustomEmpire}
             onSelectAndFocus={handleSelectAndFocus}
           />
@@ -928,9 +957,31 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onSelect={setSelection}
             onOpenSystem={(sid) => setOpenSystemId(sid)}
             onOpenCoreModal={(cid) => setOpenCoreId(cid)}
-            onPaintSystem={handlePaintSystem}
+            brushSize={brushSize}
+            route={route?.systemIds ?? null}
+            onPaintSystems={handlePaintSystems}
             onToggleHyperlane={handleToggleHyperlane}
+            onMoveItem={handleMoveItem}
+            onDeleteItem={handleDeleteItem}
+            onAddSystem={handleAddSystem}
+            onAddMarker={handleAddMarker}
+            onMeasure={handleMeasure}
           />
+          {tool === 'measure' && (
+            <RoutePanel
+              galaxy={galaxy}
+              fromId={trip.from}
+              toId={trip.to}
+              route={route}
+              avoidDanger={avoidDanger}
+              onAvoidDanger={setAvoidDanger}
+              onSettings={(travel) => edit('Change travel speed', (g) => ({ ...g, travel }), 'travel')}
+              onClear={() => {
+                if (trip.from) setTrip({ from: null, to: null });
+                else setTool('select');
+              }}
+            />
+          )}
 
           {/* Mobile Quick Selection Pill */}
           {selectionSummary && mobileSheet === 'map' && !showChronicle && !showNations && (
@@ -1119,7 +1170,20 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onRenameCoreGalaxy={handleRenameCoreGalaxy}
             onRenameEntity={handleRenameEntity}
             onUpdateLore={handleUpdateLore}
-            onChangeSystemEmpire={handlePaintSystem}
+            onChangeSystemEmpire={(id, empireId) => handlePaintSystems([id], empireId)}
+            edit={edit}
+            onAddMarker={(s) => handleAddMarker({ x: s.x, y: s.y }, s.id)}
+            onDeleteItem={handleDeleteItem}
+            onDeleteNation={(id) => {
+              setReplayYear(null);
+              if (paintEmpireId === id) setPaintEmpireId(null);
+              edit('Delete nation', (g) => deleteNation(g, id));
+            }}
+            onPaintFor={(id) => {
+              setPaintEmpireId(id);
+              setTool('paint-empire');
+              setMobileSheet('map');
+            }}
             onChangeEmpireColor={handleChangeEmpireColor}
             onRerollEmblem={handleRerollEmpireEmblem}
           />
@@ -1233,6 +1297,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           systemId={openSystemId}
           showNationHalos={layers.starNationHalos}
           onClose={() => setOpenSystemId(null)}
+          edit={edit}
           onRenamePlanet={handleRenamePlanet}
           onUpdatePlanetNotes={handleUpdatePlanetNotes}
           onChangePlanetEmpire={handleChangePlanetEmpire}

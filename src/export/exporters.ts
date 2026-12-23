@@ -2,6 +2,7 @@ import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { buildLens, isLens } from '../render/lenses';
+import { markerSVG } from '../render/markers';
 import { isLight, resolveStyle } from '../render/mapStyle';
 import { getSnapshotForYear } from '../sim/generator';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
@@ -464,6 +465,10 @@ export function buildGalaxySVG(
       );
     }
     lines.push('</g>');
+  }
+
+  if (layers.markers && galaxy.markers?.length) {
+    lines.push('<g id="markers">', ...galaxy.markers.map((m) => `  ${markerSVG(m, look, escapeXml)}`), '</g>');
   }
 
   lines.push('</svg>');

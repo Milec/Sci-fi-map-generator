@@ -388,6 +388,143 @@ const NEBULA_PALETTE = [
   '#f59e0b',
 ];
 
+/** Rolls a star class and the worlds around it. `id` and `name` are those of the star system. */
+export function generateStarAndPlanets(
+  rng: PRNG,
+  id: string,
+  name: string
+): { spectralClass: SpectralClass; planets: Planet[] } {
+  const spectralClass = rng.pickWeighted<SpectralClass>([
+    { value: 'M', weight: 30 },
+    { value: 'K', weight: 23 },
+    { value: 'G', weight: 19 },
+    { value: 'F', weight: 12 },
+    { value: 'A', weight: 6 },
+    { value: 'B', weight: 3.5 },
+    { value: 'O', weight: 1.5 },
+    { value: 'WhiteDwarf', weight: 2.5 },
+    { value: 'Neutron', weight: 1.4 },
+    { value: 'BlackHole', weight: 1.1 },
+  ]);
+
+  const meta = SPECTRAL_META[spectralClass];
+  const sqrtL = Math.sqrt(Math.max(0.015, meta.luminositySolar));
+  const planetCount =
+    spectralClass === 'BlackHole' || spectralClass === 'Neutron'
+      ? rng.int(1, 3)
+      : rng.int(3, 8);
+
+  const planets: Planet[] = [];
+  // Scale orbital spacing to sqrt(L) so habitable zone falls naturally inside the system!
+  let orbitAU = rng.range(0.24, 0.44) * sqrtL;
+
+  for (let pi = 0; pi < planetCount; pi++) {
+    const snowLineAU = 2.6 * sqrtL;
+    const beyondSnow = orbitAU >= snowLineAU * 0.78;
+    // Stellaris sizes: terrestrial 8..25, gas/ice giants 26..36 (mostly beyond snow line)
+    const isGiant = beyondSnow && rng.chance(0.58);
+    const size = isGiant ? rng.int(26, 36) : rng.int(8, 25);
+
+    const classified = classifyStellarisPlanet({
+      spectralClass,
+      orbitRadiusAU: orbitAU,
+      size,
+      waterSeed: rng.next(),
+      greenhouseSeed: rng.next(),
+      rareRoll: rng.next(),
+    });
+
+    const moonCount =
+      classified.biome === 'GasGiant' || classified.biome === 'IceGiant'
+        ? rng.int(1, 4)
+        : rng.chance(0.42)
+        ? rng.int(1, 2)
+        : 0;
+    const moons: Moon[] = [];
+    for (let m = 0; m < moonCount; m++) {
+      const mBiome = rng.pick(['Barren', 'Ice', 'Volcanic', 'Oceanic', 'Toxic'] as const);
+      const mOre =
+        mBiome === 'Volcanic'
+          ? rng.int(3, 6)
+          : mBiome === 'Barren'
+          ? rng.int(2, 5)
+          : rng.int(1, 3);
+      const mEnergy =
+        mBiome === 'Volcanic' || mBiome === 'Toxic'
+          ? rng.int(3, 6)
+          : mBiome === 'Ice'
+          ? rng.int(2, 5)
+          : rng.int(1, 3);
+      moons.push({
+        id: `${id}-p${pi}-m${m}`,
+        name: `${generatePlanetName(name, pi)}${String.fromCharCode(97 + m)}`,
+        biome: mBiome,
+        radiusKm: rng.int(450, 2900),
+        hasBase: false,
+        ore: mOre,
+        energy: mEnergy,
+      });
+    }
+
+    const isRelicOrGaia = classified.biome === 'Relic' || classified.biome === 'Gaia';
+    const isOreRichUninhab =
+      classified.biome === 'Shattered' ||
+      classified.biome === 'Molten' ||
+      classified.biome === 'Barren' ||
+      classified.biome === 'BarrenCold';
+    const isEnergyRichUninhab =
+      classified.biome === 'GasGiant' ||
+      classified.biome === 'IceGiant' ||
+      classified.biome === 'Molten' ||
+      classified.biome === 'Toxic';
+    const minerals = rng.int(isRelicOrGaia || isOreRichUninhab ? 5 : 1, 10);
+    const energy = rng.int(isEnergyRichUninhab ? 5 : 1, 10);
+    const research = rng.int(isRelicOrGaia || classified.biome === 'Shattered' ? 5 : 1, 10);
+
+    planets.push({
+      id: `${id}-p${pi}`,
+      systemId: id,
+      name: generatePlanetName(name, pi),
+      orbitIndex: pi,
+      orbitRadiusAU: Number(orbitAU.toFixed(2)),
+      angle: rng.range(0, Math.PI * 2),
+      biome: classified.biome,
+      size,
+      temperatureK: classified.temperatureK,
+      gravityG: classified.gravityG,
+      atmosphere: classified.atmosphere,
+      hydrospherePct: classified.hydrospherePct,
+      habitability: classified.habitability,
+      minerals,
+      energy,
+      research,
+      biosphere: 'None',
+      techAge: 'None',
+      nativeSpeciesId: null,
+      colonyEmpireId: null,
+      populationBillions: 0,
+      isHomeworld: false,
+      hasRings:
+        (classified.biome === 'GasGiant' || classified.biome === 'IceGiant') && rng.chance(0.45),
+      moons,
+      anomaly: rng.chance(0.08) ? rng.pick(ANOMALIES) : undefined,
+      notes: '',
+      economy: createInitialPlanetEconomy({
+        biome: classified.biome,
+        size,
+        minerals,
+        energy,
+        habitability: classified.habitability,
+        moons,
+      }),
+    });
+
+    orbitAU *= rng.range(1.48, 1.88);
+  }
+
+  return { spectralClass, planets };
+}
+
 export function generateSystemsAndLanes(
   hierarchy: HierarchyResult,
   seed: string,
@@ -409,133 +546,8 @@ export function generateSystemsAndLanes(
     const id = `sys-${i}`;
     const name = generateStarName(rng, usedStarNames);
 
-    const spectralClass = rng.pickWeighted<SpectralClass>([
-      { value: 'M', weight: 30 },
-      { value: 'K', weight: 23 },
-      { value: 'G', weight: 19 },
-      { value: 'F', weight: 12 },
-      { value: 'A', weight: 6 },
-      { value: 'B', weight: 3.5 },
-      { value: 'O', weight: 1.5 },
-      { value: 'WhiteDwarf', weight: 2.5 },
-      { value: 'Neutron', weight: 1.4 },
-      { value: 'BlackHole', weight: 1.1 },
-    ]);
-
+    const { spectralClass, planets } = generateStarAndPlanets(rng, id, name);
     const meta = SPECTRAL_META[spectralClass];
-    const sqrtL = Math.sqrt(Math.max(0.015, meta.luminositySolar));
-    const planetCount =
-      spectralClass === 'BlackHole' || spectralClass === 'Neutron'
-        ? rng.int(1, 3)
-        : rng.int(3, 8);
-
-    const planets: Planet[] = [];
-    // Scale orbital spacing to sqrt(L) so habitable zone falls naturally inside the system!
-    let orbitAU = rng.range(0.24, 0.44) * sqrtL;
-
-    for (let pi = 0; pi < planetCount; pi++) {
-      const snowLineAU = 2.6 * sqrtL;
-      const beyondSnow = orbitAU >= snowLineAU * 0.78;
-      // Stellaris sizes: terrestrial 8..25, gas/ice giants 26..36 (mostly beyond snow line)
-      const isGiant = beyondSnow && rng.chance(0.58);
-      const size = isGiant ? rng.int(26, 36) : rng.int(8, 25);
-
-      const classified = classifyStellarisPlanet({
-        spectralClass,
-        orbitRadiusAU: orbitAU,
-        size,
-        waterSeed: rng.next(),
-        greenhouseSeed: rng.next(),
-        rareRoll: rng.next(),
-      });
-
-      const moonCount =
-        classified.biome === 'GasGiant' || classified.biome === 'IceGiant'
-          ? rng.int(1, 4)
-          : rng.chance(0.42)
-          ? rng.int(1, 2)
-          : 0;
-      const moons: Moon[] = [];
-      for (let m = 0; m < moonCount; m++) {
-        const mBiome = rng.pick(['Barren', 'Ice', 'Volcanic', 'Oceanic', 'Toxic'] as const);
-        const mOre =
-          mBiome === 'Volcanic'
-            ? rng.int(3, 6)
-            : mBiome === 'Barren'
-            ? rng.int(2, 5)
-            : rng.int(1, 3);
-        const mEnergy =
-          mBiome === 'Volcanic' || mBiome === 'Toxic'
-            ? rng.int(3, 6)
-            : mBiome === 'Ice'
-            ? rng.int(2, 5)
-            : rng.int(1, 3);
-        moons.push({
-          id: `${id}-p${pi}-m${m}`,
-          name: `${generatePlanetName(name, pi)}${String.fromCharCode(97 + m)}`,
-          biome: mBiome,
-          radiusKm: rng.int(450, 2900),
-          hasBase: false,
-          ore: mOre,
-          energy: mEnergy,
-        });
-      }
-
-      const isRelicOrGaia = classified.biome === 'Relic' || classified.biome === 'Gaia';
-      const isOreRichUninhab =
-        classified.biome === 'Shattered' ||
-        classified.biome === 'Molten' ||
-        classified.biome === 'Barren' ||
-        classified.biome === 'BarrenCold';
-      const isEnergyRichUninhab =
-        classified.biome === 'GasGiant' ||
-        classified.biome === 'IceGiant' ||
-        classified.biome === 'Molten' ||
-        classified.biome === 'Toxic';
-      const minerals = rng.int(isRelicOrGaia || isOreRichUninhab ? 5 : 1, 10);
-      const energy = rng.int(isEnergyRichUninhab ? 5 : 1, 10);
-      const research = rng.int(isRelicOrGaia || classified.biome === 'Shattered' ? 5 : 1, 10);
-
-      planets.push({
-        id: `${id}-p${pi}`,
-        systemId: id,
-        name: generatePlanetName(name, pi),
-        orbitIndex: pi,
-        orbitRadiusAU: Number(orbitAU.toFixed(2)),
-        angle: rng.range(0, Math.PI * 2),
-        biome: classified.biome,
-        size,
-        temperatureK: classified.temperatureK,
-        gravityG: classified.gravityG,
-        atmosphere: classified.atmosphere,
-        hydrospherePct: classified.hydrospherePct,
-        habitability: classified.habitability,
-        minerals,
-        energy,
-        research,
-        biosphere: 'None',
-        techAge: 'None',
-        nativeSpeciesId: null,
-        colonyEmpireId: null,
-        populationBillions: 0,
-        isHomeworld: false,
-        hasRings:
-          (classified.biome === 'GasGiant' || classified.biome === 'IceGiant') && rng.chance(0.45),
-        moons,
-        anomaly: rng.chance(0.08) ? rng.pick(ANOMALIES) : undefined,
-        notes: '',
-        economy: createInitialPlanetEconomy({
-          biome: classified.biome,
-          size,
-          minerals,
-          energy,
-          habitability: classified.habitability,
-          moons,
-        }),
-      });
-
-      orbitAU *= rng.range(1.48, 1.88);
-    }
 
     const sys: StarSystem = {
       id,
