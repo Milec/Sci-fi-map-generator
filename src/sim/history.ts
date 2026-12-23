@@ -3,6 +3,7 @@ import type {
   EmpireDoctrine,
   EmpireStatus,
   Ethic,
+  Federation,
   GalaxyConfig,
   GalaxyData,
   HistoryCategory,
@@ -23,7 +24,16 @@ import {
   simulateEconomyTick,
 } from './economy';
 import { getSystemEmpires, syncSystemPrimaryOwner } from './ownership';
-import { generateEmpireName, generateSpeciesName, generateSyllableName, PRNG } from './prng';
+import {
+  assignGovernmentFromEthics,
+  evaluateAllDiplomacy,
+  FEDERATION_COLORS,
+  generateEmpireIdentityForGovernment,
+  generateFederationName,
+  pickFederationType,
+  pickSubjectType,
+} from './politics';
+import { generateSpeciesName, generateSyllableName, PRNG } from './prng';
 
 const EMPIRE_COLORS = [
   '#38bdf8', '#f43f5e', '#10b981', '#f59e0b', '#a855f7',
@@ -62,6 +72,7 @@ const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citade
 export interface HistorySimResult {
   species: Species[];
   empires: Empire[];
+  federations: Federation[];
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
   tradeRoutes: TradeRoute[];
@@ -76,6 +87,7 @@ interface HistoryContext {
   systemById: Map<string, StarSystem>;
   species: Species[];
   empires: Empire[];
+  federations: Federation[];
   empireById: Map<string, Empire>;
   empireSystems: Map<string, Set<string>>;
   contactedPairs: Set<string>;
@@ -84,9 +96,14 @@ interface HistoryContext {
   snapshots: HistorySnapshot[];
   eventCounter: number;
   colorCursor: number;
+  fedColorCursor: number;
+  usedFedNames: Set<string>;
   maxNativeEmpires: number;
   prevTradeVolume: Map<string, number>;
   latestTradeRoutes: TradeRoute[];
+  warGrievances: Map<string, number>;
+  trustMap: Map<string, number>;
+  recentConquests: Map<string, number>;
 }
 
 function pairKey(a: string, b: string): string {
@@ -122,6 +139,12 @@ function nextEmpireColor(ctx: HistoryContext): string {
   return c;
 }
 
+function nextFederationColor(ctx: HistoryContext): string {
+  const c = FEDERATION_COLORS[ctx.fedColorCursor % FEDERATION_COLORS.length];
+  ctx.fedColorCursor++;
+  return c;
+}
+
 function snapshotState(
   ctx: HistoryContext,
   year: number,
@@ -141,18 +164,35 @@ function snapshotState(
   }
   const empireStatus: Record<string, EmpireStatus> = {};
   const empireCapitals: Record<string, string> = {};
+  const empireFederations: Record<string, string | null> = {};
+  const empireOverlords: Record<string, string | null> = {};
   let activeEmpiresCount = 0;
   for (const e of ctx.empires) {
     empireStatus[e.id] = e.status;
     empireCapitals[e.id] = e.capitalSystemId;
+    empireFederations[e.id] = e.federationId ?? null;
+    empireOverlords[e.id] = e.overlordId ?? null;
     if (e.status === 'Active') activeEmpiresCount++;
   }
+  const fedSnaps = ctx.federations
+    .filter((f) => f.memberEmpireIds.length >= 2)
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      color: f.color,
+      type: f.type,
+      leaderEmpireId: f.leaderEmpireId,
+      memberEmpireIds: [...f.memberEmpireIds],
+    }));
   ctx.snapshots.push({
     year,
     systemOwners,
     systemCoOwners: Object.keys(systemCoOwners).length > 0 ? systemCoOwners : undefined,
     empireStatus,
     empireCapitals,
+    empireFederations,
+    empireOverlords,
+    federations: fedSnaps.length > 0 ? fedSnaps : undefined,
     battleSystemIds: [...battleSystemIds],
     tradeRoutes: epochTradeRoutes.slice(0, 45),
     activeEmpiresCount,
@@ -315,7 +355,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           sp.ftlYear = year;
 
           const empId = `emp-${empires.length}`;
-          const { name: empName, government } = generateEmpireName(rng, sp.name);
+          const { authority, subType } = assignGovernmentFromEthics(rng, sp.ethics, sp);
+          const { name: empName, government } = generateEmpireIdentityForGovernment(
+            rng,
+            sp.name,
+            subType
+          );
 
           // Roll asymmetric national doctrine & ambition scaled by editable `powerImbalance` & `consolidationFactor`!
           const conqBase =
@@ -371,6 +416,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             speciesId: sp.id,
             capitalSystemId: system.id,
             government,
+            authority,
+            governmentSubType: subType,
             ethics: [...sp.ethics],
             foundedYear: year,
             collapsedYear: null,
@@ -385,7 +432,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             fleetPower: startFleet,
             allies: [],
             rivals: [],
-            lore: `Founded on ${planet.name} in Year ${year} as a ${doctrine} when the ${sp.name} unlocked hyperspace travel.`,
+            relations: {},
+            overlordId: null,
+            vassalIds: [],
+            subjectType: null,
+            federationId: null,
+            lore: `Founded on ${planet.name} in Year ${year} as a ${authority} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
           };
           emp.emblem = generateNationEmblem(emp, sp, 0);
 
@@ -419,14 +471,95 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               ? `${empName} Rises in Shared ${system.name}`
               : `${empName} Enters the Stars`,
             wasAlreadyOccupied
-              ? `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the sovereign ${empName}, sharing the ${system.name} star system.`
-              : `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${sp.ethics.join(' / ')}).`,
+              ? `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}), sharing the ${system.name} star system.`
+              : `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}; ${sp.ethics.join(' / ')}).`,
             { systemId: system.id, empireId: empId, quadrantId: system.quadrantId }
           );
         }
       }
     }
   }
+
+  // Decay war grievances & recent conquest threat each epoch, then refresh bilateral diplomacy
+  for (const [k, v] of ctx.warGrievances) {
+    const next = v * 0.88;
+    if (next > -2) ctx.warGrievances.delete(k);
+    else ctx.warGrievances.set(k, next);
+  }
+  for (const [k, v] of ctx.recentConquests) {
+    const next = v * 0.72;
+    if (next < 0.35) ctx.recentConquests.delete(k);
+    else ctx.recentConquests.set(k, next);
+  }
+
+  const removeFromFederation = (emp: Empire) => {
+    if (!emp.federationId) return;
+    const fed = ctx.federations.find((f) => f.id === emp.federationId);
+    emp.federationId = null;
+    if (!fed) return;
+    fed.memberEmpireIds = fed.memberEmpireIds.filter((id) => id !== emp.id);
+    if (fed.memberEmpireIds.length < 2) {
+      for (const remId of fed.memberEmpireIds) {
+        const rem = empireById.get(remId);
+        if (rem && rem.federationId === fed.id) rem.federationId = null;
+      }
+      ctx.federations = ctx.federations.filter((f) => f.id !== fed.id);
+    } else if (fed.leaderEmpireId === emp.id) {
+      fed.leaderEmpireId = fed.memberEmpireIds[0];
+    }
+  };
+
+  const releaseVassal = (vassal: Empire) => {
+    if (!vassal.overlordId) return;
+    const ov = empireById.get(vassal.overlordId);
+    if (ov && ov.vassalIds) {
+      ov.vassalIds = ov.vassalIds.filter((id) => id !== vassal.id);
+    }
+    vassal.overlordId = null;
+    vassal.subjectType = null;
+    vassal.loyalty = undefined;
+  };
+
+  const bindVassal = (overlord: Empire, vassal: Empire) => {
+    if (overlord.id === vassal.id || overlord.overlordId === vassal.id) return;
+    if (vassal.overlordId) releaseVassal(vassal);
+    if (vassal.federationId) removeFromFederation(vassal);
+    // Release any subjects of the newly subjugated empire to prevent multi-tier chains
+    for (const subId of [...(vassal.vassalIds ?? [])]) {
+      const sub = empireById.get(subId);
+      if (sub) releaseVassal(sub);
+    }
+    vassal.overlordId = overlord.id;
+    vassal.subjectType = pickSubjectType(overlord, vassal);
+    overlord.vassalIds = Array.from(new Set([...(overlord.vassalIds ?? []), vassal.id]));
+    overlord.rivals = overlord.rivals.filter((id) => id !== vassal.id);
+    vassal.rivals = vassal.rivals.filter((id) => id !== overlord.id);
+    if (!overlord.allies.includes(vassal.id)) overlord.allies.push(vassal.id);
+    if (!vassal.allies.includes(overlord.id)) vassal.allies.push(overlord.id);
+  };
+
+  const handleEmpireCollapse = (emp: Empire) => {
+    for (const subId of [...(emp.vassalIds ?? [])]) {
+      const sub = empireById.get(subId);
+      if (sub) releaseVassal(sub);
+    }
+    releaseVassal(emp);
+    removeFromFederation(emp);
+  };
+
+  evaluateAllDiplomacy({
+    empires,
+    federations: ctx.federations,
+    systems,
+    adj,
+    empireSystems,
+    contactedPairs,
+    prevTradeVolume: ctx.prevTradeVolume,
+    warGrievances: ctx.warGrievances,
+    trustMap: ctx.trustMap,
+    recentConquests: ctx.recentConquests,
+    aggressionFactor: config.aggressionFactor,
+  });
 
   // 2. SPACEFARING EMPIRE EXPANSION, COLONIZATION, DIPLOMACY, WARS & LEGENDS
   const activeEmpires = empires.filter((e) => e.status === 'Active');
@@ -441,11 +574,46 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     return e.fleetPower * techMult * supply * (0.8 + amb * 0.2);
   };
 
+  // Defensive bloc deterrence: federation allies & overlord/vassals contribute mutual defense strength
+  const defensiveBlocPowerOf = (e: Empire): number => {
+    let total = combatPowerOf(e);
+    if (e.overlordId) {
+      const ov = empireById.get(e.overlordId);
+      if (ov && ov.status === 'Active') total += combatPowerOf(ov) * 0.5;
+    }
+    if (e.federationId) {
+      const fed = ctx.federations.find((f) => f.id === e.federationId);
+      if (fed) {
+        for (const mid of fed.memberEmpireIds) {
+          if (mid === e.id) continue;
+          const mem = empireById.get(mid);
+          if (mem && mem.status === 'Active') total += combatPowerOf(mem) * 0.35;
+        }
+      }
+    }
+    return total;
+  };
+
+  const areInSameBloc = (a: Empire, b: Empire): boolean => {
+    if (a.overlordId === b.id || b.overlordId === a.id) return true;
+    if (a.overlordId && a.overlordId === b.overlordId) return true;
+    if (a.federationId && a.federationId === b.federationId) return true;
+    // Check if one's overlord is in the other's federation
+    const ovA = a.overlordId ? empireById.get(a.overlordId) : null;
+    const ovB = b.overlordId ? empireById.get(b.overlordId) : null;
+    if (ovA?.federationId && (ovA.federationId === b.federationId || ovA.federationId === ovB?.federationId)) {
+      return true;
+    }
+    if (ovB?.federationId && ovB.federationId === a.federationId) return true;
+    return false;
+  };
+
   for (const emp of activeEmpires) {
     const owned = empireSystems.get(emp.id);
     if (!owned || owned.size === 0) {
       emp.status = 'Extinct';
       emp.collapsedYear = year;
+      handleEmpireCollapse(emp);
       continue;
     }
 
@@ -755,7 +923,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
-    // 3. FIRST CONTACT, COMMERCIAL ALLIANCES & RESOURCE WARS
+    // 3. FIRST CONTACT, COMMERCIAL ALLIANCES, WARS & SUBJUGATION
     for (const otherId of borderingEmpires) {
       const other = empireById.get(otherId);
       if (!other || other.status !== 'Active') continue;
@@ -773,8 +941,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           (emp.ethics.includes('Militarist') && other.ethics.includes('Militarist'));
 
         if (friendly && !hostile) {
-          emp.allies.push(other.id);
-          other.allies.push(emp.id);
+          if (!emp.allies.includes(other.id)) emp.allies.push(other.id);
+          if (!other.allies.includes(emp.id)) other.allies.push(emp.id);
+          ctx.trustMap.set(pk, (ctx.trustMap.get(pk) ?? 0) + 10);
           pushEvent(
             ctx,
             year,
@@ -784,8 +953,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
         } else if (hostile || rng.chance(0.45 * config.aggressionFactor)) {
-          emp.rivals.push(other.id);
-          other.rivals.push(emp.id);
+          if (!emp.rivals.includes(other.id)) emp.rivals.push(other.id);
+          if (!other.rivals.includes(emp.id)) other.rivals.push(emp.id);
+          ctx.warGrievances.set(pk, Math.max(-50, (ctx.warGrievances.get(pk) ?? 0) - 14));
           pushEvent(
             ctx,
             year,
@@ -805,43 +975,54 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           );
         }
       } else {
-        // Check for War of Conquest / Overwhelming Blitzkrieg (governed by `consolidationFactor`)!
+        // Never attack federation allies, overlords, or vassals!
+        if (areInSameBloc(emp, other)) continue;
+
+        const rel = emp.relations?.[other.id];
+        const opinion = rel?.opinion ?? 0;
+        const borderTensionMag = Math.abs(rel?.factors.borderTension ?? 0);
+
         const myEff = combatPowerOf(emp);
-        const theirEff = combatPowerOf(other);
+        const theirEff = defensiveBlocPowerOf(other);
         const powerRatio = myEff / Math.max(1, theirEff);
-        const isRival = emp.rivals.includes(other.id);
-        const isAlly = emp.allies.includes(other.id);
-        const conqRatioGate = 1.75 - consolidation * 0.55; // 1.75 at low consolidation -> 1.20 at high
+        const isRival = emp.rivals.includes(other.id) || opinion <= -35;
+        const isAlly = emp.allies.includes(other.id) || opinion >= 42;
+        const conqRatioGate = 1.75 - consolidation * 0.55;
         const ambRatioGate = 2.6 - consolidation * 0.85;
         const opportunisticConquest =
           !isAlly &&
+          !emp.overlordId &&
           consolidation > 0.12 &&
           ((doctrine === 'Galactic Conqueror' && powerRatio >= conqRatioGate) ||
             (ambition >= 1.3 && powerRatio >= ambRatioGate));
 
-        // Commercial alliance if peaceful peers with heavy trade
+        // Commercial / diplomatic alliance when opinion & trade are warm
         if (
           !isAlly &&
           !isRival &&
           !opportunisticConquest &&
-          (ctx.prevTradeVolume.get(pk) ?? 0) >= 8 &&
+          (opinion >= 24 || (ctx.prevTradeVolume.get(pk) ?? 0) >= 8) &&
           rng.chance(0.28)
         ) {
-          emp.allies.push(other.id);
-          other.allies.push(emp.id);
+          if (!emp.allies.includes(other.id)) emp.allies.push(other.id);
+          if (!other.allies.includes(emp.id)) other.allies.push(emp.id);
+          ctx.trustMap.set(pk, Math.min(35, (ctx.trustMap.get(pk) ?? 0) + 8));
           pushEvent(
             ctx,
             year,
             'diplomacy',
             `Commercial Alliance of ${emp.name} & ${other.name}`,
-            `Flourishing hyperlane trade (${Math.round(ctx.prevTradeVolume.get(pk) ?? 0)} units/epoch) united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
+            `Warm relations (${opinion >= 0 ? `+${opinion}` : opinion}) and hyperlane commerce united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
           continue;
         }
 
+        // Border tension & negative opinion directly stoke war desire!
+        const tensionBoost = 1 + borderTensionMag / 36 + (opinion < -20 ? Math.abs(opinion) / 140 : 0);
         const warDesire =
-          (isRival ? 0.24 : opportunisticConquest ? 0.36 : 0) *
+          (isRival ? 0.22 : opportunisticConquest ? 0.34 : opinion <= -18 ? 0.1 : 0) *
+          tensionBoost *
           (0.45 + consolidation * 1.1) *
           (doctrine === 'Galactic Conqueror' ? 1.75 : doctrine === 'Struggling Minor' ? 0.45 : 1.0) *
           (powerRatio >= 2.0 ? 1.55 : powerRatio < 0.7 ? 0.35 : 1.0) *
@@ -851,9 +1032,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           const otherOwned = empireSystems.get(other.id);
           if (!otherOwned || otherOwned.size === 0) continue;
 
-          // Make rivalry official once war breaks out
+          // Make rivalry official & record war grievances
           if (!emp.rivals.includes(other.id)) emp.rivals.push(other.id);
           if (!other.rivals.includes(emp.id)) other.rivals.push(emp.id);
+          emp.allies = emp.allies.filter((id) => id !== other.id);
+          other.allies = other.allies.filter((id) => id !== emp.id);
+          ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 18));
 
           const hungryForFood = (emp.economy?.net.food ?? 5) < 2;
           const hungryForOre = (emp.economy?.net.ore ?? 5) < 1;
@@ -861,7 +1045,6 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           for (const sid of owned) {
             const cur = systemById.get(sid);
             if (cur && getHoldersCached(cur).includes(other.id)) {
-              // Already contested shared system — prime frontline target!
               borderTargetSet.add(cur);
             }
             for (const nid of adj.get(sid) ?? []) {
@@ -901,6 +1084,41 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
+              // Subjugation Peace: decisive victory against a smaller independent state can turn it into a Vassal!
+              const canSubjugate =
+                !emp.overlordId &&
+                !other.overlordId &&
+                ratio >= 1.55 &&
+                otherOwned.size >= 2 &&
+                otherOwned.size <= 14 &&
+                owned.size >= otherOwned.size * 1.45;
+              const subChance =
+                emp.authority === 'Imperial' ||
+                emp.authority === 'Dictatorial' ||
+                emp.authority === 'Megacorp'
+                  ? 0.36
+                  : 0.22;
+              if (canSubjugate && rng.chance(subChance)) {
+                bindVassal(emp, other);
+                emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.9));
+                other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.72));
+                ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 2);
+                pushEvent(
+                  ctx,
+                  year,
+                  'war',
+                  `Subjugation of ${other.name}`,
+                  `After decisive fleet victories near ${contested.name}, ${emp.name} forced ${other.name} into vassalage as a ${other.subjectType}.`,
+                  {
+                    systemId: contested.id,
+                    empireId: emp.id,
+                    secondaryEmpireId: other.id,
+                    quadrantId: contested.quadrantId,
+                  }
+                );
+                continue;
+              }
+
               const otherPlanetsInSys = contested.planets.filter((p) => p.colonyEmpireId === other.id);
               const otherStationsInSys = contested.stations.filter((st) => st.empireId === other.id);
               const otherTotalAssets = otherPlanetsInSys.length + otherStationsInSys.length;
@@ -920,6 +1138,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 syncSystemMembership(contested);
                 emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
+                ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
 
                 pushEvent(
                   ctx,
@@ -948,7 +1167,6 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   ? Math.max(1, Math.round(rng.int(2, 3) * (0.5 + consolidation * 0.7)))
                   : 1;
 
-              // BFS inward across enemy territory starting from `contested`
               const conquered: StarSystem[] = [contested];
               const seenConq = new Set<string>([contested.id]);
               const queue: string[] = [contested.id];
@@ -981,7 +1199,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 battleSystemIds.push(cs.id);
               }
 
-              // Overwhelming victories inflict tiny casualties on the juggernaut and shatter the defender
+              ctx.recentConquests.set(
+                emp.id,
+                (ctx.recentConquests.get(emp.id) ?? 0) + conquered.length
+              );
+
               const atkLossFactor = ratio >= 2.5 ? 0.96 : ratio >= 1.5 ? 0.9 : 0.83;
               const defLossFactor = ratio >= 2.5 ? 0.52 : 0.7;
               emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
@@ -1018,6 +1240,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               if (otherOwned.size === 0) {
                 other.status = 'Extinct';
                 other.collapsedYear = year;
+                handleEmpireCollapse(other);
                 pushEvent(
                   ctx,
                   year,
@@ -1186,16 +1409,26 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         }
         if (rebelSet.size >= 2) {
           const rebelId = `emp-${empires.length}`;
-          const rebelName = `${generateSyllableName(rng)} Freeholds`;
           const rebelSp = species.find((s) => s.id === emp.speciesId) ?? null;
+          const rebelEthics: Ethic[] = emp.ethics.map((et) =>
+            et === 'Authoritarian' && rng.chance(0.6) ? 'Egalitarian' : et
+          );
+          const { authority: rebAuth, subType: rebSub } = assignGovernmentFromEthics(
+            rng,
+            rebelEthics,
+            rebelSp
+          );
+          const rebelName = `${generateSyllableName(rng)} ${rng.pick(['Freeholds', 'Republic', 'Front', 'League', 'Commune'])}`;
           const rebel: Empire = {
             id: rebelId,
             name: rebelName,
             color: nextEmpireColor(ctx),
             speciesId: emp.speciesId,
             capitalSystemId: rebelSeedId,
-            government: 'Breakaway Republic',
-            ethics: [...emp.ethics],
+            government: rebSub,
+            authority: rebAuth,
+            governmentSubType: rebSub,
+            ethics: rebelEthics,
             foundedYear: year,
             collapsedYear: null,
             status: 'Active',
@@ -1206,10 +1439,16 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             fleetPower: Math.round(emp.fleetPower * 0.28),
             allies: [],
             rivals: [emp.id],
-            lore: `Splintered from ${emp.name} in the Year ${year} Secession Crisis.`,
+            relations: {},
+            overlordId: null,
+            vassalIds: [],
+            subjectType: null,
+            federationId: null,
+            lore: `Splintered from ${emp.name} in the Year ${year} Secession Crisis as a ${rebAuth} ${rebSub}.`,
           };
           rebel.emblem = generateNationEmblem(rebel, rebelSp, 0);
           emp.rivals.push(rebelId);
+          ctx.warGrievances.set(pairKey(emp.id, rebelId), -35);
           emp.fleetPower = Math.round(emp.fleetPower * 0.65);
 
           empires.push(rebel);
@@ -1242,7 +1481,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'schism',
             `The ${rebelName} Secession`,
-            `${economicCause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${rebelSeed.name} as its capital (${rebelSet.size} systems).`,
+            `${economicCause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${rebelSeed.name} as its capital (${rebelSet.size} systems).`,
             {
               systemId: rebelSeedId,
               empireId: rebelId,
@@ -1262,6 +1501,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       rng.chance(0.018)
     ) {
       emp.status = 'Fallen';
+      removeFromFederation(emp);
       pushEvent(
         ctx,
         year,
@@ -1273,10 +1513,268 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
   }
 
+  // 4b. DIPLOMATIC VASSALIZATION, INDEPENDENCE WARS & MULTI-NATION FEDERATIONS
+  const liveActive = empires.filter((e) => e.status === 'Active');
+
+  // Peaceful Diplomatic Vassalization: threatened small states seek protection under a warm stronger patron
+  for (const small of liveActive) {
+    if (small.overlordId || small.federationId || (small.vassalIds?.length ?? 0) > 0) continue;
+    const smallSys = empireSystems.get(small.id)?.size ?? 0;
+    if (smallSys === 0 || smallSys > 9) continue;
+
+    const relList = Object.values(small.relations ?? {});
+    const worstThreat = relList.reduce((min, r) => Math.min(min, r.factors.expansionThreat), 0);
+    if (worstThreat > -12) continue;
+
+    let bestPatron: Empire | null = null;
+    let bestScore = 0;
+    for (const cand of liveActive) {
+      if (cand.id === small.id || cand.overlordId) continue;
+      if (cand.fleetPower < small.fleetPower * 2.1) continue;
+      const candSys = empireSystems.get(cand.id)?.size ?? 0;
+      if (candSys < smallSys * 1.6) continue;
+      const op = small.relations?.[cand.id]?.opinion ?? -100;
+      if (op < 18) continue;
+      const sc = op + (cand.fleetPower / Math.max(1, small.fleetPower)) * 4;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestPatron = cand;
+      }
+    }
+    if (bestPatron && rng.chance(0.24)) {
+      bindVassal(bestPatron, small);
+      pushEvent(
+        ctx,
+        year,
+        'diplomacy',
+        `${small.name} Swears Fealty to ${bestPatron.name}`,
+        `Fearing expansionist rivals along its frontier, ${small.name} placed itself under the protection of ${bestPatron.name} as a ${small.subjectType}.`,
+        { empireId: small.id, secondaryEmpireId: bestPatron.id, systemId: small.capitalSystemId }
+      );
+    }
+  }
+
+  // Vassal Independence Wars: disloyal subjects with strong fleets break free!
+  for (const vas of liveActive) {
+    if (!vas.overlordId) continue;
+    const ov = empireById.get(vas.overlordId);
+    if (!ov || ov.status !== 'Active') {
+      releaseVassal(vas);
+      continue;
+    }
+    const loyalty = vas.loyalty ?? 0;
+    const ovWeak =
+      vas.fleetPower >= ov.fleetPower * 0.52 || (ov.economy?.stability ?? 80) < 58;
+    if (loyalty <= -26 && ovWeak && rng.chance(0.26)) {
+      releaseVassal(vas);
+      const pk = pairKey(vas.id, ov.id);
+      if (!vas.rivals.includes(ov.id)) vas.rivals.push(ov.id);
+      if (!ov.rivals.includes(vas.id)) ov.rivals.push(vas.id);
+      vas.allies = vas.allies.filter((id) => id !== ov.id);
+      ov.allies = ov.allies.filter((id) => id !== vas.id);
+      ctx.warGrievances.set(pk, -38);
+      pushEvent(
+        ctx,
+        year,
+        'war',
+        `War of Independence: ${vas.name} Breaks Free`,
+        `Defying ${ov.name}, the subjects of ${vas.name} severed their vassal treaty and reclaimed full sovereignty.`,
+        { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId }
+      );
+    }
+  }
+
+  // Federation Founding: independent allies or nations united against a common feared hegemon form a Federation!
+  const activeFeds = ctx.federations.filter((f) => f.memberEmpireIds.length >= 2);
+  if (activeFeds.length < 4 && liveActive.length >= 3) {
+    const independents = liveActive.filter((e) => !e.overlordId && !e.federationId);
+    let foundedThisEpoch = false;
+    for (let i = 0; i < independents.length && !foundedThisEpoch; i++) {
+      const a = independents[i];
+      for (let j = i + 1; j < independents.length && !foundedThisEpoch; j++) {
+        const b = independents[j];
+        const opAB = a.relations?.[b.id]?.opinion ?? -50;
+        const opBA = b.relations?.[a.id]?.opinion ?? -50;
+        const avgOp = (opAB + opBA) * 0.5;
+        if (avgOp < 4) continue;
+
+        const sharedRival = a.rivals.some((rid) => {
+          const r = empireById.get(rid);
+          return r && r.status === 'Active' && b.rivals.includes(rid);
+        });
+        const sharedFear = liveActive.some(
+          (other) =>
+            other.id !== a.id &&
+            other.id !== b.id &&
+            (a.relations?.[other.id]?.factors.expansionThreat ?? 0) <= -14 &&
+            (b.relations?.[other.id]?.factors.expansionThreat ?? 0) <= -14
+        );
+
+        const canFound = avgOp >= 26 || ((sharedRival || sharedFear) && avgOp >= 6);
+        const foundChance = sharedRival || sharedFear ? 0.34 : 0.2;
+        if (canFound && rng.chance(foundChance)) {
+          const founders: Empire[] = [a, b];
+          // Invite a 3rd friendly independent immediately if aligned!
+          for (const c of independents) {
+            if (c.id === a.id || c.id === b.id) continue;
+            const opAC = c.relations?.[a.id]?.opinion ?? -50;
+            const opBC = c.relations?.[b.id]?.opinion ?? -50;
+            if ((opAC + opBC) * 0.5 >= 22) {
+              founders.push(c);
+              break;
+            }
+          }
+          const fedType = pickFederationType(founders);
+          const fedId = `fed-${ctx.federations.length}-${year}`;
+          const fedName = generateFederationName(rng, fedType, ctx.usedFedNames);
+          const leader = [...founders].sort((x, y) => y.fleetPower - x.fleetPower)[0];
+          const fed: Federation = {
+            id: fedId,
+            name: fedName,
+            color: nextFederationColor(ctx),
+            type: fedType,
+            leaderEmpireId: leader.id,
+            memberEmpireIds: founders.map((m) => m.id),
+            foundedYear: year,
+            cohesion: Math.max(55, Math.min(95, Math.round(62 + avgOp * 0.45))),
+            lore:
+              sharedRival || sharedFear
+                ? `Forged in Year ${year} as a ${fedType} uniting ${founders.map((f) => f.name).join(', ')} in mutual defense against expansionist threats.`
+                : `Founded in Year ${year} as a ${fedType} binding ${founders.map((f) => f.name).join(', ')} in shared prosperity and collective security.`,
+          };
+          ctx.federations.push(fed);
+          for (const m of founders) {
+            m.federationId = fedId;
+          }
+          pushEvent(
+            ctx,
+            year,
+            'diplomacy',
+            `Federation Founded: ${fedName}`,
+            `${founders.map((m) => m.name).join(' and ')} ratified the charter of the ${fedName} (${fedType}), forming a unified galactic bloc.`,
+            {
+              empireId: leader.id,
+              secondaryEmpireId: founders[1]?.id,
+              systemId: leader.capitalSystemId,
+            }
+          );
+          foundedThisEpoch = true;
+        }
+      }
+    }
+  }
+
+  // Federation Expansion, Cohesion Updates & Departures
+  for (const fed of [...ctx.federations]) {
+    // Prune non-active members
+    fed.memberEmpireIds = fed.memberEmpireIds.filter((id) => {
+      const m = empireById.get(id);
+      if (!m || m.status !== 'Active') {
+        if (m && m.federationId === fed.id) m.federationId = null;
+        return false;
+      }
+      return true;
+    });
+    if (fed.memberEmpireIds.length < 2) {
+      for (const remId of fed.memberEmpireIds) {
+        const rem = empireById.get(remId);
+        if (rem) rem.federationId = null;
+      }
+      ctx.federations = ctx.federations.filter((f) => f.id !== fed.id);
+      continue;
+    }
+
+    const members = fed.memberEmpireIds
+      .map((id) => empireById.get(id))
+      .filter((e): e is Empire => !!e);
+
+    // Update federation leader to strongest active member
+    const strongest = [...members].sort((a, b) => b.fleetPower - a.fleetPower)[0];
+    if (strongest) fed.leaderEmpireId = strongest.id;
+
+    // Compute cohesion (0..100) from average internal opinion
+    let opSum = 0;
+    let opPairs = 0;
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        const op = members[i].relations?.[members[j].id]?.opinion ?? 15;
+        opSum += op;
+        opPairs++;
+      }
+    }
+    const avgInternalOp = opPairs > 0 ? opSum / opPairs : 20;
+    fed.cohesion = Math.max(10, Math.min(100, Math.round(55 + avgInternalOp * 0.55)));
+
+    // Invite compatible independent nations
+    if (members.length < 5) {
+      const candidates = liveActive.filter((e) => !e.overlordId && !e.federationId);
+      for (const cand of candidates) {
+        const avgToFed =
+          members.reduce((sum, m) => sum + (cand.relations?.[m.id]?.opinion ?? -20), 0) /
+          members.length;
+        const sharesFedRival = members.some((m) =>
+          m.rivals.some((rid) => cand.rivals.includes(rid))
+        );
+        if ((avgToFed >= 22 || (sharesFedRival && avgToFed >= 6)) && rng.chance(0.24)) {
+          cand.federationId = fed.id;
+          fed.memberEmpireIds.push(cand.id);
+          pushEvent(
+            ctx,
+            year,
+            'diplomacy',
+            `${cand.name} Joins ${fed.name}`,
+            `${cand.name} acceded to the ${fed.name} (${fed.type}), expanding the alliance to ${fed.memberEmpireIds.length} sovereign states.`,
+            {
+              empireId: cand.id,
+              secondaryEmpireId: fed.leaderEmpireId,
+              systemId: cand.capitalSystemId,
+            }
+          );
+          break;
+        }
+      }
+    }
+
+    // Check if an unhappy member withdraws when relations sour deeply
+    for (const m of members) {
+      if (fed.memberEmpireIds.length <= 2) break;
+      const others = members.filter((o) => o.id !== m.id);
+      const avgOp =
+        others.reduce((sum, o) => sum + (m.relations?.[o.id]?.opinion ?? 0), 0) / others.length;
+      if (avgOp <= -24 && rng.chance(0.22)) {
+        removeFromFederation(m);
+        pushEvent(
+          ctx,
+          year,
+          'diplomacy',
+          `${m.name} Withdraws from ${fed.name}`,
+          `Amid deepening ideological and border disputes, ${m.name} formally exited the ${fed.name}.`,
+          { empireId: m.id, secondaryEmpireId: fed.leaderEmpireId, systemId: m.capitalSystemId }
+        );
+        break;
+      }
+    }
+  }
+
   // 5. RUN HYPERLANE-ROUTED 6-RESOURCE ECONOMY, BLOCKADES & HARD FOOD POP CAP
   const ecoRes = simulateEconomyTick(systems, empires, adj, true);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
+
+  // Refresh bilateral -100..+100 diplomacy with updated trade, federations, and vassalage
+  evaluateAllDiplomacy({
+    empires,
+    federations: ctx.federations,
+    systems,
+    adj,
+    empireSystems,
+    contactedPairs,
+    prevTradeVolume: ctx.prevTradeVolume,
+    warGrievances: ctx.warGrievances,
+    trustMap: ctx.trustMap,
+    recentConquests: ctx.recentConquests,
+    aggressionFactor: config.aggressionFactor,
+  });
 
   for (const fam of ecoRes.famineColonies.slice(0, 2)) {
     const famEmp = empireById.get(fam.empireId);
@@ -1331,6 +1829,7 @@ export function simulateHistory(
     systemById,
     species: [],
     empires: [],
+    federations: [],
     empireById: new Map(),
     empireSystems: new Map(),
     contactedPairs: new Set(),
@@ -1339,9 +1838,14 @@ export function simulateHistory(
     snapshots: [],
     eventCounter: 0,
     colorCursor: 0,
+    fedColorCursor: 0,
+    usedFedNames: new Set(),
     maxNativeEmpires,
     prevTradeVolume: new Map(),
     latestTradeRoutes: [],
+    warGrievances: new Map(),
+    trustMap: new Map(),
+    recentConquests: new Map(),
   };
 
   pushEvent(
@@ -1362,6 +1866,7 @@ export function simulateHistory(
   return {
     species: ctx.species,
     empires: ctx.empires,
+    federations: ctx.federations,
     events: ctx.events,
     snapshots: ctx.snapshots,
     tradeRoutes: ctx.latestTradeRoutes,
@@ -1371,7 +1876,7 @@ export function simulateHistory(
 
 /**
  * Continues simulating an existing galaxy forward by `additionalYears` (in 25-year epochs),
- * preserving all current empires, borders, populations, hyperlanes, custom edits, and chronicles!
+ * preserving all current empires, federations, vassals, borders, populations, hyperlanes, custom edits, and chronicles!
  */
 export function advanceHistory(galaxy: GalaxyData, additionalYears: number): GalaxyData {
   const epochs = Math.max(1, Math.round(additionalYears / 25));
@@ -1404,6 +1909,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     ethics: [...e.ethics],
     allies: [...e.allies],
     rivals: [...e.rivals],
+    vassalIds: [...(e.vassalIds ?? [])],
+    relations: e.relations ? { ...e.relations } : {},
     economy: e.economy
       ? {
           production: { ...e.economy.production },
@@ -1414,6 +1921,11 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
           munitionsRatio: e.economy.munitionsRatio,
         }
       : undefined,
+  }));
+
+  const federations: Federation[] = (galaxy.federations ?? []).map((f) => ({
+    ...f,
+    memberEmpireIds: [...f.memberEmpireIds],
   }));
 
   const events: HistoryEvent[] = galaxy.events.slice();
@@ -1432,11 +1944,25 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     }
   }
 
-  // Reconstruct already-contacted empire pairs from allies, rivals, and past diplomatic events
+  // Reconstruct already-contacted empire pairs, grievances & trust from existing relations/allies/rivals
   const contactedPairs = new Set<string>();
+  const warGrievances = new Map<string, number>();
+  const trustMap = new Map<string, number>();
   for (const e of empires) {
     for (const aid of e.allies) contactedPairs.add(pairKey(e.id, aid));
     for (const rid of e.rivals) contactedPairs.add(pairKey(e.id, rid));
+    if (e.relations) {
+      for (const [tid, rel] of Object.entries(e.relations)) {
+        const pk = pairKey(e.id, tid);
+        contactedPairs.add(pk);
+        if (rel.factors.warGrievances < 0) {
+          warGrievances.set(pk, Math.min(warGrievances.get(pk) ?? 0, rel.factors.warGrievances));
+        }
+        if (rel.factors.trust > 0) {
+          trustMap.set(pk, Math.max(trustMap.get(pk) ?? 0, rel.factors.trust));
+        }
+      }
+    }
   }
   for (const ev of events) {
     if (ev.empireId && ev.secondaryEmpireId) {
@@ -1477,6 +2003,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     systemById,
     species,
     empires,
+    federations,
     empireById,
     empireSystems,
     contactedPairs,
@@ -1485,9 +2012,14 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     snapshots,
     eventCounter: events.length + 1,
     colorCursor: empires.length,
+    fedColorCursor: federations.length,
+    usedFedNames: new Set(federations.map((f) => f.name)),
     maxNativeEmpires,
     prevTradeVolume,
     latestTradeRoutes: galaxy.tradeRoutes,
+    warGrievances,
+    trustMap,
+    recentConquests: new Map(),
   };
 
   let year = galaxy.currentYear;
@@ -1501,6 +2033,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     systems,
     species,
     empires,
+    federations: ctx.federations,
     events,
     snapshots,
     tradeRoutes: ctx.latestTradeRoutes,

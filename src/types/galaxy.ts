@@ -18,6 +18,7 @@ export interface GalaxyConfig {
   armStrength: number; // Spiral gravitational perturbation strength
   clumpingGravity: number; // Local grid-based N-body self-gravity
   simSteps: number; // Formation simulation ticks
+  hyperlaneDensity: number; // 0.0 (sparse chokepoints) .. 1.0 (dense open web)
   // 5-tier Hierarchy parameters
   superSectorsPerQuadrant: number; // e.g. 3
   sectorsPerSuperSector: number; // e.g. 3
@@ -41,6 +42,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   armStrength: 0.45,
   clumpingGravity: 0.55,
   simSteps: 72,
+  hyperlaneDensity: 0.45,
   superSectorsPerQuadrant: 3,
   sectorsPerSuperSector: 3,
   subSectorsPerSector: 3,
@@ -389,6 +391,106 @@ export interface EmpireEmblem {
   variantSeed: number;
 }
 
+export type GovernmentAuthority =
+  | 'Democratic'
+  | 'Oligarchic'
+  | 'Dictatorial'
+  | 'Imperial'
+  | 'Megacorp'
+  | 'Gestalt';
+
+export type GovernmentSubType =
+  // Democratic
+  | 'Constitutional Republic'
+  | 'Workers Union'
+  | 'Elite Democracy'
+  // Oligarchic
+  | 'Executive Directorate'
+  | 'Theocratic Conclave'
+  | 'Plutocratic Council'
+  // Dictatorial
+  | 'Military Junta'
+  | 'Vanguard Autocracy'
+  | 'Divine Mandate'
+  // Imperial
+  | 'Absolute Autocracy'
+  | 'Electoral Empire'
+  | 'Celestial Sultanate'
+  // Megacorp
+  | 'Trade Consortium'
+  | 'Corporate Syndicate'
+  | 'Venture Technocracy'
+  // Gestalt
+  | 'Neural Hive Mind'
+  | 'Machine Intelligence'
+  | 'Cybernetic Consensus';
+
+export type SubjectType =
+  | 'Tributary'
+  | 'Protectorate'
+  | 'March'
+  | 'Satrapy'
+  | 'Subsidiary';
+
+export type DiplomaticStance =
+  | 'Federation Ally'
+  | 'Overlord'
+  | 'Vassal'
+  | 'Allied'
+  | 'Friendly'
+  | 'Cordial'
+  | 'Neutral'
+  | 'Tense'
+  | 'Hostile'
+  | 'Rival';
+
+export interface RelationFactors {
+  /** Negative tension from shared hyperlane frontiers & contested systems */
+  borderTension: number;
+  /** Positive/negative alignment from ethics & government compatibility */
+  ideology: number;
+  /** Negative fear/threat caused by rapid conquest or overwhelming rival power */
+  expansionThreat: number;
+  /** Positive goodwill from active inter-empire hyperlane trade */
+  trade: number;
+  /** Accumulated diplomatic trust from long-standing treaties & peace */
+  trust: number;
+  /** Historical grievances from wars, annexations, and secessions */
+  warGrievances: number;
+  /** Shared federation membership or overlord-vassal loyalty modifier */
+  unionBond: number;
+}
+
+export interface DiplomaticRelation {
+  targetEmpireId: string;
+  /** Bilateral opinion from -100 (mortal enemies) to +100 (unbreakable bond) */
+  opinion: number;
+  stance: DiplomaticStance;
+  /** Number of shared hyperlane border crossings + shared star systems */
+  borderContacts: number;
+  factors: RelationFactors;
+}
+
+export type FederationType =
+  | 'Galactic Union'
+  | 'Martial Alliance'
+  | 'Trade League'
+  | 'Research Cooperative'
+  | 'Hegemony';
+
+export interface Federation {
+  id: string;
+  name: string;
+  color: string;
+  type: FederationType;
+  leaderEmpireId: string;
+  memberEmpireIds: string[];
+  foundedYear: number;
+  /** 0..100 internal cohesion driven by member opinions & shared threats */
+  cohesion: number;
+  lore: string;
+}
+
 export interface Empire {
   id: string;
   name: string;
@@ -397,6 +499,8 @@ export interface Empire {
   speciesId: string;
   capitalSystemId: string;
   government: string;
+  authority?: GovernmentAuthority;
+  governmentSubType?: GovernmentSubType;
   ethics: Ethic[];
   foundedYear: number;
   collapsedYear: number | null;
@@ -410,6 +514,18 @@ export interface Empire {
   fleetPower: number;
   allies: string[];
   rivals: string[];
+  /** Bilateral diplomatic opinion (-100..+100) & modifier breakdown keyed by other empireId */
+  relations?: Record<string, DiplomaticRelation>;
+  /** Overlord empire ID if this nation is a vassal/subject */
+  overlordId?: string | null;
+  /** Direct subject empire IDs if this nation is an overlord */
+  vassalIds?: string[];
+  /** Subject treaty flavor when under an overlord */
+  subjectType?: SubjectType | null;
+  /** Vassal loyalty (-100..+100) toward its overlord */
+  loyalty?: number;
+  /** Federation ID if this nation belongs to a multi-nation federation */
+  federationId?: string | null;
   lore: string;
   economy?: {
     production: ResourceBundle;
@@ -444,6 +560,15 @@ export interface HistoryEvent {
   quadrantId?: string;
 }
 
+export interface FederationSnapshot {
+  id: string;
+  name: string;
+  color: string;
+  type: FederationType;
+  leaderEmpireId: string;
+  memberEmpireIds: string[];
+}
+
 export interface HistorySnapshot {
   year: number;
   /** systemId -> primary controlling empireId | null */
@@ -454,6 +579,12 @@ export interface HistorySnapshot {
   empireStatus: Record<string, EmpireStatus>;
   /** empireId -> capitalSystemId */
   empireCapitals: Record<string, string>;
+  /** empireId -> federationId | null at this epoch */
+  empireFederations?: Record<string, string | null>;
+  /** empireId -> overlordId | null at this epoch */
+  empireOverlords?: Record<string, string | null>;
+  /** Active federations during this epoch */
+  federations?: FederationSnapshot[];
   /** systemIds that had a battle in this epoch */
   battleSystemIds: string[];
   /** active trade corridors during this epoch */
@@ -476,6 +607,7 @@ export interface GalaxyData {
   nebulae: Nebula[];
   species: Species[];
   empires: Empire[];
+  federations: Federation[];
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
   currentYear: number;
@@ -500,10 +632,26 @@ export interface LayerVisibility {
   battles: boolean;
 }
 
-export type MapMode = 'political' | 'hierarchy' | 'space';
+export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space';
 
 export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
   political: {
+    nebulae: true,
+    gravityVectors: false,
+    quadrants: false,
+    superSectors: false,
+    sectors: false,
+    subSectors: false,
+    empires: true,
+    starNationHalos: false,
+    hyperlanes: true,
+    tradeRoutes: false,
+    stars: true,
+    regionLabels: true,
+    starLabels: true,
+    battles: false,
+  },
+  unions: {
     nebulae: true,
     gravityVectors: false,
     quadrants: false,
@@ -564,4 +712,5 @@ export type SelectionTarget =
   | { type: 'subSector'; id: string }
   | { type: 'system'; id: string }
   | { type: 'empire'; id: string }
+  | { type: 'federation'; id: string }
   | null;

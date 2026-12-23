@@ -5,6 +5,7 @@ import {
   Compass,
   Dice5,
   GitBranch,
+  Info,
   Layers,
   MousePointer2,
   Paintbrush,
@@ -49,6 +50,26 @@ const PRESETS: { id: GalaxyPreset; label: string }[] = [
   { id: 'colliding', label: 'Colliding Galaxies' },
 ];
 
+const CONTROL_HELP: Record<string, string> = {
+  seed: 'Deterministic text seed controlling star placement, species, ethics, governments, and every event in galactic history.',
+  preset: 'Initial proto-galactic structure before N-body gravity winds the stars into spiral arms, rings, ellipticals, or colliding disks.',
+  coreMass: 'Gravitational pull of the central supermassive black hole & galactic bulge. Higher values accelerate inner orbital winding.',
+  darkMatterHalo: 'Outer dark matter gravity well keeping outer-rim orbital velocities flat and cohesive.',
+  armCount: 'Number of primordial molecular filaments that shear into sweeping spiral arms (applies to Spiral presets).',
+  armStrength: 'Fraction of stars seeded into dense spiral arm filaments versus the smooth background halo disk.',
+  clumpingGravity: 'Strength of mutual N-body self-gravity between stars, pulling nearby systems into organic clusters and star-bridges.',
+  hyperlaneDensity: 'Controls how many hyperlanes link neighboring star systems. Low values create narrow strategic chokepoints; high values form an open interconnected web with few bottlenecks.',
+  superSectors: 'Number of Tier-2 Super Sectors clustered inside each of the 4 cardinal Quadrants.',
+  sectors: 'Number of Tier-3 Sectors clustered inside each Super Sector.',
+  subSectors: 'Number of Tier-4 Sub-Sectors clustered inside each Sector.',
+  systemsPerSub: 'Average number of star systems per Sub-Sector. Raises total star count across the galaxy.',
+  historyYears: 'Total timeline length simulated from Year 0 coalescence through abiogenesis, FTL emergence, wars, vassals, and federations.',
+  lifeProbability: 'Rate at which habitable worlds evolve microbial life, sapient species, and spacefaring civilizations.',
+  aggressionFactor: 'Scales border tension, war frequency, secession crises, and pre-FTL nuclear catastrophes.',
+  consolidationFactor: 'Controls whether large empires snowball into unified superpowers/hegemons or fracture into smaller competing states.',
+  powerImbalance: 'Controls the power gap between Galactic Conquerors, Regional Powers, and Struggling Minors.',
+};
+
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   galaxy,
   config,
@@ -66,10 +87,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 }) => {
   const [tab, setTab] = useState<Tab>('generate');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'quad-0': true });
+  const [openInfoKey, setOpenInfoKey] = useState<string | null>(null);
 
   const toggleExpand = (id: string) => {
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const toggleInfo = (key: string) => {
+    setOpenInfoKey((prev) => (prev === key ? null : key));
+  };
+
+  const renderInfoBtn = (key: string, label: string) => (
+    <button
+      type="button"
+      className={`info-btn ${openInfoKey === key ? 'active' : ''}`}
+      title={CONTROL_HELP[key]}
+      aria-label={`Explain ${label}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleInfo(key);
+      }}
+    >
+      <Info size={10} />
+    </button>
+  );
+
+  const renderInfoBox = (key: string) =>
+    openInfoKey === key ? <div className="info-help-box">{CONTROL_HELP[key]}</div> : null;
 
   const estimatedSystems =
     4 *
@@ -77,6 +122,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     config.sectorsPerSuperSector *
     config.subSectorsPerSector *
     config.systemsPerSubSector;
+
+  const densityVal = config.hyperlaneDensity ?? 0.45;
+  const densityTag =
+    densityVal <= 0.15
+      ? 'Chokepoints'
+      : densityVal <= 0.35
+      ? 'Sparse'
+      : densityVal <= 0.65
+      ? 'Balanced'
+      : densityVal <= 0.85
+      ? 'Dense'
+      : 'Open Web';
 
   return (
     <aside className="sidebar-left">
@@ -111,28 +168,46 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {tab === 'generate' && (
           <>
             <div className="section-card">
-              <div className="section-title">Seed & Morphology</div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  className="input input-mono"
-                  style={{ flex: 1 }}
-                  value={config.seed}
-                  onChange={(e) => onConfigChange({ ...config, seed: e.target.value })}
-                />
-                <button
-                  className="btn btn-icon"
-                  title="Random Seed"
-                  onClick={() => {
-                    const next = { ...config, seed: generateRandomSeed() };
-                    onConfigChange(next);
-                    onGenerate(next);
-                  }}
-                >
-                  <Dice5 size={14} />
-                </button>
+              <div className="section-title">
+                <span>Seed & Morphology</span>
               </div>
               <div className="field-row">
-                <span className="field-label">Galaxy Preset</span>
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Galaxy Seed</span>
+                    {renderInfoBtn('seed', 'Galaxy Seed')}
+                  </span>
+                </div>
+                {renderInfoBox('seed')}
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="input input-mono"
+                    style={{ flex: 1 }}
+                    value={config.seed}
+                    onChange={(e) => onConfigChange({ ...config, seed: e.target.value })}
+                  />
+                  <button
+                    className="btn btn-icon"
+                    title="Random Seed"
+                    onClick={() => {
+                      const next = { ...config, seed: generateRandomSeed() };
+                      onConfigChange(next);
+                      onGenerate(next);
+                    }}
+                  >
+                    <Dice5 size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Galaxy Preset</span>
+                    {renderInfoBtn('preset', 'Galaxy Preset')}
+                  </span>
+                </div>
+                {renderInfoBox('preset')}
                 <select
                   className="select"
                   value={config.preset}
@@ -150,12 +225,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
 
             <div className="section-card">
-              <div className="section-title">Gravity Vector Simulation</div>
+              <div className="section-title">Gravity & Hyperlane Network</div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Core Mass (SMBH)</span>
+                  <span className="field-label-left">
+                    <span>Core Mass (SMBH)</span>
+                    {renderInfoBtn('coreMass', 'Core Mass (SMBH)')}
+                  </span>
                   <span className="field-val">{config.coreMass.toFixed(2)}</span>
                 </div>
+                {renderInfoBox('coreMass')}
                 <input
                   type="range"
                   className="range-slider"
@@ -171,9 +250,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
               <div className="field-row">
                 <div className="field-label">
-                  <span>Dark Matter Halo</span>
+                  <span className="field-label-left">
+                    <span>Dark Matter Halo</span>
+                    {renderInfoBtn('darkMatterHalo', 'Dark Matter Halo')}
+                  </span>
                   <span className="field-val">{config.darkMatterHalo.toFixed(2)}</span>
                 </div>
+                {renderInfoBox('darkMatterHalo')}
                 <input
                   type="range"
                   className="range-slider"
@@ -189,9 +272,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
               <div className="field-row">
                 <div className="field-label">
-                  <span>Spiral Arms</span>
+                  <span className="field-label-left">
+                    <span>Spiral Arms</span>
+                    {renderInfoBtn('armCount', 'Spiral Arms')}
+                  </span>
                   <span className="field-val">{config.armCount}</span>
                 </div>
+                {renderInfoBox('armCount')}
                 <input
                   type="range"
                   className="range-slider"
@@ -207,9 +294,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
               <div className="field-row">
                 <div className="field-label">
-                  <span>Density Wave Gravity</span>
+                  <span className="field-label-left">
+                    <span>Density Wave Gravity</span>
+                    {renderInfoBtn('armStrength', 'Density Wave Gravity')}
+                  </span>
                   <span className="field-val">{config.armStrength.toFixed(2)}</span>
                 </div>
+                {renderInfoBox('armStrength')}
                 <input
                   type="range"
                   className="range-slider"
@@ -225,9 +316,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
               <div className="field-row">
                 <div className="field-label">
-                  <span>Local Clumping Gravity</span>
+                  <span className="field-label-left">
+                    <span>Local Clumping Gravity</span>
+                    {renderInfoBtn('clumpingGravity', 'Local Clumping Gravity')}
+                  </span>
                   <span className="field-val">{config.clumpingGravity.toFixed(2)}</span>
                 </div>
+                {renderInfoBox('clumpingGravity')}
                 <input
                   type="range"
                   className="range-slider"
@@ -237,6 +332,30 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   value={config.clumpingGravity}
                   onChange={(e) =>
                     onConfigChange({ ...config, clumpingGravity: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Hyperlane Density</span>
+                    {renderInfoBtn('hyperlaneDensity', 'Hyperlane Density')}
+                  </span>
+                  <span className="field-val">
+                    {Math.round(densityVal * 100)}% · {densityTag}
+                  </span>
+                </div>
+                {renderInfoBox('hyperlaneDensity')}
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={1.0}
+                  step={0.05}
+                  value={densityVal}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, hyperlaneDensity: Number(e.target.value) })
                   }
                 />
               </div>
@@ -252,9 +371,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Super Sectors / Quadrant</span>
+                  <span className="field-label-left">
+                    <span>Super Sectors / Quadrant</span>
+                    {renderInfoBtn('superSectors', 'Super Sectors / Quadrant')}
+                  </span>
                   <span className="field-val">{config.superSectorsPerQuadrant}</span>
                 </div>
+                {renderInfoBox('superSectors')}
                 <input
                   type="range"
                   className="range-slider"
@@ -272,9 +395,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Sectors / Super Sector</span>
+                  <span className="field-label-left">
+                    <span>Sectors / Super Sector</span>
+                    {renderInfoBtn('sectors', 'Sectors / Super Sector')}
+                  </span>
                   <span className="field-val">{config.sectorsPerSuperSector}</span>
                 </div>
+                {renderInfoBox('sectors')}
                 <input
                   type="range"
                   className="range-slider"
@@ -292,9 +419,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Sub-Sectors / Sector</span>
+                  <span className="field-label-left">
+                    <span>Sub-Sectors / Sector</span>
+                    {renderInfoBtn('subSectors', 'Sub-Sectors / Sector')}
+                  </span>
                   <span className="field-val">{config.subSectorsPerSector}</span>
                 </div>
+                {renderInfoBox('subSectors')}
                 <input
                   type="range"
                   className="range-slider"
@@ -312,9 +443,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Avg Systems / Sub-Sector</span>
+                  <span className="field-label-left">
+                    <span>Avg Systems / Sub-Sector</span>
+                    {renderInfoBtn('systemsPerSub', 'Avg Systems / Sub-Sector')}
+                  </span>
                   <span className="field-val">{config.systemsPerSubSector}</span>
                 </div>
+                {renderInfoBox('systemsPerSub')}
                 <input
                   type="range"
                   className="range-slider"
@@ -336,9 +471,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="section-title">Historical Simulation</div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>History Span (Years)</span>
+                  <span className="field-label-left">
+                    <span>History Span (Years)</span>
+                    {renderInfoBtn('historyYears', 'History Span (Years)')}
+                  </span>
                   <span className="field-val">{config.historyYears} yr</span>
                 </div>
+                {renderInfoBox('historyYears')}
                 <input
                   type="range"
                   className="range-slider"
@@ -353,9 +492,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Abiogenesis / Life Rate</span>
+                  <span className="field-label-left">
+                    <span>Abiogenesis / Life Rate</span>
+                    {renderInfoBtn('lifeProbability', 'Abiogenesis / Life Rate')}
+                  </span>
                   <span className="field-val">{Math.round(config.lifeProbability * 100)}%</span>
                 </div>
+                {renderInfoBox('lifeProbability')}
                 <input
                   type="range"
                   className="range-slider"
@@ -370,9 +513,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Galactic Conflict / Schisms</span>
+                  <span className="field-label-left">
+                    <span>Galactic Conflict / Schisms</span>
+                    {renderInfoBtn('aggressionFactor', 'Galactic Conflict / Schisms')}
+                  </span>
                   <span className="field-val">{Math.round(config.aggressionFactor * 100)}%</span>
                 </div>
+                {renderInfoBox('aggressionFactor')}
                 <input
                   type="range"
                   className="range-slider"
@@ -387,11 +534,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Empire Consolidation</span>
+                  <span className="field-label-left">
+                    <span>Empire Consolidation</span>
+                    {renderInfoBtn('consolidationFactor', 'Empire Consolidation')}
+                  </span>
                   <span className="field-val">
                     {Math.round((config.consolidationFactor ?? 0.65) * 100)}%
                   </span>
                 </div>
+                {renderInfoBox('consolidationFactor')}
                 <input
                   type="range"
                   className="range-slider"
@@ -406,11 +557,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
               <div className="field-row">
                 <div className="field-label">
-                  <span>Power Imbalance</span>
+                  <span className="field-label-left">
+                    <span>Power Imbalance</span>
+                    {renderInfoBtn('powerImbalance', 'Power Imbalance')}
+                  </span>
                   <span className="field-val">
                     {Math.round((config.powerImbalance ?? 0.7) * 100)}%
                   </span>
                 </div>
+                {renderInfoBox('powerImbalance')}
                 <input
                   type="range"
                   className="range-slider"

@@ -390,7 +390,8 @@ const NEBULA_PALETTE = [
 
 export function generateSystemsAndLanes(
   hierarchy: HierarchyResult,
-  seed: string
+  seed: string,
+  hyperlaneDensity = 0.45
 ): { systems: StarSystem[]; hyperlanes: Hyperlane[]; nebulae: Nebula[] } {
   const rng = new PRNG(`${seed}:systems`);
   const usedStarNames = new Set<string>();
@@ -564,8 +565,8 @@ export function generateSystemsAndLanes(
     subSectorMap.get(assign.subSectorId)?.systemIds.push(id);
   }
 
-  // Build connected Hyperlane network: Prim's MST + selective short Gabriel edges
-  const hyperlanes = buildHyperlaneNetwork(systems, rng);
+  // Build connected Hyperlane network: Prim's MST + density-controlled secondary lanes
+  const hyperlanes = buildHyperlaneNetwork(systems, rng, hyperlaneDensity);
 
   // Generate scenic Nebulae centered near random star clusters
   const nebulae: Nebula[] = [];
@@ -586,10 +587,15 @@ export function generateSystemsAndLanes(
   return { systems, hyperlanes, nebulae };
 }
 
-function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
+function buildHyperlaneNetwork(
+  systems: StarSystem[],
+  rng: PRNG,
+  hyperlaneDensity = 0.45
+): Hyperlane[] {
   const n = systems.length;
   if (n < 2) return [];
 
+  const density = Math.max(0, Math.min(1, hyperlaneDensity));
   const inTree = new Uint8Array(n);
   const minDist = new Float64Array(n).fill(Infinity);
   const parent = new Int32Array(n).fill(-1);
@@ -614,7 +620,7 @@ function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
     });
   };
 
-  // Prim's MST guarantees 100% galaxy connectivity
+  // Prim's MST guarantees 100% galaxy connectivity even at 0% density (maximum chokepoints!)
   for (let step = 0; step < n; step++) {
     let u = -1;
     let best = Infinity;
@@ -640,25 +646,43 @@ function buildHyperlaneNetwork(systems: StarSystem[], rng: PRNG): Hyperlane[] {
     }
   }
 
-  // Add short secondary hyperlanes for natural loops & strategic chokepoints
+  // At very low density, keep pure MST for dramatic strategic chokepoints
+  if (density <= 0.02) {
+    return lanes;
+  }
+
+  // Secondary hyperlanes scale smoothly with `hyperlaneDensity`:
+  // low density -> few extra loops & strong chokepoints; high density -> rich interconnected web
+  const maxNeighbors = Math.max(1, Math.round(1 + density * 5));
+  const searchR = 250 + density * 280;
+  const searchR2 = searchR * searchR;
+  const connectR = 160 + density * 240;
+  const connectR2 = connectR * connectR;
+  const connectChance = Math.min(0.94, density * 0.92);
+
   for (let i = 0; i < n; i++) {
     const si = systems[i];
     const nearest: { idx: number; d2: number }[] = [];
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
       const d2 = (si.x - systems[j].x) ** 2 + (si.y - systems[j].y) ** 2;
-      if (d2 > 395 * 395) continue;
-      if (nearest.length < 3) {
+      if (d2 > searchR2) continue;
+      if (nearest.length < maxNeighbors) {
         nearest.push({ idx: j, d2 });
         nearest.sort((a, b) => a.d2 - b.d2);
-      } else if (d2 < nearest[2].d2) {
-        nearest[2] = { idx: j, d2 };
+      } else if (d2 < nearest[maxNeighbors - 1].d2) {
+        nearest[maxNeighbors - 1] = { idx: j, d2 };
         nearest.sort((a, b) => a.d2 - b.d2);
       }
     }
-    for (const nb of nearest) {
-      if (nb.d2 < 225 * 225 && rng.chance(0.42)) {
-        addLane(i, nb.idx);
+    for (let k = 0; k < nearest.length; k++) {
+      const nb = nearest[k];
+      if (nb.d2 < connectR2) {
+        // Closer neighbors connect more reliably; outer neighbors mostly appear at high density
+        const rankDecay = Math.pow(0.84, k);
+        if (rng.chance(connectChance * rankDecay)) {
+          addLane(i, nb.idx);
+        }
       }
     }
   }

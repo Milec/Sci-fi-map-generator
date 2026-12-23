@@ -159,6 +159,10 @@ export function App() {
       const e = galaxy.empires.find((x) => x.id === selection.id);
       return e ? { label: e.name, badge: 'Empire', systemId: null } : null;
     }
+    if (selection.type === 'federation') {
+      const f = (galaxy.federations ?? []).find((x) => x.id === selection.id);
+      return f ? { label: f.name, badge: 'Federation', systemId: null } : null;
+    }
     if (selection.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === selection.id);
       return q ? { label: q.name, badge: 'Quadrant', systemId: null } : null;
@@ -211,6 +215,11 @@ export function App() {
       const emp = galaxy.empires.find((x) => x.id === target.id);
       const cap = emp ? galaxy.systems.find((s) => s.id === emp.capitalSystemId) : null;
       if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.65);
+    } else if (target.type === 'federation') {
+      const fed = (galaxy.federations ?? []).find((x) => x.id === target.id);
+      const leader = fed ? galaxy.empires.find((e) => e.id === fed.leaderEmpireId) : null;
+      const cap = leader ? galaxy.systems.find((s) => s.id === leader.capitalSystemId) : null;
+      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.45);
     }
   };
 
@@ -409,7 +418,9 @@ export function App() {
       color,
       speciesId: galaxy.species[0]?.id ?? 'custom',
       capitalSystemId: cap?.id ?? '',
-      government: 'Custom Polity',
+      government: 'Constitutional Republic',
+      authority: 'Democratic' as const,
+      governmentSubType: 'Constitutional Republic' as const,
       ethics: ['Materialist', 'Egalitarian'] as GalaxyData['empires'][number]['ethics'],
       foundedYear: galaxy.currentYear,
       collapsedYear: null,
@@ -420,6 +431,11 @@ export function App() {
       fleetPower: 500,
       allies: [],
       rivals: [],
+      relations: {},
+      overlordId: null,
+      vassalIds: [],
+      subjectType: null,
+      federationId: null,
       lore: 'Created in the Map Editor.',
     };
     const newEmp = {
@@ -477,6 +493,14 @@ export function App() {
           empires: prev.empires.map((x) => (x.id === target.id ? { ...x, name: newName } : x)),
         };
       }
+      if (target.type === 'federation') {
+        return {
+          ...prev,
+          federations: (prev.federations ?? []).map((x) =>
+            x.id === target.id ? { ...x, name: newName } : x
+          ),
+        };
+      }
       return prev;
     });
   };
@@ -517,6 +541,14 @@ export function App() {
         return {
           ...prev,
           empires: prev.empires.map((x) => (x.id === target.id ? { ...x, lore } : x)),
+        };
+      }
+      if (target.type === 'federation') {
+        return {
+          ...prev,
+          federations: (prev.federations ?? []).map((x) =>
+            x.id === target.id ? { ...x, lore } : x
+          ),
         };
       }
       return prev;

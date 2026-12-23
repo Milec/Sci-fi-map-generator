@@ -4,6 +4,8 @@ import {
   Dice5,
   Flag,
   Globe2,
+  Handshake,
+  Landmark,
   MapPin,
   Orbit,
   Search,
@@ -13,13 +15,65 @@ import {
 } from 'lucide-react';
 import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import { getSystemEmpires } from '../sim/ownership';
+import { GOVERNMENT_CATALOG } from '../sim/politics';
 import type {
+  DiplomaticRelation,
+  DiplomaticStance,
   Empire,
   EmpireStatus,
   GalaxyData,
   HistoryEvent,
+  RelationFactors,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+
+function opinionColor(score: number): string {
+  if (score >= 45) return '#4ade80';
+  if (score >= 15) return '#86efac';
+  if (score <= -45) return '#f87171';
+  if (score <= -15) return '#fbbf24';
+  return '#cbd5e1';
+}
+
+function formatSigned(val: number): string {
+  const rounded = Math.round(val);
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
+
+function stanceChipStyle(stance: DiplomaticStance): React.CSSProperties | undefined {
+  switch (stance) {
+    case 'Federation Ally':
+      return { borderColor: '#38bdf8', color: '#7dd3fc', background: 'rgba(56, 189, 248, 0.14)' };
+    case 'Overlord':
+    case 'Vassal':
+      return { borderColor: '#c084fc', color: '#e9d5ff', background: 'rgba(192, 132, 252, 0.14)' };
+    case 'Allied':
+    case 'Friendly':
+      return { borderColor: '#34d399', color: '#6ee7b7', background: 'rgba(52, 211, 153, 0.14)' };
+    case 'Cordial':
+      return { borderColor: '#60a5fa', color: '#bfdbfe' };
+    case 'Rival':
+    case 'Hostile':
+      return { borderColor: '#f87171', color: '#fca5a5', background: 'rgba(248, 113, 113, 0.14)' };
+    case 'Tense':
+      return { borderColor: '#fbbf24', color: '#fde68a', background: 'rgba(251, 191, 36, 0.12)' };
+    default:
+      return undefined;
+  }
+}
+
+function getFactorChips(factors: RelationFactors): { label: string; value: number }[] {
+  const entries: { label: string; value: number }[] = [
+    { label: 'Border', value: factors.borderTension },
+    { label: 'Ideology', value: factors.ideology },
+    { label: 'Fear', value: factors.expansionThreat },
+    { label: 'Trade', value: factors.trade },
+    { label: 'Trust', value: factors.trust },
+    { label: 'War', value: factors.warGrievances },
+    { label: 'Union', value: factors.unionBond },
+  ];
+  return entries.filter((e) => Math.abs(Math.round(e.value)) >= 1);
+}
 
 interface NationsDrawerProps {
   galaxy: GalaxyData;
@@ -143,25 +197,34 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
     });
   }, [galaxy, displayYear]);
 
+  const federations = galaxy.federations ?? [];
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nations
       .filter((n) => (statusFilter === 'All' ? true : n.empire.status === statusFilter))
-      .filter(
-        (n) =>
-          !q ||
+      .filter((n) => {
+        if (!q) return true;
+        const fedName = n.empire.federationId
+          ? federations.find((f) => f.id === n.empire.federationId)?.name ?? ''
+          : '';
+        return (
           n.empire.name.toLowerCase().includes(q) ||
           n.speciesName.toLowerCase().includes(q) ||
           n.capitalSystemName.toLowerCase().includes(q) ||
-          n.empire.government.toLowerCase().includes(q)
-      )
+          n.empire.government.toLowerCase().includes(q) ||
+          (n.empire.authority ?? '').toLowerCase().includes(q) ||
+          (n.empire.governmentSubType ?? '').toLowerCase().includes(q) ||
+          fedName.toLowerCase().includes(q)
+        );
+      })
       .sort((a, b) => {
         if (sortBy === 'population') return b.populationBillions - a.populationBillions;
         if (sortBy === 'systems') return b.systemCount - a.systemCount;
         if (sortBy === 'age') return b.ageYears - a.ageYears;
         return b.empire.fleetPower - a.empire.fleetPower;
       });
-  }, [nations, statusFilter, query, sortBy]);
+  }, [nations, federations, statusFilter, query, sortBy]);
 
   const activeNation =
     filtered.find((n) => n.empire.id === selectedId) ??
@@ -172,6 +235,27 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   const activeSpecies = activeNation
     ? galaxy.species.find((s) => s.id === activeNation.empire.speciesId)
     : null;
+
+  const activeFederation = activeNation?.empire.federationId
+    ? federations.find((f) => f.id === activeNation.empire.federationId) ?? null
+    : null;
+  const activeOverlord = activeNation?.empire.overlordId
+    ? galaxy.empires.find((e) => e.id === activeNation.empire.overlordId) ?? null
+    : null;
+  const activeVassals = (activeNation?.empire.vassalIds ?? [])
+    .map((vid) => galaxy.empires.find((e) => e.id === vid))
+    .filter((e): e is Empire => e !== undefined && e.status !== 'Extinct');
+  const activeGovDef = activeNation?.empire.governmentSubType
+    ? GOVERNMENT_CATALOG[activeNation.empire.governmentSubType]
+    : undefined;
+  const activeRelations: DiplomaticRelation[] = activeNation
+    ? Object.values(activeNation.empire.relations ?? {})
+        .filter((rel) => {
+          const target = galaxy.empires.find((e) => e.id === rel.targetEmpireId);
+          return target && target.status !== 'Extinct';
+        })
+        .sort((a, b) => b.opinion - a.opinion)
+    : [];
 
   const activeEvents = useMemo(() => {
     if (!activeNation) return [];
@@ -194,8 +278,10 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       <div className="chronicle-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Flag size={15} color="var(--accent)" />
-          <strong style={{ fontSize: 13 }}>Galactic Nations & Civilizations</strong>
-          <span className="chip">{filtered.length} / {galaxy.empires.length}</span>
+          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Nations</strong>
+          <span className="chip" style={{ whiteSpace: 'nowrap' }}>
+            {filtered.length} / {galaxy.empires.length}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -333,10 +419,62 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     >
                       {activeNation.powerRank} ({activeNation.galaxySharePct}%)
                     </span>
+                    {activeNation.empire.authority && (
+                      <span
+                        className="chip"
+                        style={{ borderColor: 'rgba(125, 211, 252, 0.45)', color: '#bae6fd' }}
+                      >
+                        <Landmark size={10} style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                        {activeNation.empire.authority} ·{' '}
+                        {activeNation.empire.governmentSubType ?? activeNation.empire.government}
+                      </span>
+                    )}
+                    {!activeNation.empire.authority && (
+                      <span className="chip">{activeNation.empire.government}</span>
+                    )}
                     {activeNation.empire.doctrine && (
                       <span className="chip">{activeNation.empire.doctrine}</span>
                     )}
-                    <span className="chip">{activeNation.empire.government}</span>
+                    {activeFederation && (
+                      <span
+                        className="chip"
+                        style={{
+                          borderColor: activeFederation.color,
+                          color: '#fff',
+                          background: `${activeFederation.color}26`,
+                        }}
+                      >
+                        <Handshake size={10} style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                        {activeFederation.name} ({activeFederation.type})
+                      </span>
+                    )}
+                    {activeOverlord && (
+                      <button
+                        className="chip"
+                        style={{
+                          borderColor: '#c084fc',
+                          color: '#e9d5ff',
+                          background: 'rgba(192, 132, 252, 0.16)',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => setSelectedId(activeOverlord.id)}
+                      >
+                        {activeNation.empire.subjectType ?? 'Vassal'} of {activeOverlord.name} (Loyalty{' '}
+                        {formatSigned(activeNation.empire.loyalty ?? 0)})
+                      </button>
+                    )}
+                    {activeVassals.length > 0 && (
+                      <span
+                        className="chip"
+                        style={{
+                          borderColor: '#c084fc',
+                          color: '#e9d5ff',
+                          background: 'rgba(192, 132, 252, 0.12)',
+                        }}
+                      >
+                        Overlord ({activeVassals.length} vassal{activeVassals.length > 1 ? 's' : ''})
+                      </span>
+                    )}
                     {activeNation.sharedSystemCount > 0 && (
                       <span className="chip" style={{ borderColor: '#f59e0b', color: '#fde68a' }}>
                         {activeNation.sharedSystemCount} Shared Systems
@@ -353,6 +491,31 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   </div>
                 </div>
               </div>
+
+              {activeGovDef && (
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--text-secondary)',
+                    background: 'rgba(8, 13, 26, 0.5)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 7,
+                    padding: '7px 10px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                  }}
+                >
+                  <span>
+                    <strong style={{ color: '#e2ecff' }}>{activeGovDef.shortTitle}:</strong>{' '}
+                    {activeGovDef.description}
+                  </span>
+                  <span style={{ fontSize: 10, color: '#93c5fd', whiteSpace: 'nowrap' }}>
+                    Divisions: {activeGovDef.internalDivisionStyle}
+                  </span>
+                </div>
+              )}
 
               {/* Key Nation Stats Grid */}
               <div className="nation-stat-grid">
@@ -558,54 +721,154 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Diplomacy */}
-              <div className="section-card" style={{ gap: 6 }}>
+              {/* Diplomacy, Unions & Bilateral Relations */}
+              <div className="section-card" style={{ gap: 7 }}>
                 <div className="section-title">
-                  <span>Diplomacy</span>
+                  <span>Diplomacy & Relations ({activeRelations.length})</span>
                   <Shield size={12} />
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 11 }}>
-                  <strong style={{ color: '#6ee7b7' }}>Allies:</strong>
-                  {activeNation.empire.allies.length === 0 ? (
-                    <span style={{ color: 'var(--text-muted)' }}>None</span>
-                  ) : (
-                    activeNation.empire.allies.map((aid) => {
-                      const ally = galaxy.empires.find((e) => e.id === aid);
-                      if (!ally) return null;
-                      return (
+
+                {(activeFederation || activeOverlord || activeVassals.length > 0) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 11 }}>
+                    {activeFederation && (
+                      <>
+                        <strong style={{ color: '#7dd3fc' }}>Federation:</strong>
+                        {activeFederation.memberEmpireIds
+                          .filter((mid) => mid !== activeNation.empire.id)
+                          .map((mid) => {
+                            const mem = galaxy.empires.find((e) => e.id === mid);
+                            if (!mem) return null;
+                            return (
+                              <button
+                                key={mid}
+                                className="btn btn-sm"
+                                onClick={() => setSelectedId(mid)}
+                              >
+                                <span className="color-dot" style={{ background: mem.color }} />
+                                {mem.name}
+                              </button>
+                            );
+                          })}
+                      </>
+                    )}
+                    {activeOverlord && (
+                      <>
+                        <strong style={{ color: '#d8b4fe' }}>Overlord:</strong>
                         <button
-                          key={aid}
                           className="btn btn-sm"
-                          onClick={() => setSelectedId(aid)}
+                          onClick={() => setSelectedId(activeOverlord.id)}
                         >
-                          <span className="color-dot" style={{ background: ally.color }} />
-                          {ally.name}
+                          <span className="color-dot" style={{ background: activeOverlord.color }} />
+                          {activeOverlord.name}
                         </button>
-                      );
-                    })
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 11 }}>
-                  <strong style={{ color: '#fca5a5' }}>Rivals:</strong>
-                  {activeNation.empire.rivals.length === 0 ? (
-                    <span style={{ color: 'var(--text-muted)' }}>None</span>
-                  ) : (
-                    activeNation.empire.rivals.map((rid) => {
-                      const rival = galaxy.empires.find((e) => e.id === rid);
-                      if (!rival) return null;
+                      </>
+                    )}
+                    {activeVassals.length > 0 && (
+                      <>
+                        <strong style={{ color: '#d8b4fe' }}>Vassals:</strong>
+                        {activeVassals.map((v) => (
+                          <button
+                            key={v.id}
+                            className="btn btn-sm"
+                            onClick={() => setSelectedId(v.id)}
+                          >
+                            <span className="color-dot" style={{ background: v.color }} />
+                            {v.name} ({v.subjectType ?? 'Vassal'} {formatSigned(v.loyalty ?? 0)})
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {activeRelations.length === 0 ? (
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    No active diplomatic contacts recorded.
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                      gap: 6,
+                    }}
+                  >
+                    {activeRelations.map((rel) => {
+                      const other = galaxy.empires.find((e) => e.id === rel.targetEmpireId);
+                      if (!other) return null;
+                      const otherSp = galaxy.species.find((s) => s.id === other.speciesId);
+                      const chips = getFactorChips(rel.factors);
                       return (
-                        <button
-                          key={rid}
-                          className="btn btn-sm"
-                          onClick={() => setSelectedId(rid)}
-                        >
-                          <span className="color-dot" style={{ background: rival.color }} />
-                          {rival.name}
-                        </button>
+                        <div key={rel.targetEmpireId} className="rel-card">
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                            }}
+                          >
+                            <button
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                color: '#fff',
+                                fontWeight: 600,
+                                fontSize: 11,
+                                cursor: 'pointer',
+                                minWidth: 0,
+                                textAlign: 'left',
+                              }}
+                              onClick={() => setSelectedId(other.id)}
+                            >
+                              <NationEmblem empire={other} species={otherSp} size={18} />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {other.name}
+                              </span>
+                            </button>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                              <span className="chip" style={{ fontSize: 9, ...stanceChipStyle(rel.stance) }}>
+                                {rel.stance}
+                              </span>
+                              <span
+                                style={{
+                                  fontFamily: 'var(--font-mono)',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  color: opinionColor(rel.opinion),
+                                }}
+                              >
+                                {formatSigned(rel.opinion)}
+                              </span>
+                            </div>
+                          </div>
+                          {rel.borderContacts > 0 && (
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                              {rel.borderContacts} border {rel.borderContacts === 1 ? 'crossing' : 'crossings'}
+                            </div>
+                          )}
+                          {chips.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                              {chips.map((c) => (
+                                <span
+                                  key={c.label}
+                                  className="rel-factor-chip"
+                                  style={{ color: c.value > 0 ? '#86efac' : '#fca5a5' }}
+                                >
+                                  {c.label} {formatSigned(c.value)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       );
-                    })
-                  )}
-                </div>
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Nation Chronicle */}
