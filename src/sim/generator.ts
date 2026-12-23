@@ -1,13 +1,13 @@
-import type { GalaxyConfig, GalaxyData } from '../types/galaxy';
+import type { GalacticCore, GalaxyConfig, GalaxyData } from '../types/galaxy';
 import { runGravitySimulation } from './gravity';
 import { buildHierarchy } from './hierarchy';
 import { simulateHistory } from './history';
-import { generateGalaxyName, PRNG } from './prng';
+import { generateGalaxyName, generateSyllableName, PRNG } from './prng';
 import { generateSystemsAndLanes } from './systems';
 
 /**
  * Generates a complete sci-fi galaxy:
- * 1. Gravitational vector particle simulation (forms the galaxy's organic shape)
+ * 1. Gravitational vector particle simulation (forms the galaxy's organic shape; dual SMBHs for colliding galaxies)
  * 2. Exact 5-tier hierarchy (4 Quadrants -> Super Sectors -> Sectors -> Sub-Sectors -> Systems)
  * 3. Star systems, planets, moons, nebulae, and connected hyperlane network
  * 4. Stellaris + Dwarf Fortress historical simulation (life, FTL, colonization, wars, legends)
@@ -18,6 +18,37 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
 
   // 1. Gravity vector simulation
   const grav = runGravitySimulation(config);
+
+  // Build named Supermassive Black Hole core(s)
+  const isColliding = config.preset === 'colliding' && grav.cores.length >= 2;
+  const secondaryGalaxyName = isColliding ? generateGalaxyName(rng) : name;
+  const cores: GalacticCore[] = grav.cores.map((c, idx) => {
+    const smbhRoot = generateSyllableName(rng);
+    const baseMass = Number((config.coreMass * 4.2 * c.massRatio * rng.range(0.85, 1.45)).toFixed(1));
+    const coreGalaxyName = idx === 0 ? name : secondaryGalaxyName;
+    const coreLabel = isColliding
+      ? idx === 0
+        ? `${smbhRoot} A*`
+        : `${smbhRoot} B*`
+      : `${smbhRoot} A*`;
+    return {
+      id: `core-${idx}`,
+      name: coreLabel,
+      galaxyName: coreGalaxyName,
+      x: c.x,
+      y: c.y,
+      z: c.z,
+      massMillionsSolar: Math.max(0.8, baseMass),
+      radiusScale: c.radiusScale,
+      clearanceRadius: c.clearanceRadius,
+      isPrimary: c.isPrimary,
+      lore: isColliding
+        ? idx === 0
+          ? `Primary supermassive black hole anchoring ${name}, locked in a gravitational merger with ${secondaryGalaxyName}.`
+          : `Secondary colliding nucleus of ${secondaryGalaxyName}, tearing sweeping tidal bridges across ${name}.`
+        : `Central supermassive black hole and luminous core bulge anchoring the gravitational potential of ${name}.`,
+    };
+  });
 
   // 2. Watertight 5-tier spatial hierarchy
   const hierarchy = buildHierarchy(grav.particles, grav.radius, config);
@@ -52,6 +83,8 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
     events: history.events,
     snapshots: history.snapshots,
     currentYear: history.currentYear,
+    cores,
+    dustClouds: grav.dustClouds,
     formationFrames: grav.formationFrames,
     gravityField: grav.gravityField,
   };

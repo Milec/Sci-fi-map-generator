@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
+import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { NationsDrawer } from './components/NationsDrawer';
 import { RightInspector } from './components/RightInspector';
@@ -59,6 +60,7 @@ export function App() {
   const [tool, setTool] = useState<EditorTool>('select');
   const [paintEmpireId, setPaintEmpireId] = useState<string | null>(null);
   const [openSystemId, setOpenSystemId] = useState<string | null>(null);
+  const [openCoreId, setOpenCoreId] = useState<string | null>(null);
 
   // Timeline playback & live continue-simulation state
   const [displayYear, setDisplayYear] = useState<number>(galaxy.currentYear);
@@ -85,6 +87,7 @@ export function App() {
     setFormationFrameIndex(null);
     setSelection(null);
     setOpenSystemId(null);
+    setOpenCoreId(null);
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
@@ -151,41 +154,54 @@ export function App() {
 
   const selectionSummary = useMemo(() => {
     if (!selection) return null;
+    if (selection.type === 'core') {
+      const c = (galaxy.cores ?? []).find((x) => x.id === selection.id);
+      return c
+        ? {
+            label: c.isPrimary ? galaxy.name : c.galaxyName,
+            badge: 'Galactic Core',
+            systemId: null,
+            coreId: c.id,
+          }
+        : null;
+    }
     if (selection.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === selection.id);
-      return s ? { label: s.name, badge: 'System', systemId: s.id } : null;
+      return s ? { label: s.name, badge: 'System', systemId: s.id, coreId: null } : null;
     }
     if (selection.type === 'empire') {
       const e = galaxy.empires.find((x) => x.id === selection.id);
-      return e ? { label: e.name, badge: 'Empire', systemId: null } : null;
+      return e ? { label: e.name, badge: 'Empire', systemId: null, coreId: null } : null;
     }
     if (selection.type === 'federation') {
       const f = (galaxy.federations ?? []).find((x) => x.id === selection.id);
-      return f ? { label: f.name, badge: 'Federation', systemId: null } : null;
+      return f ? { label: f.name, badge: 'Federation', systemId: null, coreId: null } : null;
     }
     if (selection.type === 'fleet') {
       const fl = (galaxy.fleets ?? []).find((x) => x.id === selection.id);
-      return fl ? { label: fl.name, badge: 'Military Fleet', systemId: fl.systemId } : null;
+      return fl ? { label: fl.name, badge: 'Military Fleet', systemId: fl.systemId, coreId: null } : null;
     }
     if (selection.type === 'tradeFleet') {
       const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === selection.id);
-      return tf ? { label: tf.name, badge: 'Trade Convoy', systemId: tf.path[0] ?? null } : null;
+      return tf
+        ? { label: tf.name, badge: 'Trade Convoy', systemId: tf.path[0] ?? null, coreId: null }
+        : null;
     }
     if (selection.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === selection.id);
-      return q ? { label: q.name, badge: 'Quadrant', systemId: null } : null;
+      return q ? { label: q.name, badge: 'Quadrant', systemId: null, coreId: null } : null;
     }
     if (selection.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === selection.id);
-      return ss ? { label: ss.name, badge: 'Super Sector', systemId: null } : null;
+      return ss ? { label: ss.name, badge: 'Super Sector', systemId: null, coreId: null } : null;
     }
     if (selection.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === selection.id);
-      return sec ? { label: sec.name, badge: 'Sector', systemId: null } : null;
+      return sec ? { label: sec.name, badge: 'Sector', systemId: null, coreId: null } : null;
     }
     if (selection.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === selection.id);
-      return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null } : null;
+      return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null, coreId: null } : null;
     }
     return null;
   }, [galaxy, selection]);
@@ -204,7 +220,10 @@ export function App() {
     setSelection(target);
     setMobileSheet('map');
     if (!target) return;
-    if (target.type === 'system') {
+    if (target.type === 'core') {
+      const c = (galaxy.cores ?? []).find((x) => x.id === target.id);
+      if (c) canvasRef.current?.focusPoint(c.x, c.y, 0.68);
+    } else if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
       if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.35);
     } else if (target.type === 'subSector') {
@@ -526,7 +545,36 @@ export function App() {
           ),
         };
       }
+      if (target.type === 'core') {
+        return {
+          ...prev,
+          cores: (prev.cores ?? []).map((x) =>
+            x.id === target.id ? { ...x, name: newName } : x
+          ),
+        };
+      }
       return prev;
+    });
+  };
+
+  const handleRenameGalaxy = (newName: string) => {
+    setGalaxy((prev) => ({
+      ...prev,
+      name: newName,
+      cores: (prev.cores ?? []).map((c) => (c.isPrimary ? { ...c, galaxyName: newName } : c)),
+    }));
+  };
+
+  const handleRenameCoreGalaxy = (coreId: string, newGalaxyName: string) => {
+    setGalaxy((prev) => {
+      const targetCore = (prev.cores ?? []).find((c) => c.id === coreId);
+      return {
+        ...prev,
+        name: targetCore?.isPrimary ? newGalaxyName : prev.name,
+        cores: (prev.cores ?? []).map((c) =>
+          c.id === coreId ? { ...c, galaxyName: newGalaxyName } : c
+        ),
+      };
     });
   };
 
@@ -574,6 +622,12 @@ export function App() {
           federations: (prev.federations ?? []).map((x) =>
             x.id === target.id ? { ...x, lore } : x
           ),
+        };
+      }
+      if (target.type === 'core') {
+        return {
+          ...prev,
+          cores: (prev.cores ?? []).map((x) => (x.id === target.id ? { ...x, lore } : x)),
         };
       }
       return prev;
@@ -638,6 +692,8 @@ export function App() {
         setConfig(loaded.config);
         setDisplayYear(loaded.currentYear);
         setSelection(null);
+        setOpenSystemId(null);
+        setOpenCoreId(null);
       } catch (err) {
         alert(`Could not load galaxy JSON: ${(err as Error).message}`);
       }
@@ -823,6 +879,7 @@ export function App() {
             onSelectMapMode={handleSelectMapMode}
             onSelect={setSelection}
             onOpenSystem={(sid) => setOpenSystemId(sid)}
+            onOpenCoreModal={(cid) => setOpenCoreId(cid)}
             onPaintSystem={handlePaintSystem}
             onToggleHyperlane={handleToggleHyperlane}
           />
@@ -851,6 +908,14 @@ export function App() {
                   onClick={() => setOpenSystemId(selectionSummary.systemId)}
                 >
                   <Orbit size={12} /> Orbit
+                </button>
+              )}
+              {selectionSummary.coreId && (
+                <button
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setOpenCoreId(selectionSummary.coreId)}
+                >
+                  <Orbit size={12} /> Inspect Core
                 </button>
               )}
               <button
@@ -998,6 +1063,12 @@ export function App() {
               setMobileSheet('map');
               setOpenSystemId(sid);
             }}
+            onOpenCoreModal={(cid) => {
+              setMobileSheet('map');
+              setOpenCoreId(cid);
+            }}
+            onRenameGalaxy={handleRenameGalaxy}
+            onRenameCoreGalaxy={handleRenameCoreGalaxy}
             onRenameEntity={handleRenameEntity}
             onUpdateLore={handleUpdateLore}
             onChangeSystemEmpire={handlePaintSystem}
@@ -1151,6 +1222,23 @@ export function App() {
           onChangeStationEmpire={handleChangeStationEmpire}
           onAddStation={handleAddStation}
           onBuildHarvester={handleBuildHarvester}
+        />
+      )}
+
+      {/* Galactic Core & Supermassive Black Hole Inspection Modal */}
+      {openCoreId && (
+        <GalaxyCoreModal
+          galaxy={galaxy}
+          coreId={openCoreId}
+          onSelectCore={(cid) => {
+            setOpenCoreId(cid);
+            setSelection({ type: 'core', id: cid });
+          }}
+          onClose={() => setOpenCoreId(null)}
+          onRenameGalaxy={handleRenameGalaxy}
+          onRenameCore={(cid, name) => handleRenameEntity({ type: 'core', id: cid }, name)}
+          onRenameCoreGalaxy={handleRenameCoreGalaxy}
+          onUpdateCoreLore={(cid, lore) => handleUpdateLore({ type: 'core', id: cid }, lore)}
         />
       )}
     </div>

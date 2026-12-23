@@ -54,9 +54,51 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   powerImbalance: 0.7,
 };
 
+export interface GalacticCore {
+  id: string;
+  /** Supermassive black hole designation (e.g. "Sagittarius A*" / "Veyari Singularity") */
+  name: string;
+  /** Galaxy or colliding progenitor galaxy name associated with this nucleus */
+  galaxyName: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Black hole mass in millions of solar masses */
+  massMillionsSolar: number;
+  /** Visual scale relative to a standard galactic nucleus (1.0 primary, ~0.82 secondary) */
+  radiusScale: number;
+  /** Star-free exclusion zone radius around this black hole */
+  clearanceRadius: number;
+  isPrimary: boolean;
+  lore: string;
+}
+
+export type GalacticDustKind = 'luminous' | 'hii' | 'dark';
+
+export interface GalacticDustCloud {
+  x: number;
+  y: number;
+  z: number;
+  /** Orbital shear angle (radians) aligned with gravitational velocity vector */
+  angle: number;
+  /** Cloud visual radius in world units */
+  radius: number;
+  /** Filament stretch factor along the orbital velocity tangent */
+  stretch: number;
+  /** Base opacity (0..1) */
+  opacity: number;
+  /** Palette index for fast pre-baked sprite rendering (0=warm gold, 1=pale blue, 2=indigo, 3=rose H-II, 4=dark lane) */
+  tone: 0 | 1 | 2 | 3 | 4;
+  kind: GalacticDustKind;
+}
+
 export interface FormationFrame {
   step: number;
   positions: Float32Array; // [x0, y0, z0, x1, y1, z1, ...]
+  /** Sampled 3D positions of gravity-driven galactic dust clouds at this simulation step */
+  dustPositions?: Float32Array;
+  /** Live 3D positions of galactic core black hole(s) at this simulation step */
+  cores?: { x: number; y: number; z: number; radiusScale: number }[];
 }
 
 export interface GravityFieldSample {
@@ -698,11 +740,14 @@ export interface GalaxyData {
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
   currentYear: number;
+  cores: GalacticCore[];
+  dustClouds: GalacticDustCloud[];
   formationFrames: FormationFrame[];
   gravityField: GravityFieldSample[];
 }
 
 export interface LayerVisibility {
+  galacticDust: boolean;
   nebulae: boolean;
   gravityVectors: boolean;
   quadrants: boolean;
@@ -725,6 +770,7 @@ export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space';
 
 export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
   political: {
+    galacticDust: true,
     nebulae: true,
     gravityVectors: false,
     quadrants: false,
@@ -743,6 +789,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     battles: false,
   },
   unions: {
+    galacticDust: true,
     nebulae: true,
     gravityVectors: false,
     quadrants: false,
@@ -761,6 +808,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     battles: false,
   },
   hierarchy: {
+    galacticDust: true,
     nebulae: true,
     gravityVectors: false,
     quadrants: true,
@@ -779,6 +827,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     battles: false,
   },
   space: {
+    galacticDust: true,
     nebulae: true,
     gravityVectors: true,
     quadrants: false,
@@ -812,4 +861,5 @@ export type SelectionTarget =
   | { type: 'federation'; id: string }
   | { type: 'fleet'; id: string }
   | { type: 'tradeFleet'; id: string }
+  | { type: 'core'; id: string }
   | null;
