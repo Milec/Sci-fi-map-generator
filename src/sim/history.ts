@@ -3,20 +3,22 @@ import type {
   EmpireDoctrine,
   EmpireStatus,
   Ethic,
+  Faith,
   Federation,
+  GalacticCrisis,
   GalaxyConfig,
   GalaxyData,
-  HistoryCategory,
   HistoryEvent,
   HistorySnapshot,
+  DeepTime,
   Hyperlane,
   MilitaryFleet,
   Planet,
   Species,
-  SpeciesTrait,
   StarSystem,
   TradeFleet,
   TradeRoute,
+  WarRecord,
 } from '../types/galaxy';
 import { generateNationEmblem } from '../render/emblem';
 import {
@@ -25,7 +27,22 @@ import {
   isUninhabitablePlanet,
   simulateEconomyTick,
 } from './economy';
+import { addUnrest, isNation, pairKey, pushEvent, type EpochActions, type HistoryContext } from './context';
+import { buildWars } from './chronicle';
+import { activeInvasion, stepCrises } from './crises';
+import { dominantSpecies, stepCulture } from './culture';
+import { applyMilestones, simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
+import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
+import { currentRuler, endReign, rulerHas, stepLeaders } from './leaders';
+import {
+  battleTitle,
+  biomeLabel,
+  describeBattle,
+  Phrasebook,
+  withArticle,
+  type BattleFacts,
+} from './narrative';
 import { getSystemEmpires, syncSystemPrimaryOwner } from './ownership';
 import {
   assignGovernmentFromEthics,
@@ -36,33 +53,24 @@ import {
   pickFederationType,
   pickSubjectType,
 } from './politics';
-import { generateSpeciesName, generateSyllableName, PRNG } from './prng';
+import { generateSyllableName, PRNG } from './prng';
+import { adoptTechnologies, hasTech, techEffects } from './technology';
+import {
+  aggressorSide,
+  alliedStrength,
+  declareWar,
+  openWarsOf,
+  recordEngagement,
+  settleWars,
+  truceUntil,
+  warBetween,
+} from './warfare';
 
 const EMPIRE_COLORS = [
   '#38bdf8', '#f43f5e', '#10b981', '#f59e0b', '#a855f7',
   '#ec4899', '#14b8a6', '#eab308', '#6366f1', '#fb7185',
   '#22c55e', '#f97316', '#06b6d4', '#84cc16', '#d946ef',
   '#3b82f6', '#ef4444', '#2dd4bf',
-];
-
-const ARCHETYPES: Species['archetype'][] = [
-  'Humanoid', 'Avian', 'Reptilian', 'Molluscoid', 'Fungoid', 'Lithoid', 'Machine', 'Insectoid',
-];
-
-const TRAITS: SpeciesTrait[] = [
-  'Adaptive', 'Industrious', 'Intelligent', 'Nomadic', 'Resilient',
-  'Voidborn', 'Psionic', 'Cybernetic', 'Hive-Minded', 'Long-Lived',
-];
-
-const ETHIC_PAIRS: [Ethic, Ethic][] = [
-  ['Militarist', 'Pacifist'],
-  ['Materialist', 'Spiritualist'],
-  ['Egalitarian', 'Authoritarian'],
-  ['Xenophile', 'Xenophobe'],
-];
-
-const WAR_ADJECTIVES = [
-  'First', 'Great', 'Crimson', 'Silent', 'Shattered', 'Iron', 'Starfire', 'Outer', 'Long', 'Final',
 ];
 
 const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citadel' | 'ResearchArray' }[] = [
@@ -82,62 +90,44 @@ export interface HistorySimResult {
   fleets: MilitaryFleet[];
   tradeFleets: TradeFleet[];
   currentYear: number;
+  deepTime: DeepTime;
+  wars: WarRecord[];
+  faiths: Faith[];
+  crises: GalacticCrisis[];
 }
 
-interface HistoryContext {
-  rng: PRNG;
-  config: GalaxyConfig;
-  systems: StarSystem[];
-  adj: Map<string, string[]>;
-  systemById: Map<string, StarSystem>;
-  species: Species[];
-  empires: Empire[];
-  federations: Federation[];
-  empireById: Map<string, Empire>;
-  empireSystems: Map<string, Set<string>>;
-  contactedPairs: Set<string>;
-  habitablePlanets: { planet: Planet; system: StarSystem }[];
-  events: HistoryEvent[];
-  snapshots: HistorySnapshot[];
-  eventCounter: number;
-  colorCursor: number;
-  fedColorCursor: number;
-  usedFedNames: Set<string>;
-  maxNativeEmpires: number;
-  prevTradeVolume: Map<string, number>;
-  latestTradeRoutes: TradeRoute[];
-  fleets: MilitaryFleet[];
-  latestTradeFleets: TradeFleet[];
-  warGrievances: Map<string, number>;
-  trustMap: Map<string, number>;
-  recentConquests: Map<string, number>;
+/** Years covered by one step of the simulation. */
+const EPOCH_YEARS = 25;
+
+
+function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord) {
+  recordEngagement(war, facts.victor.id, facts.systemsTaken);
+  pushEvent(
+    ctx,
+    facts.year,
+    'war',
+    battleTitle(facts),
+    describeBattle(ctx.phrases, facts, ctx.events),
+    {
+      systemId: facts.systemId,
+      empireId: facts.victor.id,
+      secondaryEmpireId: facts.loser.id,
+      quadrantId,
+      warId: war.id,
+      battle: {
+        attackerId: facts.result === 'repulse' ? facts.loser.id : facts.victor.id,
+        result: facts.result,
+        systemsTaken: facts.systemsTaken,
+        place: facts.prize ?? facts.systemName,
+      },
+    }
+  );
 }
 
-function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
-function pushEvent(
-  ctx: HistoryContext,
-  year: number,
-  category: HistoryCategory,
-  title: string,
-  description: string,
-  extra?: {
-    systemId?: string;
-    empireId?: string;
-    secondaryEmpireId?: string;
-    quadrantId?: string;
-  }
-) {
-  ctx.events.push({
-    id: `evt-${ctx.eventCounter++}`,
-    year,
-    category,
-    title,
-    description,
-    ...extra,
-  });
+function foundingSystemId(ctx: HistoryContext, empireId: string): string | undefined {
+  return ctx.events.find(
+    (e) => e.empireId === empireId && (e.category === 'ftl' || e.category === 'schism')
+  )?.systemId;
 }
 
 function nextEmpireColor(ctx: HistoryContext): string {
@@ -173,6 +163,7 @@ function snapshotState(
   const empireCapitals: Record<string, string> = {};
   const empireFederations: Record<string, string | null> = {};
   const empireOverlords: Record<string, string | null> = {};
+  const empirePopulations: Record<string, number> = {};
   let activeEmpiresCount = 0;
   for (const e of ctx.empires) {
     empireStatus[e.id] = e.status;
@@ -180,6 +171,7 @@ function snapshotState(
     empireFederations[e.id] = e.federationId ?? null;
     empireOverlords[e.id] = e.overlordId ?? null;
     if (e.status === 'Active') activeEmpiresCount++;
+    if (e.population?.total) empirePopulations[e.id] = Math.round(e.population.total * 10) / 10;
   }
   const fedSnaps = ctx.federations
     .filter((f) => f.memberEmpireIds.length >= 2)
@@ -207,6 +199,7 @@ function snapshotState(
     empireOverlords,
     federations: fedSnaps.length > 0 ? fedSnaps : undefined,
     battleSystemIds: [...battleSystemIds],
+    empirePopulations,
     tradeRoutes: epochTradeRoutes.slice(0, 45),
     fleets: fleetSnaps.length > 0 ? fleetSnaps : undefined,
     activeEmpiresCount,
@@ -232,7 +225,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   const battleSystemIds: string[] = [];
   const battleLossMult = new Map<string, number>();
-  const recordBattleLoss = (empId: string, retainMult: number) => {
+  const recordBattleLoss = (empId: string, retainMult: number, war: WarRecord) => {
+    loseCrews(ctx, empireById.get(empId)!, 1 - retainMult, war);
     const prev = battleLossMult.get(empId) ?? 1.0;
     battleLossMult.set(empId, Math.max(0.35, prev * retainMult));
   };
@@ -263,240 +257,177 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
   };
 
-  // 1. ABIOGENESIS & EVOLUTION ON ELIGIBLE PLANETS
+  // 1. NATIVE CIVILIZATIONS REACH THE DATES SET IN THE DEEP-TIME PROLOGUE
   for (const { planet, system } of habitablePlanets) {
     if (planet.colonyEmpireId) continue;
+    if (planet.biosphere !== 'Sapient' && planet.biosphere !== 'PreFTL') continue;
+    const sp = species.find((x) => x.id === planet.nativeSpeciesId);
+    if (!sp?.milestones) continue;
+    const { atomic, starflight } = sp.milestones;
 
-    if (planet.biosphere === 'None') {
-      const emergeChance = (planet.habitability / 100) * 0.018 * config.lifeProbability;
-      if (rng.chance(emergeChance)) {
-        planet.biosphere = 'Microbial';
-        if (rng.chance(0.18)) {
-          pushEvent(
-            ctx,
-            year,
-            'life',
-            `Abiogenesis on ${planet.name}`,
-            `Self-replicating microbial life emerged in the ${planet.biome.toLowerCase()} seas of ${planet.name} (${system.name} system).`,
-            { systemId: system.id, quadrantId: system.quadrantId }
-          );
-        }
-      }
-    } else if (planet.biosphere === 'Microbial') {
-      if (rng.chance(0.14)) {
-        planet.biosphere = 'Complex';
-      }
-    } else if (planet.biosphere === 'Complex') {
-      if (species.length < maxNativeEmpires + 6 && rng.chance(0.08 * config.lifeProbability)) {
-        planet.biosphere = 'Sapient';
-        planet.techAge = 'Stone';
-        planet.isHomeworld = true;
-        planet.populationBillions = Number(rng.range(0.05, 0.4).toFixed(2));
-
-        const spId = `sp-${species.length}`;
-        const spName = generateSpeciesName(rng);
-        const chosenPairs = rng.shuffle([...ETHIC_PAIRS]).slice(0, 2);
-        const ethics: Ethic[] = chosenPairs.map((pair) => rng.pick(pair));
-        const traits = rng.shuffle([...TRAITS]).slice(0, 2);
-
-        const sp: Species = {
-          id: spId,
-          name: spName,
-          archetype: rng.pick(ARCHETYPES),
-          homeworldPlanetId: planet.id,
-          homeSystemId: system.id,
-          traits,
-          ethics,
-          emergedYear: year,
-          ftlYear: null,
-        };
-        species.push(sp);
-        planet.nativeSpeciesId = spId;
-
-        pushEvent(
-          ctx,
-          year,
-          'life',
-          `Sapience Dawns: The ${spName}`,
-          `The ${sp.archetype.toLowerCase()} ${spName} achieved sapience on ${planet.name} in ${system.name}, entering the Stone Age.`,
-          { systemId: system.id, quadrantId: system.quadrantId }
-        );
-      }
-    } else if (planet.biosphere === 'Sapient' || planet.biosphere === 'PreFTL') {
-      const sp = species.find((x) => x.id === planet.nativeSpeciesId);
-      if (!sp) continue;
-
-      const advanceRate = sp.traits.includes('Intelligent') ? 0.48 : 0.34;
-      if (rng.chance(advanceRate)) {
-        if (planet.techAge === 'Stone') {
-          planet.techAge = 'Bronze';
-          planet.populationBillions = Number(rng.range(0.2, 0.9).toFixed(2));
-        } else if (planet.techAge === 'Bronze') {
-          planet.techAge = 'Industrial';
-          planet.biosphere = 'PreFTL';
-          planet.populationBillions = Number(rng.range(1.2, 4.5).toFixed(2));
-        } else if (planet.techAge === 'Industrial') {
-          planet.techAge = 'Atomic';
-          planet.populationBillions = Number(rng.range(4.0, 8.5).toFixed(2));
-        } else if (planet.techAge === 'Atomic') {
-          if (rng.chance(0.08 * config.aggressionFactor)) {
-            planet.biosphere = 'Extinct';
-            planet.techAge = 'None';
-            planet.biome = 'Tomb';
-            planet.habitability = 20;
-            planet.populationBillions = 0;
-            pushEvent(
-              ctx,
-              year,
-              'catastrophe',
-              `The Great Silence of ${planet.name}`,
-              `The ${sp.name} perished in a planetary thermonuclear war on ${planet.name}, turning it into an irradiated Tomb World.`,
-              { systemId: system.id, quadrantId: system.quadrantId }
-            );
-            continue;
-          }
-          planet.techAge = 'EarlySpace';
-          planet.populationBillions = Number(rng.range(7.0, 12.0).toFixed(2));
-        } else if (planet.techAge === 'EarlySpace') {
-          const activeCount = empires.filter((e) => e.status === 'Active').length;
-          // If another nation already controls a world in this system, either absorb OR emerge as a co-owning sovereign nation!
-          if (system.empireId !== null && (activeCount >= maxNativeEmpires || rng.chance(0.45))) {
-            planet.colonyEmpireId = system.empireId;
-            planet.biosphere = 'Spacefaring';
-            planet.techAge = 'FTL';
-            syncSystemMembership(system);
-            continue;
-          }
-          if (activeCount >= maxNativeEmpires) continue;
-
-          planet.techAge = 'FTL';
-          planet.biosphere = 'Spacefaring';
-          sp.ftlYear = year;
-
-          const empId = `emp-${empires.length}`;
-          const { authority, subType } = assignGovernmentFromEthics(rng, sp.ethics, sp);
-          const { name: empName, government } = generateEmpireIdentityForGovernment(
-            rng,
-            sp.name,
-            subType
-          );
-
-          // Roll asymmetric national doctrine & ambition scaled by editable `powerImbalance` & `consolidationFactor`!
-          const conqBase =
-            (sp.ethics.includes('Militarist') ? 26 : 12) +
-            (sp.ethics.includes('Authoritarian') ? 14 : 0) +
-            (sp.traits.includes('Adaptive') || sp.traits.includes('Resilient') ? 8 : 0);
-          const ascBase =
-            (sp.ethics.includes('Materialist') ? 24 : 12) +
-            (sp.traits.includes('Intelligent') || sp.traits.includes('Industrious') ? 14 : 0);
-          const minorBase =
-            (sp.ethics.includes('Pacifist') ? 26 : 16) +
-            (planet.habitability < 65 ? 12 : 0);
-
-          const imbScale = 0.2 + imbalance * 1.15;
-          const conqWeight = Math.max(1, Math.round(conqBase * imbScale * (0.45 + consolidation * 0.9)));
-          const ascWeight = Math.max(2, Math.round(ascBase * (0.4 + imbalance * 0.9)));
-          const regWeight = Math.round(24 + (1 - imbalance) * 58);
-          const minorWeight = Math.max(1, Math.round(minorBase * imbScale));
-
-          const doctrine = rng.pickWeighted<EmpireDoctrine>([
-            { value: 'Galactic Conqueror', weight: conqWeight },
-            { value: 'Ascendant Power', weight: ascWeight },
-            { value: 'Regional Power', weight: regWeight },
-            { value: 'Struggling Minor', weight: minorWeight },
-          ]);
-
-          const rawAmbition =
-            doctrine === 'Galactic Conqueror'
-              ? rng.range(1.85, 2.55)
-              : doctrine === 'Ascendant Power'
-              ? rng.range(1.35, 1.85)
-              : doctrine === 'Regional Power'
-              ? rng.range(0.85, 1.25)
-              : rng.range(0.35, 0.7);
-          // Blend toward 1.0 when powerImbalance is low; amplify spread when powerImbalance is high
-          const ambition = Number((1.0 + (rawAmbition - 1.0) * (0.2 + imbalance * 1.1)).toFixed(2));
-
-          const rawFleet =
-            doctrine === 'Galactic Conqueror'
-              ? rng.int(260, 480)
-              : doctrine === 'Ascendant Power'
-              ? rng.int(180, 320)
-              : doctrine === 'Regional Power'
-              ? rng.int(110, 210)
-              : rng.int(55, 120);
-          const startFleet = Math.round(160 + (rawFleet - 160) * (0.2 + imbalance * 1.0));
-
-          const color = nextEmpireColor(ctx);
-          const emp: Empire = {
-            id: empId,
-            name: empName,
-            color,
-            speciesId: sp.id,
-            capitalSystemId: system.id,
-            government,
-            authority,
-            governmentSubType: subType,
-            ethics: [...sp.ethics],
-            foundedYear: year,
-            collapsedYear: null,
-            status: 'Active',
-            doctrine,
-            ambition,
-            hegemonyMilestone: 0,
-            techLevel:
-              imbalance >= 0.45 && (doctrine === 'Galactic Conqueror' || doctrine === 'Ascendant Power')
-                ? 2
-                : 1,
-            fleetPower: startFleet,
-            allies: [],
-            rivals: [],
-            relations: {},
-            overlordId: null,
-            vassalIds: [],
-            subjectType: null,
-            federationId: null,
-            lore: `Founded on ${planet.name} in Year ${year} as a ${authority} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
-          };
-          emp.emblem = generateNationEmblem(emp, sp, 0);
-
-          const wasAlreadyOccupied = system.empireId !== null;
-          empires.push(emp);
-          empireById.set(empId, emp);
-          empireSystems.set(empId, new Set([system.id]));
-
-          planet.colonyEmpireId = empId;
-          system.discoveredYear = system.discoveredYear ?? year;
-          system.stations.push({
-            id: `st-${system.id}-${empId}-${year}`,
-            name: `${planet.name} Starport`,
-            type: 'Starport',
-            empireId: empId,
-            orbitRadiusAU: Number((planet.orbitRadiusAU + 0.18).toFixed(2)),
-            angle: rng.range(0, Math.PI * 2),
-          });
-          if (!wasAlreadyOccupied) {
-            system.empireId = empId;
-            system.isCapital = true;
-          } else {
-            syncSystemMembership(system);
-          }
-
-          pushEvent(
-            ctx,
-            year,
-            'ftl',
-            wasAlreadyOccupied
-              ? `${empName} Rises in Shared ${system.name}`
-              : `${empName} Enters the Stars`,
-            wasAlreadyOccupied
-              ? `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}), sharing the ${system.name} star system.`
-              : `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}; ${sp.ethics.join(' / ')}).`,
-            { systemId: system.id, empireId: empId, quadrantId: system.quadrantId }
-          );
-        }
-      }
+    // The narrow gate: some species do not outlive their first century with the atom
+    if (atomic > year - EPOCH_YEARS && atomic <= year && rng.chance(0.14 * config.aggressionFactor)) {
+      planet.biosphere = 'Extinct';
+      planet.techAge = 'None';
+      planet.biome = 'Tomb';
+      planet.habitability = 20;
+      planet.populationBillions = 0;
+      planet.demographics = undefined;
+      pushEvent(
+        ctx,
+        year,
+        'catastrophe',
+        `The Great Silence of ${planet.name}`,
+        `The ${sp.name} perished in a planetary thermonuclear war on ${planet.name}, turning it into an irradiated Tomb World.`,
+        { systemId: system.id, quadrantId: system.quadrantId }
+      );
+      continue;
     }
+
+    applyMilestones(planet, sp, year, rng);
+    if (starflight === null || year < starflight) continue;
+
+    const activeCount = empires.filter((e) => e.status === 'Active').length;
+    // If another nation already controls a world in this system, either absorb OR emerge as a co-owning sovereign nation!
+    if (system.empireId !== null && (activeCount >= maxNativeEmpires || rng.chance(0.35))) {
+      planet.colonyEmpireId = system.empireId;
+      planet.biosphere = 'Spacefaring';
+      planet.techAge = 'FTL';
+      sp.ftlYear = year;
+      syncSystemMembership(system);
+      continue;
+    }
+    if (activeCount >= maxNativeEmpires) continue;
+
+    planet.techAge = 'FTL';
+    planet.biosphere = 'Spacefaring';
+    sp.ftlYear = year;
+
+    const empId = `emp-${empires.length}`;
+    const { authority, subType } = assignGovernmentFromEthics(rng, sp.ethics, sp);
+    const { name: empName, government } = generateEmpireIdentityForGovernment(
+      rng,
+      sp.name,
+      subType
+    );
+
+    // Roll asymmetric national doctrine & ambition scaled by editable `powerImbalance` & `consolidationFactor`!
+    const conqBase =
+      (sp.ethics.includes('Militarist') ? 26 : 12) +
+      (sp.ethics.includes('Authoritarian') ? 14 : 0) +
+      (sp.traits.includes('Adaptive') || sp.traits.includes('Resilient') ? 8 : 0);
+    const ascBase =
+      (sp.ethics.includes('Materialist') ? 24 : 12) +
+      (sp.traits.includes('Intelligent') || sp.traits.includes('Industrious') ? 14 : 0);
+    const minorBase =
+      (sp.ethics.includes('Pacifist') ? 26 : 16) +
+      (planet.habitability < 65 ? 12 : 0);
+
+    const imbScale = 0.2 + imbalance * 1.15;
+    const conqWeight = Math.max(1, Math.round(conqBase * imbScale * (0.45 + consolidation * 0.9)));
+    const ascWeight = Math.max(2, Math.round(ascBase * (0.4 + imbalance * 0.9)));
+    const regWeight = Math.round(24 + (1 - imbalance) * 58);
+    const minorWeight = Math.max(1, Math.round(minorBase * imbScale));
+
+    const doctrine = rng.pickWeighted<EmpireDoctrine>([
+      { value: 'Galactic Conqueror', weight: conqWeight },
+      { value: 'Ascendant Power', weight: ascWeight },
+      { value: 'Regional Power', weight: regWeight },
+      { value: 'Struggling Minor', weight: minorWeight },
+    ]);
+
+    const rawAmbition =
+      doctrine === 'Galactic Conqueror'
+        ? rng.range(1.85, 2.55)
+        : doctrine === 'Ascendant Power'
+        ? rng.range(1.35, 1.85)
+        : doctrine === 'Regional Power'
+        ? rng.range(0.85, 1.25)
+        : rng.range(0.35, 0.7);
+    // Blend toward 1.0 when powerImbalance is low; amplify spread when powerImbalance is high
+    const ambition = Number((1.0 + (rawAmbition - 1.0) * (0.2 + imbalance * 1.1)).toFixed(2));
+
+    const rawFleet =
+      doctrine === 'Galactic Conqueror'
+        ? rng.int(260, 480)
+        : doctrine === 'Ascendant Power'
+        ? rng.int(180, 320)
+        : doctrine === 'Regional Power'
+        ? rng.int(110, 210)
+        : rng.int(55, 120);
+    const startFleet = Math.round(160 + (rawFleet - 160) * (0.2 + imbalance * 1.0));
+
+    const color = nextEmpireColor(ctx);
+    const emp: Empire = {
+      id: empId,
+      name: empName,
+      color,
+      speciesId: sp.id,
+      capitalSystemId: system.id,
+      government,
+      authority,
+      governmentSubType: subType,
+      ethics: [...sp.ethics],
+      foundedYear: year,
+      collapsedYear: null,
+      status: 'Active',
+      doctrine,
+      ambition,
+      hegemonyMilestone: 0,
+      techLevel:
+        imbalance >= 0.45 && (doctrine === 'Galactic Conqueror' || doctrine === 'Ascendant Power')
+          ? 2
+          : 1,
+      fleetPower: startFleet,
+      allies: [],
+      rivals: [],
+      relations: {},
+      overlordId: null,
+      vassalIds: [],
+      subjectType: null,
+      federationId: null,
+      lore: `Founded on ${planet.name} in Year ${year} as a ${authority} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
+    };
+    emp.emblem = generateNationEmblem(emp, sp, 0);
+
+    const wasAlreadyOccupied = system.empireId !== null;
+    empires.push(emp);
+    empireById.set(empId, emp);
+    empireSystems.set(empId, new Set([system.id]));
+
+    planet.colonyEmpireId = empId;
+    system.discoveredYear = system.discoveredYear ?? year;
+    system.stations.push({
+      id: `st-${system.id}-${empId}-${year}`,
+      name: `${planet.name} Starport`,
+      type: 'Starport',
+      empireId: empId,
+      orbitRadiusAU: Number((planet.orbitRadiusAU + 0.18).toFixed(2)),
+      angle: rng.range(0, Math.PI * 2),
+    });
+    if (!wasAlreadyOccupied) {
+      system.empireId = empId;
+      system.isCapital = true;
+    } else {
+      syncSystemMembership(system);
+    }
+
+    pushEvent(
+      ctx,
+      year,
+      'ftl',
+      wasAlreadyOccupied
+        ? `${empName} Rises in Shared ${system.name}`
+        : year === 0
+          ? `The First Starflight`
+          : `${empName} Enters the Stars`,
+      wasAlreadyOccupied
+        ? `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}), sharing the ${system.name} star system.`
+        : year === 0
+          ? `A crew of ${sp.name} left ${planet.name} on the first ship ever to outrun light, and came back. Every calendar in the galaxy now counts from that day. The ${empName} (${authority} · ${subType}) was proclaimed before the year was out.`
+          : `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}; ${sp.ethics.join(' / ')}).`,
+      { systemId: system.id, empireId: empId, quadrantId: system.quadrantId }
+    );
   }
 
   // Decay war grievances & recent conquest threat each epoch, then refresh bilateral diplomacy
@@ -587,10 +518,17 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const totalClaimedInGalaxy = systems.filter((s) => s.empireId !== null).length;
 
   const combatPowerOf = (e: Empire): number => {
+    if (e.crisisId) return ctx.crises.find((c) => c.id === e.crisisId)?.strength ?? e.fleetPower;
     const amb = e.ambition ?? 1.0;
     const supply = e.economy?.munitionsRatio ?? 1.0;
     const maint = e.economy?.fleetMaintenanceRatio ?? 1.0;
-    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15);
+    const command =
+      1 +
+      techEffects(e).combat +
+      (rulerHas(e, 'Strategist') ? 0.15 : 0) +
+      (rulerHas(e, 'Tyrant') ? 0.05 : 0) -
+      (rulerHas(e, 'Inept') ? 0.12 : 0);
+    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15) * command * crewQuality(e);
   };
 
   // Defensive bloc deterrence: federation allies & overlord/vassals contribute mutual defense strength
@@ -627,12 +565,151 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     return false;
   };
 
+  /** Provinces of `emp` break away to form a new nation, which then has to fight for its freedom. */
+  const secede: EpochActions['secede'] = (emp, share, claim) => {
+    const owned = empireSystems.get(emp.id)!;
+    const seeds = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
+    if (seeds.length === 0) return null;
+    const seedId = rng.pick(seeds);
+    const seed = systemById.get(seedId)!;
+    const limit = Math.floor(owned.size * share);
+    const rebelSet = new Set<string>([seedId]);
+    // A small realm loses a border cluster; one too large to govern loses whole provinces
+    const overstretched = owned.size / systems.length > 0.33;
+    const reach = claim === 'Civil War' || overstretched ? Infinity : 1;
+    let ring = [seedId];
+    for (let depth = 0; depth < reach && ring.length > 0; depth++) {
+      const next: string[] = [];
+      for (const id of ring) {
+        for (const nid of adj.get(id) ?? []) {
+          if (rebelSet.size >= limit) break;
+          if (rebelSet.has(nid) || !owned.has(nid) || nid === emp.capitalSystemId) continue;
+          rebelSet.add(nid);
+          next.push(nid);
+        }
+      }
+      ring = next;
+    }
+    if (rebelSet.size < 2) return null;
+
+    // A province leaves with its own people, who may not be the people of the capital
+    const seedWorld = [...seed.planets].sort((a, b) => b.populationBillions - a.populationBillions)[0];
+    const localId = seedWorld?.colonyEmpireId === emp.id ? dominantSpecies(seedWorld) : null;
+    const rebelSp = species.find((s) => s.id === localId) ?? species.find((s) => s.id === emp.speciesId) ?? null;
+    const stability = emp.economy?.stability ?? 85;
+    const rebelId = `emp-${empires.length}`;
+    const rebelEthics: Ethic[] = emp.ethics.map((et) =>
+      et === 'Authoritarian' && rng.chance(0.6) ? 'Egalitarian' : et
+    );
+    const { authority: rebAuth, subType: rebSub } = assignGovernmentFromEthics(rng, rebelEthics, rebelSp);
+    const rebelName = `${generateSyllableName(rng)} ${rng.pick(
+      claim === 'Civil War' ? ['Loyalists', 'Dominion', 'Realm', 'Directorate'] : ['Freeholds', 'Republic', 'Front', 'League', 'Commune']
+    )}`;
+    const rebel: Empire = {
+      id: rebelId,
+      name: rebelName,
+      color: nextEmpireColor(ctx),
+      speciesId: rebelSp?.id ?? emp.speciesId,
+      capitalSystemId: seedId,
+      government: rebSub,
+      authority: rebAuth,
+      governmentSubType: rebSub,
+      ethics: rebelEthics,
+      foundedYear: year,
+      collapsedYear: null,
+      status: 'Active',
+      doctrine: rng.chance(claim === 'Civil War' ? 0.7 : 0.35) ? 'Regional Power' : 'Struggling Minor',
+      ambition: Number(rng.range(0.55, 1.25).toFixed(2)),
+      hegemonyMilestone: 0,
+      techLevel: emp.techLevel,
+      technologies: (emp.technologies ?? []).map((t) => ({ ...t, year })),
+      stateFaithId: seedWorld?.faithId ?? null,
+      fleetPower: Math.round(emp.fleetPower * (claim === 'Civil War' ? 0.45 : 0.28)),
+      allies: [],
+      rivals: [emp.id],
+      relations: {},
+      overlordId: null,
+      vassalIds: [],
+      subjectType: null,
+      federationId: null,
+      lore: `Splintered from ${emp.name} in the Year ${year} ${claim === 'Civil War' ? 'civil war' : 'Secession Crisis'} as a ${rebAuth} ${rebSub}.`,
+    };
+    rebel.emblem = generateNationEmblem(rebel, rebelSp, 0);
+    if (!emp.rivals.includes(rebelId)) emp.rivals.push(rebelId);
+    emp.fleetPower = Math.round(emp.fleetPower * 0.65);
+
+    empires.push(rebel);
+    empireById.set(rebelId, rebel);
+    empireSystems.set(rebelId, rebelSet);
+
+    for (const rsid of rebelSet) {
+      const rs = systemById.get(rsid);
+      if (!rs) continue;
+      for (const pl of rs.planets) {
+        if (pl.colonyEmpireId === emp.id) pl.colonyEmpireId = rebelId;
+      }
+      for (const st of rs.stations) {
+        if (st.empireId === emp.id) st.empireId = rebelId;
+      }
+      if (rs.empireId === emp.id) {
+        rs.empireId = rebelId;
+        rs.isCapital = rsid === seedId;
+      }
+      syncSystemMembership(rs);
+    }
+    battleSystemIds.push(seedId);
+    addUnrest(emp, -10);
+    const war = declareWar(ctx, actions, emp, rebel, year, 'Reunification');
+    const cause =
+      claim === 'Civil War'
+        ? 'Refusing to accept the new government, outer'
+        : (emp.unrest ?? 0) >= 15
+        ? 'After years of unrest, outer'
+        : stability < 68
+        ? 'Amid severe food and consumer-goods shortages, outer'
+        : 'Outer';
+    pushEvent(
+      ctx,
+      year,
+      'schism',
+      `The ${rebelName} Secession`,
+      `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
+      { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id }
+    );
+    return rebel;
+  };
+
+  const actions: EpochActions = {
+    combatPowerOf,
+    areInSameBloc,
+    bindVassal,
+    releaseVassal,
+    collapse: (emp, when) => {
+      emp.status = 'Extinct';
+      emp.collapsedYear = when;
+      endReign(ctx, emp, when, 'Fell with the state');
+      handleEmpireCollapse(emp);
+    },
+    syncSystem: syncSystemMembership,
+    secede,
+    markBattle: (id) => battleSystemIds.push(id),
+  };
+
+  for (const e of empires) {
+    // Tempers cool on their own if nothing new provokes them
+    if (e.unrest) addUnrest(e, -e.unrest * 0.3);
+  }
+  stepLeaders(ctx, actions, year);
+  stepPopulation(ctx, year);
+  stepCulture(ctx, year);
+  stepCrises(ctx, actions, year);
+  const crisisRages = activeInvasion(ctx.crises) !== undefined;
+
   for (const emp of activeEmpires) {
+    if (!isNation(emp)) continue;
     const owned = empireSystems.get(emp.id);
     if (!owned || owned.size === 0) {
-      emp.status = 'Extinct';
-      emp.collapsedYear = year;
-      handleEmpireCollapse(emp);
+      actions.collapse(emp, year);
       continue;
     }
 
@@ -653,12 +730,26 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const fiscalSlowdown = emp.economy?.fiscalHealth === 'Deficit' ? 0.65 : 1.0;
     const techRate = Math.min(
       0.85,
-      (baseTechRate + (emp.ethics.includes('Materialist') ? 0.12 : 0)) * fiscalSlowdown
+      (baseTechRate +
+        (emp.ethics.includes('Materialist') ? 0.12 : 0) +
+        (rulerHas(emp, 'Scholar') ? 0.12 : 0) +
+        techEffects(emp).research +
+        // Schools matter more than size: an educated people with many scholars pulls ahead
+        (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
+        // Friends teach what they know
+        (emp.allies.some((id) => (empireById.get(id)?.techLevel ?? 0) > emp.techLevel + 1) ? 0.12 : 0)) *
+        fiscalSlowdown
     );
     if (rng.chance(techRate)) emp.techLevel++;
     if (ambition >= 1.75 && emp.techLevel < 18 && stability >= 65 && rng.chance(0.18 * imbalance)) {
       emp.techLevel++;
     }
+
+    adoptTechnologies(ctx, emp, year);
+
+    // Nations that believe in leaving younger peoples alone settle around them instead
+    const leavesNativesAlone = emp.ethics.includes('Xenophile') || emp.ethics.includes('Egalitarian');
+    const hasNatives = (p: Planet) => p.biosphere === 'Sapient' || p.biosphere === 'PreFTL';
 
     const frontierUnclaimed: StarSystem[] = [];
     const frontierCoColonize: StarSystem[] = [];
@@ -687,7 +778,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (!nHolders.includes(emp.id)) {
             const hasHostileHolder = nHolders.some((hid) => emp.rivals.includes(hid));
             const hasSpareHab = nSys.planets.some(
-              (p) => p.colonyEmpireId === null && p.habitability >= 45
+              (p) => p.colonyEmpireId === null && p.habitability >= 45 && !hasNatives(p)
             );
             const hasStationRoom = nSys.stations.length < 3;
             if (!hasHostileHolder && (hasSpareHab || hasStationRoom)) {
@@ -701,7 +792,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     // Asymmetric Frontier Expansion scaled by `consolidationFactor` & `powerImbalance`
     let claimsToMake = 0;
     const expandMult = 0.55 + consolidation * 0.8;
-    if (frontierUnclaimed.length > 0) {
+    // The first ship ever built does not found colonies in the year it is launched
+    if (frontierUnclaimed.length > 0 && year > 0) {
       if (doctrine === 'Struggling Minor') {
         claimsToMake = rng.chance(0.42 * (1.2 - imbalance * 0.45)) ? 1 : 0;
       } else if (doctrine === 'Galactic Conqueror') {
@@ -724,6 +816,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
+    if (claimsToMake > 0) {
+      const push = techEffects(emp).expansion + (rulerHas(emp, 'Builder') ? 0.35 : 0);
+      if (rng.chance(push)) claimsToMake = Math.min(frontierUnclaimed.length, claimsToMake + 1);
+    }
+
     if (claimsToMake > 0 && frontierUnclaimed.length > 0) {
       const needFood = (emp.economy?.net.food ?? 5) < 4;
       const needOre = (emp.economy?.net.ore ?? 5) < 3;
@@ -738,7 +835,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (needEnergy) sc += p.economy.capacity.energy * 2.0;
           if (sc > best) best = sc;
         }
-        return best;
+        // Even conquerors would rather not begin by governing billions of strangers
+        return s.planets.some(hasNatives) ? best * (emp.ethics.includes('Xenophobe') ? 0.8 : 0.35) : best;
       };
 
       frontierUnclaimed.sort((a, b) => scoreFrontier(b) - scoreFrontier(a));
@@ -756,25 +854,74 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         const target = uniqueTargets[c];
         if (target.empireId !== null) continue;
         target.empireId = emp.id;
+        const firstVisit = target.discoveredYear === null;
         target.discoveredYear = target.discoveredYear ?? year;
         owned.add(target.id);
+        const precursor = ctx.deepTime?.precursor;
+        if (firstVisit && precursor?.ruinSystemIds.includes(target.id)) {
+          emp.techLevel++;
+          pushEvent(
+            ctx,
+            year,
+            'technology',
+            `Vault of the ${precursor.name} Opened`,
+            ctx.phrases.pick('vault', [
+              `Surveyors from ${emp.name} cut into a sealed vault in ${target.name}. The ${precursor.name} had been dead for ${Math.round(-precursor.fellYear / 1000)},000 years, and one machine was still running.`,
+              `The vault in ${target.name} held nothing but star charts. ${emp.name} noticed that several of the stars on them no longer exist.`,
+              `${emp.name} found a library in ${target.name}, written in light on the inside of a moon. Translating the first page took eleven years.`,
+              `Whatever the ${precursor.name} had locked away in ${target.name} was gone, and the door had been opened from within. ${emp.name} kept the door.`,
+              `Inside the vault in ${target.name}, the engineers of ${emp.name} found an engine with no moving parts and no visible purpose. They copied it anyway.`,
+              `The dead of the ${precursor.name} lay in rows beneath ${target.name}, facing the same way. ${emp.name} took their tools and left the rest.`,
+            ]),
+            { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
+          );
+        }
 
         const bestPlanet = [...target.planets]
-          .filter((p) => p.habitability >= 40)
+          .filter((p) => p.habitability >= 40 && !(leavesNativesAlone && hasNatives(p)))
           .sort((a, b) => b.habitability - a.habitability)[0];
 
         if (bestPlanet) {
+          const natives = hasNatives(bestPlanet)
+            ? species.find((x) => x.id === bestPlanet.nativeSpeciesId)
+            : undefined;
+          const nativeAge = bestPlanet.techAge;
           bestPlanet.colonyEmpireId = emp.id;
           bestPlanet.biosphere = 'Spacefaring';
           bestPlanet.techAge = 'FTL';
-          bestPlanet.populationBillions = Number(rng.range(0.3, 1.8).toFixed(2));
-          if (owned.size <= 6 || rng.chance(0.22)) {
+          bestPlanet.settledYear = year;
+          if (!natives) bestPlanet.populationBillions = 0;
+          else bestPlanet.demographics ??= { [natives.id]: 1 };
+          sendSettlers(ctx, emp, bestPlanet, rng.range(0.3, 1.8));
+          if (natives) {
+            addUnrest(emp, 3);
+            pushEvent(
+              ctx,
+              year,
+              'culture',
+              `The ${natives.name} Meet ${emp.name}`,
+              ctx.phrases.pick('natives', [
+                `The ${natives.name} of ${bestPlanet.name} were still in their ${nativeAge === 'Stone' ? 'stone age' : nativeAge === 'Bronze' ? 'age of kingdoms' : 'age of engines'} when the ships of ${emp.name} came down. They were subjects before they had a word for it.`,
+                `The ${natives.name} took the first landing craft of ${emp.name} for a god, the second for an army. They were right about the second.`,
+                `Scholars of ${emp.name} argued for leaving ${bestPlanet.name} to the ${natives.name}. The settlers were already on their way.`,
+                `${emp.name} annexed ${bestPlanet.name} and the ${natives.name} who had lived there for ${Math.round(Math.abs(natives.emergedYear) / 1000)},000 years.`,
+              ]),
+              { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
+            );
+          } else if (owned.size <= 6 || rng.chance(0.22)) {
             pushEvent(
               ctx,
               year,
               'colonization',
               `${emp.name} Colonizes ${bestPlanet.name}`,
-              `Colony fleets from ${emp.name} established a permanent settlement on the ${bestPlanet.biome.toLowerCase()} world of ${bestPlanet.name} in ${target.name}.`,
+              ctx.phrases.pick('colony', [
+                `${emp.name} founded a permanent settlement on the ${biomeLabel(bestPlanet.biome).toLowerCase()} world of ${bestPlanet.name}.`,
+                `The first landers from ${emp.name} touched down on ${bestPlanet.name}, ${withArticle(biomeLabel(bestPlanet.biome).toLowerCase())} world in the ${target.name} system.`,
+                `With the settlement of ${bestPlanet.name}, ${emp.name} could count ${owned.size} systems as its own.`,
+                `Surveyors rated ${bestPlanet.name} ${bestPlanet.habitability}% habitable. ${emp.name} sent colonists within the decade.`,
+                `Prefabricated towns went up across ${bestPlanet.name} as ${emp.name} claimed the ${target.name} system.`,
+                `A generation of volunteers left the core worlds of ${emp.name} to tame the ${biomeLabel(bestPlanet.biome).toLowerCase()} landscapes of ${bestPlanet.name}.`,
+              ]),
               { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
             );
           }
@@ -860,7 +1007,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'colonization',
             `Orbital ${stLabel} at ${hPl.name}`,
-            `${emp.name} deployed an automated ${stLabel} around the uninhabitable ${hPl.biome} body ${hPl.name} (${hSys.name}) to harvest its rich ${preferEnergy ? 'energy' : 'ore'} reserves.`,
+            ctx.phrases.pick('orbital', [
+              `${emp.name} deployed an automated ${stLabel} around ${hPl.name}, ${withArticle(biomeLabel(hPl.biome).toLowerCase())} rich in ${preferEnergy ? 'energy' : 'ore'}.`,
+              `Nobody could live on ${hPl.name}, but ${emp.name} found its ${preferEnergy ? 'energy' : 'ore'} worth the trip to ${hSys.name}.`,
+              `Crews from ${emp.name} spent years assembling the ${stLabel} that now circles ${hPl.name}.`,
+            ]),
             { systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId }
           );
         }
@@ -873,7 +1024,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     if (frontierCoColonize.length > 0 && rng.chance(coColChance)) {
       const target = rng.pick(frontierCoColonize);
       const sparePlanet = [...target.planets]
-        .filter((p) => p.colonyEmpireId === null && p.habitability >= 45)
+        .filter((p) => p.colonyEmpireId === null && p.habitability >= 45 && !hasNatives(p))
         .sort((a, b) => b.habitability - a.habitability)[0];
       const existingOwner = target.empireId ? empireById.get(target.empireId) : null;
 
@@ -881,14 +1032,22 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         sparePlanet.colonyEmpireId = emp.id;
         sparePlanet.biosphere = 'Spacefaring';
         sparePlanet.techAge = 'FTL';
-        sparePlanet.populationBillions = Number(rng.range(0.35, 1.4).toFixed(2));
+        sparePlanet.settledYear = year;
+        sparePlanet.populationBillions = 0;
+        sendSettlers(ctx, emp, sparePlanet, rng.range(0.35, 1.4));
         syncSystemMembership(target);
         pushEvent(
           ctx,
           year,
           'colonization',
           `Shared System: ${emp.name} Settles ${sparePlanet.name}`,
-          `${emp.name} established a colony on ${sparePlanet.name} in the ${target.name} system alongside ${existingOwner?.name ?? 'local powers'}, creating a co-owned star system.`,
+          ctx.phrases.pick('shared', [
+            `${emp.name} established a colony on ${sparePlanet.name}, sharing the ${target.name} system with ${existingOwner?.name ?? 'local powers'}.`,
+            `With the consent of ${existingOwner?.name ?? 'local powers'}, settlers from ${emp.name} made ${sparePlanet.name} their own.`,
+            `${existingOwner?.name ?? 'Local powers'} had left ${sparePlanet.name} empty. ${emp.name} did not.`,
+            `Two flags now fly in ${target.name}: ${emp.name} on ${sparePlanet.name}, and ${existingOwner?.name ?? 'local powers'} elsewhere in the system.`,
+            `A trading post on ${sparePlanet.name} grew into a full colony of ${emp.name}, under the watchful eye of ${existingOwner?.name ?? 'local powers'}.`,
+          ]),
           {
             systemId: target.id,
             empireId: emp.id,
@@ -937,7 +1096,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     // 3. FIRST CONTACT, COMMERCIAL ALLIANCES, WARS & SUBJUGATION
     for (const otherId of borderingEmpires) {
       const other = empireById.get(otherId);
-      if (!other || other.status !== 'Active') continue;
+      if (!other || !isNation(other)) continue;
       const pk = pairKey(emp.id, other.id);
 
       if (!contactedPairs.has(pk)) {
@@ -992,9 +1151,16 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         const rel = emp.relations?.[other.id];
         const opinion = rel?.opinion ?? 0;
         const borderTensionMag = Math.abs(rel?.factors.borderTension ?? 0);
+        let war = warBetween(ctx, emp.id, other.id);
 
-        const myEff = combatPowerOf(emp);
-        const theirEff = defensiveBlocPowerOf(other);
+        const onAttack = war && aggressorSide(war).includes(emp.id);
+        const myEff =
+          combatPowerOf(emp) +
+          (war ? alliedStrength(ctx, war, onAttack ? 'aggressor' : 'defender', emp.id, actions) : 0);
+        const theirEff = war
+          ? combatPowerOf(other) +
+            alliedStrength(ctx, war, onAttack ? 'defender' : 'aggressor', other.id, actions)
+          : defensiveBlocPowerOf(other);
         const powerRatio = myEff / Math.max(1, theirEff);
         const isRival = emp.rivals.includes(other.id) || opinion <= -35;
         const isAlly = emp.allies.includes(other.id) || opinion >= 42;
@@ -1009,6 +1175,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
         // Commercial / diplomatic alliance when opinion & trade are warm
         if (
+          !war &&
           !isAlly &&
           !isRival &&
           !opportunisticConquest &&
@@ -1037,18 +1204,25 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           (0.45 + consolidation * 1.1) *
           (doctrine === 'Galactic Conqueror' ? 1.75 : doctrine === 'Struggling Minor' ? 0.45 : 1.0) *
           (powerRatio >= 2.0 ? 1.55 : powerRatio < 0.7 ? 0.35 : 1.0) *
-          (0.65 + config.aggressionFactor * 0.7);
+          (0.65 + config.aggressionFactor * 0.7) *
+          (rulerHas(emp, 'Conqueror') ? 1.6 : rulerHas(emp, 'Peacemaker') ? 0.45 : 1) *
+          // A nation already at war, or coming apart at home, thinks twice
+          (openWarsOf(ctx, emp.id).length > 0 ? 0.35 : 1) *
+          ((emp.unrest ?? 0) >= 20 ? 0.6 : 1);
 
-        if (warDesire > 0 && rng.chance(Math.min(0.88, warDesire))) {
+        const fights = war
+          ? rng.chance(powerRatio >= 0.8 ? 0.8 : 0.35)
+          : !isAlly &&
+            !crisisRages &&
+            warDesire > 0 &&
+            truceUntil(ctx, emp.id, other.id) <= year &&
+            rng.chance(Math.min(0.7, warDesire));
+        if (fights) {
           const otherOwned = empireSystems.get(other.id);
           if (!otherOwned || otherOwned.size === 0) continue;
 
-          // Make rivalry official & record war grievances
-          if (!emp.rivals.includes(other.id)) emp.rivals.push(other.id);
-          if (!other.rivals.includes(emp.id)) other.rivals.push(emp.id);
-          emp.allies = emp.allies.filter((id) => id !== other.id);
-          other.allies = other.allies.filter((id) => id !== emp.id);
-          ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 18));
+          war ??= declareWar(ctx, actions, emp, other, year);
+          ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 6));
 
           const hungryForFood = (emp.economy?.net.food ?? 5) < 2;
           const hungryForOre = (emp.economy?.net.ore ?? 5) < 1;
@@ -1095,43 +1269,6 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
-              // Subjugation Peace: decisive victory against a smaller independent state can turn it into a Vassal!
-              const canSubjugate =
-                !emp.overlordId &&
-                !other.overlordId &&
-                ratio >= 1.55 &&
-                otherOwned.size >= 2 &&
-                otherOwned.size <= 14 &&
-                owned.size >= otherOwned.size * 1.45;
-              const subChance =
-                emp.authority === 'Imperial' ||
-                emp.authority === 'Dictatorial' ||
-                emp.authority === 'Megacorp'
-                  ? 0.36
-                  : 0.22;
-              if (canSubjugate && rng.chance(subChance)) {
-                bindVassal(emp, other);
-                recordBattleLoss(emp.id, 0.9);
-                recordBattleLoss(other.id, 0.72);
-                emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.9));
-                other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.72));
-                ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 2);
-                pushEvent(
-                  ctx,
-                  year,
-                  'war',
-                  `Subjugation of ${other.name}`,
-                  `After decisive fleet victories near ${contested.name}, ${emp.name} forced ${other.name} into vassalage as a ${other.subjectType}.`,
-                  {
-                    systemId: contested.id,
-                    empireId: emp.id,
-                    secondaryEmpireId: other.id,
-                    quadrantId: contested.quadrantId,
-                  }
-                );
-                continue;
-              }
-
               const otherPlanetsInSys = contested.planets.filter((p) => p.colonyEmpireId === other.id);
               const otherStationsInSys = contested.stations.filter((st) => st.empireId === other.id);
               const otherTotalAssets = otherPlanetsInSys.length + otherStationsInSys.length;
@@ -1149,24 +1286,27 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   seizedName = targetSt.name;
                 }
                 syncSystemMembership(contested);
-                recordBattleLoss(emp.id, 0.86);
-                recordBattleLoss(other.id, 0.82);
+                recordBattleLoss(emp.id, 0.86, war);
+                recordBattleLoss(other.id, 0.82, war);
                 emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
                 ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
 
-                pushEvent(
+                pushBattle(
                   ctx,
-                  year,
-                  'war',
-                  `Contested Front: Siege of ${seizedName}`,
-                  `In a grueling campaign in ${contested.name}, ${emp.name} wrested control of ${seizedName} from ${other.name}, splitting the star system between both powers.`,
                   {
+                    year,
+                    result: 'foothold',
+                    victor: emp,
+                    loser: other,
                     systemId: contested.id,
-                    empireId: emp.id,
-                    secondaryEmpireId: other.id,
-                    quadrantId: contested.quadrantId,
-                  }
+                    systemName: contested.name,
+                    prize: seizedName,
+                    systemsTaken: 0,
+                    loserRemaining: otherOwned.size,
+                  },
+                  contested.quadrantId,
+                  war
                 );
                 continue;
               }
@@ -1199,6 +1339,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 }
               }
 
+              sackWorlds(
+                ctx,
+                conquered.flatMap((cs) => cs.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0)),
+                other,
+                war
+              );
               for (const cs of conquered) {
                 for (const pl of cs.planets) {
                   if (pl.colonyEmpireId === other.id) pl.colonyEmpireId = emp.id;
@@ -1221,50 +1367,52 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
               const atkLossFactor = ratio >= 2.5 ? 0.94 : ratio >= 1.5 ? 0.88 : 0.8;
               const defLossFactor = ratio >= 2.5 ? 0.52 : 0.68;
-              recordBattleLoss(emp.id, atkLossFactor);
-              recordBattleLoss(other.id, defLossFactor);
+              recordBattleLoss(emp.id, atkLossFactor, war);
+              recordBattleLoss(other.id, defLossFactor, war);
               emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
               other.fleetPower = Math.max(40, Math.round(other.fleetPower * defLossFactor));
 
-              const casusBelli =
-                conquered.length >= 3
-                  ? 'Blitzkrieg Offensive'
-                  : opportunisticConquest
-                  ? 'War of Subjugation'
-                  : hungryForFood
-                  ? 'Grain War'
-                  : hungryForOre
-                  ? 'Ore Offensive'
-                  : `${rng.pick(WAR_ADJECTIVES)} Battle`;
-              const warName = `The ${casusBelli} of ${contested.name}`;
-
-              pushEvent(
+              pushBattle(
                 ctx,
-                year,
-                'war',
-                warName,
-                conquered.length > 1
-                  ? `Overwhelming armadas of ${emp.name} crushed ${other.name}'s defenses, sweeping ${conquered.length} systems including ${contested.name}.`
-                  : `Armadas of ${emp.name} shattered the defenses of ${other.name} and annexed their holdings in ${contested.name}.`,
                 {
+                  year,
+                  result: conquered.length > 1 ? 'sweep' : 'annex',
+                  victor: emp,
+                  loser: other,
                   systemId: contested.id,
-                  empireId: emp.id,
-                  secondaryEmpireId: other.id,
-                  quadrantId: contested.quadrantId,
-                }
+                  systemName: contested.name,
+                  systemsTaken: conquered.length,
+                  loserRemaining: otherOwned.size,
+                  // Displaced governments relocate constantly, so only the founding capital is news
+                  tookCapital: conquered.some(
+                    (cs) => cs.id === other.capitalSystemId && cs.id === foundingSystemId(ctx, other.id)
+                  ),
+                  motive: opportunisticConquest
+                    ? 'conquest'
+                    : hungryForFood
+                    ? 'food'
+                    : hungryForOre
+                    ? 'ore'
+                    : undefined,
+                },
+                contested.quadrantId,
+                war
               );
 
               if (otherOwned.size === 0) {
-                other.status = 'Extinct';
-                other.collapsedYear = year;
-                handleEmpireCollapse(other);
+                actions.collapse(other, year);
                 pushEvent(
                   ctx,
                   year,
                   'catastrophe',
                   `Total Annexation of ${other.name}`,
-                  `With the fall of ${contested.name}, ${emp.name} completely absorbed the ${other.name} into its dominion.`,
-                  { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId }
+                  ctx.phrases.pick('annexed', [
+                    `With the fall of ${contested.name}, ${emp.name} absorbed the last territory of ${other.name}.`,
+                    `${contested.name} was the last system flying the colors of ${other.name}. ${emp.name} lowered them after ${year - other.foundedYear} years.`,
+                    `The final cabinet of ${other.name} signed its state out of existence at ${contested.name}, and its worlds became provinces of ${emp.name}.`,
+                    `Nothing remained of ${other.name} after ${contested.name} but exiles, archives, and a grudge against ${emp.name}.`,
+                  ]),
+                  { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId, warId: war.id }
                 );
               } else if (conquered.some((cs) => cs.id === other.capitalSystemId)) {
                 const newCapId = Array.from(otherOwned)[0];
@@ -1273,22 +1421,24 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 if (newCap && newCap.empireId === other.id) newCap.isCapital = true;
               }
             } else {
-              recordBattleLoss(emp.id, 0.75);
-              recordBattleLoss(other.id, 0.9);
+              recordBattleLoss(emp.id, 0.75, war);
+              recordBattleLoss(other.id, 0.9, war);
               emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));
               other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.9));
-              pushEvent(
+              pushBattle(
                 ctx,
-                year,
-                'war',
-                `The ${rng.pick(WAR_ADJECTIVES)} Battle of ${contested.name}`,
-                `Fleets of ${other.name} heroically repelled an invasion by ${emp.name} in the skies of ${contested.name}.`,
                 {
+                  year,
+                  result: 'repulse',
+                  victor: other,
+                  loser: emp,
                   systemId: contested.id,
-                  empireId: other.id,
-                  secondaryEmpireId: emp.id,
-                  quadrantId: contested.quadrantId,
-                }
+                  systemName: contested.name,
+                  systemsTaken: 0,
+                  loserRemaining: owned.size,
+                },
+                contested.quadrantId,
+                war
               );
             }
           }
@@ -1340,7 +1490,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       (emp.economy?.production.alloys ?? 0) >= 8 &&
       (emp.economy?.net.food ?? 0) >= 2.5;
     if (hasEcuInfra) {
-      const ecuChance = emp.ethics.includes('Materialist') ? 0.18 : 0.11;
+      const ecuChance = (emp.ethics.includes('Materialist') ? 0.18 : 0.11) * (hasTech(emp, 'arcologies') ? 2 : 1);
       if (rng.chance(ecuChance)) {
         let candidate: { sys: StarSystem; planet: Planet } | null = null;
         const ownedSysList = Array.from(owned)
@@ -1371,20 +1521,28 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           epl.energy = 10;
           epl.minerals = 10;
           epl.research = 10;
-          epl.populationBillions = Number((epl.populationBillions + rng.range(6, 14)).toFixed(2));
+          // A city the size of a world fills from everywhere else its nation has
+          for (const w of worldsOf(ctx, emp).sort((a, b) => b.populationBillions - a.populationBillions).slice(0, 8)) {
+            movePeople(w, epl, w.populationBillions * 0.09);
+          }
           pushEvent(
             ctx,
             year,
             'wonder',
             `Arcology Project: ${epl.name} Becomes an Ecumenopolis`,
-            `At Tech Tier ${emp.techLevel}, ${emp.name} encased the ${prevBiome} world of ${epl.name} (${esys.name}) in a planet-spanning Ecumenopolis city-world.`,
+            ctx.phrases.pick('ecumenopolis', [
+              `${emp.name} encased the ${biomeLabel(prevBiome).toLowerCase()} world of ${epl.name} (${esys.name}) in a planet-spanning city.`,
+              `The last open ground on ${epl.name} was paved over this year. ${emp.name} now counts ${Math.round(epl.populationBillions)} billion people there.`,
+              `Seen from orbit, the night side of ${epl.name} no longer goes dark. ${emp.name} calls it the proof of its age.`,
+              `Once ${withArticle(biomeLabel(prevBiome).toLowerCase())} world, ${epl.name} became a single city under ${emp.name}, fed entirely by convoy.`,
+            ]),
             { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
           );
         }
       }
     }
 
-    if (owned.size >= 8 && emp.techLevel >= 6 && rng.chance(0.05)) {
+    if (owned.size >= 8 && emp.techLevel >= 6 && rng.chance(rulerHas(emp, 'Builder') ? 0.12 : 0.05)) {
       const wonder = rng.pick(WONDERS);
       const cap = systemById.get(emp.capitalSystemId);
       if (cap && !cap.stations.some((st) => st.type === wonder.stationType)) {
@@ -1401,7 +1559,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'wonder',
           `${emp.name} Completes ${wonder.title}`,
-          `Architects of ${emp.name} unveiled the monumental ${wonder.title} in ${cap.name}, heralding a golden age.`,
+          ctx.phrases.pick('wonder', [
+            `Architects of ${emp.name} unveiled the ${wonder.title} in ${cap.name}, and declared a golden age.`,
+            `The ${wonder.title} of ${cap.name} took three generations to build. ${emp.name} dedicated it to the workers who never saw it finished.`,
+            `Pilgrims and spies alike came to ${cap.name} to see the ${wonder.title} of ${emp.name}.`,
+          ]),
           { systemId: cap.id, empireId: emp.id, quadrantId: cap.quadrantId }
         );
       }
@@ -1411,105 +1573,18 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const unrestMult = stability < 62 ? 2.6 : stability < 74 ? 1.1 : 0.18;
     const consolidationSchismFactor = Math.max(0.08, 2.35 - consolidation * 2.2);
     const minSchismSize = Math.round(10 + consolidation * 14);
+    // Past a third of the galaxy, no capital can govern everything it owns, however content its people
+    const overstretch = isNation(emp) ? Math.max(0, owned.size / systems.length - 0.33) : 0;
+    if (overstretch > 0) addUnrest(emp, overstretch * 25);
     if (
       owned.size >= minSchismSize &&
       empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 5 &&
-      rng.chance(0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor)
+      rng.chance(
+        0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor +
+          overstretch * 0.6 * Math.max(0.2, 1.4 - consolidation)
+      )
     ) {
-      const ownedList = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
-      const rebelSeedId = rng.pick(ownedList);
-      const rebelSeed = systemById.get(rebelSeedId);
-      if (rebelSeed) {
-        const rebelSet = new Set<string>([rebelSeedId]);
-        for (const nid of adj.get(rebelSeedId) ?? []) {
-          if (owned.has(nid) && nid !== emp.capitalSystemId && rebelSet.size < Math.floor(owned.size * 0.4)) {
-            rebelSet.add(nid);
-          }
-        }
-        if (rebelSet.size >= 2) {
-          const rebelId = `emp-${empires.length}`;
-          const rebelSp = species.find((s) => s.id === emp.speciesId) ?? null;
-          const rebelEthics: Ethic[] = emp.ethics.map((et) =>
-            et === 'Authoritarian' && rng.chance(0.6) ? 'Egalitarian' : et
-          );
-          const { authority: rebAuth, subType: rebSub } = assignGovernmentFromEthics(
-            rng,
-            rebelEthics,
-            rebelSp
-          );
-          const rebelName = `${generateSyllableName(rng)} ${rng.pick(['Freeholds', 'Republic', 'Front', 'League', 'Commune'])}`;
-          const rebel: Empire = {
-            id: rebelId,
-            name: rebelName,
-            color: nextEmpireColor(ctx),
-            speciesId: emp.speciesId,
-            capitalSystemId: rebelSeedId,
-            government: rebSub,
-            authority: rebAuth,
-            governmentSubType: rebSub,
-            ethics: rebelEthics,
-            foundedYear: year,
-            collapsedYear: null,
-            status: 'Active',
-            doctrine: rng.chance(0.35) ? 'Regional Power' : 'Struggling Minor',
-            ambition: Number(rng.range(0.55, 1.25).toFixed(2)),
-            hegemonyMilestone: 0,
-            techLevel: emp.techLevel,
-            fleetPower: Math.round(emp.fleetPower * 0.28),
-            allies: [],
-            rivals: [emp.id],
-            relations: {},
-            overlordId: null,
-            vassalIds: [],
-            subjectType: null,
-            federationId: null,
-            lore: `Splintered from ${emp.name} in the Year ${year} Secession Crisis as a ${rebAuth} ${rebSub}.`,
-          };
-          rebel.emblem = generateNationEmblem(rebel, rebelSp, 0);
-          emp.rivals.push(rebelId);
-          ctx.warGrievances.set(pairKey(emp.id, rebelId), -35);
-          emp.fleetPower = Math.round(emp.fleetPower * 0.65);
-
-          empires.push(rebel);
-          empireById.set(rebelId, rebel);
-          empireSystems.set(rebelId, rebelSet);
-
-          for (const rsid of rebelSet) {
-            const rs = systemById.get(rsid);
-            if (rs) {
-              for (const pl of rs.planets) {
-                if (pl.colonyEmpireId === emp.id) pl.colonyEmpireId = rebelId;
-              }
-              for (const st of rs.stations) {
-                if (st.empireId === emp.id) st.empireId = rebelId;
-              }
-              if (rs.empireId === emp.id) {
-                rs.empireId = rebelId;
-                rs.isCapital = rsid === rebelSeedId;
-              }
-              syncSystemMembership(rs);
-            }
-          }
-          battleSystemIds.push(rebelSeedId);
-          const economicCause =
-            stability < 68
-              ? 'Amid severe food and consumer-goods shortages, outer'
-              : 'Outer';
-          pushEvent(
-            ctx,
-            year,
-            'schism',
-            `The ${rebelName} Secession`,
-            `${economicCause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${rebelSeed.name} as its capital (${rebelSet.size} systems).`,
-            {
-              systemId: rebelSeedId,
-              empireId: rebelId,
-              secondaryEmpireId: emp.id,
-              quadrantId: rebelSeed.quadrantId,
-            }
-          );
-        }
-      }
+      secede(emp, overstretch > 0 ? rng.range(0.2, 0.4) : 0.4, 'Secession');
     }
 
     // Don't forcibly stagnate active Galactic Conquerors while they are expanding!
@@ -1533,7 +1608,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   }
 
   // 4b. DIPLOMATIC VASSALIZATION, INDEPENDENCE WARS & MULTI-NATION FEDERATIONS
-  const liveActive = empires.filter((e) => e.status === 'Active');
+  settleWars(ctx, actions, year);
+  const liveActive = empires.filter(isNation);
 
   // Peaceful Diplomatic Vassalization: threatened small states seek protection under a warm stronger patron
   for (const small of liveActive) {
@@ -1592,13 +1668,15 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       vas.allies = vas.allies.filter((id) => id !== ov.id);
       ov.allies = ov.allies.filter((id) => id !== vas.id);
       ctx.warGrievances.set(pk, -38);
+      const leader = currentRuler(vas);
+      const war = declareWar(ctx, actions, vas, ov, year, 'Independence');
       pushEvent(
         ctx,
         year,
         'war',
         `War of Independence: ${vas.name} Breaks Free`,
-        `Defying ${ov.name}, the subjects of ${vas.name} severed their vassal treaty and reclaimed full sovereignty.`,
-        { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId }
+        `Defying ${ov.name}, ${leader ? `${leader.title} ${leader.name} of ${vas.name}` : vas.name} tore up the vassal treaty and claimed full sovereignty. It would have to be defended.`,
+        { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId, warId: war.id }
       );
     }
   }
@@ -1801,12 +1879,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
-  const ecoRes = simulateEconomyTick(systems, empires, adj, true, ctx.fleets);
+  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
 
-  for (const fam of ecoRes.famineColonies.slice(0, 2)) {
+  for (const fam of ecoRes.famineColonies.filter((f) => !empireById.get(f.empireId)?.crisisId).slice(0, 2)) {
     const famEmp = empireById.get(fam.empireId);
     const famSys = systemById.get(fam.systemId);
     if (famEmp && famSys) {
@@ -1815,7 +1893,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'catastrophe',
         `Famine on ${fam.planetName}`,
-        `Severed food supply lines triggered a famine on ${fam.planetName} (${famSys.name}), reducing ${famEmp.name}'s local population by ${fam.lostPop.toFixed(1)}B.`,
+        ctx.phrases.pick('famine', [
+          `Severed supply lines brought famine to ${fam.planetName}. ${famEmp.name} lost ${fam.lostPop.toFixed(1)} billion people there.`,
+          `The grain convoys to ${fam.planetName} stopped, and ${fam.lostPop.toFixed(1)} billion citizens of ${famEmp.name} starved or fled.`,
+          `Rationing failed on ${fam.planetName} in the ${famSys.name} system. The population of the ${famEmp.name} colony fell by ${fam.lostPop.toFixed(1)} billion.`,
+        ]),
         { systemId: famSys.id, empireId: famEmp.id, quadrantId: famSys.quadrantId }
       );
     }
@@ -1851,13 +1933,15 @@ export function simulateHistory(
     Math.min(18, Math.round((systems.length / 36) * (0.6 + config.lifeProbability * 0.9)))
   );
 
+  const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires);
+
   const ctx: HistoryContext = {
     rng,
     config,
     systems,
     adj,
     systemById,
-    species: [],
+    species,
     empires: [],
     federations: [],
     empireById: new Map(),
@@ -1867,6 +1951,8 @@ export function simulateHistory(
     events: [],
     snapshots: [],
     eventCounter: 0,
+    usedTitles: new Set(),
+    phrases: new Phrasebook(`${config.seed}:history`),
     colorCursor: 0,
     fedColorCursor: 0,
     usedFedNames: new Set(),
@@ -1878,20 +1964,16 @@ export function simulateHistory(
     warGrievances: new Map(),
     trustMap: new Map(),
     recentConquests: new Map(),
+    deepTime,
+    wars: [],
+    usedWarNames: new Set(),
+    faiths: [],
+    crises: [],
   };
 
-  pushEvent(
-    ctx,
-    0,
-    'formation',
-    'Galactic Coalescence',
-    `Gravitational vectors stabilized ${systems.length} star systems into a ${config.preset} structure across four cardinal quadrants.`
-  );
-  snapshotState(ctx, 0, [], []);
-
-  const stepYears = 25;
+  // Year 0 is the first starflight; everything earlier belongs to the deep-time prologue
   const maxYear = Math.max(200, config.historyYears);
-  for (let year = stepYears; year <= maxYear; year += stepYears) {
+  for (let year = 0; year <= maxYear; year += EPOCH_YEARS) {
     stepSingleEpoch(ctx, year);
   }
 
@@ -1904,8 +1986,30 @@ export function simulateHistory(
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     tradeFleets: ctx.latestTradeFleets,
+    deepTime,
+    wars: ctx.wars,
+    faiths: ctx.faiths,
+    crises: ctx.crises,
     currentYear: maxYear,
   };
+}
+
+/** Saves made before the deep-time prologue have half-grown civilizations with no dates set. */
+function backfillMilestones(systems: StarSystem[], species: Species[], now: number, rng: PRNG) {
+  const elapsed: Record<string, number> = { Stone: 0, Bronze: 0.2, Industrial: 0.5, Atomic: 0.75, EarlySpace: 0.9 };
+  for (const p of systems.flatMap((s) => s.planets)) {
+    if (p.colonyEmpireId || (p.biosphere !== 'Sapient' && p.biosphere !== 'PreFTL')) continue;
+    const sp = species.find((x) => x.id === p.nativeSpeciesId);
+    if (!sp || sp.milestones) continue;
+    const flight = now + Math.round(rng.range(0.6, 1.2) * 800 * (1 - (elapsed[p.techAge] ?? 0)));
+    sp.milestones = {
+      microbes: sp.emergedYear, complexLife: sp.emergedYear, sapience: sp.emergedYear,
+      agriculture: Math.min(flight - 500, p.techAge === 'Stone' ? Infinity : now),
+      industry: flight - 300,
+      atomic: flight - 120,
+      starflight: flight,
+    };
+  }
 }
 
 /**
@@ -1922,6 +2026,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     planets: s.planets.map((p) => ({
       ...p,
       moons: p.moons.map((m) => ({ ...m })),
+      demographics: p.demographics ? { ...p.demographics } : undefined,
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },
@@ -1943,6 +2048,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     ethics: [...e.ethics],
     allies: [...e.allies],
     rivals: [...e.rivals],
+    rulers: e.rulers?.map((x) => ({ ...x })),
+    technologies: e.technologies?.slice(),
     vassalIds: [...(e.vassalIds ?? [])],
     relations: e.relations ? { ...e.relations } : {},
     economy: e.economy
@@ -1984,6 +2091,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     upkeep: { ...f.upkeep },
   }));
 
+  const wars: WarRecord[] = (galaxy.wars ?? []).map((w) => ({ ...w }));
   const events: HistoryEvent[] = galaxy.events.slice();
   const snapshots: HistorySnapshot[] = galaxy.snapshots.slice();
 
@@ -2027,6 +2135,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
   }
 
   const rng = new PRNG(`${galaxy.config.seed}:continue:${galaxy.currentYear}`);
+  backfillMilestones(systems, species, galaxy.currentYear, rng);
   const habitablePlanets: { planet: Planet; system: StarSystem }[] = [];
   for (const s of systems) {
     for (const p of s.planets) {
@@ -2067,6 +2176,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     events,
     snapshots,
     eventCounter: events.length + 1,
+    usedTitles: new Set(events.map((e) => e.title)),
+    phrases: new Phrasebook(`${galaxy.config.seed}:continue:${galaxy.currentYear}`),
     colorCursor: empires.length,
     fedColorCursor: federations.length,
     usedFedNames: new Set(federations.map((f) => f.name)),
@@ -2078,6 +2189,12 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     warGrievances,
     trustMap,
     recentConquests: new Map(),
+    deepTime: galaxy.deepTime,
+    wars,
+    // Includes the names given to wars that older saves never recorded
+    usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
+    faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
+    crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
   };
 
   let year = galaxy.currentYear;
@@ -2097,6 +2214,9 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     tradeFleets: ctx.latestTradeFleets,
+    wars: ctx.wars,
+    faiths: ctx.faiths,
+    crises: ctx.crises,
     currentYear: year,
   };
 }

@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Search, X } from 'lucide-react';
-import type { HistoryCategory, HistoryEvent } from '../types/galaxy';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
+import { formatYear } from '../sim/narrative';
+import type { GalaxyData, HistoryCategory, HistoryEvent } from '../types/galaxy';
 
 interface ChronicleDrawerProps {
-  events: HistoryEvent[];
+  galaxy: GalaxyData;
   displayYear: number;
-  onJumpToEvent: (event: HistoryEvent) => void;
+  onJumpToEvent: (event: Pick<HistoryEvent, 'year' | 'systemId' | 'empireId'>) => void;
   onClose: () => void;
 }
 
@@ -19,11 +21,15 @@ const CATEGORY_STYLE: Record<HistoryCategory, { bg: string; fg: string; label: s
   catastrophe: { bg: 'rgba(245, 158, 11, 0.22)', fg: '#fcd34d', label: 'Catastrophe' },
   wonder: { bg: 'rgba(234, 179, 8, 0.22)', fg: '#fef08a', label: 'Wonder' },
   schism: { bg: 'rgba(236, 72, 153, 0.22)', fg: '#f9a8d4', label: 'Schism' },
+  dynasty: { bg: 'rgba(251, 146, 60, 0.2)', fg: '#fdba74', label: 'Rulers' },
+  culture: { bg: 'rgba(168, 85, 247, 0.2)', fg: '#d8b4fe', label: 'Culture' },
+  population: { bg: 'rgba(52, 211, 153, 0.18)', fg: '#6ee7b7', label: 'Population' },
+  technology: { bg: 'rgba(34, 211, 238, 0.18)', fg: '#67e8f9', label: 'Technology' },
+  crisis: { bg: 'rgba(225, 29, 72, 0.32)', fg: '#fecdd3', label: 'Crisis' },
 };
 
 const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'all',
-  'life',
   'ftl',
   'colonization',
   'diplomacy',
@@ -31,16 +37,152 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'schism',
   'wonder',
   'catastrophe',
+  'dynasty',
+  'culture',
+  'population',
+  'technology',
+  'crisis',
 ];
 
+type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';
+
+const VIEW_LABEL: Record<ChronicleView, string> = {
+  deep: 'Deep Time',
+  eras: 'Major Eras',
+  wars: 'Wars',
+  log: 'Full Record',
+};
+
+const warYears = (w: GalacticWar) =>
+  w.ongoing
+    ? `Yr ${w.startYear} – ongoing`
+    : w.startYear === w.endYear
+    ? `Yr ${w.startYear}`
+    : `Yr ${w.startYear}–${w.endYear}`;
+
+const EventRow: React.FC<{ event: HistoryEvent; onJump: (ev: HistoryEvent) => void }> = ({
+  event: ev,
+  onJump,
+}) => {
+  const st = CATEGORY_STYLE[ev.category];
+  return (
+    <div className="event-row" onClick={() => onJump(ev)}>
+      <span className="event-year">Yr {ev.year}</span>
+      <span className="event-tag" style={{ background: st.bg, color: st.fg }}>
+        {st.label}
+      </span>
+      <div style={{ flex: 1 }}>
+        <strong style={{ color: '#fff' }}>{ev.title}</strong>{' '}
+        <span style={{ color: 'var(--text-secondary)' }}>— {ev.description}</span>
+      </div>
+    </div>
+  );
+};
+
 export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
-  events,
+  galaxy,
   displayYear,
   onJumpToEvent,
   onClose,
 }) => {
   const [filter, setFilter] = useState<HistoryCategory | 'all'>('all');
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<ChronicleView>('eras');
+  const [openWarId, setOpenWarId] = useState<string | null>(null);
+  const [scrollToWarId, setScrollToWarId] = useState<string | null>(null);
+  const [showMinorWars, setShowMinorWars] = useState(false);
+
+  const { events } = galaxy;
+  const wars = useMemo(() => buildWars(galaxy, displayYear), [galaxy, displayYear]);
+  const eras = useMemo(() => buildEras(galaxy, wars, displayYear), [galaxy, wars, displayYear]);
+  const empireById = useMemo(() => new Map(galaxy.empires.map((e) => [e.id, e])), [galaxy.empires]);
+
+  const matchingWars = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return wars
+      .filter((w) => {
+        if (!q) return true;
+        const names = [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds].map((id) => empireById.get(id)?.name ?? '');
+        return [w.name, ...names, ...w.events.map((e) => e.title)].some((t) =>
+          t.toLowerCase().includes(q)
+        );
+      })
+      .reverse();
+  }, [wars, query, empireById]);
+  const majorWars = matchingWars.filter((w) => !w.minor);
+  const minorWars = matchingWars.filter((w) => w.minor);
+
+  const openWar = (id: string) => {
+    setQuery('');
+    setOpenWarId(id);
+    setScrollToWarId(id);
+    setView('wars');
+  };
+
+  // Bring a war opened from the eras page into view, once
+  useEffect(() => {
+    if (!scrollToWarId) return;
+    document.getElementById(`card-${scrollToWarId}`)?.scrollIntoView({ block: 'start' });
+    setScrollToWarId(null);
+  }, [scrollToWarId]);
+
+  const renderWar = (w: GalacticWar) => {
+    const isOpen = openWarId === w.id;
+    const side = (id: string, wins: number, allyIds: string[]) => {
+      const emp = empireById.get(id);
+      return (
+        <span className="war-side">
+          <span className="color-dot" style={{ background: emp?.color ?? '#64748b' }} />
+          {emp?.name ?? 'Unknown'}
+          {allyIds.length > 0 && (
+            <span title={allyIds.map((a) => empireById.get(a)?.name).join(', ')}>
+              +{allyIds.length} {allyIds.length === 1 ? 'ally' : 'allies'}
+            </span>
+          )}{' '}
+          ({wins} won)
+        </span>
+      );
+    };
+    return (
+      <div key={w.id} id={`card-${w.id}`} className="war-card">
+        <button
+          type="button"
+          className="war-summary"
+          aria-expanded={isOpen}
+          onClick={() => setOpenWarId(isOpen ? null : w.id)}
+        >
+          {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <span className="war-main">
+            <span className="war-title">
+              <strong>{w.name}</strong>
+              <span className="war-years">{warYears(w)}</span>
+              {w.goal && <span className="chip">{w.goal}</span>}
+            </span>
+            <span className="war-sides">
+              {side(w.aggressorId, w.aggressorWins, w.aggressorAllyIds)}
+              <span>against</span>
+              {side(w.defenderId, w.defenderWins, w.defenderAllyIds)}
+            </span>
+          </span>
+          <span className="war-outcome">
+            {w.outcome}
+            <span className="war-years">
+              {w.battles} {w.battles === 1 ? 'battle' : 'battles'}
+              {(w.deathsBillions ?? 0) >= 1 ? ` · ${Math.round(w.deathsBillions!)} billion dead` : ''}
+              {w.truceUntil && w.truceUntil > displayYear ? ` · truce to ${w.truceUntil}` : ''}
+            </span>
+          </span>
+        </button>
+        {isOpen && (
+          <div className="war-battles">
+            {w.events.map((ev) => (
+              <EventRow key={ev.id} event={ev} onJump={onJumpToEvent} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,21 +204,39 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
       <div className="chronicle-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <BookOpen size={15} color="var(--accent)" />
-          <strong style={{ fontSize: 13 }}>Galactic Chronicle & Legends</strong>
-          <span className="chip">{filtered.length} records</span>
+          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Chronicle</strong>
+          <div className="view-tabs">
+            {(Object.keys(VIEW_LABEL) as ChronicleView[]).filter((v) => v !== 'deep' || galaxy.deepTime).map((v) => (
+              <button
+                key={v}
+                className={`btn btn-sm ${view === v ? 'btn-active' : ''}`}
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+              >
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt}
-              className={`btn btn-sm ${filter === opt ? 'btn-active' : ''}`}
-              onClick={() => setFilter(opt)}
+          {view === 'log' && (
+            <select
+              className="input"
+              style={{ width: 'auto', height: 24, padding: '0 6px', fontSize: 11 }}
+              aria-label="Filter records by kind"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as typeof filter)}
             >
-              {opt === 'all' ? 'All' : CATEGORY_STYLE[opt].label}
-            </button>
-          ))}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              {FILTER_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt === 'all' ? 'All kinds' : CATEGORY_STYLE[opt].label}
+                </option>
+              ))}
+            </select>
+          )}
+          {view === 'log' && <span className="chip">{filtered.length} records</span>}
+          {(view === 'wars' || view === 'log') && <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
               size={12}
               style={{ position: 'absolute', left: 7, color: 'var(--text-muted)' }}
@@ -84,47 +244,122 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
             <input
               className="input"
               style={{ paddingLeft: 24, height: 24, width: 150, fontSize: 11 }}
-              placeholder="Search chronicle..."
+              placeholder={view === 'wars' ? 'Search wars...' : 'Search chronicle...'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-          </div>
+          </div>}
           <button className="btn btn-sm btn-icon" onClick={onClose} title="Close Chronicle">
             <X size={13} />
           </button>
         </div>
       </div>
 
-      <div className="chronicle-list">
-        {filtered.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)', padding: 14, textAlign: 'center' }}>
-            No historical events match this filter up to Year {displayYear}.
-          </div>
-        ) : (
-          filtered.map((ev) => {
-            const st = CATEGORY_STYLE[ev.category];
-            return (
-              <div
-                key={ev.id}
-                className="event-row"
-                onClick={() => onJumpToEvent(ev)}
-              >
-                <span className="event-year">Yr {ev.year}</span>
-                <span
-                  className="event-tag"
-                  style={{ background: st.bg, color: st.fg }}
-                >
-                  {st.label}
-                </span>
-                <div style={{ flex: 1 }}>
-                  <strong style={{ color: '#fff' }}>{ev.title}</strong>{' '}
-                  <span style={{ color: 'var(--text-secondary)' }}>— {ev.description}</span>
+      {view === 'deep' && galaxy.deepTime && (
+        <div className="chronicle-list era-page">
+          <p className="deep-intro">
+            Before the first starflight, which every calendar counts as Year 0. Of {galaxy.systems.length} star
+            systems, life arose on {galaxy.deepTime.livingWorlds} worlds, grew complex on{' '}
+            {galaxy.deepTime.complexWorlds}, and learned to think on {galaxy.deepTime.sapientWorlds}.
+          </p>
+          {galaxy.deepTime.events.map((ev) => (
+            <div key={ev.id} className="deep-row">
+              <div className="era-years deep-years">
+                {formatYear(ev.year, true)}
+                <span>before Year 0</span>
+              </div>
+              <div className="era-body">
+                {ev.systemId ? (
+                  <button type="button" className="deep-title" onClick={() => onJumpToEvent(ev)}>
+                    {ev.title}
+                  </button>
+                ) : (
+                  <strong className="deep-title">{ev.title}</strong>
+                )}
+                <p>{ev.description}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {view === 'eras' && (
+        <div className="chronicle-list era-page">
+          {eras.map((era) => (
+            <section key={era.id} className="era">
+              <div className="era-years">
+                Yr {era.startYear}
+                {era.ongoing ? ' – now' : `–${era.endYear}`}
+              </div>
+              <div className="era-body">
+                <h3>{era.title}</h3>
+                <p>{era.summary}</p>
+                <div className="era-links">
+                  {era.highlights.map((ev) => (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      className="era-link"
+                      title={ev.description}
+                      onClick={() => onJumpToEvent(ev)}
+                    >
+                      <span className="war-years">{ev.year}</span> {ev.title}
+                    </button>
+                  ))}
+                  {era.wars.slice(0, 3).map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      className="era-link era-link-war"
+                      onClick={() => openWar(w.id)}
+                    >
+                      <span className="war-years">{w.startYear}</span> {w.name}
+                    </button>
+                  ))}
                 </div>
               </div>
-            );
-          })
-        )}
-      </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {view === 'wars' && (
+        <div className="chronicle-list">
+          {matchingWars.length === 0 && (
+            <div className="list-empty">
+              {query ? 'No war matches this search.' : `No wars had been fought by Year ${displayYear}.`}
+            </div>
+          )}
+          {majorWars.map(renderWar)}
+          {minorWars.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ alignSelf: 'flex-start', flexShrink: 0 }}
+                aria-expanded={showMinorWars}
+                onClick={() => setShowMinorWars((v) => !v)}
+              >
+                {showMinorWars ? 'Hide' : 'Show'} {minorWars.length} minor{' '}
+                {minorWars.length === 1 ? 'clash' : 'clashes'}
+              </button>
+              {(showMinorWars || minorWars.some((w) => w.id === openWarId)) && minorWars.map(renderWar)}
+            </>
+          )}
+        </div>
+      )}
+
+      {view === 'log' && (
+        <div className="chronicle-list">
+          {filtered.length === 0 ? (
+            <div className="list-empty">
+              No historical events match this filter up to Year {displayYear}.
+            </div>
+          ) : (
+            filtered.map((ev) => <EventRow key={ev.id} event={ev} onJump={onJumpToEvent} />)
+          )}
+        </div>
+      )}
     </div>
   );
 };

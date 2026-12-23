@@ -8,8 +8,10 @@ import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { drawEmpireEmblemOnCanvas, resolveEmpireEmblem } from './emblem';
 import { computeEmpireBorders, resolveSpaceClickTarget } from './empireBorders';
+import { layoutLabels, type LabelInput } from './labelLayout';
 import type {
   EditorTool,
+  Empire,
   GalacticCore,
   GalaxyData,
   LayerVisibility,
@@ -72,6 +74,14 @@ interface ProjectedPoint {
 const FOCAL = 3100;
 const DEFAULT_PITCH = 0.72; // ~41° dramatic 3D perspective
 const DEFAULT_YAW = -0.35;
+/** Below this normalized zoom the whole galaxy is in view, so only the main fleets and marks are drawn */
+const OVERVIEW_ZOOM = 0.55;
+const OVERVIEW_FLEETS_PER_EMPIRE = 2;
+
+/** Zoom that shows the full tilted disk, whose near edge reaches further down than its far edge does up. */
+function fitZoomFor(size: { width: number; height: number }, radius: number): number {
+  return Math.max(0.11, Math.min(size.width * 0.43, size.height * 0.41) / radius);
+}
 
 function projectPoint3D(
   wx: number,
@@ -250,6 +260,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [isFleetsPaused, setIsFleetsPaused] = useState(false);
     const animElapsedRef = useRef(0);
     const [size, setSize] = useState({ width: 900, height: 640 });
+    const [measured, setMeasured] = useState(false);
     const [orbitModeToggle, setOrbitModeToggle] = useState(false);
 
     // Memoize Stellaris-style continuous organic empire borders for current timeline year
@@ -560,8 +571,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }));
       },
       resetView() {
-        const minDim = Math.min(size.width, size.height);
-        const fitZoom = Math.max(0.14, (minDim * 0.46) / galaxy.radius);
+        const fitZoom = fitZoomFor(size, galaxy.radius);
         setCamera({
           x: 0,
           y: 0,
@@ -592,6 +602,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const { width, height } = entry.contentRect;
           if (width > 0 && height > 0) {
             setSize({ width: Math.floor(width), height: Math.floor(height) });
+            setMeasured(true);
           }
         }
       });
@@ -599,16 +610,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return () => ro.disconnect();
     }, []);
 
-    // Fit galaxy on first mount or new galaxy seed
+    // Fit galaxy once the canvas has been measured, and again for each new galaxy
     useEffect(() => {
-      if (size.width > 0 && size.height > 0) {
-        const minDim = Math.min(size.width, size.height);
-        const fitZoom = Math.max(0.14, (minDim * 0.46) / galaxy.radius);
+      if (measured) {
+        const fitZoom = fitZoomFor(size, galaxy.radius);
         setCamera((prev) => ({ ...prev, x: 0, y: 0, zoom: fitZoom }));
       }
       setLaneStartId(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [galaxy.config.seed, galaxy.radius]);
+    }, [measured, galaxy.config.seed, galaxy.radius]);
 
     const activeFleets: MilitaryFleet[] = useMemo(() => {
       const isLive = displayYear >= galaxy.currentYear;
@@ -1450,7 +1460,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.fillRect(minX - 2, minY - 2, boxW + 4, boxH + 4);
 
             const hatchStep = Math.max(8, Math.min(14, 10.5 * Math.sqrt(Math.max(0.4, normZoom * 1.4))));
-            const lineW = Math.max(2.1, hatchStep * 0.27);
+            // Lighter hatching in the overview keeps small contested zones from becoming solid knots
+            const overview = normZoom < OVERVIEW_ZOOM;
+            const lineW = overview ? 1.3 : Math.max(2.1, hatchStep * 0.27);
+            const hatchAlpha = isSelectedBloc ? 'cc' : overview ? '78' : '96';
             const angleCount = coColors.length;
             coColors.forEach((col, idx) => {
               const angle =
@@ -1462,7 +1475,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ctx.save();
               ctx.translate(boxCx, boxCy);
               ctx.rotate(angle);
-              ctx.strokeStyle = isSelectedBloc ? `${col}cc` : `${col}96`;
+              ctx.strokeStyle = `${col}${hatchAlpha}`;
               ctx.lineWidth = lineW;
               ctx.beginPath();
               for (let x = -diag; x <= diag; x += hatchStep) {
@@ -1923,7 +1936,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const coOwnerIds = isLiveYear
             ? getSystemEmpires(sys)
             : snapshot?.systemCoOwners?.[sys.id] ?? (ownerId ? [ownerId] : []);
-          if (layers.empires && coOwnerIds.length >= 2) {
+          if (layers.empires && coOwnerIds.length >= 2 && (normZoom >= OVERVIEW_ZOOM || isSelected || isHovered)) {
             const segR = r + 4.2;
             const step = (Math.PI * 2) / coOwnerIds.length;
             coOwnerIds.forEach((cid, idx) => {
@@ -1935,7 +1948,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ctx.arc(p3.sx, p3.sy, segR, idx * step + 0.14, (idx + 1) * step - 0.14);
               ctx.stroke();
             });
-          } else if (ownerEmp && layers.starNationHalos) {
+          } else if (ownerEmp && layers.starNationHalos && coOwnerIds.length < 2) {
             ctx.strokeStyle = ownerEmp.color;
             ctx.lineWidth = isCapital ? 2.0 : 1.1;
             ctx.beginPath();
@@ -2010,8 +2023,25 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           return { sx: pts[0].sx, sy: pts[0].sy, angle: 0, single: false };
         };
 
+        // In the overview, show each nation's strongest fleets; the rest appear on zooming in
+        let shownFleets = activeFleets;
+        if (normZoom < OVERVIEW_ZOOM) {
+          const perEmpire = new Map<string, number>();
+          shownFleets = [...activeFleets]
+            .sort((a, b) => b.power - a.power)
+            .filter((fl) => {
+              const n = perEmpire.get(fl.empireId) ?? 0;
+              perEmpire.set(fl.empireId, n + 1);
+              return (
+                n < OVERVIEW_FLEETS_PER_EMPIRE ||
+                (selection?.type === 'fleet' && selection.id === fl.id) ||
+                (selection?.type === 'empire' && selection.id === fl.empireId)
+              );
+            });
+        }
+
         ctx.save();
-        for (const fl of activeFleets) {
+        for (const fl of shownFleets) {
           const emp = empireMap.get(fl.empireId);
           if (!emp) continue;
           const isSelectedFleet = selection?.type === 'fleet' && selection.id === fl.id;
@@ -2157,10 +2187,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       if (layers.battles && snapshot && snapshot.battleSystemIds.length > 0) {
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = 2;
+        const br = normZoom < OVERVIEW_ZOOM ? 8 : 12;
+        const marked: { sx: number; sy: number }[] = [];
         for (const bsid of snapshot.battleSystemIds) {
           const item = projById.get(bsid);
           if (!item) continue;
-          const br = 12;
+          // One mark stands for a cluster of battles too close together to tell apart
+          if (marked.some((m) => Math.hypot(m.sx - item.p3.sx, m.sy - item.p3.sy) < br * 2)) continue;
+          marked.push(item.p3);
           ctx.beginPath();
           ctx.arc(item.p3.sx, item.p3.sy, br, 0, Math.PI * 2);
           ctx.stroke();
@@ -2177,131 +2211,127 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       if (layers.regionLabels) {
         // 10a. Emblems & Auto-Fitted Names centered inside each empire or union bloc's borders
         if (layers.empires && activeBorders.length > 0) {
+          const labelMeta = new Map<
+            string,
+            { subtitle?: string; accentColor: string; emblemEmp: Empire; selected: boolean; dimmed: boolean }
+          >();
+          const labelInputs: LabelInput[] = [];
           for (const border of activeBorders) {
             if (border.coEmpireIds && border.coEmpireIds.length >= 2) continue;
             const lpData = border.labelPlacement;
             if (!lpData) continue;
 
-            let displayName = '';
-            let subtitle: string | undefined;
-            let accentColor = '#94a3b8';
-            let emblemEmp = empireMap.get(border.empireId);
-            let isSelectedLabel = false;
-            let dimmed = false;
-
+            let name: string;
             if (isUnionsMode) {
               const uMeta = unionData.metaMap.get(border.empireId);
-              if (!uMeta) continue;
-              displayName = uMeta.name;
-              subtitle = uMeta.isAligned ? uMeta.subtitle : undefined;
-              accentColor = uMeta.color;
-              emblemEmp = empireMap.get(uMeta.emblemEmpireId);
-              isSelectedLabel =
-                (uMeta.kind === 'federation' &&
-                  selection?.type === 'federation' &&
-                  selection.id === uMeta.id) ||
-                (uMeta.kind !== 'federation' &&
-                  selection?.type === 'empire' &&
-                  selection.id === uMeta.id);
-              dimmed = !uMeta.isAligned;
+              const emblemEmp = uMeta && empireMap.get(uMeta.emblemEmpireId);
+              if (!uMeta || !emblemEmp) continue;
+              name = uMeta.name;
+              labelMeta.set(border.empireId, {
+                subtitle: uMeta.isAligned ? uMeta.subtitle : undefined,
+                accentColor: uMeta.color,
+                emblemEmp,
+                selected:
+                  selection?.type === (uMeta.kind === 'federation' ? 'federation' : 'empire') &&
+                  selection.id === uMeta.id,
+                dimmed: !uMeta.isAligned,
+              });
             } else {
+              const emblemEmp = empireMap.get(border.empireId);
               if (!emblemEmp) continue;
-              displayName = emblemEmp.name;
-              accentColor = emblemEmp.color;
-              isSelectedLabel = selection?.type === 'empire' && selection.id === emblemEmp.id;
+              name = emblemEmp.name;
+              labelMeta.set(border.empireId, {
+                accentColor: emblemEmp.color,
+                emblemEmp,
+                selected: selection?.type === 'empire' && selection.id === emblemEmp.id,
+                dimmed: false,
+              });
             }
-            if (!emblemEmp) continue;
 
             const centerP = proj(lpData.x, lpData.y, 0);
-            const availW = lpData.innerWidth * centerP.scale;
-            const availR = lpData.inscribedRadius * centerP.scale;
-            const availH = lpData.innerHeight * centerP.scale * Math.max(0.42, tiltSquash);
+            labelInputs.push({
+              id: border.empireId,
+              name,
+              systemCount: border.systemCount,
+              x: centerP.sx,
+              y: centerP.sy,
+              radius: lpData.inscribedRadius * centerP.scale * Math.max(0.42, tiltSquash),
+              width: lpData.innerWidth * centerP.scale,
+              pinned: labelMeta.get(border.empireId)!.selected,
+            });
+          }
 
-            if (availW < 24 && availR < 10) continue;
+          ctx.font = '600 100px Inter, system-ui, sans-serif';
+          const placedLabels = layoutLabels(labelInputs, {
+            // Sized from the camera zoom alone, so perspective never upsets the ranking
+            unitFont: camera.zoom * galaxy.radius * 0.13,
+            unitSystems: galaxy.systems.length,
+            minFont: 11,
+            maxFont: 34,
+            viewWidth: W,
+            measure: (t) => ctx.measureText(t).width / 100,
+          });
 
-            const emblemSize = Math.max(
-              9,
-              Math.min(68, Math.min(availR * 0.86, availH * 0.48, availW * 0.34))
-            );
+          // Smallest first, so the most important label ends up on top
+          for (const pl of placedLabels.reverse()) {
+            const { subtitle, accentColor, emblemEmp, selected, dimmed } = labelMeta.get(pl.id)!;
+            const labelAlpha = dimmed ? 0.62 : 0.96;
 
-            ctx.font = '600 100px Inter, system-ui, sans-serif';
-            const singleW100 = Math.max(1, ctx.measureText(displayName).width);
-            const maxFontByH = Math.min(availH * 0.24, availR * 0.42, emblemSize * 0.46, 28);
-            const singleFontSize = ((availW * 0.78) / singleW100) * 100;
-
-            let lines: string[] = [displayName];
-            let fontSize = Math.min(maxFontByH, singleFontSize);
-
-            const words = displayName.split(/\s+/);
-            if (words.length >= 2 && singleFontSize < maxFontByH * 0.82 && availH > availW * 0.36) {
-              const mid = Math.ceil(words.length / 2);
-              const twoLines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
-              const twoW100 = Math.max(...twoLines.map((ln) => ctx.measureText(ln).width), 1);
-              const twoFontSize = Math.min(
-                ((availW * 0.8) / twoW100) * 100,
-                maxFontByH * 0.74
-              );
-              if (twoFontSize > fontSize * 1.12) {
-                lines = twoLines;
-                fontSize = twoFontSize;
-              }
+            if (pl.leader) {
+              const edgeX = Math.max(pl.box.x0, Math.min(pl.box.x1, pl.leader.x));
+              const edgeY = Math.max(pl.box.y0, Math.min(pl.box.y1, pl.leader.y));
+              ctx.save();
+              ctx.globalAlpha = labelAlpha;
+              ctx.strokeStyle = accentColor;
+              ctx.fillStyle = accentColor;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(edgeX, edgeY);
+              ctx.lineTo(pl.leader.x, pl.leader.y);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(pl.leader.x, pl.leader.y, 2.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             }
 
-            if (fontSize < 4.8 && emblemSize < 11) continue;
-            const baseAlpha = Math.max(0.35, Math.min(0.96, (fontSize - 3.5) / 5.5));
-            const labelAlpha = dimmed ? baseAlpha * 0.58 : baseAlpha;
-            const clampedFont = Math.max(5.5, fontSize);
-            const lineH = clampedFont * 1.16;
-            const showSub = !!subtitle && clampedFont >= 9;
-            const subFont = Math.max(7.5, clampedFont * 0.58);
-            const textBlockH = lines.length * lineH + (showSub ? subFont * 1.25 : 0);
-            const gap = Math.max(2, emblemSize * 0.14);
-            const totalH = emblemSize + gap + textBlockH;
-
-            const emblemCy = centerP.sy - totalH * 0.5 + emblemSize * 0.5;
-            const firstLineY = emblemCy + emblemSize * 0.5 + gap + lineH * 0.5;
-
-            const sp = speciesMap.get(emblemEmp.speciesId) ?? null;
-            const emblem = resolveEmpireEmblem(emblemEmp, sp);
-            drawEmpireEmblemOnCanvas(
-              ctx,
-              emblem,
-              accentColor,
-              centerP.sx,
-              emblemCy,
-              emblemSize,
-              labelAlpha
-            );
+            if (pl.emblemY !== null) {
+              drawEmpireEmblemOnCanvas(
+                ctx,
+                resolveEmpireEmblem(emblemEmp, speciesMap.get(emblemEmp.speciesId) ?? null),
+                accentColor,
+                pl.x,
+                pl.emblemY,
+                pl.emblemSize,
+                labelAlpha
+              );
+            }
 
             ctx.save();
             ctx.globalAlpha = labelAlpha;
-            ctx.font = `600 ${clampedFont.toFixed(1)}px Inter, system-ui, sans-serif`;
+            ctx.font = `600 ${pl.fontSize.toFixed(1)}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineJoin = 'round';
             ctx.strokeStyle = 'rgba(3, 6, 15, 0.92)';
-            ctx.lineWidth = Math.max(2.2, clampedFont * 0.24);
+            ctx.lineWidth = Math.max(3, pl.fontSize * 0.24);
             ctx.shadowColor = 'rgba(2, 5, 14, 0.95)';
-            ctx.shadowBlur = Math.max(4, clampedFont * 0.45);
-            ctx.fillStyle = isSelectedLabel
-              ? '#ffffff'
-              : dimmed
-              ? 'rgba(203, 213, 225, 0.85)'
-              : 'rgba(242, 246, 255, 0.95)';
+            ctx.shadowBlur = Math.max(4, pl.fontSize * 0.45);
+            ctx.fillStyle = selected ? '#ffffff' : 'rgba(242, 246, 255, 0.95)';
+            pl.lines.forEach((line, li) => {
+              const ly = pl.firstLineY + li * pl.lineHeight;
+              ctx.strokeText(line, pl.x, ly);
+              ctx.fillText(line, pl.x, ly);
+            });
 
-            for (let li = 0; li < lines.length; li++) {
-              const ly = firstLineY + li * lineH;
-              ctx.strokeText(lines[li], centerP.sx, ly);
-              ctx.fillText(lines[li], centerP.sx, ly);
-            }
-
-            if (showSub && subtitle) {
-              const subY = firstLineY + lines.length * lineH + subFont * 0.12;
+            if (subtitle && pl.fontSize >= 13) {
+              const subFont = Math.max(10, pl.fontSize * 0.58);
+              const subY = pl.firstLineY + (pl.lines.length - 0.5) * pl.lineHeight + subFont * 0.75;
               ctx.font = `600 ${subFont.toFixed(1)}px Inter, system-ui, sans-serif`;
-              ctx.lineWidth = Math.max(1.8, subFont * 0.24);
+              ctx.lineWidth = Math.max(2.4, subFont * 0.24);
               ctx.fillStyle = `${accentColor}ee`;
-              ctx.strokeText(subtitle, centerP.sx, subY);
-              ctx.fillText(subtitle, centerP.sx, subY);
+              ctx.strokeText(subtitle, pl.x, subY);
+              ctx.fillText(subtitle, pl.x, subY);
             }
             ctx.restore();
           }

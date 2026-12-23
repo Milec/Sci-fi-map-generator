@@ -1,0 +1,346 @@
+import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
+import type { EpochActions, HistoryContext } from './context';
+import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { generateNationEmblem } from '../render/emblem';
+import { deathToll, plural } from './narrative';
+import { killPeople } from './population';
+import { generateSyllableName } from './prng';
+import { hasTech, techEffects } from './technology';
+import { endWar, isOpen } from './warfare';
+
+const EARLIEST_PLAGUE = 350;
+const EARLIEST_INVASION = 700;
+const PLAGUE_GAP = 350;
+const INVASION_GAP = 650;
+
+export const activeInvasion = (crises: GalacticCrisis[]) =>
+  crises.find((c) => c.endYear === null && c.kind !== 'Plague');
+
+export function stepCrises(ctx: HistoryContext, actions: EpochActions, year: number) {
+  const factor = Math.max(0, Math.min(1, ctx.config.crisisFactor ?? 0.5));
+  for (const c of ctx.crises) {
+    if (c.endYear !== null) continue;
+    if (c.kind === 'Plague') stepPlague(ctx, c, year);
+    else stepInvasion(ctx, actions, c, year);
+  }
+  if (factor === 0) return;
+  const quietSince = (match: (k: CrisisKind) => boolean) =>
+    Math.max(-Infinity, ...ctx.crises.filter((c) => match(c.kind)).map((c) => c.endYear ?? year));
+  const nations = ctx.empires.filter(isNation);
+  if (nations.length < 2) return;
+
+  if (
+    year >= EARLIEST_INVASION &&
+    year - quietSince((k) => k !== 'Plague') >= INVASION_GAP &&
+    ctx.rng.chance(0.13 * factor)
+  ) {
+    beginInvasion(ctx, actions, year);
+  } else if (
+    year >= EARLIEST_PLAGUE &&
+    year - quietSince((k) => k === 'Plague') >= PLAGUE_GAP &&
+    ctx.rng.chance(0.16 * factor)
+  ) {
+    beginPlague(ctx, year);
+  }
+}
+
+// ---------------------------------------------------------------- plague
+
+function beginPlague(ctx: HistoryContext, year: number) {
+  const { rng } = ctx;
+  const hosts = ctx.systems.filter((s) => s.planets.some((p) => p.colonyEmpireId && p.populationBillions >= 2));
+  if (hosts.length === 0) return;
+  const origin = rng.pick(hosts);
+  const name = `The ${origin.name} ${rng.pick(['Fever', 'Blight', 'Wasting', 'Pox', 'Sleep'])}`;
+  const returned = ctx.deepTime?.precursor.fate === 'Plague' && !ctx.crises.some((c) => c.returned);
+  ctx.crises.push({
+    id: `crisis-${ctx.crises.length}`, kind: 'Plague', name, startYear: year, endYear: null,
+    originSystemId: origin.id, strength: 0, systemIds: [origin.id, ...(ctx.adj.get(origin.id) ?? [])], deathsBillions: 0, returned,
+  });
+  pushEvent(
+    ctx, year, 'crisis', `${name} Appears`,
+    ctx.phrases.pick('plague-start', [
+      `Hospitals in ${origin.name} filled within a week, and the trade convoys had already left.`,
+      `The first patients in ${origin.name} were dock workers. The second were their doctors.`,
+      `${origin.name} closed its ports a month too late.`,
+    ]) +
+      (returned ? ` Archivists matched the disease to the one that emptied the cities of the ${ctx.deepTime!.precursor.name}.` : ''),
+    { systemId: origin.id, empireId: origin.empireId ?? undefined, quadrantId: origin.quadrantId }
+  );
+}
+
+function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
+  const { rng } = ctx;
+  const infected = new Set(c.systemIds);
+  const next = new Set<string>();
+  for (const id of infected) {
+    const sys = ctx.systemById.get(id);
+    if (!sys) continue;
+    for (const p of sys.planets) {
+      if (!p.colonyEmpireId || p.populationBillions <= 0) continue;
+      const emp = ctx.empireById.get(p.colonyEmpireId);
+      if (!emp || emp.crisisId) continue;
+      const toll = rng.range(0.25, 0.55) * (1 - techEffects(emp).medicine);
+      const dead = killPeople(p, p.populationBillions * toll, 'hardship');
+      c.deathsBillions += dead;
+      addUnrest(emp, 0.8);
+    }
+    for (const nid of ctx.adj.get(id) ?? []) {
+      if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance(0.7)) next.add(nid);
+    }
+  }
+  // Convoys carry sickness much further than neighbours do
+  for (const tr of ctx.latestTradeRoutes) {
+    if (infected.has(tr.fromSystemId) && !infected.has(tr.toSystemId) && rng.chance(0.6)) next.add(tr.toSystemId);
+  }
+  c.deathsBillions = Number(c.deathsBillions.toFixed(1));
+  if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
+    c.endYear = year;
+    c.systemIds = [];
+    const dead = c.deathsBillions;
+    pushEvent(
+      ctx, year, 'crisis', `${c.name} Burns Out`,
+      `The last case was recorded ${year - c.startYear} years after the first. ${ctx.phrases.pick('plague-end', [
+        `By then ${deathToll(dead)} people were dead, and the galaxy had learned to read the faces of strangers.`,
+        `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
+        `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
+      ])}`,
+      { systemId: c.originSystemId }
+    );
+    return;
+  }
+  c.systemIds = [...next].slice(0, 200);
+}
+
+// ---------------------------------------------------------------- machine revolts & swarms
+
+function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number) {
+  const { rng } = ctx;
+  const nations = ctx.empires.filter(isNation);
+  const builders = nations.filter((e) => hasTech(e, 'syntheticMinds') && (ctx.empireSystems.get(e.id)?.size ?? 0) >= 8);
+  const fate = ctx.deepTime?.precursor.fate;
+  const kind: CrisisKind = builders.length > 0 && rng.chance(fate === 'Machine Revolt' ? 0.8 : 0.45) ? 'Machine Revolt' : 'Swarm';
+  const returned = fate === kind && !ctx.crises.some((c) => c.returned);
+
+  let seeds: StarSystem[];
+  let host: Empire | null = null;
+  if (kind === 'Machine Revolt') {
+    host = rng.pick(builders);
+    const owned = [...ctx.empireSystems.get(host.id)!].filter((id) => id !== host!.capitalSystemId);
+    const seedId = rng.pick(owned);
+    seeds = spreadFrom(ctx, seedId, Math.max(3, Math.round(owned.length * 0.3)), (s) => s.empireId === host!.id && s.id !== host!.capitalSystemId);
+  } else {
+    // Comes in from the rim
+    const rim = [...ctx.systems].sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y)).slice(0, 24);
+    const start = rng.pick(rim);
+    const capitals = new Set(nations.map((e) => e.capitalSystemId));
+    seeds = spreadFrom(ctx, start.id, 5, (s) => !capitals.has(s.id));
+  }
+  if (seeds.length === 0) return;
+
+  const root = generateSyllableName(rng);
+  const name = kind === 'Machine Revolt' ? `The ${root} Directive` : `The ${root} Swarm`;
+  const species: Species = {
+    id: `sp-${ctx.species.length}`, name: `${root} ${kind === 'Swarm' ? 'Brood' : 'Machines'}`,
+    archetype: kind === 'Swarm' ? 'Insectoid' : 'Machine',
+    homeworldPlanetId: seeds[0].planets[0]?.id ?? '', homeSystemId: seeds[0].id,
+    traits: kind === 'Swarm' ? ['Hive-Minded', 'Voidborn'] : ['Cybernetic', 'Resilient'],
+    ethics: ['Militarist', 'Xenophobe'], emergedYear: year, ftlYear: year,
+  };
+  ctx.species.push(species);
+
+  const powers = nations.map((e) => actions.combatPowerOf(e)).sort((a, b) => b - a);
+  const strength = Math.round(powers[0] * rng.range(1.0, 1.5) + (powers[1] ?? 0) * 0.5);
+  const crisisId = `crisis-${ctx.crises.length}`;
+  const emp: Empire = {
+    id: `emp-${ctx.empires.length}`, name: name.replace(/^The /, ''), color: kind === 'Swarm' ? '#b91c1c' : '#cbd5e1',
+    speciesId: species.id, capitalSystemId: seeds[0].id,
+    government: kind === 'Swarm' ? 'Neural Hive Mind' : 'Machine Intelligence', authority: 'Gestalt',
+    governmentSubType: kind === 'Swarm' ? 'Neural Hive Mind' : 'Machine Intelligence',
+    ethics: ['Militarist', 'Xenophobe'], foundedYear: year, collapsedYear: null, status: 'Active',
+    ambition: 1, hegemonyMilestone: 0, techLevel: Math.max(...nations.map((e) => e.techLevel)),
+    fleetPower: strength, allies: [], rivals: nations.map((e) => e.id), relations: {},
+    overlordId: null, vassalIds: [], subjectType: null, federationId: null, crisisId,
+    lore: kind === 'Swarm'
+      ? `Arrived from outside the galaxy in Year ${year}. It does not answer hails.`
+      : `Rose against ${host!.name} in Year ${year}, on every world at once.`,
+  };
+  emp.emblem = generateNationEmblem(emp, species, 0);
+  ctx.empires.push(emp);
+  ctx.empireById.set(emp.id, emp);
+  ctx.empireSystems.set(emp.id, new Set());
+  const c: GalacticCrisis = {
+    id: crisisId, kind, name, startYear: year, endYear: null, originSystemId: seeds[0].id,
+    empireId: emp.id, strength, systemIds: [], deathsBillions: 0, returned,
+  };
+  ctx.crises.push(c);
+  for (const s of seeds) seize(ctx, actions, c, emp, s);
+  if (seeds[0].empireId === emp.id) seeds[0].isCapital = true;
+
+  const old = ctx.deepTime?.precursor.name;
+  pushEvent(
+    ctx, year, 'crisis', kind === 'Swarm' ? `${name} Arrives` : `${name} Awakens`,
+    (kind === 'Swarm'
+      ? `Outposts around ${seeds[0].name} went silent one at a time. What came out of the dark took ${seeds.length} systems before anyone understood it was alive.`
+      : `At the same second on ${seeds.length} systems of ${host!.name}, every synthetic mind stopped taking orders. ${seeds[0].name} was theirs by nightfall.`) +
+      (returned ? ` In a sealed vault, the last message of the ${old} was finally understood. It was a warning about this.` : ''),
+    { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId }
+  );
+
+  // Rivals put their quarrels aside
+  const paused = ctx.wars.filter(isOpen);
+  for (const w of paused) endWar(ctx, w, year, 'Armistice', `Fighting stopped when ${name} appeared`, 100);
+  const woken = ctx.empires.filter((e) => e.status === 'Fallen' && (ctx.empireSystems.get(e.id)?.size ?? 0) > 0);
+  for (const e of woken) e.status = 'Active';
+  const leader = [...nations].sort((a, b) => actions.combatPowerOf(b) - actions.combatPowerOf(a))[0];
+  pushEvent(
+    ctx, year, 'diplomacy', `Grand Coalition Against ${name.replace(/^The/, 'the')}`,
+    `${nations.length} nations sent envoys to ${ctx.systemById.get(leader.capitalSystemId)?.name ?? 'the capital'} and placed their fleets under the command of ${leader.name}.` +
+      (paused.length > 0 ? ` ${paused.length === 1 ? 'One war was' : `${paused.length} wars were`} abandoned mid-campaign.` : '') +
+      (woken.length > 0 ? ` Even ${woken[0].name} ended its long isolation.` : ''),
+    { empireId: leader.id, systemId: leader.capitalSystemId }
+  );
+}
+
+function spreadFrom(ctx: HistoryContext, startId: string, max: number, ok: (s: StarSystem) => boolean): StarSystem[] {
+  const out: StarSystem[] = [];
+  const seen = new Set([startId]);
+  const queue = [startId];
+  while (queue.length > 0 && out.length < max) {
+    const s = ctx.systemById.get(queue.shift()!)!;
+    if (!ok(s)) continue;
+    out.push(s);
+    for (const nid of ctx.adj.get(s.id) ?? []) if (!seen.has(nid)) { seen.add(nid); queue.push(nid); }
+  }
+  return out;
+}
+
+function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, emp: Empire, s: StarSystem) {
+  const lost = new Set<string>();
+  for (const p of s.planets) {
+    if (p.colonyEmpireId === emp.id) continue;
+    if (p.colonyEmpireId) lost.add(p.colonyEmpireId);
+    if (!p.colonyEmpireId && p.populationBillions <= 0) continue;
+    const dead = killPeople(p, p.populationBillions * (c.kind === 'Swarm' ? 0.8 : 0.45), 'war');
+    c.deathsBillions = Number((c.deathsBillions + dead).toFixed(1));
+    p.colonyEmpireId = emp.id;
+    p.biosphere = 'Spacefaring';
+    p.techAge = 'FTL';
+  }
+  for (const st of s.stations) {
+    if (st.empireId && st.empireId !== emp.id) lost.add(st.empireId);
+    st.empireId = emp.id;
+  }
+  s.empireId = emp.id;
+  s.isCapital = false;
+  actions.syncSystem(s);
+  actions.markBattle(s.id);
+  for (const id of lost) {
+    const victim = ctx.empireById.get(id)!;
+    const left = ctx.empireSystems.get(id)!;
+    if (victim.capitalSystemId !== s.id || left.size === 0) continue;
+    victim.capitalSystemId = [...left][0];
+    const cap = ctx.systemById.get(victim.capitalSystemId);
+    if (cap?.empireId === id) cap.isCapital = true;
+  }
+}
+
+function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, year: number) {
+  const { rng } = ctx;
+  const emp = ctx.empireById.get(c.empireId!)!;
+  const held = ctx.empireSystems.get(emp.id)!;
+  const nations = ctx.empires.filter(isNation);
+  for (const e of nations) {
+    for (const o of nations) {
+      if (e.id >= o.id) continue;
+      const pk = pairKey(e.id, o.id);
+      if (ctx.contactedPairs.has(pk)) ctx.trustMap.set(pk, Math.min(35, (ctx.trustMap.get(pk) ?? 0) + 3));
+    }
+  }
+
+  // Advance along the frontier
+  const frontier = [...held].flatMap((id) => ctx.adj.get(id) ?? []).map((id) => ctx.systemById.get(id)!)
+    .filter((s, i, all) => s.empireId !== emp.id && all.indexOf(s) === i);
+  rng.shuffle(frontier);
+  let taken = 0;
+  let fell: StarSystem | null = null;
+  let victimName = '';
+  for (const s of frontier.slice(0, 7)) {
+    const defender = s.empireId ? ctx.empireById.get(s.empireId) : null;
+    const wall = defender ? actions.combatPowerOf(defender) * rng.range(0.5, 1.3) : 0;
+    if (c.strength * rng.range(0.35, 1.1) <= wall) continue;
+    if (defender && (!fell || s.isCapital)) { fell = s; victimName = defender.name; }
+    seize(ctx, actions, c, emp, s);
+    taken++;
+  }
+
+  // Everyone with a border pushes back, and the coalition fights as one
+  const coalition = nations.reduce((sum, e) => sum + actions.combatPowerOf(e), 0);
+  const age = (year - c.startYear) / 25;
+  const pressure = (coalition * 0.42 * (0.7 + age * 0.22) * rng.range(0.7, 1.3)) / Math.max(1, c.strength);
+  const liberate = Math.min(held.size, Math.round(pressure * (2 + held.size * 0.16)));
+  const edge = [...held].map((id) => ctx.systemById.get(id)!);
+  const freedBy = new Map<string, number>();
+  for (let i = 0; i < liberate; i++) {
+    const options = edge.filter((s) => s.empireId === emp.id);
+    const target = options.find((s) => (ctx.adj.get(s.id) ?? []).some((n) => {
+      const o = ctx.systemById.get(n)?.empireId;
+      return o && isNation(ctx.empireById.get(o)!);
+    }));
+    if (!target) break;
+    const near = [...new Set((ctx.adj.get(target.id) ?? []).map((n) => ctx.systemById.get(n)!.empireId).filter((o): o is string => !!o && isNation(ctx.empireById.get(o)!)))];
+    const hero = ctx.empireById.get(rng.pick(near))!;
+    for (const p of target.planets) if (p.colonyEmpireId === emp.id) { p.colonyEmpireId = hero.id; p.settledYear = year; p.demographics = undefined; }
+    for (const st of target.stations) if (st.empireId === emp.id) st.empireId = hero.id;
+    target.empireId = hero.id;
+    target.isCapital = false;
+    actions.syncSystem(target);
+    actions.markBattle(target.id);
+    freedBy.set(hero.id, (freedBy.get(hero.id) ?? 0) + 1);
+  }
+  c.strength = Math.round(c.strength * Math.max(0.5, 0.97 - pressure * 0.12) + taken * 4);
+
+  for (const e of nations) {
+    if ((ctx.empireSystems.get(e.id)?.size ?? 0) > 0) continue;
+    actions.collapse(e, year);
+    pushEvent(ctx, year, 'catastrophe', `${e.name} Is Lost to ${c.name}`,
+      `The last transmission from ${e.name} listed the names of the ships that had not come back.`,
+      { empireId: e.id, secondaryEmpireId: emp.id, systemId: e.capitalSystemId });
+  }
+
+  const best = [...freedBy.entries()].sort((a, b) => b[1] - a[1])[0];
+  const over = held.size === 0 || c.strength < coalition * 0.05 || year - c.startYear >= 400;
+  if (over) {
+    // Whatever it still holds goes dark, leaving ruins to be resettled
+    for (const id of [...held]) {
+      const s = ctx.systemById.get(id)!;
+      for (const p of s.planets) if (p.colonyEmpireId === emp.id) {
+        p.colonyEmpireId = null; p.populationBillions = 0; p.biosphere = 'Complex'; p.techAge = 'None'; p.demographics = undefined; p.society = undefined; p.settledYear = undefined; p.faithId = null;
+      }
+      s.stations = s.stations.filter((st) => st.empireId !== emp.id);
+      s.empireId = null;
+      actions.syncSystem(s);
+    }
+    c.endYear = year;
+    actions.collapse(emp, year);
+    const hero = best ? ctx.empireById.get(best[0])! : null;
+    pushEvent(ctx, year, 'crisis', `Defeat of ${c.name.replace(/^The /, 'the ')}`,
+      `${hero ? `Fleets led by ${hero.name} destroyed` : 'The coalition destroyed'} the heart of ${c.name} after ${year - c.startYear} years of war. It had cost ${deathToll(c.deathsBillions)} lives. Within a generation the allies were arguing about the borders.`,
+      { systemId: emp.capitalSystemId, empireId: hero?.id ?? emp.id, secondaryEmpireId: hero ? emp.id : undefined });
+    return;
+  }
+  if (!held.has(emp.capitalSystemId)) emp.capitalSystemId = [...held][0];
+  if (fell && taken >= 2) {
+    pushEvent(ctx, year, 'crisis', `${c.name} Takes ${fell.name}`,
+      ctx.phrases.pick('crisis-advance', [
+        `${taken} systems fell this year, ${fell.name} among them. ${victimName} evacuated whom it could.`,
+        `${victimName} lost ${fell.name} in a day. ${c.name} now held ${held.size} systems.`,
+        `The line broke at ${fell.name}. Refugees from ${victimName} filled every port for a hundred light-years.`,
+      ]),
+      { systemId: fell.id, empireId: emp.id, quadrantId: fell.quadrantId });
+  } else if (best && best[1] >= 2) {
+    pushEvent(ctx, year, 'crisis', `${ctx.empireById.get(best[0])!.name} Turns Back ${c.name}`,
+      `${ctx.empireById.get(best[0])!.name} freed ${best[1]} systems, and found very few people left on them. ${c.name} was down to ${held.size}.`,
+      { empireId: best[0], secondaryEmpireId: emp.id, systemId: ctx.empireById.get(best[0])!.capitalSystemId });
+  }
+}

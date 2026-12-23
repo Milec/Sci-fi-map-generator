@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
+import { partitionEmpires } from '../sim/chronicle';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import type {
@@ -63,11 +64,12 @@ const CONTROL_HELP: Record<string, string> = {
   sectors: 'Number of Tier-3 Sectors clustered inside each Super Sector.',
   subSectors: 'Number of Tier-4 Sub-Sectors clustered inside each Sector.',
   systemsPerSub: 'Average number of star systems per Sub-Sector. Raises total star count across the galaxy.',
-  historyYears: 'Total timeline length simulated from Year 0 coalescence through abiogenesis, FTL emergence, wars, vassals, and federations.',
-  lifeProbability: 'Rate at which habitable worlds evolve microbial life, sapient species, and spacefaring civilizations.',
+  historyYears: 'Years simulated after the first starflight, which is Year 0. The billions of years before it are covered by the Deep Time page of the Chronicle.',
+  lifeProbability: 'Share of habitable worlds where life arose, and how many went on to evolve thinking species.',
   aggressionFactor: 'Scales border tension, war frequency, secession crises, and pre-FTL nuclear catastrophes.',
   consolidationFactor: 'Controls whether large empires snowball into unified superpowers/hegemons or fracture into smaller competing states.',
   powerImbalance: 'Controls the power gap between Galactic Conquerors, Regional Powers, and Struggling Minors.',
+  crisisFactor: 'How often the whole galaxy is threatened by plagues, machine revolts, and swarms from outside. At 0% they never happen.',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -85,6 +87,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onCreateCustomEmpire,
   onSelectAndFocus,
 }) => {
+  const { living, fallen } = useMemo(() => partitionEmpires(galaxy), [galaxy]);
   const [tab, setTab] = useState<Tab>('generate');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'quad-0': true });
   const [openInfoKey, setOpenInfoKey] = useState<string | null>(null);
@@ -493,8 +496,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Abiogenesis / Life Rate</span>
-                    {renderInfoBtn('lifeProbability', 'Abiogenesis / Life Rate')}
+                    <span>Abundance of Life</span>
+                    {renderInfoBtn('lifeProbability', 'Abundance of Life')}
                   </span>
                   <span className="field-val">{Math.round(config.lifeProbability * 100)}%</span>
                 </div>
@@ -575,6 +578,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   value={config.powerImbalance ?? 0.7}
                   onChange={(e) =>
                     onConfigChange({ ...config, powerImbalance: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Galactic Crises</span>
+                    {renderInfoBtn('crisisFactor', 'Galactic Crises')}
+                  </span>
+                  <span className="field-val">{Math.round((config.crisisFactor ?? 0.5) * 100)}%</span>
+                </div>
+                {renderInfoBox('crisisFactor')}
+                <input
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={config.crisisFactor ?? 0.5}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, crisisFactor: Number(e.target.value) })
                   }
                 />
               </div>
@@ -764,7 +788,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             <div className="section-card">
               <div className="section-title">
-                <span>Empires ({galaxy.empires.length})</span>
+                <span>Empires ({living.length})</span>
                 <button className="btn btn-sm" onClick={onCreateCustomEmpire}>
                   <Plus size={11} /> New
                 </button>
@@ -783,10 +807,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   Unclaimed / Erase Ownership
                 </button>
 
-                {galaxy.empires.map((emp) => {
+                {[...living, ...fallen].map((emp, idx) => {
                   const sp = galaxy.species.find((s) => s.id === emp.speciesId);
                   return (
-                    <div key={emp.id} style={{ display: 'flex', gap: 4 }}>
+                    <React.Fragment key={emp.id}>
+                    {idx === living.length && (
+                      <div className="list-divider">Fallen Empires ({fallen.length})</div>
+                    )}
+                    <div style={{ display: 'flex', gap: 4 }}>
                       <button
                         className={`btn btn-sm ${
                           tool === 'paint-empire' && paintEmpireId === emp.id ? 'btn-active' : ''
@@ -810,6 +838,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         Info
                       </button>
                     </div>
+                    </React.Fragment>
                   );
                 })}
               </div>

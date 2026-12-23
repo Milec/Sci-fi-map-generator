@@ -9,6 +9,8 @@ import {
 } from '../sim/economy';
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
+import { biomeLabel } from '../sim/narrative';
+import { PopulationPanel } from './PopulationPanel';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 
@@ -358,6 +360,23 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     </div>
                   )}
 
+                  {selectedPlanet.colonyEmpireId && selectedPlanet.demographics && (
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      People:{' '}
+                      {Object.entries(selectedPlanet.demographics)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([id, share]) => `${galaxy.species.find((s) => s.id === id)?.name ?? 'Unknown'} ${Math.round(share * 100)}%`)
+                        .join(', ')}
+                      {selectedPlanet.faithId && (
+                        <> · Creed: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedPlanet.colonyEmpireId && selectedPlanet.society && selectedPlanet.populationBillions > 0 && (
+                    <PopulationPanel society={selectedPlanet.society} total={selectedPlanet.populationBillions} />
+                  )}
+
                   {selectedPlanet.nativeSpeciesId && (
                     <div style={{ fontSize: 11, color: '#bae6fd' }}>
                       Native Species:{' '}
@@ -502,7 +521,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       >
                         <span>{m.name}</span>
                         <span>
-                          {m.biome} · {m.radiusKm} km
+                          {biomeLabel(m.biome)} · {m.radiusKm} km
                           {m.ore !== undefined || m.energy !== undefined
                             ? ` · Ore ${m.ore ?? 0} / En ${m.energy ?? 0}`
                             : ''}
@@ -581,7 +600,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       </div>
                       {targetPl && (
                         <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
-                          Orbiting <strong>{targetPl.name}</strong> ({targetPl.biome}) ·{' '}
+                          Orbiting <strong>{targetPl.name}</strong> ({biomeLabel(targetPl.biome)}) ·{' '}
                           <span style={{ color: '#f97316' }}>
                             +{targetPl.economy.production.ore.toFixed(1)} Ore
                           </span>{' '}

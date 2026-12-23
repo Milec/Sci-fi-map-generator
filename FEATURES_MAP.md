@@ -16,7 +16,11 @@ flowchart TD
     end
 
     subgraph CIV["2. Civilizations, Governments & Politics"]
-        LIFE["Abiogenesis, Species & FTL — (src/sim/history.ts)"]
+        LIFE["Deep Time: Life, Sapience & Precursors — (src/sim/deepTime.ts)"]
+        RULERS["Rulers & Successions — (src/sim/leaders.ts)"]
+        CULTURE["Migration, New Species & Faiths — (src/sim/culture.ts)"]
+        POP["Population: Ages, Work, Migration & Manpower — (src/sim/population.ts)"]
+        TECH["Technologies — (src/sim/technology.ts)"]
         GOV["6x3 Ethics-Aligned Governments — (src/sim/politics.ts)"]
         DIPLO["Bilateral Relations (-100..+100) — (src/sim/politics.ts)"]
         UNIONS["Vassals, Overlords & Federations — (src/sim/history.ts)"]
@@ -31,7 +35,8 @@ flowchart TD
 
     subgraph MIL["4. Physical Fleets & Warfare"]
         FLEETS["Physical Military Fleets & Naval Cap — (src/sim/fleets.ts)"]
-        WARS["Wars, Sieges, Shared Systems & Subjugation — (src/sim/history.ts)"]
+        WARS["Wars, Treaties, Shared Systems & Subjugation — (src/sim/warfare.ts, history.ts)"]
+        CRISES["Plagues, Machine Revolts & Swarms — (src/sim/crises.ts)"]
     end
 
     subgraph UI["5. 3D Map, Modes, Inspectors & Live Editor"]
@@ -78,6 +83,26 @@ flowchart TD
     UPKEEP -->|"Fleet maint ratio & deficit downsizing"| FLEETS
     UPKEEP -->|"Stability, munitions readiness & tech pace"| WARS
     PROD -->|"Hard food cap & famines"| LIFE
+
+    %% Population
+    POP -->|"Workers staff farms, mines & factories"| PROD
+    POP -->|"Recruits & reserves set naval capacity"| FLEETS
+    POP -->|"Education & scholars speed research"| TECH
+    POP -->|"Migrants bring species & skills"| CULTURE
+    PROD -->|"Food & goods drive births & prosperity"| POP
+    WARS -->|"Casualties & refugees"| POP
+    CRISES -->|"Plague deaths"| POP
+
+    %% Rulers, culture, technology & crises
+    LIFE -->|"Species & first flight dates"| CULTURE
+    RULERS -->|"Traits shape war, unrest & research"| WARS
+    RULERS -->|"Disputed successions split nations"| WARS
+    CULTURE -->|"Shared faith & kinship (+/- opinion)"| DIPLO
+    CULTURE -->|"Foreign rule & dissent raise unrest"| UPKEEP
+    TECH -->|"Output, stability & combat bonuses"| PROD
+    TECH -->|"Synthetic minds can revolt"| CRISES
+    CRISES -->|"Coalitions & armistices"| WARS
+    CRISES -->|"Plagues follow migration & trade"| CULTURE
 
     %% Warfare feedback loop
     WARS -->|"Conquests, shared systems & vassalage"| PROD
@@ -195,7 +220,11 @@ flowchart LR
 | **6×3 Governments & Diplomacy** | [`src/sim/politics.ts`](src/sim/politics.ts) | Species ethics/archetype/traits, hyperlane borders, trade volume, conquests, war grievances, unions | 18 government sub-types, `internalDivisionStyle`, `-100..+100` opinions, 10 stances, vassal loyalty → `history.ts`, `economy.ts`, `emblem.ts`, `RightInspector.tsx`, `NationsDrawer.tsx` |
 | **6-Resource Economy & Upkeep** | [`src/sim/economy.ts`](src/sim/economy.ts) | Planet/moon capacities, orbital harvesters, hyperlanes, rivalries, physical fleets, stations, vassal treaties, government sprawl | Capacity-bounded extraction/manufacturing, blockade-respecting `TradeRoute`s, hard food pop caps/famines, itemized `EmpireUpkeepBreakdown`, `fiscalHealth`, `stability`, `munitionsRatio` → `fleets.ts`, `history.ts`, UI |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |
-| **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Abiogenesis → FTL, colonization, orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & chronicle → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
+| **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Colonization from Year 0 (first starflight), orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & chronicle → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
+| **Deep Time** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursors, first-flight dates → `history.ts`, `ChronicleDrawer.tsx` |
+| **Population** | [`src/sim/population.ts`](src/sim/population.ts) | Food, consumer goods, habitability, technology, wars | Age groups, jobs, unemployment, education, prosperity, migration, manpower → `economy.ts`, `fleets.ts`, `history.ts`, `PopulationPanel.tsx` |
+| **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`crises.ts`](src/sim/crises.ts) | History state for the current step, `crisisFactor` | Rulers, wars and treaties, population mixes, faiths, technologies, galaxy-wide threats → `chronicle.ts`, `NationLife.tsx` |
+| **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
 | **Borders, Emblems & 3D Rendering** | [`src/render/empireBorders.ts`](src/render/empireBorders.ts), [`src/render/emblem.ts`](src/render/emblem.ts), [`src/render/GalaxyCanvas.tsx`](src/render/GalaxyCanvas.tsx), [`src/render/SystemCanvas3D.tsx`](src/render/SystemCanvas3D.tsx) | `GalaxyData`, `displayYear`, `mapMode`, `layers`, `selection` | Marching-squares organic borders, cross-hatched contested zones, unified `Unions` bloc borders, auto-fitted procedural emblems/names, mode-aware space clicking, animated 3D warships & convoys, 3D orbital system view |
 | **Inspectors, Dossiers & Exporters** | [`src/components/RightInspector.tsx`](src/components/RightInspector.tsx), [`src/components/NationsDrawer.tsx`](src/components/NationsDrawer.tsx), [`src/components/LeftSidebar.tsx`](src/components/LeftSidebar.tsx), [`src/export/exporters.ts`](src/export/exporters.ts) | `GalaxyData`, `selection`, user controls | `(i)` control explanations, Empire/Federation/Fleet/Convoy/System/Region inspectors, itemized budget tables, Nations dossier, JSON save/load, PNG & layered SVG export |
 

@@ -23,8 +23,14 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 
 ### Civilizations, 6×3 Governments, Diplomacy & Unions
 - **Procedural History Simulation (`src/sim/history.ts`)**
-  - Evolves worlds from **Year 0 (Galactic Coalescence)** through abiogenesis, sapience, **Stone → Bronze → Industrial → Atomic → Early Space → FTL**, expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires.
-  - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a searchable **Galactic Chronicle**, and a **Galactic Nations** dossier drawer.
+  - **Deep Time (`src/sim/deepTime.ts`)**: life takes billions of years to appear and grow complex, sapience arrives hundreds of thousands of years ago, and a vanished precursor species explains why so many peoples woke at once. **Year 0 is the first starflight**; everything earlier is dated before it.
+  - From Year 0, simulates expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires in 25-year steps. Nations that outgrow a third of the galaxy start to break up.
+  - **Rulers & Dynasties (`src/sim/leaders.ts`)**: every nation has a line of named rulers with traits that affect war, unrest, and research. They are elected, inherit, die, or are overthrown, and disputed successions can split a nation.
+  - **War & Peace (`src/sim/warfare.ts`)**: wars have goals, allies, exhaustion, recorded peace terms, and truces.
+  - **Species & Culture (`src/sim/culture.ts`)**: peoples migrate, mix, and diverge into new species; faiths and creeds spread between worlds and unite or divide nations.
+  - **Population (`src/sim/population.ts`)**: every world has children, workers, and elders who are born, study, work, move, and die. Workers staff farms, mines, factories, labs, and the fleet, so a shortage of them cuts output. Recruits lost in war are missed for a generation, educated nations research faster and crew better ships, and hardship causes unrest and emigration.
+  - **Technologies & Crises (`src/sim/technology.ts`, `src/sim/crises.ts`)**: 16 technologies with real effects, plus plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
+  - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
   - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:
@@ -96,18 +102,33 @@ src/
 │   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
 │   ├── economy.ts        # 6-resource economy, blockaded routing & itemized state upkeep
 │   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
+│   ├── deepTime.ts       # Billions of years before Year 0: life, sapience & precursors
+│   ├── leaders.ts        # Rulers, traits, successions & coups
+│   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
+│   ├── culture.ts        # Migration, new species, faiths & unrest
+│   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
+│   ├── technology.ts     # Technologies, prerequisites & effects
+│   ├── crises.ts         # Plagues, machine revolts & swarms
+│   ├── context.ts        # State shared by the history systems within one step
 │   ├── generator.ts      # Top-level galaxy orchestration & snapshot lookup
-│   └── generator.test.ts # Vitest test suite (21 integration & invariant tests)
+│   ├── narrative.ts      # Event wording, battle descriptions & name helpers
+│   ├── chronicle.ts      # Named wars, major eras & fallen empires, derived from the event log
+│   ├── chronicle.test.ts # Chronicle, wording & label layout tests
+│   ├── simulation.test.ts# Deep time, rulers, war, culture, technology, crisis & balance tests
+│   └── generator.test.ts # Vitest test suite (integration & invariant tests)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, live animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware clicks
+│   ├── labelLayout.ts    # Nation label sizing by system count & collision-free placement
 │   ├── emblem.ts         # Procedural heraldic nation emblem generator (Canvas & SVG)
 │   └── SystemCanvas3D.tsx# 3D orbital star system viewer
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
 │   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
 │   ├── NationsDrawer.tsx # Filterable nations dossier, itemized upkeep & bilateral relations
-│   ├── ChronicleDrawer.tsx# Searchable galactic chronicle & timeline jumping
+│   ├── NationLife.tsx    # Ruler, peoples, creed, wars & technologies of one nation
+│   ├── PopulationPanel.tsx# Ages, work, living conditions & population history
+│   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping
 │   └── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
 ├── export/
 │   └── exporters.ts      # JSON save/load, PNG export & layered SVG vector export
