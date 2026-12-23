@@ -4,6 +4,7 @@ import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
 import { TECHNOLOGIES } from '../sim/technology';
+import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
 import type { Empire, GalaxyData, Ruler } from '../types/galaxy';
 
 interface NationLifeProps {
@@ -23,6 +24,16 @@ const reign = (r: Ruler, year: number) =>
 export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayYear, compact }) => {
   const [showAll, setShowAll] = useState(false);
   const culture = useMemo(() => nationCulture(galaxy.systems, empire.id), [galaxy.systems, empire.id]);
+
+  const history = useMemo<PopulationPoint[]>(
+    () =>
+      galaxy.snapshots.flatMap((s) =>
+        s.year <= displayYear && s.empirePopulations?.[empire.id]
+          ? [{ year: s.year, total: s.empirePopulations[empire.id] }]
+          : []
+      ),
+    [galaxy.snapshots, displayYear, empire.id]
+  );
 
   const crisis = galaxy.crises?.find((c) => c.id === empire.crisisId);
   if (crisis) {
@@ -64,7 +75,20 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
   const pct = (n: number) => Math.round((n / Math.max(0.01, culture.total)) * 100);
   if (rulers.length === 0 && techs.length === 0 && people.length === 0) return null;
 
+  const population = empire.population;
   return (
+    <>
+    {population && population.total > 0 && (
+      <div className="section-card" style={{ gap: 9 }}>
+        <div className="section-title">
+          <span>Population</span>
+          <span className="chip">
+            {displayYear < galaxy.currentYear ? `As of Year ${galaxy.currentYear}` : `${Math.round(population.total).toLocaleString()} billion`}
+          </span>
+        </div>
+        <PopulationPanel society={population} total={population.total} history={compact ? undefined : history} compact={compact} />
+      </div>
+    )}
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Rulers & Society</span>
@@ -194,5 +218,6 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         </div>
       )}
     </div>
+    </>
   );
 };

@@ -10,6 +10,7 @@ import {
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel } from '../sim/narrative';
+import { PopulationPanel } from './PopulationPanel';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 
@@ -370,6 +371,10 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         <> · Creed: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
                       )}
                     </div>
+                  )}
+
+                  {selectedPlanet.colonyEmpireId && selectedPlanet.society && selectedPlanet.populationBillions > 0 && (
+                    <PopulationPanel society={selectedPlanet.society} total={selectedPlanet.populationBillions} />
                   )}
 
                   {selectedPlanet.nativeSpeciesId && (

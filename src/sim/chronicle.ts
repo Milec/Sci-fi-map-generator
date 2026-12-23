@@ -41,6 +41,8 @@ export interface GalacticWar {
   aggressorAllyIds: string[];
   defenderAllyIds: string[];
   truceUntil?: number;
+  /** Unknown while the war is seen from a year before it ended */
+  deathsBillions?: number;
 }
 
 const isAnnexation = (ev: HistoryEvent) =>
@@ -112,6 +114,7 @@ function describeRecordedWar(src: ChronicleSource, w: WarRecord, uptoYear: numbe
     defenderId: w.defenderId,
     events,
     battles: fights.length,
+    deathsBillions: ongoing && w.endYear !== null ? undefined : w.deathsBillions,
     aggressorWins: won.length,
     defenderWins: lost.length,
     aggressorSystemsTaken: taken(won),

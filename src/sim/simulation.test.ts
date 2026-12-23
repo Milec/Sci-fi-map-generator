@@ -5,6 +5,8 @@ import { generateGalaxy } from './generator';
 import { advanceHistory } from './history';
 import { rulerInYear } from './leaders';
 import { formatYear, isBattle, ordinalName } from './narrative';
+import { assignWork, crewBase, growPopulation, killPeople, movePeople, societyOf } from './population';
+import { computeEmpireNavalCapacity } from './fleets';
 import { TECHNOLOGIES } from './technology';
 
 // Two galaxies between them contain every kind of crisis, civil wars, and finished wars
@@ -137,6 +139,101 @@ describe('species and culture', () => {
   });
 });
 
+describe('population', () => {
+  const colony = () => {
+    const [g] = galaxies;
+    const planet = g.systems.flatMap((s) => s.planets).find((p) => p.colonyEmpireId && p.populationBillions > 12 && p.biome !== 'Ecumenopolis')!;
+    const emp = g.empires.find((e) => e.id === planet.colonyEmpireId)!;
+    return structuredClone({ planet, emp });
+  };
+  const traits = { longLived: false, prolific: false, machine: false };
+
+  it('accounts for every person by age and every adult by occupation', () => {
+    each((g) => {
+      const worlds = g.systems.flatMap((s) => s.planets).filter((p) => p.colonyEmpireId && p.society && p.populationBillions > 0);
+      expect(worlds.length).toBeGreaterThan(100);
+      for (const { society: s } of worlds) {
+        expect(s!.children + s!.adults + s!.elders).toBeCloseTo(1, 1);
+        expect(Object.values(s!.jobs).reduce((a, b) => a + b, 0) + s!.unemployment).toBeCloseTo(1, 1);
+        for (const n of [s!.children, s!.adults, s!.elders, s!.education, s!.prosperity, s!.unemployment]) {
+          expect(n).toBeGreaterThanOrEqual(0);
+          expect(n).toBeLessThanOrEqual(1);
+        }
+      }
+      for (const e of g.empires.filter((x) => x.status === 'Active' && x.population)) {
+        const total = g.systems.flatMap((s) => s.planets).filter((p) => p.colonyEmpireId === e.id).reduce((n, p) => n + p.populationBillions, 0);
+        expect(Math.abs(e.population!.total - total)).toBeLessThan(1);
+      }
+    });
+  });
+
+  it('empties factories before fields when workers are scarce', () => {
+    const { planet, emp } = colony();
+    const full = assignWork(planet, emp);
+    planet.populationBillions = planet.size * 0.3;
+    const short = assignWork(planet, emp);
+    expect(short.industry).toBeLessThan(full.industry);
+    expect(short.farming).toBeGreaterThan(short.industry);
+  });
+
+  it('loses output when a war calls up workers or a population grows old', () => {
+    const { planet, emp } = colony();
+    planet.populationBillions = planet.size * 0.55;
+    planet.society = { ...societyOf(planet), children: 0.27, adults: 0.46, elders: 0.27 };
+    emp.population = { ...emp.population!, mobilization: 0.04 };
+    const peace = assignWork(planet, emp).industry;
+    const war = assignWork(planet, { ...emp, population: { ...emp.population, mobilization: 0.12 } }).industry;
+    planet.society = { ...planet.society, children: 0.2, adults: 0.36, elders: 0.44 };
+    const old = assignWork(planet, emp).industry;
+    expect(war).toBeLessThan(peace);
+    expect(old).toBeLessThan(peace);
+  });
+
+  it('ties the navy to people who can serve, not to headcount', () => {
+    const { emp } = colony();
+    const base = { ...emp.population!, adults: 0.46, mobilization: 0.04, reserves: 1 };
+    const spent = { ...emp, population: { ...base, reserves: 0.3 } };
+    const ready = { ...emp, population: base };
+    expect(crewBase(ready, 1000)).toBeCloseTo(1000, 0);
+    expect(computeEmpireNavalCapacity(spent, [], 1000)).toBeLessThan(computeEmpireNavalCapacity(ready, [], 1000) * 0.7);
+  });
+
+  it('booms on empty frontiers and levels off on crowded worlds', () => {
+    const { planet, emp } = colony();
+    planet.habitability = 100;
+    planet.populationBillions = 1;
+    growPopulation(planet, emp, 100, 1, traits);
+    expect(planet.populationBillions).toBeGreaterThan(1.15);
+    for (let i = 0; i < 80; i++) growPopulation(planet, emp, 100, 1, traits);
+    const settled = planet.populationBillions;
+    for (let i = 0; i < 10; i++) growPopulation(planet, emp, 100, 1, traits);
+    expect(Math.abs(planet.populationBillions - settled) / settled).toBeLessThan(0.05);
+    expect(settled).toBeLessThan(planet.size * 1.4);
+  });
+
+  it('moves people without creating or losing any, and takes war dead from the adults', () => {
+    const a = colony().planet;
+    const b = { ...colony().planet, id: 'other', populationBillions: 3 };
+    const total = a.populationBillions + b.populationBillions;
+    movePeople(a, b, 2);
+    expect(a.populationBillions + b.populationBillions).toBeCloseTo(total, 1);
+    const adults = societyOf(a).adults;
+    killPeople(a, a.populationBillions * 0.2, 'war');
+    expect(societyOf(a).adults).toBeLessThan(adults);
+  });
+
+  it('counts the dead of its wars and tells turning points only once', () => {
+    each((g) => {
+      expect(g.wars!.some((w) => (w.deathsBillions ?? 0) > 1)).toBe(true);
+      expect(g.empires.some((e) => (e.population?.warDead ?? 0) > 1)).toBe(true);
+      expect(g.events.filter((e) => e.title === 'The Trillionth Citizen').length).toBeLessThanOrEqual(1);
+      const told = g.events.filter((e) => e.category === 'population').length;
+      expect(told).toBeGreaterThan(3);
+      expect(told).toBeLessThan(g.events.length * 0.06);
+    });
+  });
+});
+
 describe('technology and crises', () => {
   it('teaches technologies in order, so nations end up with different sets', () => {
     each((g) => {
@@ -211,8 +308,8 @@ describe('continuity', () => {
     for (const key of ['deepTime', 'wars', 'faiths', 'crises'] as const) delete old[key];
     old.species.forEach((s) => delete s.milestones);
     old.events.forEach((e: HistoryEvent) => delete e.warId);
-    for (const e of old.empires) for (const k of ['rulers', 'technologies', 'stateFaithId', 'unrest', 'crisisId'] as const) delete e[k];
-    for (const p of old.systems.flatMap((s) => s.planets)) for (const k of ['demographics', 'faithId', 'settledYear'] as const) delete p[k];
+    for (const e of old.empires) for (const k of ['population', 'rulers', 'technologies', 'stateFaithId', 'unrest', 'crisisId'] as const) delete e[k];
+    for (const p of old.systems.flatMap((s) => s.planets)) for (const k of ['society', 'demographics', 'faithId', 'settledYear'] as const) delete p[k];
     const later = advanceHistory(old, 200);
     expect(later.currentYear).toBe(g.currentYear + 200);
     for (const e of later.empires.filter((x) => x.status === 'Active' && !x.crisisId)) expect(e.rulers!.length).toBeGreaterThan(0);

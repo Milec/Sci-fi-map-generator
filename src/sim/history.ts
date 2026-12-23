@@ -33,6 +33,7 @@ import { activeInvasion, stepCrises } from './crises';
 import { dominantSpecies, stepCulture } from './culture';
 import { applyMilestones, simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
+import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
 import { currentRuler, endReign, rulerHas, stepLeaders } from './leaders';
 import {
   battleTitle,
@@ -162,6 +163,7 @@ function snapshotState(
   const empireCapitals: Record<string, string> = {};
   const empireFederations: Record<string, string | null> = {};
   const empireOverlords: Record<string, string | null> = {};
+  const empirePopulations: Record<string, number> = {};
   let activeEmpiresCount = 0;
   for (const e of ctx.empires) {
     empireStatus[e.id] = e.status;
@@ -169,6 +171,7 @@ function snapshotState(
     empireFederations[e.id] = e.federationId ?? null;
     empireOverlords[e.id] = e.overlordId ?? null;
     if (e.status === 'Active') activeEmpiresCount++;
+    if (e.population?.total) empirePopulations[e.id] = Math.round(e.population.total * 10) / 10;
   }
   const fedSnaps = ctx.federations
     .filter((f) => f.memberEmpireIds.length >= 2)
@@ -196,6 +199,7 @@ function snapshotState(
     empireOverlords,
     federations: fedSnaps.length > 0 ? fedSnaps : undefined,
     battleSystemIds: [...battleSystemIds],
+    empirePopulations,
     tradeRoutes: epochTradeRoutes.slice(0, 45),
     fleets: fleetSnaps.length > 0 ? fleetSnaps : undefined,
     activeEmpiresCount,
@@ -221,7 +225,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   const battleSystemIds: string[] = [];
   const battleLossMult = new Map<string, number>();
-  const recordBattleLoss = (empId: string, retainMult: number) => {
+  const recordBattleLoss = (empId: string, retainMult: number, war: WarRecord) => {
+    loseCrews(ctx, empireById.get(empId)!, 1 - retainMult, war);
     const prev = battleLossMult.get(empId) ?? 1.0;
     battleLossMult.set(empId, Math.max(0.35, prev * retainMult));
   };
@@ -523,7 +528,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       (rulerHas(e, 'Strategist') ? 0.15 : 0) +
       (rulerHas(e, 'Tyrant') ? 0.05 : 0) -
       (rulerHas(e, 'Inept') ? 0.12 : 0);
-    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15) * command;
+    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15) * command * crewQuality(e);
   };
 
   // Defensive bloc deterrence: federation allies & overlord/vassals contribute mutual defense strength
@@ -695,6 +700,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     if (e.unrest) addUnrest(e, -e.unrest * 0.3);
   }
   stepLeaders(ctx, actions, year);
+  stepPopulation(ctx, year);
   stepCulture(ctx, year);
   stepCrises(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
@@ -728,6 +734,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         (emp.ethics.includes('Materialist') ? 0.12 : 0) +
         (rulerHas(emp, 'Scholar') ? 0.12 : 0) +
         techEffects(emp).research +
+        // Schools matter more than size: an educated people with many scholars pulls ahead
+        (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
         // Friends teach what they know
         (emp.allies.some((id) => (empireById.get(id)?.techLevel ?? 0) > emp.techLevel + 1) ? 0.12 : 0)) *
         fiscalSlowdown
@@ -882,9 +890,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           bestPlanet.biosphere = 'Spacefaring';
           bestPlanet.techAge = 'FTL';
           bestPlanet.settledYear = year;
-          bestPlanet.populationBillions = Number(
-            (rng.range(0.3, 1.8) + (natives ? bestPlanet.populationBillions : 0)).toFixed(2)
-          );
+          if (!natives) bestPlanet.populationBillions = 0;
+          else bestPlanet.demographics ??= { [natives.id]: 1 };
+          sendSettlers(ctx, emp, bestPlanet, rng.range(0.3, 1.8));
           if (natives) {
             addUnrest(emp, 3);
             pushEvent(
@@ -1025,7 +1033,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         sparePlanet.biosphere = 'Spacefaring';
         sparePlanet.techAge = 'FTL';
         sparePlanet.settledYear = year;
-        sparePlanet.populationBillions = Number(rng.range(0.35, 1.4).toFixed(2));
+        sparePlanet.populationBillions = 0;
+        sendSettlers(ctx, emp, sparePlanet, rng.range(0.35, 1.4));
         syncSystemMembership(target);
         pushEvent(
           ctx,
@@ -1277,8 +1286,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   seizedName = targetSt.name;
                 }
                 syncSystemMembership(contested);
-                recordBattleLoss(emp.id, 0.86);
-                recordBattleLoss(other.id, 0.82);
+                recordBattleLoss(emp.id, 0.86, war);
+                recordBattleLoss(other.id, 0.82, war);
                 emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
                 ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
@@ -1330,6 +1339,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 }
               }
 
+              sackWorlds(
+                ctx,
+                conquered.flatMap((cs) => cs.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0)),
+                other,
+                war
+              );
               for (const cs of conquered) {
                 for (const pl of cs.planets) {
                   if (pl.colonyEmpireId === other.id) pl.colonyEmpireId = emp.id;
@@ -1352,8 +1367,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
               const atkLossFactor = ratio >= 2.5 ? 0.94 : ratio >= 1.5 ? 0.88 : 0.8;
               const defLossFactor = ratio >= 2.5 ? 0.52 : 0.68;
-              recordBattleLoss(emp.id, atkLossFactor);
-              recordBattleLoss(other.id, defLossFactor);
+              recordBattleLoss(emp.id, atkLossFactor, war);
+              recordBattleLoss(other.id, defLossFactor, war);
               emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
               other.fleetPower = Math.max(40, Math.round(other.fleetPower * defLossFactor));
 
@@ -1406,8 +1421,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 if (newCap && newCap.empireId === other.id) newCap.isCapital = true;
               }
             } else {
-              recordBattleLoss(emp.id, 0.75);
-              recordBattleLoss(other.id, 0.9);
+              recordBattleLoss(emp.id, 0.75, war);
+              recordBattleLoss(other.id, 0.9, war);
               emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));
               other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.9));
               pushBattle(
@@ -1506,7 +1521,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           epl.energy = 10;
           epl.minerals = 10;
           epl.research = 10;
-          epl.populationBillions = Number((epl.populationBillions + rng.range(6, 14)).toFixed(2));
+          // A city the size of a world fills from everywhere else its nation has
+          for (const w of worldsOf(ctx, emp).sort((a, b) => b.populationBillions - a.populationBillions).slice(0, 8)) {
+            movePeople(w, epl, w.populationBillions * 0.09);
+          }
           pushEvent(
             ctx,
             year,
@@ -1861,7 +1879,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
-  const ecoRes = simulateEconomyTick(systems, empires, adj, true, ctx.fleets);
+  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;

@@ -11,6 +11,7 @@ import type {
   TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
+import { crewBase } from './population';
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
@@ -213,13 +214,14 @@ export function computeEmpireNavalCapacity(
   let cap =
     14 +
     ownedSystems.length * 1.9 +
-    Math.pow(Math.max(0, totalPopBillions), 0.72) * 1.95 +
+    // Hulls need crews: working-age adults in service, not people in general
+    Math.pow(Math.max(0, crewBase(emp, totalPopBillions)), 0.72) * 1.95 +
     starports * 14 +
     citadels * 10 +
     emp.techLevel * 2.5;
 
-  if (emp.ethics.includes('Militarist')) cap *= 1.22;
-  if (emp.ethics.includes('Pacifist')) cap *= 0.8;
+  if (emp.ethics.includes('Militarist')) cap *= 1.1;
+  if (emp.ethics.includes('Pacifist')) cap *= 0.9;
   if (emp.governmentSubType === 'Military Junta') cap *= 1.2;
   if (emp.subjectType === 'March') cap *= 1.28;
   if (emp.subjectType === 'Tributary' || emp.subjectType === 'Subsidiary') cap *= 0.85;
@@ -442,14 +444,17 @@ export function reconcileGalaxyMilitaryFleets(params: {
     }
 
     const maintRatio = eco?.fleetMaintenanceRatio ?? 1.0;
-    if (maintRatio < 0.88) {
+    // Even a nation in deficit crews a core defence force; scrapping it would not balance the books
+    const coreNaval = desiredNaval * 0.35;
+    if (maintRatio < 0.88 && currentNaval > coreNaval) {
       // Deficit forces real decommissioning / ship attrition!
       const cutFactor = Math.max(0.72, 0.78 + maintRatio * 0.22);
-      currentNaval = Math.max(4, currentNaval * cutFactor);
+      currentNaval = Math.max(4, coreNaval, currentNaval * cutFactor);
     } else if (currentNaval < desiredNaval) {
+      const goal = maintRatio < 0.88 ? coreNaval : desiredNaval;
       // Build new hulls bounded by actual Alloy shipyard output
-      const buildCapacity = Math.max(3, prodAlloys * 0.65);
-      currentNaval = Math.min(desiredNaval, currentNaval + Math.min(buildCapacity, (desiredNaval - currentNaval) * 0.55 + 2));
+      const buildCapacity = Math.max(3, prodAlloys * 0.65 * (0.4 + 0.6 * (emp.population?.reserves ?? 1)));
+      currentNaval = Math.min(goal, currentNaval + Math.min(buildCapacity, (goal - currentNaval) * 0.55 + 2));
     } else if (currentNaval > desiredNaval * 1.12) {
       // Gradual peacetime demobilization toward sustainable budget
       currentNaval = currentNaval * 0.9 + desiredNaval * 0.1;

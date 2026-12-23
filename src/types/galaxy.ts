@@ -256,10 +256,49 @@ export interface Planet {
   economy: PlanetEconomy;
   /** Share of the population belonging to each speciesId (sums to 1); absent on empty worlds */
   demographics?: Record<string, number>;
+  /** Ages, schooling, living standards, and work; absent on empty worlds and in older saves */
+  society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
   /** Year the present colony was founded, used for species drift */
   settledYear?: number;
+}
+
+export type WorkSector = 'farming' | 'extraction' | 'industry' | 'research' | 'services' | 'military';
+
+export interface Society {
+  /** Shares of the population, summing to 1 */
+  children: number;
+  adults: number;
+  elders: number;
+  /** 0..1; skilled workers produce more, study more, and crew better ships */
+  education: number;
+  /** 0..1 standard of living */
+  prosperity: number;
+  /** Shares of adults; with unemployment they sum to 1 */
+  jobs: Record<WorkSector, number>;
+  unemployment: number;
+  /** Billions of people over the last 25 years; migration is arrivals minus departures */
+  births: number;
+  deaths: number;
+  migration: number;
+}
+
+/** A nation's people taken together. Shares are weighted by population. */
+export interface NationPopulation extends Society {
+  total: number;
+  /** Share of adults called to service, higher in wartime */
+  mobilization: number;
+  /** 0..1 of recruits not yet spent by war; recovers as children grow up */
+  reserves: number;
+  /** Billions now serving in the fleet, garrisons, and shipyard reserves */
+  inService: number;
+  /** Billions killed in battle over the nation's life */
+  warDead: number;
+  /** Multiplier on births from state policy */
+  natalism: number;
+  /** Turning points already told in the chronicle */
+  marks: string[];
 }
 
 export type SpaceStationType =
@@ -505,6 +544,8 @@ export interface WarRecord {
   terms: string | null;
   /** Neither side may reopen the war before this year */
   truceUntil: number | null;
+  /** Soldiers and civilians killed, in billions */
+  deathsBillions?: number;
 }
 
 export interface Faith {
@@ -737,6 +778,7 @@ export interface Empire {
   stateFaithId?: string | null;
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
+  population?: NationPopulation;
   /** Set when this is a crisis holding territory rather than a nation */
   crisisId?: string;
   fleetPower: number;
@@ -860,6 +902,7 @@ export type HistoryCategory =
   | 'schism'
   | 'dynasty'
   | 'culture'
+  | 'population'
   | 'technology'
   | 'crisis';
 
@@ -919,6 +962,8 @@ export interface HistorySnapshot {
   tradeRoutes?: TradeRoute[];
   /** active physical military fleets during this epoch */
   fleets?: MilitaryFleet[];
+  /** empireId -> population in billions */
+  empirePopulations?: Record<string, number>;
   activeEmpiresCount: number;
   colonizedSystemsCount: number;
 }

@@ -1,5 +1,6 @@
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
 import type { HistoryContext } from './context';
+import { normalizeMix } from './population';
 import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
@@ -40,15 +41,6 @@ const DRIFT_NAMES: Partial<Record<PlanetBiome, string>> = {
   Arctic: 'Frost', Alpine: 'Highland', Tundra: 'Pale', Gaia: 'Garden', Tomb: 'Ash', Relic: 'Vault', Ecumenopolis: 'Hive-City',
 };
 const DRIFT_TRAITS: SpeciesTrait[] = ['Adaptive', 'Industrious', 'Intelligent', 'Nomadic', 'Resilient', 'Voidborn', 'Long-Lived'];
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-
-/** Scales shares to sum to 1 and drops communities too small to matter. */
-function normalize(mix: Record<string, number>): Record<string, number> {
-  const kept = Object.entries(mix).filter(([, v]) => v >= 0.01).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const total = kept.reduce((s, [, v]) => s + v, 0) || 1;
-  return Object.fromEntries(kept.map(([k, v]) => [k, round3(v / total)]));
-}
 
 export function dominantSpecies(planet: Planet): string | null {
   const top = Object.entries(planet.demographics ?? {}).sort((a, b) => b[1] - a[1])[0];
@@ -94,40 +86,11 @@ export function stepCulture(ctx: HistoryContext, year: number) {
     }
   }
   if (colonies.length === 0) return;
-  migrate(ctx, byEmpire);
   driftSpecies(ctx, colonies, year);
   foundFaiths(ctx, byEmpire, year);
   spreadFaiths(ctx, colonies);
   weighFaiths(ctx, byEmpire, year);
   weighRule(ctx, byEmpire);
-}
-
-/** People move inside their own nation, and across borders that are open to them. */
-function migrate(ctx: HistoryContext, byEmpire: Map<string, Colony[]>) {
-  const { rng } = ctx;
-  const mix = (from: Planet, to: Planet, share: number) => {
-    const next: Record<string, number> = {};
-    for (const [id, v] of Object.entries(to.demographics ?? {})) next[id] = v * (1 - share);
-    for (const [id, v] of Object.entries(from.demographics ?? {})) next[id] = (next[id] ?? 0) + v * share;
-    to.demographics = normalize(next);
-  };
-  for (const [id, home] of byEmpire) {
-    const emp = ctx.empireById.get(id)!;
-    if (!isNation(emp)) continue;
-    const closed = emp.ethics.includes('Xenophobe') || emp.authority === 'Gestalt';
-    if (home.length >= 2) mix(rng.pick(home).planet, rng.pick(home).planet, closed ? 0.02 : 0.06);
-    if (closed) continue;
-    for (const [oid, away] of byEmpire) {
-      if (oid === id) continue;
-      const other = ctx.empireById.get(oid)!;
-      if (!isNation(other) || other.authority === 'Gestalt') continue;
-      const opinion = emp.relations?.[oid]?.opinion ?? -100;
-      if (opinion < 15) continue;
-      if (rng.chance(emp.ethics.includes('Xenophile') ? 0.5 : 0.25)) {
-        mix(rng.pick(away).planet, rng.pick(home).planet, rng.range(0.03, 0.12));
-      }
-    }
-  }
 }
 
 /** Long isolation on an unfamiliar world turns colonists into something new. */
@@ -161,7 +124,7 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
     ctx.species.push(child);
     const share = planet.demographics![parent.id];
     delete planet.demographics![parent.id];
-    planet.demographics = normalize({ ...planet.demographics, [child.id]: share });
+    planet.demographics = normalizeMix({ ...planet.demographics, [child.id]: share });
     pushEvent(
       ctx,
       year,

@@ -13,11 +13,13 @@ import type {
   ResourceType,
   SpaceStation,
   SpaceStationType,
+  Species,
   StarSystem,
   TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
 import { techEffects, type TechEffects } from './technology';
+import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import {
   buildTradeFleetsFromRoutes,
   computeEmpireNavalCapacity,
@@ -341,9 +343,12 @@ export function simulateEconomyTick(
   systems: StarSystem[],
   empires: Empire[],
   adj: Map<string, string[]>,
-  growPopulations = true,
+  /** Species of the galaxy when a generation should pass, or null to leave populations as they are */
+  growAs: Species[] | null,
   fleets: MilitaryFleet[] = []
 ): EconomyTickResult {
+  const traitsFor = growthTraits({ species: growAs ?? [] });
+  const staffing = new Map<string, ReturnType<typeof assignWork>>();
   const empireById = new Map(empires.map((e) => [e.id, e]));
   const systemById = new Map(systems.map((s) => [s.id, s]));
   const colonies: ColonyNode[] = [];
@@ -439,11 +444,12 @@ export function simulateEconomyTick(
     }
 
     const pop = Math.max(0.25, planet.populationBillions);
-    const workforceRatio = Math.min(1, 0.35 + (pop / Math.max(4, planet.size * 0.65)) * 0.65);
+    const staff = assignWork(planet, empireById.get(node.empireId)!);
+    staffing.set(planet.id, staff);
 
-    planet.economy.production.food = round2(Math.min(cap.food, cap.food * workforceRatio));
-    planet.economy.production.ore = round2(Math.min(cap.ore, cap.ore * workforceRatio));
-    planet.economy.production.energy = round2(Math.min(cap.energy, cap.energy * workforceRatio));
+    planet.economy.production.food = round2(Math.min(cap.food, cap.food * staff.farming));
+    planet.economy.production.ore = round2(Math.min(cap.ore, cap.ore * staff.extraction));
+    planet.economy.production.energy = round2(Math.min(cap.energy, cap.energy * staff.extraction));
 
     planet.economy.consumption.food = round2(pop * 1.0);
     planet.economy.consumption.consumerGoods = round2(pop * 0.64);
@@ -629,7 +635,7 @@ export function simulateEconomyTick(
     const eco = planet.economy;
     const cap = eco.capacity;
     const pop = Math.max(0.25, planet.populationBillions);
-    const workforceRatio = Math.min(1, 0.35 + (pop / Math.max(4, planet.size * 0.7)) * 0.65);
+    const workforceRatio = staffing.get(planet.id)?.industry ?? 1;
 
     let availOre = Math.max(0, eco.production.ore + eco.tradeNet.ore);
     let availEnergy = Math.max(
@@ -712,30 +718,16 @@ export function simulateEconomyTick(
           lostPop,
         });
       }
+      killPeople(planet, lostPop, 'hardship');
       planet.populationBillions = round2(Math.max(0, foodAvailable));
       eco.consumption.food = planet.populationBillions;
-    } else if (growPopulations) {
-      const isEcu = planet.biome === 'Ecumenopolis';
-      const physicalCap = isEcu
-        ? Math.max(35, planet.size * 3.8)
-        : Math.max(2.0, (planet.habitability / 100) * planet.size * 1.1);
-      const hardCap = Math.min(physicalCap, foodAvailable);
-
-      const cgSupply = eco.production.consumerGoods + eco.tradeNet.consumerGoods;
-      const livingStandardFactor =
-        eco.consumption.consumerGoods > 0
-          ? Math.min(1.1, Math.max(0.25, cgSupply / eco.consumption.consumerGoods))
-          : 1;
-
-      if (planet.populationBillions < hardCap) {
-        const baseStep = isEcu ? 2.2 : 0.65;
-        const nextPop = Math.min(
-          hardCap,
-          planet.populationBillions + baseStep * livingStandardFactor
-        );
-        planet.populationBillions = round2(nextPop);
-        eco.consumption.food = planet.populationBillions;
-      }
+    }
+    if (growAs && planet.populationBillions > 0) {
+      const goods = eco.production.consumerGoods + eco.tradeNet.consumerGoods;
+      const goodsRatio = eco.consumption.consumerGoods > 0 ? goods / eco.consumption.consumerGoods : 1;
+      const emp = empireById.get(empireId);
+      if (emp) growPopulation(planet, emp, foodAvailable, goodsRatio, traitsFor(planet, emp));
+      eco.consumption.food = planet.populationBillions;
     }
   }
 
@@ -810,6 +802,7 @@ export function simulateEconomyTick(
       tradeNet: ResourceBundle;
       colonyCount: number;
       totalPop: number;
+      worlds: Planet[];
     }
   >();
 
@@ -819,11 +812,13 @@ export function simulateEconomyTick(
     const tradeNet = emptyBundle();
     let colonyCount = 0;
     let totalPop = 0;
+    const worlds: Planet[] = [];
 
     for (const node of colonies) {
       if (node.empireId !== emp.id) continue;
       if (!node.isOrbitalHarvester) {
         colonyCount++;
+        worlds.push(node.planet);
         totalPop += node.planet.populationBillions;
       }
       const eco = node.planet.economy;
@@ -839,7 +834,7 @@ export function simulateEconomyTick(
       prod.energy = round2(prod.energy + dysonEnergy);
     }
 
-    empGross.set(emp.id, { prod, planetCons, tradeNet, colonyCount, totalPop });
+    empGross.set(emp.id, { prod, planetCons, tradeNet, colonyCount, totalPop, worlds });
   }
 
   // Compute real Vassal Tribute & Overlord Subsidies (positive = cost paid, negative = tribute received)
@@ -893,7 +888,8 @@ export function simulateEconomyTick(
   // Second pass: combine planetary consumption + real national upkeep & compute tight realistic budgets!
   for (const emp of empires) {
     const gross = empGross.get(emp.id)!;
-    const { prod, planetCons, tradeNet, colonyCount, totalPop } = gross;
+    const { prod, planetCons, tradeNet, colonyCount, totalPop, worlds } = gross;
+    emp.population = summarizePopulation(emp, worlds);
     const ownedSystems = ownedSystemsByEmp.get(emp.id) ?? [];
     const empFleets = fleetsByEmp.get(emp.id) ?? [];
 
@@ -1098,7 +1094,7 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
   const adj = buildHyperlaneAdjacency(clonedSystems, galaxy.hyperlanes);
 
   // First evaluate trade & base production, then reconcile physical fleets & re-apply exact upkeep
-  const pass1 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false, clonedFleets);
+  const pass1 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, clonedFleets);
   const reconciledFleets = reconcileGalaxyMilitaryFleets({
     empires: clonedEmpires,
     systems: clonedSystems,
@@ -1107,7 +1103,7 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
     existingFleets: clonedFleets,
     battleSystemIds: [],
   });
-  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false, reconciledFleets);
+  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, reconciledFleets);
 
   return {
     ...galaxy,

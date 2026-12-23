@@ -28,6 +28,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Rulers & Dynasties (`src/sim/leaders.ts`)**: every nation has a line of named rulers with traits that affect war, unrest, and research. They are elected, inherit, die, or are overthrown, and disputed successions can split a nation.
   - **War & Peace (`src/sim/warfare.ts`)**: wars have goals, allies, exhaustion, recorded peace terms, and truces.
   - **Species & Culture (`src/sim/culture.ts`)**: peoples migrate, mix, and diverge into new species; faiths and creeds spread between worlds and unite or divide nations.
+  - **Population (`src/sim/population.ts`)**: every world has children, workers, and elders who are born, study, work, move, and die. Workers staff farms, mines, factories, labs, and the fleet, so a shortage of them cuts output. Recruits lost in war are missed for a generation, educated nations research faster and crew better ships, and hardship causes unrest and emigration.
   - **Technologies & Crises (`src/sim/technology.ts`, `src/sim/crises.ts`)**: 16 technologies with real effects, plus plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
   - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
@@ -105,6 +106,7 @@ src/
 │   ├── leaders.ts        # Rulers, traits, successions & coups
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, new species, faiths & unrest
+│   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
 │   ├── technology.ts     # Technologies, prerequisites & effects
 │   ├── crises.ts         # Plagues, machine revolts & swarms
 │   ├── context.ts        # State shared by the history systems within one step
@@ -125,6 +127,7 @@ src/
 │   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
 │   ├── NationsDrawer.tsx # Filterable nations dossier, itemized upkeep & bilateral relations
 │   ├── NationLife.tsx    # Ruler, peoples, creed, wars & technologies of one nation
+│   ├── PopulationPanel.tsx# Ages, work, living conditions & population history
 │   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping
 │   └── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
 ├── export/

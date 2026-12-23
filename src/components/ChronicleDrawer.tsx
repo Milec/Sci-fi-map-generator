@@ -23,6 +23,7 @@ const CATEGORY_STYLE: Record<HistoryCategory, { bg: string; fg: string; label: s
   schism: { bg: 'rgba(236, 72, 153, 0.22)', fg: '#f9a8d4', label: 'Schism' },
   dynasty: { bg: 'rgba(251, 146, 60, 0.2)', fg: '#fdba74', label: 'Rulers' },
   culture: { bg: 'rgba(168, 85, 247, 0.2)', fg: '#d8b4fe', label: 'Culture' },
+  population: { bg: 'rgba(52, 211, 153, 0.18)', fg: '#6ee7b7', label: 'Population' },
   technology: { bg: 'rgba(34, 211, 238, 0.18)', fg: '#67e8f9', label: 'Technology' },
   crisis: { bg: 'rgba(225, 29, 72, 0.32)', fg: '#fecdd3', label: 'Crisis' },
 };
@@ -38,6 +39,7 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'catastrophe',
   'dynasty',
   'culture',
+  'population',
   'technology',
   'crisis',
 ];
@@ -166,6 +168,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
             {w.outcome}
             <span className="war-years">
               {w.battles} {w.battles === 1 ? 'battle' : 'battles'}
+              {(w.deathsBillions ?? 0) >= 1 ? ` · ${Math.round(w.deathsBillions!)} billion dead` : ''}
               {w.truceUntil && w.truceUntil > displayYear ? ` · truce to ${w.truceUntil}` : ''}
             </span>
           </span>

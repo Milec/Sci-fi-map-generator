@@ -3,6 +3,7 @@ import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
 import { generateNationEmblem } from '../render/emblem';
 import { deathToll, plural } from './narrative';
+import { killPeople } from './population';
 import { generateSyllableName } from './prng';
 import { hasTech, techEffects } from './technology';
 import { endWar, isOpen } from './warfare';
@@ -80,8 +81,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
       const emp = ctx.empireById.get(p.colonyEmpireId);
       if (!emp || emp.crisisId) continue;
       const toll = rng.range(0.25, 0.55) * (1 - techEffects(emp).medicine);
-      const dead = p.populationBillions * toll;
-      p.populationBillions = Math.max(0.05, Number((p.populationBillions - dead).toFixed(2)));
+      const dead = killPeople(p, p.populationBillions * toll, 'hardship');
       c.deathsBillions += dead;
       addUnrest(emp, 0.8);
     }
@@ -221,9 +221,8 @@ function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, em
     if (p.colonyEmpireId === emp.id) continue;
     if (p.colonyEmpireId) lost.add(p.colonyEmpireId);
     if (!p.colonyEmpireId && p.populationBillions <= 0) continue;
-    const dead = p.populationBillions * (c.kind === 'Swarm' ? 0.8 : 0.45);
+    const dead = killPeople(p, p.populationBillions * (c.kind === 'Swarm' ? 0.8 : 0.45), 'war');
     c.deathsBillions = Number((c.deathsBillions + dead).toFixed(1));
-    p.populationBillions = Number(Math.max(0.05, p.populationBillions - dead).toFixed(2));
     p.colonyEmpireId = emp.id;
     p.biosphere = 'Spacefaring';
     p.techAge = 'FTL';
@@ -316,7 +315,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
     for (const id of [...held]) {
       const s = ctx.systemById.get(id)!;
       for (const p of s.planets) if (p.colonyEmpireId === emp.id) {
-        p.colonyEmpireId = null; p.populationBillions = 0; p.biosphere = 'Complex'; p.techAge = 'None'; p.demographics = undefined; p.settledYear = undefined; p.faithId = null;
+        p.colonyEmpireId = null; p.populationBillions = 0; p.biosphere = 'Complex'; p.techAge = 'None'; p.demographics = undefined; p.society = undefined; p.settledYear = undefined; p.faithId = null;
       }
       s.stations = s.stations.filter((st) => st.empireId !== emp.id);
       s.empireId = null;
