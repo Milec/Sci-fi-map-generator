@@ -1,27 +1,27 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   BookOpen,
   Compass,
-  Download,
   FastForward,
-  FileCode2,
   Flag,
-  Image as ImageIcon,
+  FolderOpen,
   Info,
   Maximize2,
   Orbit,
   Pause,
   Play,
+  Redo2,
   RefreshCw,
   RotateCcw,
   Sliders,
   Sparkles,
-  Upload,
+  Undo2,
   X,
 } from 'lucide-react';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
+import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
 import { RightInspector } from './components/RightInspector';
 import { SystemModal } from './components/SystemModal';
@@ -31,15 +31,18 @@ import {
   exportGalaxySVG,
   parseGalaxyJSON,
 } from './export/exporters';
+import { editReducer, startHistory } from './state/editHistory';
+import { saveMap, switchWorkingCopy } from './state/mapStore';
+import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
 import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
+import { runGravitySimulation } from './sim/gravity';
 import { advanceHistory } from './sim/history';
 import { computePrimarySystemOwner } from './sim/ownership';
 import { generateRandomSeed } from './sim/prng';
 import {
-  DEFAULT_GALAXY_CONFIG,
   DEFAULT_LAYERS,
   MAP_MODE_LAYERS,
   type EditorTool,
@@ -51,9 +54,27 @@ import {
   type SelectionTarget,
 } from './types/galaxy';
 
-export function App() {
-  const [config, setConfig] = useState<GalaxyConfig>(DEFAULT_GALAXY_CONFIG);
-  const [galaxy, setGalaxy] = useState<GalaxyData>(() => generateGalaxy(DEFAULT_GALAXY_CONFIG));
+interface AppProps {
+  initialGalaxy: GalaxyData;
+  initialWorkingId: string;
+  initialNotice?: string;
+}
+
+export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
+  const [config, setConfig] = useState<GalaxyConfig>(initialGalaxy.config);
+  const [history, dispatch] = useReducer(editReducer, initialGalaxy, startHistory);
+  const galaxy = history.present;
+  const [workingId, setWorkingId] = useState(initialWorkingId);
+  const saveStatus = useAutosave(galaxy, workingId);
+  const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
+  const [showMaps, setShowMaps] = useState(false);
+
+  /** Applies a change as one undo step; repeated edits with the same key merge into it */
+  const edit = useCallback(
+    (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) =>
+      dispatch({ type: 'edit', label, update, key, at: Date.now() }),
+    []
+  );
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
   const [mapMode, setMapMode] = useState<MapMode | 'custom'>('political');
   const [selection, setSelection] = useState<SelectionTarget>(null);
@@ -63,7 +84,10 @@ export function App() {
   const [openCoreId, setOpenCoreId] = useState<string | null>(null);
 
   // Timeline playback & live continue-simulation state
-  const [displayYear, setDisplayYear] = useState<number>(galaxy.currentYear);
+  /** Year being replayed, or null to follow the present */
+  const [replayYear, setReplayYear] = useState<number | null>(null);
+  const displayYear = replayYear === null ? galaxy.currentYear : Math.min(replayYear, galaxy.currentYear);
+  const setDisplayYear = (year: number) => setReplayYear(year >= galaxy.currentYear ? null : year);
   const [isPlayingHistory, setIsPlayingHistory] = useState(false);
   const [isLiveSimulating, setIsLiveSimulating] = useState(false);
   const [showChronicle, setShowChronicle] = useState(false);
@@ -72,16 +96,23 @@ export function App() {
   // Gravity formation replay state
   const [formationFrameIndex, setFormationFrameIndex] = useState<number | null>(null);
 
-  // Mobile sheet state ('map' | 'controls' | 'inspector' | 'export')
-  const [mobileSheet, setMobileSheet] = useState<'map' | 'controls' | 'inspector' | 'export'>('map');
+  // Mobile sheet state
+  const [mobileSheet, setMobileSheet] = useState<'map' | 'controls' | 'inspector'>('map');
 
   const canvasRef = useRef<GalaxyCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleGenerate = (nextConfig: GalaxyConfig) => {
-    const nextGalaxy = generateGalaxy(nextConfig);
-    setGalaxy(nextGalaxy);
-    setDisplayYear(nextGalaxy.currentYear);
+  /** Puts another galaxy on the map. Hand-edited work is kept as a separate working copy first */
+  const openGalaxy = (label: string, nextGalaxy: GalaxyData) => {
+    if (galaxy.edited) {
+      saveMap(workingId, 'auto', galaxy.name, galaxy).catch(() =>
+        setNotice('Your previous map could not be stored in this browser. Undo brings it back until you close this tab.')
+      );
+      setWorkingId(switchWorkingCopy());
+    }
+    dispatch({ type: 'replace', label, galaxy: nextGalaxy });
+    setConfig(nextGalaxy.config);
+    setReplayYear(null);
     setIsPlayingHistory(false);
     setIsLiveSimulating(false);
     setFormationFrameIndex(null);
@@ -91,43 +122,62 @@ export function App() {
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
+  const handleGenerate = (nextConfig: GalaxyConfig) => openGalaxy('New galaxy', generateGalaxy(nextConfig));
+
+  const timeTravel = (type: 'undo' | 'redo') => {
+    const target = type === 'undo' ? history.past[history.past.length - 1]?.galaxy : history.future[0]?.galaxy;
+    if (!target) return;
+    setIsLiveSimulating(false);
+    setIsPlayingHistory(false);
+    setFormationFrameIndex(null);
+    dispatch({ type });
+    if (target.config !== galaxy.config) setConfig(target.config);
+  };
+  const timeTravelRef = useRef(timeTravel);
+  timeTravelRef.current = timeTravel;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      // Text fields keep their own undo
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      e.preventDefault();
+      timeTravelRef.current(key === 'y' || e.shiftKey ? 'redo' : 'undo');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const handleContinueSimulation = (years: number) => {
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
-    setGalaxy((prev) => {
-      const next = advanceHistory(prev, years);
-      setDisplayYear(next.currentYear);
-      return next;
-    });
+    setReplayYear(null);
+    edit(`Simulate ${years} years`, (prev) => advanceHistory(prev, years));
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
   useEffect(() => {
     if (!isLiveSimulating) return;
-    const timer = window.setInterval(() => {
-      setGalaxy((prev) => {
-        const next = advanceHistory(prev, 25);
-        setDisplayYear(next.currentYear);
-        return next;
-      });
-    }, 600);
+    setReplayYear(null);
+    const run = `live-${Date.now()}`;
+    const timer = window.setInterval(() => edit('Live simulation', (prev) => advanceHistory(prev, 25), run), 600);
     return () => window.clearInterval(timer);
-  }, [isLiveSimulating]);
+  }, [isLiveSimulating, edit]);
 
   // History timeline playback loop
   useEffect(() => {
     if (!isPlayingHistory) return;
     const timer = window.setInterval(() => {
-      setDisplayYear((prev) => {
-        if (prev >= galaxy.currentYear) {
-          setIsPlayingHistory(false);
-          return galaxy.currentYear;
-        }
-        return Math.min(galaxy.currentYear, prev + 25);
-      });
+      setReplayYear((prev) => (prev === null || prev + 25 >= galaxy.currentYear ? null : prev + 25));
     }, 180);
     return () => window.clearInterval(timer);
   }, [isPlayingHistory, galaxy.currentYear]);
+
+  useEffect(() => {
+    if (replayYear === null) setIsPlayingHistory(false);
+  }, [replayYear]);
 
   // Gravity formation animation loop
   useEffect(() => {
@@ -261,8 +311,8 @@ export function App() {
 
   // === EDITING MUTATIONS (reactively re-wire economy & hyperlane trade routes!) ===
   const handlePaintSystem = (systemId: string, empireId: string | null) => {
-    setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) =>
+    setReplayYear(null);
+    edit('Paint territory', (prev) =>
       recomputeLiveEconomy({
         ...prev,
         systems: prev.systems.map((s) =>
@@ -290,7 +340,7 @@ export function App() {
             : s
         ),
       })
-    );
+    , 'paint');
   };
 
   const handleChangePlanetEmpire = (
@@ -298,8 +348,8 @@ export function App() {
     planetId: string,
     empireId: string | null
   ) => {
-    setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) =>
+    setReplayYear(null);
+    edit('Change world owner', (prev) =>
       recomputeLiveEconomy({
         ...prev,
         systems: prev.systems.map((s) => {
@@ -328,8 +378,8 @@ export function App() {
     stationId: string,
     empireId: string | null
   ) => {
-    setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) =>
+    setReplayYear(null);
+    edit('Change station owner', (prev) =>
       recomputeLiveEconomy({
         ...prev,
         systems: prev.systems.map((s) => {
@@ -346,8 +396,8 @@ export function App() {
   };
 
   const handleAddStation = (systemId: string, empireId: string | null) => {
-    setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) =>
+    setReplayYear(null);
+    edit('Add station', (prev) =>
       recomputeLiveEconomy({
         ...prev,
         systems: prev.systems.map((s) => {
@@ -377,8 +427,8 @@ export function App() {
     stationType: 'MiningHub' | 'EnergyHarvester',
     empireId: string | null
   ) => {
-    setDisplayYear(galaxy.currentYear);
-    setGalaxy((prev) =>
+    setReplayYear(null);
+    edit('Build harvester', (prev) =>
       recomputeLiveEconomy({
         ...prev,
         systems: prev.systems.map((s) => {
@@ -404,7 +454,7 @@ export function App() {
   };
 
   const handleRerollEmpireEmblem = (empireId: string) => {
-    setGalaxy((prev) => ({
+    edit('New emblem', (prev) => ({
       ...prev,
       empires: prev.empires.map((e) => {
         if (e.id !== empireId) return e;
@@ -416,7 +466,7 @@ export function App() {
   };
 
   const handleToggleHyperlane = (fromId: string, toId: string) => {
-    setGalaxy((prev) => {
+    edit('Edit hyperlane', (prev) => {
       const exists = prev.hyperlanes.find(
         (l) => (l.from === fromId && l.to === toId) || (l.from === toId && l.to === fromId)
       );
@@ -478,7 +528,7 @@ export function App() {
       ...baseEmp,
       emblem: generateNationEmblem(baseEmp, galaxy.species[0] ?? null, 0),
     };
-    setGalaxy((prev) => ({
+    edit('New nation', (prev) => ({
       ...prev,
       empires: [...prev.empires, newEmp],
     }));
@@ -488,7 +538,7 @@ export function App() {
   };
 
   const handleRenameEntity = (target: NonNullable<SelectionTarget>, newName: string) => {
-    setGalaxy((prev) => {
+    edit('Rename', (prev) => {
       if (target.type === 'quadrant') {
         return {
           ...prev,
@@ -554,19 +604,19 @@ export function App() {
         };
       }
       return prev;
-    });
+    }, `name-${target.id}`);
   };
 
   const handleRenameGalaxy = (newName: string) => {
-    setGalaxy((prev) => ({
+    edit('Rename galaxy', (prev) => ({
       ...prev,
       name: newName,
       cores: (prev.cores ?? []).map((c) => (c.isPrimary ? { ...c, galaxyName: newName } : c)),
-    }));
+    }), 'name-galaxy');
   };
 
   const handleRenameCoreGalaxy = (coreId: string, newGalaxyName: string) => {
-    setGalaxy((prev) => {
+    edit('Rename galaxy', (prev) => {
       const targetCore = (prev.cores ?? []).find((c) => c.id === coreId);
       return {
         ...prev,
@@ -575,11 +625,11 @@ export function App() {
           c.id === coreId ? { ...c, galaxyName: newGalaxyName } : c
         ),
       };
-    });
+    }, `name-${coreId}`);
   };
 
   const handleUpdateLore = (target: NonNullable<SelectionTarget>, lore: string) => {
-    setGalaxy((prev) => {
+    edit('Edit notes', (prev) => {
       if (target.type === 'quadrant') {
         return {
           ...prev,
@@ -631,11 +681,11 @@ export function App() {
         };
       }
       return prev;
-    });
+    }, `lore-${target.id}`);
   };
 
   const handleChangeEmpireColor = (empireId: string, color: string) => {
-    setGalaxy((prev) => ({
+    edit('Change color', (prev) => ({
       ...prev,
       empires: prev.empires.map((e) => {
         if (e.id !== empireId) return e;
@@ -646,29 +696,29 @@ export function App() {
           emblem: generateNationEmblem(updated, sp, e.emblem?.variantSeed ?? 0),
         };
       }),
-    }));
+    }), `color-${empireId}`);
   };
 
   const handleRenamePlanet = (systemId: string, planetId: string, name: string) => {
-    setGalaxy((prev) => ({
+    edit('Rename world', (prev) => ({
       ...prev,
       systems: prev.systems.map((s) =>
         s.id !== systemId
           ? s
           : { ...s, planets: s.planets.map((p) => (p.id === planetId ? { ...p, name } : p)) }
       ),
-    }));
+    }), `name-${planetId}`);
   };
 
   const handleUpdatePlanetNotes = (systemId: string, planetId: string, notes: string) => {
-    setGalaxy((prev) => ({
+    edit('Edit notes', (prev) => ({
       ...prev,
       systems: prev.systems.map((s) =>
         s.id !== systemId
           ? s
           : { ...s, planets: s.planets.map((p) => (p.id === planetId ? { ...p, notes } : p)) }
       ),
-    }));
+    }), `notes-${planetId}`);
   };
 
   const handleJumpToEvent = (ev: Pick<HistoryEvent, 'year' | 'systemId' | 'empireId'>) => {
@@ -688,13 +738,9 @@ export function App() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const loaded = parseGalaxyJSON(String(reader.result));
-        setGalaxy(loaded);
-        setConfig(loaded.config);
-        setDisplayYear(loaded.currentYear);
-        setSelection(null);
-        setOpenSystemId(null);
-        setOpenCoreId(null);
+        // A file may hold changes that its seed cannot recreate, so treat it as edited work
+        openGalaxy('Open file', { ...parseGalaxyJSON(String(reader.result)), edited: true });
+        setShowMaps(false);
       } catch (err) {
         alert(`Could not load galaxy JSON: ${(err as Error).message}`);
       }
@@ -715,6 +761,24 @@ export function App() {
 
         <div className="top-group">
           <button
+            className="btn btn-icon"
+            disabled={history.past.length === 0}
+            aria-label="Undo"
+            title={history.past.length ? `Undo: ${history.past[history.past.length - 1].label} (Ctrl+Z)` : 'Nothing to undo'}
+            onClick={() => timeTravel('undo')}
+          >
+            <Undo2 size={14} />
+          </button>
+          <button
+            className="btn btn-icon"
+            disabled={history.future.length === 0}
+            aria-label="Redo"
+            title={history.future.length ? `Redo: ${history.future[0].label} (Ctrl+Shift+Z)` : 'Nothing to redo'}
+            onClick={() => timeTravel('redo')}
+          >
+            <Redo2 size={14} />
+          </button>
+          <button
             className="btn btn-primary"
             onClick={() => {
               const next = { ...config, seed: generateRandomSeed() };
@@ -727,7 +791,6 @@ export function App() {
 
           <button
             className={`btn ${formationFrameIndex !== null ? 'btn-active' : ''}`}
-            disabled={galaxy.formationFrames.length === 0}
             title="Watch the gravity vector simulation coalesce the galaxy"
             onClick={() => {
               if (formationFrameIndex !== null) {
@@ -736,6 +799,11 @@ export function App() {
                 setIsPlayingHistory(false);
                 setMobileSheet('map');
                 setShowChronicle(false);
+                // Stored maps leave the replay out, since the settings recreate it exactly
+                if (galaxy.formationFrames.length === 0) {
+                  const { formationFrames } = runGravitySimulation(galaxy.config);
+                  dispatch({ type: 'patch', update: (g) => ({ ...g, formationFrames }) });
+                }
                 setFormationFrameIndex(0);
               }
             }}
@@ -780,41 +848,11 @@ export function App() {
           </button>
 
           <button
-            className="btn"
-            title="Export PNG Snapshot"
-            onClick={() => {
-              const url = canvasRef.current?.exportPNG();
-              if (url) {
-                const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-                downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
-              }
-            }}
+            className={`btn ${showMaps ? 'btn-active' : ''}`}
+            title="Save, open, share, and export maps"
+            onClick={() => setShowMaps(true)}
           >
-            <ImageIcon size={13} /> PNG
-          </button>
-
-          <button
-            className="btn"
-            title="Export Layered Vector SVG"
-            onClick={() => exportGalaxySVG(galaxy, layers, displayYear)}
-          >
-            <FileCode2 size={13} /> SVG
-          </button>
-
-          <button
-            className="btn"
-            title="Save Galaxy JSON"
-            onClick={() => exportGalaxyJSON(galaxy)}
-          >
-            <Download size={13} /> JSON
-          </button>
-
-          <button
-            className="btn"
-            title="Load Galaxy JSON"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={13} /> Load
+            <FolderOpen size={13} /> Maps
           </button>
         </div>
         <input
@@ -1078,63 +1116,6 @@ export function App() {
           />
         </div>
 
-        {/* Mobile Export / Import Sheet */}
-        {mobileSheet === 'export' && (
-          <div className="mobile-export-sheet">
-            <div className="mobile-sheet-bar">
-              <strong>Export & Save Galaxy</strong>
-              <button
-                className="btn btn-sm btn-icon"
-                onClick={() => setMobileSheet('map')}
-                aria-label="Close Export"
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div className="mobile-export-grid">
-              <button
-                className="btn"
-                onClick={() => {
-                  const url = canvasRef.current?.exportPNG();
-                  if (url) {
-                    const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-                    downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
-                  }
-                  setMobileSheet('map');
-                }}
-              >
-                <ImageIcon size={15} /> Export PNG Image
-              </button>
-              <button
-                className="btn"
-                onClick={() => {
-                  exportGalaxySVG(galaxy, layers, displayYear);
-                  setMobileSheet('map');
-                }}
-              >
-                <FileCode2 size={15} /> Export Vector SVG
-              </button>
-              <button
-                className="btn"
-                onClick={() => {
-                  exportGalaxyJSON(galaxy);
-                  setMobileSheet('map');
-                }}
-              >
-                <Download size={15} /> Save Galaxy JSON
-              </button>
-              <button
-                className="btn"
-                onClick={() => {
-                  fileInputRef.current?.click();
-                  setMobileSheet('map');
-                }}
-              >
-                <Upload size={15} /> Load Galaxy JSON
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Mobile Bottom Navigation Dock */}
@@ -1198,17 +1179,43 @@ export function App() {
           <span>Chronicle</span>
         </button>
         <button
-          className={`mobile-nav-btn ${mobileSheet === 'export' ? 'active' : ''}`}
-          onClick={() => {
-            setShowChronicle(false);
-            setShowNations(false);
-            setMobileSheet((prev) => (prev === 'export' ? 'map' : 'export'));
-          }}
+          className={`mobile-nav-btn ${showMaps ? 'active' : ''}`}
+          onClick={() => setShowMaps(true)}
         >
-          <Download size={16} />
-          <span>Export</span>
+          <FolderOpen size={16} />
+          <span>Maps</span>
         </button>
       </nav>
+
+      {notice && (
+        <div className="app-notice" role="status">
+          <span>{notice}</span>
+          <button className="btn btn-sm btn-icon" aria-label="Dismiss" onClick={() => setNotice(null)}>
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {showMaps && (
+        <MapsDialog
+          galaxy={galaxy}
+          saveStatus={saveStatus}
+          workingId={workingId}
+          onOpen={(g, label) => {
+            openGalaxy(label, g);
+            setShowMaps(false);
+          }}
+          onOpenFile={() => fileInputRef.current?.click()}
+          onExportPNG={() => {
+            const url = canvasRef.current?.exportPNG();
+            const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            if (url) downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
+          }}
+          onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear)}
+          onExportJSON={() => exportGalaxyJSON(galaxy)}
+          onClose={() => setShowMaps(false)}
+        />
+      )}
 
       {/* System Orbital Drill-Down Modal */}
       {openSystemId && (
@@ -1245,5 +1252,3 @@ export function App() {
     </div>
   );
 }
-
-export default App;

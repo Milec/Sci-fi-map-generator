@@ -992,6 +992,8 @@ export interface GalaxyData {
   wars?: WarRecord[];
   faiths?: Faith[];
   crises?: GalacticCrisis[];
+  /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
+  edited?: boolean;
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];

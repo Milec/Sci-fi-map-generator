@@ -1171,7 +1171,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         const clamped = Math.max(0, Math.min(galaxy.formationFrames.length - 1, formationFrameIndex));
         const frame = galaxy.formationFrames[clamped];
         const prevFrame = galaxy.formationFrames[Math.max(0, clamped - 1)];
-        const stride = frame.positions.length === galaxy.systems.length * 3 ? 3 : 2;
+        // Stars may have been added or removed since the replay was recorded, so it only counts its own
+        const stride = 3;
 
         // Proto-galactic dust clouds coalescing under gravity in 3D
         const sprites = dustSpritesRef.current;
