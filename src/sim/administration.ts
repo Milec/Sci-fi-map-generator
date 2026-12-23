@@ -1,4 +1,4 @@
-import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, Planet, StarSystem, WorkSector } from '../types/galaxy';
+import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
 import { currentRuler } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
@@ -35,22 +35,37 @@ interface Office {
   /** One is chosen for each holder, such as "Duke" or "Duchess" */
   titles: string[];
   duty: string;
+  succession: SuccessionLaw;
 }
 
 interface DivisionTier extends Office {
   basis: Basis;
 }
 
-type Tenure = 'inherited' | 'elected' | 'appointed' | 'none';
+/** How the next holder of an office is found when the last one is gone. */
+export type SuccessionLaw =
+  | 'Inheritance' | 'Family choice' | 'Election' | 'Appointment' | 'Examination' | 'Ordination'
+  | 'Purchase' | 'Seniority' | 'Seizure' | 'Acclamation' | 'Replacement';
+
+export const SUCCESSIONS: Record<SuccessionLaw, { term: number; how: string; family?: boolean }> = {
+  Inheritance: { term: 34, family: true, how: 'Passes to the eldest child' },
+  'Family choice': { term: 26, family: true, how: 'The family chooses one of its own' },
+  Election: { term: 8, how: 'Elected by the people of the territory' },
+  Appointment: { term: 10, how: 'Appointed from above, and removed the same way' },
+  Examination: { term: 12, how: 'Goes to whoever has the best results' },
+  Ordination: { term: 30, how: 'Ordained for life' },
+  Purchase: { term: 9, how: 'Sold to the highest bidder' },
+  Seniority: { term: 6, how: 'Goes to the next in rank' },
+  Seizure: { term: 8, how: 'Belongs to whoever can take it' },
+  Acclamation: { term: 5, how: 'Chosen by the voice of the community' },
+  Replacement: { term: 400, how: 'Replaced by a copy when it fails' },
+};
 
 export interface AdministrationStyle {
   /** How the land is divided */
   land: string;
   /** How offices are filled */
   offices: string;
-  tenure: Tenure;
-  /** Typical years in office */
-  term: number;
   /** From the largest divisions to the smallest */
   tiers: DivisionTier[];
   system: Office;
@@ -62,11 +77,11 @@ export interface AdministrationStyle {
 const region = (r: 'superSectorId' | 'sectorId' | 'subSectorId'): Basis => ({ by: 'region', region: r });
 const seats = (seat: SeatKind, size: number): Basis => ({ by: 'seats', seat, size });
 const equal = (weight: 'people' | 'systems', size: number): Basis => ({ by: 'equal', weight, size });
-const tier = (unit: string, units: string, titles: string | string[], basis: Basis, duty: string): DivisionTier => ({
-  unit, units, titles: ([] as string[]).concat(titles), basis, duty,
+const tier = (unit: string, units: string, titles: string | string[], basis: Basis, duty: string, succession: SuccessionLaw): DivisionTier => ({
+  unit, units, titles: ([] as string[]).concat(titles), basis, duty, succession,
 });
-const office = (unit: string, units: string, titles: string | string[], duty: string): Office => ({
-  unit, units, titles: ([] as string[]).concat(titles), duty,
+const office = (unit: string, units: string, titles: string | string[], duty: string, succession: SuccessionLaw): Office => ({
+  unit, units, titles: ([] as string[]).concat(titles), duty, succession,
 });
 
 export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
@@ -74,107 +89,98 @@ export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
   'Constitutional Republic': {
     land: 'Member states follow the old sector lines. Inside each one, districts are redrawn so that every representative speaks for a similar number of people.',
     offices: 'Every office is elected.',
-    tenure: 'elected', term: 8,
     tiers: [
-      tier('State', 'States', 'State Governor', region('sectorId'), 'Heads a member state with its own laws and courts'),
-      tier('District', 'Districts', 'Representative', equal('people', 5), 'Speaks for the district in the national assembly'),
+      tier('State', 'States', 'State Governor', region('sectorId'), 'Heads a member state with its own laws and courts', 'Election'),
+      tier('District', 'Districts', 'Representative', equal('people', 5), 'Speaks for the district in the national assembly', 'Election'),
     ],
-    system: office('Constituency', 'Constituencies', 'Commissioner', 'Runs shared services in one star system'),
-    world: office('Municipality', 'Municipalities', 'Planetary Mayor', 'Governs one world'),
+    system: office('Constituency', 'Constituencies', 'Commissioner', 'Runs shared services in one star system', 'Appointment'),
+    world: office('Municipality', 'Municipalities', 'Planetary Mayor', 'Governs one world', 'Election'),
   },
   'Workers Union': {
     land: 'Territory belongs to industries before it belongs to places. Each system joins the union of the work most of its people do, wherever it lies, and neighbors form communes inside it.',
     offices: 'Workplaces elect delegates, who can be recalled at any time.',
-    tenure: 'elected', term: 5,
     tiers: [
-      tier('Union', 'Unions', 'General Delegate', { by: 'industry', size: 60 }, 'Plans the work of one industry across the nation'),
-      tier('Commune', 'Communes', 'Commune Secretary', equal('systems', 6), 'Shares out housing, food, and labor among neighboring systems'),
+      tier('Union', 'Unions', 'General Delegate', { by: 'industry', size: 60 }, 'Plans the work of one industry across the nation', 'Election'),
+      tier('Commune', 'Communes', 'Commune Secretary', equal('systems', 6), 'Shares out housing, food, and labor among neighboring systems', 'Election'),
     ],
-    system: office('Council', 'Councils', 'Council Chair', 'Chairs the workers council of one star system'),
-    world: office('Workplace', 'Workplaces', 'Shop Steward', 'Represents the workers of one world'),
+    system: office('Council', 'Councils', 'Council Chair', 'Chairs the workers council of one star system', 'Election'),
+    world: office('Workplace', 'Workplaces', 'Shop Steward', 'Represents the workers of one world', 'Acclamation'),
   },
   'Elite Democracy': {
     land: 'Prefectures form around the best-educated worlds, so that every citizen lives within reach of an academy where the vote can be earned.',
     offices: 'Citizens who have earned the vote elect officials from those who passed the service examinations.',
-    tenure: 'elected', term: 12,
     tiers: [
-      tier('Prefecture', 'Prefectures', 'Prefect', seats('learning', 24), 'Oversees academies, examinations, and civic service'),
-      tier('Precinct', 'Precincts', 'Tribune', equal('people', 6), 'Defends the rights of citizens and hears appeals'),
+      tier('Prefecture', 'Prefectures', 'Prefect', seats('learning', 24), 'Oversees academies, examinations, and civic service', 'Examination'),
+      tier('Precinct', 'Precincts', 'Tribune', equal('people', 6), 'Defends the rights of citizens and hears appeals', 'Election'),
     ],
-    system: office('Magistracy', 'Magistracies', 'Magistrate', 'Judges and administers one star system'),
-    world: office('Ward', 'Wards', 'Proctor', 'Keeps the citizen rolls of one world'),
+    system: office('Magistracy', 'Magistracies', 'Magistrate', 'Judges and administers one star system', 'Examination'),
+    world: office('Ward', 'Wards', 'Proctor', 'Keeps the citizen rolls of one world', 'Appointment'),
   },
 
   // === OLIGARCHIC ===
   'Executive Directorate': {
     land: 'The survey map is law. Directorates and departments follow super sector and sector lines exactly, with no regard for local custom.',
     offices: 'The board appoints directors and moves them on before they grow attached to a place.',
-    tenure: 'appointed', term: 10,
     tiers: [
-      tier('Directorate', 'Directorates', 'Regional Director', region('superSectorId'), 'Carries out the plan of the board across a super sector'),
-      tier('Department', 'Departments', 'Department Head', region('sectorId'), 'Meets the targets set for a sector'),
+      tier('Directorate', 'Directorates', 'Regional Director', region('superSectorId'), 'Carries out the plan of the board across a super sector', 'Appointment'),
+      tier('Department', 'Departments', 'Department Head', region('sectorId'), 'Meets the targets set for a sector', 'Appointment'),
     ],
-    system: office('Bureau', 'Bureaus', 'Administrator', 'Manages one star system'),
-    world: office('Office', 'Offices', 'Superintendent', 'Manages one world'),
+    system: office('Bureau', 'Bureaus', 'Administrator', 'Manages one star system', 'Appointment'),
+    world: office('Office', 'Offices', 'Superintendent', 'Manages one world', 'Examination'),
   },
   'Theocratic Conclave': {
     land: 'Each archdiocese surrounds the world with the most faithful. Dioceses and parishes answer to the nearest holy seat.',
     offices: 'The conclave ordains its clergy for life.',
-    tenure: 'appointed', term: 30,
     tiers: [
-      tier('Archdiocese', 'Archdioceses', 'Archprelate', seats('believers', 26), 'Keeps the doctrine and sits in the conclave'),
-      tier('Diocese', 'Dioceses', 'Prelate', seats('believers', 7), 'Ordains clergy and collects the tithe'),
+      tier('Archdiocese', 'Archdioceses', 'Archprelate', seats('believers', 26), 'Keeps the doctrine and sits in the conclave', 'Ordination'),
+      tier('Diocese', 'Dioceses', 'Prelate', seats('believers', 7), 'Ordains clergy and collects the tithe', 'Ordination'),
     ],
-    system: office('Abbey', 'Abbeys', 'Abbot', 'Leads the order that runs one star system'),
-    world: office('Parish', 'Parishes', 'Rector', 'Tends to and governs one world'),
+    system: office('Abbey', 'Abbeys', 'Abbot', 'Leads the order that runs one star system', 'Acclamation'),
+    world: office('Parish', 'Parishes', 'Rector', 'Tends to and governs one world', 'Ordination'),
   },
   'Plutocratic Council': {
     land: 'The great merchant houses divide the nation between them. Each holds what lies closest to its richest world.',
     offices: 'Houses pass their seats down the family. Everyone below them is hired.',
-    tenure: 'inherited', term: 34,
     tiers: [
-      tier('House', 'Houses', 'Magnate', seats('wealth', 22), 'Heads a merchant house and holds its seat on the council'),
-      tier('Estate', 'Estates', 'Factor', seats('wealth', 6), 'Runs the business of the house in one area'),
+      tier('House', 'Houses', 'Magnate', seats('wealth', 22), 'Heads a merchant house and holds its seat on the council', 'Inheritance'),
+      tier('Estate', 'Estates', 'Factor', seats('wealth', 6), 'Runs the business of the house in one area', 'Appointment'),
     ],
-    system: office('Stewardship', 'Stewardships', 'Steward', 'Collects rents and tolls in one star system'),
-    world: office('Holding', 'Holdings', 'Bailiff', 'Keeps order and accounts on one world'),
+    system: office('Stewardship', 'Stewardships', 'Steward', 'Collects rents and tolls in one star system', 'Appointment'),
+    world: office('Holding', 'Holdings', 'Bailiff', 'Keeps order and accounts on one world', 'Appointment'),
   },
 
   // === DICTATORIAL ===
   'Military Junta': {
     land: 'There are no provinces, only commands. Each district is the space that one fleet base can reach first.',
     offices: 'High command posts officers by rank and rotates them often, so that no one builds a private army.',
-    tenure: 'appointed', term: 6,
     tiers: [
-      tier('Military District', 'Military Districts', 'Marshal', seats('bases', 24), 'Commands every ship and soldier in the district'),
-      tier('Garrison Zone', 'Garrison Zones', 'Colonel', seats('bases', 7), 'Holds a group of systems and its supply lines'),
+      tier('Military District', 'Military Districts', 'Marshal', seats('bases', 24), 'Commands every ship and soldier in the district', 'Seniority'),
+      tier('Garrison Zone', 'Garrison Zones', 'Colonel', seats('bases', 7), 'Holds a group of systems and its supply lines', 'Seniority'),
     ],
-    system: office('Post', 'Posts', 'Commandant', 'Commands the garrison of one star system'),
-    world: office('Barracks', 'Barracks', 'Provost', 'Enforces martial law on one world'),
+    system: office('Post', 'Posts', 'Commandant', 'Commands the garrison of one star system', 'Appointment'),
+    world: office('Barracks', 'Barracks', 'Provost', 'Enforces martial law on one world', 'Appointment'),
     crownLand: 'High command reserve',
   },
   'Vanguard Autocracy': {
     land: 'Rank depends on distance from the capital. Zones form bands around it, and the outer ones are trusted least and watched most.',
     offices: 'The party appoints commissars, and removes them without notice.',
-    tenure: 'appointed', term: 7,
     tiers: [
-      tier('Zone', 'Zones', 'Zone Secretary', { by: 'rings', size: 26 }, 'Speaks for the party across a whole band of the nation'),
-      tier('Commissariat', 'Commissariats', 'Commissar', equal('systems', 7), 'Watches over loyalty, quotas, and the other officials'),
+      tier('Zone', 'Zones', 'Zone Secretary', { by: 'rings', size: 26 }, 'Speaks for the party across a whole band of the nation', 'Appointment'),
+      tier('Commissariat', 'Commissariats', 'Commissar', equal('systems', 7), 'Watches over loyalty, quotas, and the other officials', 'Appointment'),
     ],
-    system: office('Committee', 'Committees', 'Committee Chair', 'Chairs the party committee of one star system'),
-    world: office('Cell', 'Cells', 'Cell Leader', 'Leads the party on one world'),
+    system: office('Committee', 'Committees', 'Committee Chair', 'Chairs the party committee of one star system', 'Seniority'),
+    world: office('Cell', 'Cells', 'Cell Leader', 'Leads the party on one world', 'Appointment'),
     crownLand: 'Direct party rule',
   },
   'Divine Mandate': {
     land: 'Marches run like rays from the holy capital to the frontier, so that every one of them touches both the shrine and the unbelievers.',
     offices: 'The prophet names each exarch in person, and only the prophet can remove one.',
-    tenure: 'appointed', term: 22,
     tiers: [
-      tier('March', 'Marches', 'Exarch', { by: 'wedges', size: 24 }, 'Leads pilgrims in and crusades out along one march'),
-      tier('Inquisition', 'Inquisitions', 'Inquisitor', seats('believers', 7), 'Roots out heresy in a group of systems'),
+      tier('March', 'Marches', 'Exarch', { by: 'wedges', size: 24 }, 'Leads pilgrims in and crusades out along one march', 'Appointment'),
+      tier('Inquisition', 'Inquisitions', 'Inquisitor', seats('believers', 7), 'Roots out heresy in a group of systems', 'Ordination'),
     ],
-    system: office('Shrine', 'Shrines', 'Confessor', 'Hears oaths and gives judgment in one star system'),
-    world: office('Congregation', 'Congregations', 'Deacon', 'Leads the faithful of one world'),
+    system: office('Shrine', 'Shrines', 'Confessor', 'Hears oaths and gives judgment in one star system', 'Ordination'),
+    world: office('Congregation', 'Congregations', 'Deacon', 'Leads the faithful of one world', 'Acclamation'),
     crownLand: 'The Holy See',
   },
 
@@ -182,37 +188,34 @@ export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
   'Absolute Autocracy': {
     land: 'Land is held from the throne in a strict chain. A duke holds a sector, a count a sub-sector, a baron a star system, and a governor a world.',
     offices: 'Titles pass from parent to child. Governors serve at the pleasure of their baron.',
-    tenure: 'inherited', term: 34,
     tiers: [
-      tier('Duchy', 'Duchies', ['Duke', 'Duchess'], region('sectorId'), 'Holds a sector and leads its levies to war'),
-      tier('County', 'Counties', ['Count', 'Countess'], region('subSectorId'), 'Holds a sub-sector and its courts'),
+      tier('Duchy', 'Duchies', ['Duke', 'Duchess'], region('sectorId'), 'Holds a sector and leads its levies to war', 'Inheritance'),
+      tier('County', 'Counties', ['Count', 'Countess'], region('subSectorId'), 'Holds a sub-sector and its courts', 'Inheritance'),
     ],
-    system: office('Barony', 'Baronies', ['Baron', 'Baroness'], 'Holds one star system and its stations'),
-    world: office('Governorate', 'Governorates', 'Governor', 'Manages one world for the baron'),
+    system: office('Barony', 'Baronies', ['Baron', 'Baroness'], 'Holds one star system and its stations', 'Inheritance'),
+    world: office('Governorate', 'Governorates', 'Governor', 'Manages one world for the baron', 'Appointment'),
     crownLand: 'Crown land',
   },
   'Electoral Empire': {
     land: 'Old realms that joined the empire by treaty keep their own borders. Each principality grew around a populous world, and its prince has a vote when the throne falls empty.',
     offices: 'Titles are inherited. The throne is not: the princes elect who takes it.',
-    tenure: 'inherited', term: 34,
     tiers: [
-      tier('Principality', 'Principalities', ['Elector-Prince', 'Elector-Princess'], seats('people', 34), 'Rules a sovereign realm within the empire and votes for the monarch'),
-      tier('Landgraviate', 'Landgraviates', ['Landgrave', 'Landgravine'], seats('people', 8), 'Holds a group of systems for the prince'),
+      tier('Principality', 'Principalities', ['Elector-Prince', 'Elector-Princess'], seats('people', 34), 'Rules a sovereign realm within the empire and votes for the monarch', 'Family choice'),
+      tier('Landgraviate', 'Landgraviates', ['Landgrave', 'Landgravine'], seats('people', 8), 'Holds a group of systems for the prince', 'Inheritance'),
     ],
-    system: office('Burgraviate', 'Burgraviates', ['Burgrave', 'Burgravine'], 'Holds the citadel of one star system'),
-    world: office('Reeveship', 'Reeveships', 'Reeve', 'Manages one world for the burgrave'),
+    system: office('Burgraviate', 'Burgraviates', ['Burgrave', 'Burgravine'], 'Holds the citadel of one star system', 'Inheritance'),
+    world: office('Reeveship', 'Reeveships', 'Reeve', 'Manages one world for the burgrave', 'Appointment'),
     crownLand: 'Imperial demesne',
   },
   'Celestial Sultanate': {
     land: 'Each people is ruled as a satrapy of its own, with its own customs and laws, for as long as the tribute arrives.',
-    offices: 'The court appoints satraps from noble families. Beys inherit.',
-    tenure: 'inherited', term: 26,
+    offices: 'Each satrap is chosen from the ruling family of the people in question. Beys and emirs inherit. Walis buy the right to collect taxes.',
     tiers: [
-      tier('Satrapy', 'Satrapies', 'Satrap', { by: 'species', size: 45 }, 'Rules one people and sends its tribute to the court'),
-      tier('Beylik', 'Beyliks', 'Bey', seats('lanes', 8), 'Guards a junction of the lanes and taxes what passes'),
+      tier('Satrapy', 'Satrapies', 'Satrap', { by: 'species', size: 45 }, 'Rules one people and sends its tribute to the court', 'Family choice'),
+      tier('Beylik', 'Beyliks', 'Bey', seats('lanes', 8), 'Guards a junction of the lanes and taxes what passes', 'Inheritance'),
     ],
-    system: office('Emirate', 'Emirates', ['Emir', 'Emira'], 'Holds one star system'),
-    world: office('Wilayah', 'Wilayahs', 'Wali', 'Governs one world'),
+    system: office('Emirate', 'Emirates', ['Emir', 'Emira'], 'Holds one star system', 'Inheritance'),
+    world: office('Wilayah', 'Wilayahs', 'Wali', 'Governs one world', 'Purchase'),
     crownLand: 'Lands of the court',
   },
 
@@ -220,72 +223,66 @@ export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
   'Trade Consortium': {
     land: 'Territory follows traffic. Every franchise zone surrounds a busy junction of the hyperlanes and covers the stars that ship through it.',
     offices: 'Managers are hired on contract and keep the post while the numbers are good.',
-    tenure: 'appointed', term: 9,
     tiers: [
-      tier('Franchise Zone', 'Franchise Zones', 'Regional President', seats('lanes', 22), 'Answers to the board for the profits of a trade zone'),
-      tier('Market', 'Markets', 'Market Manager', seats('lanes', 6), 'Sets prices and schedules for a group of systems'),
+      tier('Franchise Zone', 'Franchise Zones', 'Regional President', seats('lanes', 22), 'Answers to the board for the profits of a trade zone', 'Appointment'),
+      tier('Market', 'Markets', 'Market Manager', seats('lanes', 6), 'Sets prices and schedules for a group of systems', 'Appointment'),
     ],
-    system: office('Branch', 'Branches', 'Branch Manager', 'Runs the exchange of one star system'),
-    world: office('Franchise', 'Franchises', 'Franchisee', 'Pays for the right to run one world'),
+    system: office('Branch', 'Branches', 'Branch Manager', 'Runs the exchange of one star system', 'Appointment'),
+    world: office('Franchise', 'Franchises', 'Franchisee', 'Pays for the right to run one world', 'Purchase'),
   },
   'Corporate Syndicate': {
     land: 'Holdings are staked out around the richest ore and energy deposits. What lies between them is worth only the fuel to cross it.',
     offices: 'Bosses take their posts and keep them until someone stronger wants them.',
-    tenure: 'appointed', term: 8,
     tiers: [
-      tier('Extraction Holding', 'Extraction Holdings', 'Holding Boss', seats('deposits', 22), 'Controls a cluster of deposits and the private fleet guarding it'),
-      tier('Concession', 'Concessions', 'Overseer', seats('deposits', 6), 'Meets the quota for a group of systems'),
+      tier('Extraction Holding', 'Extraction Holdings', 'Holding Boss', seats('deposits', 22), 'Controls a cluster of deposits and the private fleet guarding it', 'Seizure'),
+      tier('Concession', 'Concessions', 'Overseer', seats('deposits', 6), 'Meets the quota for a group of systems', 'Seizure'),
     ],
-    system: office('Claim', 'Claims', 'Fixer', 'Settles what needs settling in one star system'),
-    world: office('Site', 'Sites', 'Foreman', 'Works one world'),
+    system: office('Claim', 'Claims', 'Fixer', 'Settles what needs settling in one star system', 'Appointment'),
+    world: office('Site', 'Sites', 'Foreman', 'Works one world', 'Appointment'),
   },
   'Venture Technocracy': {
     land: 'Divisions gather around the worlds with the most researchers. Each owns the patents from its territory.',
     offices: 'Leaders are appointed on the strength of their results.',
-    tenure: 'appointed', term: 11,
     tiers: [
-      tier('Division', 'Divisions', 'Division Director', seats('research', 24), 'Funds a field of research and the space that pays for it'),
-      tier('Campus', 'Campuses', 'Principal Investigator', seats('research', 6), 'Leads the laboratories of a group of systems'),
+      tier('Division', 'Divisions', 'Division Director', seats('research', 24), 'Funds a field of research and the space that pays for it', 'Examination'),
+      tier('Campus', 'Campuses', 'Principal Investigator', seats('research', 6), 'Leads the laboratories of a group of systems', 'Examination'),
     ],
-    system: office('Project', 'Projects', 'Project Lead', 'Runs one star system as a project with a budget'),
-    world: office('Site', 'Sites', 'Site Manager', 'Runs one world'),
+    system: office('Project', 'Projects', 'Project Lead', 'Runs one star system as a project with a budget', 'Appointment'),
+    world: office('Site', 'Sites', 'Site Manager', 'Runs one world', 'Appointment'),
   },
 
   // === GESTALT ===
   'Neural Hive Mind': {
     land: 'The hive grows along the lanes like a root. Everything reached through the same lane out of the first nest is one brood.',
     offices: 'No one is appointed. Each node is a part of the same mind, grown where it was needed.',
-    tenure: 'none', term: 400,
     tiers: [
-      tier('Brood', 'Broods', 'Brood Queen', { by: 'branches', size: 34 }, 'Breeds drones for a whole limb of the hive'),
-      tier('Nest', 'Nests', 'Synapse', equal('systems', 7), 'Carries thought between neighboring systems'),
+      tier('Brood', 'Broods', 'Brood Queen', { by: 'branches', size: 34 }, 'Breeds drones for a whole limb of the hive', 'Replacement'),
+      tier('Nest', 'Nests', 'Synapse', equal('systems', 7), 'Carries thought between neighboring systems', 'Replacement'),
     ],
-    system: office('Node', 'Nodes', 'Relay Drone', 'Senses for the hive in one star system'),
-    world: office('Hatchery', 'Hatcheries', 'Tender', 'Tends to the drones of one world'),
+    system: office('Node', 'Nodes', 'Relay Drone', 'Senses for the hive in one star system', 'Replacement'),
+    world: office('Hatchery', 'Hatcheries', 'Tender', 'Tends to the drones of one world', 'Replacement'),
     crownLand: 'The Overmind',
   },
   'Machine Intelligence': {
     land: 'Territory is divided into clusters as close to equal in size as the lanes allow, because equal clusters are the easiest to schedule. They are numbered, not named.',
     offices: 'Each post is a process. If one fails, a copy resumes its work.',
-    tenure: 'none', term: 400,
     tiers: [
-      tier('Cluster', 'Clusters', 'Cluster Scheduler', equal('systems', 32), 'Balances work across about thirty systems'),
-      tier('Array', 'Arrays', 'Array Controller', equal('systems', 8), 'Balances work across a handful of systems'),
+      tier('Cluster', 'Clusters', 'Cluster Scheduler', equal('systems', 32), 'Balances work across about thirty systems', 'Replacement'),
+      tier('Array', 'Arrays', 'Array Controller', equal('systems', 8), 'Balances work across a handful of systems', 'Replacement'),
     ],
-    system: office('Server', 'Servers', 'Subroutine', 'Operates one star system'),
-    world: office('Thread', 'Threads', 'Daemon', 'Operates one world'),
+    system: office('Server', 'Servers', 'Subroutine', 'Operates one star system', 'Replacement'),
+    world: office('Thread', 'Threads', 'Daemon', 'Operates one world', 'Replacement'),
     crownLand: 'The core',
   },
   'Cybernetic Consensus': {
     land: 'Relays form where the most lanes meet, since that is where the most minds can hear each other. Every system joins the relay it hears best.',
     offices: 'Each choir chooses a voice to speak for it. The voice changes when the mood does.',
-    tenure: 'elected', term: 4,
     tiers: [
-      tier('Relay', 'Relays', 'Voice', seats('lanes', 24), 'Speaks for every linked mind in the relay'),
-      tier('Choir', 'Choirs', 'Harmonizer', equal('people', 7), 'Settles disagreements before they are noticed'),
+      tier('Relay', 'Relays', 'Voice', seats('lanes', 24), 'Speaks for every linked mind in the relay', 'Acclamation'),
+      tier('Choir', 'Choirs', 'Harmonizer', equal('people', 7), 'Settles disagreements before they are noticed', 'Acclamation'),
     ],
-    system: office('Link', 'Links', 'Listener', 'Keeps one star system connected'),
-    world: office('Circle', 'Circles', 'Speaker', 'Speaks for one world'),
+    system: office('Link', 'Links', 'Listener', 'Keeps one star system connected', 'Acclamation'),
+    world: office('Circle', 'Circles', 'Speaker', 'Speaks for one world', 'Acclamation'),
   },
 };
 
@@ -302,6 +299,8 @@ export interface Holder {
   name: string;
   /** Why nobody but the ruler holds this office */
   crown?: string;
+  /** Only for the largest divisions, whose holders have the power to act on it */
+  trait?: OfficialTrait;
 }
 
 export interface Division {
@@ -326,8 +325,9 @@ export interface Administration {
   divisions: Division[];
 }
 
-type Galaxy = Pick<GalaxyData, 'systems' | 'hyperlanes' | 'empires' | 'species' | 'fleets' | 'currentYear' | 'offices'> &
-  Pick<GalaxyData, 'superSectors' | 'sectors' | 'subSectors'>;
+/** The parts of the map that history does not move */
+export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices'>;
+type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'>;
 
 interface Land {
   galaxy: Galaxy;
@@ -636,18 +636,36 @@ function divide(land: Land, ids: string[], basis: Basis): Part[] {
 
 // ---- Names ----
 
+function traitWeights(emp: Empire, law: SuccessionLaw): { value: OfficialTrait; weight: number }[] {
+  const has = (e: Empire['ethics'][number]) => emp.ethics.includes(e);
+  return [
+    { value: 'Able', weight: law === 'Examination' ? 4 : law === 'Family choice' || law === 'Seniority' ? 1.8 : 1.2 },
+    { value: 'Loyal', weight: law === 'Appointment' || law === 'Ordination' ? 2.2 : law === 'Seizure' ? 0.3 : 1.3 },
+    { value: 'Ambitious', weight: law === 'Seizure' ? 3 : law === 'Inheritance' || law === 'Family choice' ? 1.8 : 1.2 },
+    { value: 'Corrupt', weight: law === 'Purchase' ? 4 : emp.authority === 'Megacorp' || emp.authority === 'Oligarchic' ? 1.8 : 1 },
+    { value: 'Beloved', weight: law === 'Election' || law === 'Acclamation' ? 2.2 : 0.8 },
+    { value: 'Martial', weight: law === 'Seniority' ? 2.6 : has('Militarist') ? 2 : has('Pacifist') ? 0.3 : 0.9 },
+    { value: 'Cruel', weight: law === 'Seizure' ? 2.2 : has('Authoritarian') ? 1.4 : has('Egalitarian') ? 0.2 : 0.7 },
+    { value: 'Devout', weight: !emp.stateFaithId ? 0 : has('Spiritualist') ? 2 : 0.5 },
+  ];
+}
+
 /** The same office keeps its line of holders whatever else changes on the map. */
-function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, style: AdministrationStyle, titles: string[], level: string, seat: string, id: string): Holder {
+function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, { titles, succession }: Office, level: string, seat: string, id: string): Holder {
   const { galaxy, empire } = land;
   // Not the galaxy's seed: a player copy must show the same people without giving the seed away
   const line = `${empire.rulers?.[0]?.name ?? empire.foundedYear}:${level}:${seat}`;
   const family = new PRNG(`${line}:family`);
-  const offset = family.int(0, style.term - 1);
-  const rng = new PRNG(`${line}:${Math.floor((galaxy.currentYear + offset) / style.term)}`);
+  const { term, family: dynastic } = SUCCESSIONS[succession];
+  const offset = family.int(0, term - 1);
+  // Whoever left early is followed by someone else, though the family may be the same
+  const early = empire.vacated?.[`${level}/${seat}`]?.filter((y) => y <= galaxy.currentYear).length;
+  const rng = new PRNG(`${line}:${Math.floor((galaxy.currentYear + offset) / term)}${early ? `:${early}` : ''}`);
   const title = rng.pick(titles);
-  const surname = generateSyllableName(style.tenure === 'inherited' ? family : rng);
-  const made = style.tenure === 'none' ? '' : `${generateSyllableName(rng)} ${surname}`;
-  return { title, name: galaxy.offices?.[id]?.holder ?? made };
+  const surname = generateSyllableName(dynastic ? family : rng);
+  const made = succession === 'Replacement' ? '' : `${generateSyllableName(rng)} ${surname}`;
+  const trait = succession === 'Replacement' || level === 'system' || level === 'world' ? undefined : rng.pickWeighted(traitWeights(empire, succession));
+  return { title, name: galaxy.offices?.[id]?.holder ?? made, trait };
 }
 
 const linkCache = new WeakMap<GalaxyData['hyperlanes'], Map<string, string[]>>();
@@ -688,6 +706,9 @@ export function galaxyInYear(g: GalaxyData, year: number, snap: HistorySnapshot)
       const rulers = e.rulers?.filter((r) => r.accededYear <= year);
       return {
         ...e,
+        // Nobody wrote down how loyal officials were back then
+        officials: undefined,
+        ties: undefined,
         capitalSystemId: snap.empireCapitals[e.id] ?? e.capitalSystemId,
         rulers: rulers?.map((r) => (r.endedYear !== null && r.endedYear > year ? { ...r, endedYear: null } : r)),
       };
@@ -706,10 +727,13 @@ export function administrationOf(galaxy: Galaxy, empireId: string): Administrati
   return made.get(empireId)!;
 }
 
+/** Only the largest divisions, which is all that history needs to know. */
+export const topDivisions = (galaxy: Galaxy, empireId: string): Division[] => build(galaxy, empireId, true)?.divisions ?? [];
+
 export const styleOf = (empire: Empire): AdministrationStyle =>
   ADMINISTRATIONS[empire.governmentSubType as GovernmentSubType] ?? ADMINISTRATIONS['Constitutional Republic'];
 
-function build(galaxy: Galaxy, empireId: string): Administration | null {
+function build(galaxy: Galaxy, empireId: string, topOnly = false): Administration | null {
   const empire = galaxy.empires.find((e) => e.id === empireId);
   if (!empire || empire.crisisId) return null;
   const held = galaxy.systems.filter((s) => getSystemEmpires(s).includes(empireId));
@@ -729,7 +753,14 @@ function build(galaxy: Galaxy, empireId: string): Administration | null {
 
   const everything = held.map((s) => s.id);
   // An office that would cover the whole nation is the ruler's own, so small nations skip it
-  const tiers = style.tiers.filter((t) => divide(land, everything, t.basis).length > 1);
+  const whole = new Map<DivisionTier, Part[]>();
+  const partsOf = (t: DivisionTier) => {
+    if (!whole.has(t)) whole.set(t, divide(land, everything, t.basis));
+    return whole.get(t)!;
+  };
+  const inUse = (t: DivisionTier) => partsOf(t).length > 1;
+  const top = style.tiers.find(inUse);
+  const tiers = !top ? [] : topOnly ? [top] : style.tiers.filter(inUse);
   const ruler = currentRuler(empire);
   const numbered = empire.governmentSubType === 'Machine Intelligence';
 
@@ -737,7 +768,7 @@ function build(galaxy: Galaxy, empireId: string): Administration | null {
     if (depth >= tiers.length) return [];
     const t = tiers[depth];
     const level = style.tiers.indexOf(t);
-    const parts = divide(land, ids, t.basis);
+    const parts = depth === 0 ? partsOf(t) : divide(land, ids, t.basis);
     const score = t.basis.by === 'seats' ? seatScore(land, t.basis.seat) : peopleOf;
     return parts
       .map((part): Division => {
@@ -745,10 +776,11 @@ function build(galaxy: Galaxy, empireId: string): Administration | null {
           ? byId.get(land.capitalId)!
           : part.ids.map((id) => byId.get(id)!).reduce((a, b) => (score(b) > score(a) ? b : a));
         const id = `${empireId}/${level}/${seat.id}`;
-        const holder = holderOf(land, style, t.titles, String(level), seat.id, id);
+        const holder = holderOf(land, t, String(level), seat.id, id);
         if (depth === 0 && style.crownLand && seat.id === land.capitalId && ruler && !galaxy.offices?.[id]?.holder) {
-          Object.assign(holder, { title: ruler.title, name: ruler.name, crown: style.crownLand });
+          Object.assign(holder, { title: ruler.title, name: ruler.name, crown: style.crownLand, trait: undefined });
         }
+        if (depth > 0) holder.trait = undefined;
         const made =
           t.unit === 'House'
             ? `House ${holder.name.split(' ').pop()}`
@@ -780,6 +812,7 @@ function build(galaxy: Galaxy, empireId: string): Administration | null {
 export interface ChainLink {
   id: string;
   unit: string;
+  succession: SuccessionLaw;
   place: string;
   holder: Holder;
   duty: string;
@@ -793,9 +826,9 @@ export function localOffice(galaxy: Galaxy, empire: Empire, system: StarSystem, 
   const o = world ? style.world : style.system;
   const id = `${empire.id}/${world ? 'world' : 'system'}/${world?.id ?? system.id}`;
   return {
-    id, unit: o.unit, duty: o.duty, seatId: system.id,
+    id, unit: o.unit, succession: o.succession, duty: o.duty, seatId: system.id,
     place: galaxy.offices?.[id]?.name ?? (world ?? system).name,
-    holder: holderOf({ galaxy, empire }, style, o.titles, world ? 'world' : 'system', world?.id ?? system.id, id),
+    holder: holderOf({ galaxy, empire }, o, world ? 'world' : 'system', world?.id ?? system.id, id),
   };
 }
 
@@ -808,7 +841,7 @@ export function chainOfCommand(galaxy: Galaxy, empireId: string, system: StarSys
   while (level.length > 0) {
     const d = level.find((x) => x.systemIds.includes(system.id));
     if (!d) break;
-    chain.push({ id: d.id, unit: d.tier.unit, place: d.name, holder: d.holder, duty: d.tier.duty, seatId: d.seatId });
+    chain.push({ id: d.id, unit: d.tier.unit, succession: d.tier.succession, place: d.name, holder: d.holder, duty: d.tier.duty, seatId: d.seatId });
     level = d.children;
   }
   return [...chain, localOffice(galaxy, admin.empire, system)];

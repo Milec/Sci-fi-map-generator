@@ -510,6 +510,19 @@ export type RulerTrait =
   | 'Strategist'
   | 'Inept';
 
+/** The character of whoever holds one of a nation's largest divisions. */
+export type OfficialTrait = 'Able' | 'Loyal' | 'Ambitious' | 'Corrupt' | 'Beloved' | 'Martial' | 'Cruel' | 'Devout';
+
+export interface OfficialTie {
+  /** The two offices, filed the same way as `Empire.officials` */
+  offices: [string, string];
+  /** Who holds them now. Those who follow often inherit the friendship or the quarrel */
+  names: [string, string];
+  kind: 'Kin' | 'Friend' | 'Rival';
+  since: number;
+  cause: string;
+}
+
 export type RulerExit =
   | 'Died in office'
   | 'Term ended'
@@ -529,6 +542,8 @@ export interface Ruler {
   /** Null while in office */
   endedYear: number | null;
   exit: RulerExit | null;
+  /** What they ran before, when they rose from an office below */
+  formerOffice?: string;
   /** Year the reign ends unless something ends it sooner */
   naturalEnd: number;
   systemsAtStart: number;
@@ -803,6 +818,14 @@ export interface Empire {
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
   population?: NationPopulation;
+  /** Loyalty (0..100) of whoever holds each of the largest divisions, by level and seat of the office */
+  officials?: Record<string, { name: string; loyalty: number }>;
+  /** Friendships, marriages, and feuds among those officials */
+  ties?: OfficialTie[];
+  /** Years in which someone left an office early, so that a different person follows */
+  vacated?: Record<string, number[]>;
+  /** Multiplier on industry and mining, from how honest and able the officials are */
+  governance?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */

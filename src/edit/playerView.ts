@@ -50,5 +50,8 @@ export function playerView(g: GalaxyData): GalaxyData {
     return value;
   };
   const offices = open.offices && Object.fromEntries(Object.entries(open.offices).filter(([k]) => !ids.has(k.split('/')[2])));
-  return clean({ ...open, offices });
+  // Offices are filed as "level/star", which would point at a star that is not on the map
+  const visible = <T,>(r?: Record<string, T>) => r && Object.fromEntries(Object.entries(r).filter(([k]) => !ids.has(k.split('/')[1])));
+  const empires = open.empires.map((e) => ({ ...e, officials: visible(e.officials), vacated: visible(e.vacated), ties: e.ties?.filter((t) => !t.offices.some((k) => ids.has(k.split('/')[1]))) }));
+  return clean({ ...open, offices, empires });
 }

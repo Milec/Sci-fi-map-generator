@@ -14,7 +14,9 @@ import type {
   Hyperlane,
   MajorRoute,
   MilitaryFleet,
+  OfficialTrait,
   Planet,
+  Ruler,
   Species,
   StarSystem,
   TradeFleet,
@@ -35,13 +37,16 @@ import { activeInvasion, stepCrises } from './crises';
 import { dominantSpecies, stepCulture } from './culture';
 import { applyMilestones, simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
+import type { MapShape } from './administration';
+import { applyGovernance, defenceOf, DISLOYAL, landName, likelyRebel, personOf, type Province, rebelLand, rebelLeader, recallOfficials, sentence, stepDefections, stepOfficials } from './officials';
 import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
-import { currentRuler, endReign, rulerHas, stepLeaders } from './leaders';
+import { currentRuler, endReign, enthrone, rulerHas, stepLeaders } from './leaders';
 import {
   battleTitle,
   biomeLabel,
   describeBattle,
   Phrasebook,
+  plural,
   withArticle,
   type BattleFacts,
 } from './narrative';
@@ -212,6 +217,38 @@ function snapshotState(
 
 /** A nation needs a few systems to stand on, so a small galaxy cannot hold as many as a large one. */
 export const nationLimit = (systemCount: number) => Math.max(1, Math.floor(systemCount / 5));
+
+/** How a province left, told through the people who took it. */
+function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Province, allies: Province[], chief: Ruler, size: number): string {
+  const { division: d } = lead;
+  const land = landName(d);
+  const who = sentence(personOf(d));
+  const seat = ctx.systemById.get(d.seatId)!.name;
+  if (!d.holder.name) {
+    return ctx.phrases.pick('severed', [
+      `Signals from ${land} grew faint, then strange, then stopped. ${rebel.name} woke at ${seat} with ${plural(size, 'system')} and a will of its own.`,
+      `${emp.name} reached for ${land} and found something else thinking there. It held ${plural(size, 'system')} and answered to ${rebel.name}.`,
+    ]);
+  }
+  const joined = allies.length === 0 ? '' :
+    ` ${allies.slice(0, 2).map((p) => sentence(personOf(p.division))).join(' and ')} brought ${allies.length === 1 ? landName(allies[0].division) : 'their own territories'} along.`;
+  const grievance: Record<OfficialTrait, string[]> = {
+    Ambitious: ['had wanted a crown for years', 'had been signing decrees as a sovereign for some time'],
+    Corrupt: ['was about to be audited', 'had spent the taxes of a generation and could not repay them'],
+    Beloved: ['asked the people of the territory whom they would follow', 'refused to send one more levy, and was cheered for it'],
+    Martial: ['had the fleet, the shipyards, and no more patience', 'told the garrisons to stop saluting the old flag'],
+    Cruel: ['had already shot everyone who might object', 'arrested the envoys from the capital'],
+    Devout: ['could no longer obey a government of unbelievers', 'preached that obedience had become a sin'],
+    Able: ['had run the territory without help for so long that nobody noticed the change', 'showed that the territory paid for everything and received nothing'],
+    Loyal: ['had stood by the government longer than anyone, and gave up last', 'wrote a long and regretful letter of resignation from the nation'],
+  };
+  const why = ctx.phrases.pick(`grievance-${d.holder.trait}`, grievance[d.holder.trait ?? 'Able']);
+  return ctx.phrases.pick('rebellion', [
+    `${who} ${why}. ${sentence(land)} left ${emp.name} and became ${rebel.name}, ruled from ${seat} by ${chief.title} ${chief.name} (${plural(size, 'system')}).${joined}`,
+    `${sentence(land)} broke with ${emp.name}. ${who} ${why}, then took the title of ${chief.title} and ${plural(size, 'system')} under the flag of ${rebel.name}.${joined}`,
+    `${who} ${why}. When ${emp.name} sent for the keys to ${land}, ${rebel.name} already had its own ambassadors and ${plural(size, 'system')}.${joined}`,
+  ]);
+}
 
 function nationCap(config: GalaxyConfig, systemCount: number): number {
   if (config.nationTarget) return Math.min(Math.round(config.nationTarget), nationLimit(systemCount));
@@ -604,18 +641,21 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   };
 
   /** Provinces of `emp` break away to form a new nation, which then has to fight for its freedom. */
-  const secede: EpochActions['secede'] = (emp, share, claim) => {
+  const secede: EpochActions['secede'] = (emp, share, claim, chosen) => {
     if (goal && livingCount() >= goal.count) return null;
     const owned = empireSystems.get(emp.id)!;
     const seeds = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
     if (seeds.length === 0) return null;
-    const seedId = rng.pick(seeds);
-    const seed = systemById.get(seedId)!;
     const limit = Math.floor(owned.size * share);
-    const rebelSet = new Set<string>([seedId]);
+    // Provinces leave along the lines they were governed by, behind the official who ran them
+    const lead = chosen ?? likelyRebel(ctx, emp)?.lead;
+    const rising = lead ? rebelLand(ctx, emp, lead, limit) : null;
+    const seedId = rising ? lead!.division.seatId : rng.pick(seeds);
+    const seed = systemById.get(seedId)!;
+    const rebelSet = rising?.land ?? new Set<string>([seedId]);
     // A small realm loses a border cluster; one too large to govern loses whole provinces
     const overstretched = owned.size / systems.length > 0.33;
-    const reach = claim === 'Civil War' || overstretched ? Infinity : 1;
+    const reach = rising ? 0 : claim === 'Civil War' || overstretched ? Infinity : 1;
     let ring = [seedId];
     for (let depth = 0; depth < reach && ring.length > 0; depth++) {
       const next: string[] = [];
@@ -696,6 +736,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
       syncSystemMembership(rs);
     }
+    const chief = rising ? enthrone(ctx, rebel, year, null, rebelLeader(lead!)) : null;
     battleSystemIds.push(seedId);
     addUnrest(emp, -10);
     const war = declareWar(ctx, actions, emp, rebel, year, 'Reunification');
@@ -712,7 +753,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       year,
       'schism',
       `The ${rebelName} Secession`,
-      goal && claim === 'Secession'
+      rising
+        ? tellRebellion(ctx, emp, rebel, lead!, rising.allies, chief!, rebelSet.size)
+        : goal && claim === 'Secession'
         ? ctx.phrases.pick('secession', [
             `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${seed.name} as its capital (${rebelSet.size} systems).`,
             `The governor at ${seed.name} stopped forwarding taxes to ${emp.name}, then stopped answering. ${rebelSet.size} systems followed, and called themselves the ${rebelName}.`,
@@ -1322,7 +1365,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (contested) {
             battleSystemIds.push(contested.id);
             const atkStrength = myEff * rng.range(0.82, 1.25);
-            const defStrength = theirEff * rng.range(0.82, 1.25);
+            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id);
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
@@ -1637,11 +1680,15 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     // Past a third of the galaxy, no capital can govern everything it owns, however content its people
     const overstretch = isNation(emp) ? Math.max(0, owned.size / systems.length - 0.33) : 0;
     if (overstretch > 0) addUnrest(emp, overstretch * 25);
+    // It takes someone to lead a rebellion, and one is likelier the less loyal the worst official is
+    const rebel = isNation(emp) ? likelyRebel(ctx, emp) : null;
+    const defiant = rebel && rebel.lead.loyalty! < DISLOYAL ? 0.055 * Math.min(1.6, consolidationSchismFactor + 0.3) : 0;
     if (
-      owned.size >= minSchismSize &&
+      owned.size >= (defiant ? Math.min(12, minSchismSize) : minSchismSize) &&
       empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 5 &&
       rng.chance(
-        0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor +
+        0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor * (rebel?.pressure ?? 1) +
+          defiant * config.aggressionFactor +
           overstretch * 0.6 * Math.max(0.2, 1.4 - consolidation)
       )
     ) {
@@ -1684,6 +1731,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   }
 
   // 4b. DIPLOMATIC VASSALIZATION, INDEPENDENCE WARS & MULTI-NATION FEDERATIONS
+  stepDefections(ctx, actions, year, mustEndure);
   settleWars(ctx, actions, year);
   const liveActive = empires.filter(isNation);
 
@@ -1955,11 +2003,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
+  applyGovernance(ctx);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
   stepRoads(ctx, ecoRes.flows, battleSystemIds, year);
+  stepOfficials(ctx, year);
 
   for (const fam of ecoRes.famineColonies.filter((f) => !empireById.get(f.empireId)?.crisisId).slice(0, 2)) {
     const famEmp = empireById.get(fam.empireId);
@@ -1989,7 +2039,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 export function simulateHistory(
   systems: StarSystem[],
   hyperlanes: Hyperlane[],
-  config: GalaxyConfig
+  config: GalaxyConfig,
+  regions: Omit<MapShape, 'hyperlanes'>
 ): HistorySimResult {
   const rng = new PRNG(`${config.seed}:history`);
   const adj = buildHyperlaneAdjacency(systems, hyperlanes);
@@ -2045,6 +2096,8 @@ export function simulateHistory(
     usedWarNames: new Set(),
     faiths: [],
     crises: [],
+    map: { ...regions, hyperlanes },
+    provinces: new Map(),
   };
 
   // Year 0 is the first starflight; everything earlier belongs to the deep-time prologue
@@ -2127,6 +2180,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     allies: [...e.allies],
     rivals: [...e.rivals],
     rulers: e.rulers?.map((x) => ({ ...x })),
+    officials: e.officials && Object.fromEntries(Object.entries(e.officials).map(([k, o]) => [k, { ...o }])),
     technologies: e.technologies?.slice(),
     vassalIds: [...(e.vassalIds ?? [])],
     relations: e.relations ? { ...e.relations } : {},
@@ -2273,9 +2327,12 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
     faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
+    map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices },
+    provinces: new Map(),
   };
 
   let year = galaxy.currentYear;
+  recallOfficials(ctx, year);
   for (let i = 0; i < epochs; i++) {
     year += 25;
     stepSingleEpoch(ctx, year);

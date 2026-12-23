@@ -1,4 +1,4 @@
-import { administrationOf, holderText, type Division } from '../sim/administration';
+import { administrationOf, holderText, SUCCESSIONS, type Division } from '../sim/administration';
 import { partitionEmpires } from '../sim/chronicle';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
@@ -7,7 +7,7 @@ import { DEFAULT_TRAVEL } from '../sim/routing';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
-import type { GalaxyData, SelectionTarget } from '../types/galaxy';
+import type { Empire, GalaxyData, SelectionTarget } from '../types/galaxy';
 
 type Cell = string | number;
 
@@ -59,19 +59,19 @@ export function buildTable(g: GalaxyData, id: string): Table {
     }
     case 'divisions': {
       const place = new Map(g.systems.map((s) => [s.id, s.name]));
-      const list = (e: string, ds: Division[], within: string): Row[] =>
+      const list = (e: Empire, ds: Division[], within: string): Row[] =>
         ds.flatMap((d) => [
           {
             key: d.id,
             target: { type: 'system', id: d.seatId } as SelectionTarget,
-            cells: [d.name, d.tier.unit, holderText(d.holder), e, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
+            cells: [d.name, d.tier.unit, holderText(d.holder), d.holder.trait ?? '', e.officials?.[d.id.slice(e.id.length + 1)]?.loyalty ?? '', SUCCESSIONS[d.tier.succession].how, e.name, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
           },
           ...list(e, d.children, d.name),
         ]);
       return {
         id, label: 'Divisions',
-        columns: ['Name', 'Kind', 'Held by', 'Nation', 'Part of', 'Seat', 'Systems', 'Settled worlds', 'People (B)'],
-        rows: g.empires.flatMap((e) => list(e.name, administrationOf(g, e.id)?.divisions ?? [], '')),
+        columns: ['Name', 'Kind', 'Held by', 'Character', 'Loyalty', 'Succession', 'Nation', 'Part of', 'Seat', 'Systems', 'Settled worlds', 'People (B)'],
+        rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')),
       };
     }
     case 'worlds':

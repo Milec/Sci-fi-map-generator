@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Crown, Landmark, MapPin, Pencil } from 'lucide-react';
 import { nameOffice } from '../edit/operations';
 import { currentRuler } from '../sim/leaders';
-import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, type ChainLink, type Division, type Holder } from '../sim/administration';
+import { DISLOYAL, OFFICIAL_TRAIT_NOTES, tiesOf } from '../sim/officials';
+import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
 import { count, formatPeople } from './format';
 
@@ -15,17 +16,24 @@ interface RowProps {
   holder: Holder;
   detail: string;
   duty: string;
+  law: SuccessionLaw;
+  /** The nation, when the holder has the power to act against it */
+  power?: Empire;
   edit?: Edit;
   onGo?: () => void;
   children?: () => React.ReactNode;
 }
 
 /** One office: its territory, who holds it, and, once opened, everyone below. */
-const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty, edit, onGo, children }) => {
+const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty, law, power, edit, onGo, children }) => {
   const [open, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const canEdit = edit && !galaxy.playerCopy;
   const own = galaxy.offices?.[id];
+  const key = power ? id.slice(power.id.length + 1) : '';
+  // Edits to the map can put someone in office whom history knows nothing about
+  const loyalty = holder.crown ? undefined : power?.officials?.[key]?.loyalty;
+  const ties = power && !holder.crown ? tiesOf(power, key) : [];
   const field = (key: 'name' | 'holder', label: string, shown: string) => (
     <label className="style-row">
       <span>{label}</span>
@@ -40,7 +48,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
   return (
     <li className="office">
       <div className="office-row">
-        <button className="office-open" disabled={!children} aria-expanded={children ? open : undefined} title={duty} onClick={() => setOpen(!open)}>
+        <button className="office-open" disabled={!children} aria-expanded={children ? open : undefined} title={`${duty}. ${SUCCESSIONS[law].how}`} onClick={() => setOpen(!open)}>
           {children ? open ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : <span style={{ width: 13 }} />}
           <span>
             <strong>{name}</strong>
@@ -49,6 +57,16 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
               {holderText(holder)}
             </span>
             <span className="life-dim">{detail}</span>
+            {(holder.trait || loyalty !== undefined) && (
+              <span className="life-chips">
+                {holder.trait && <span className="chip" title={OFFICIAL_TRAIT_NOTES[holder.trait]}>{holder.trait}</span>}
+                {loyalty !== undefined && (
+                  <span className={`chip ${loyalty < DISLOYAL ? 'chip-danger' : ''}`} title={`Below ${DISLOYAL}, an official may rebel, or change sides in a war`}>
+                    Loyalty {loyalty}
+                  </span>
+                )}
+              </span>
+            )}
           </span>
         </button>
         {canEdit && (
@@ -67,6 +85,19 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
           {field('name', 'Territory', name)}
           {field('holder', holder.title, holder.name)}
         </div>
+      )}
+      {open && ties.length > 0 && (
+        <ul className="office-ties">
+          {ties.map((t) => {
+            const other = t.offices[0] === key ? 1 : 0;
+            return (
+              <li key={t.offices[other]}>
+                <strong>{t.kind === 'Kin' ? 'Related to' : t.kind === 'Friend' ? 'Friend of' : 'Rival of'}</strong> {t.names[other]}{' '}
+                <span className="life-dim">since {t.since}, {t.cause}</span>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {open && children && <ul className="office-list">{children()}</ul>}
     </li>
@@ -97,7 +128,7 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
     const worlds = s.planets.filter((p) => p.colonyEmpireId === empire.id);
     return (
       <OfficeRow
-        key={o.id} galaxy={galaxy} id={o.id} name={o.place} holder={o.holder} duty={o.duty} edit={edit}
+        key={o.id} galaxy={galaxy} id={o.id} name={o.place} holder={o.holder} duty={o.duty} law={o.succession} edit={edit}
         detail={`${o.unit}, ${count(worlds.length, 'settled world')}`}
         onGo={() => onGoTo(sid)}
         children={
@@ -108,7 +139,7 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
                   const w = localOffice(galaxy, empire, s, p);
                   return (
                     <OfficeRow
-                      key={w.id} galaxy={galaxy} id={w.id} name={w.place} holder={w.holder} duty={w.duty} edit={edit}
+                      key={w.id} galaxy={galaxy} id={w.id} name={w.place} holder={w.holder} duty={w.duty} law={w.succession} edit={edit}
                       detail={`${w.unit}, ${formatPeople(p.populationBillions)} people`}
                     />
                   );
@@ -117,17 +148,17 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
       />
     );
   };
-  const divisionRow = (d: Division): React.ReactNode => (
+  const divisionRow = (d: Division, top: boolean): React.ReactNode => (
     <OfficeRow
-      key={d.id} galaxy={galaxy} id={d.id} name={d.name} holder={d.holder} duty={d.tier.duty} edit={edit}
+      key={d.id} galaxy={galaxy} id={d.id} name={d.name} holder={d.holder} duty={d.tier.duty} law={d.tier.succession} power={top ? empire : undefined} edit={edit}
       detail={`${count(d.systemIds.length, 'system')}, ${formatPeople(d.people)} people`}
       onGo={() => onGoTo(d.seatId)}
-      children={() => (d.children.length > 0 ? d.children.map(divisionRow) : d.systemIds.map(systemRow))}
+      children={() => (d.children.length > 0 ? d.children.map((c) => divisionRow(c, false)) : d.systemIds.map(systemRow))}
     />
   );
 
   const loose = divisions.length === 0 ? galaxy.systems.filter((s) => s.empireId === empire.id || s.planets.some((p) => p.colonyEmpireId === empire.id)) : [];
-  const rows = divisions.length > 0 ? divisions.map(divisionRow) : loose.map((s) => systemRow(s.id));
+  const rows = divisions.length > 0 ? divisions.map((d) => divisionRow(d, true)) : loose.map((s) => systemRow(s.id));
   const LIMIT = 8;
 
   return (
@@ -145,6 +176,7 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
           return (
             <li key={o.unit + o.titles[0]} className={unused ? 'is-unused' : ''} title={o.duty}>
               <strong>{o.titles.join(' or ')}</strong> <span className="life-dim">{o === style.world ? 'one world' : o === style.system ? 'one star system' : o.unit}</span>
+              <span className="office-law">{SUCCESSIONS[o.succession].how}</span>
             </li>
           );
         })}
@@ -170,7 +202,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
   const row = (c: ChainLink, depth: number) => (
     <li key={c.id} style={{ paddingLeft: depth * 12 }} title={c.duty}>
       {c.seatId === system.id ? <strong>{c.place}</strong> : <button className="link-button" onClick={() => onGoTo(c.seatId)}>{c.place}</button>}
-      <span className="office-holder">{holderText(c.holder)}</span>
+      <span className="office-holder">{holderText(c.holder)}{c.holder.trait ? `, ${c.holder.trait.toLowerCase()}` : ''}</span>
     </li>
   );
   return (
