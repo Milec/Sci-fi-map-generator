@@ -15,6 +15,9 @@ import { BANDS, buildRegions, gridRef } from './regions';
 import { galaxyInYear } from '../sim/administration';
 import { buildLens, isLens, lensReadout, LENSES } from './lenses';
 import { drawMarker, MARKER_ICONS } from './markers';
+import { drawWildAreas, drawWildNames, wildAreas } from './drawWilds';
+import { WILD_KINDS, wildSystems } from '../sim/wilds';
+import type { Box } from './labelLayout';
 import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
 import type {
   EditorTool,
@@ -325,6 +328,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [orbitModeToggle, setOrbitModeToggle] = useState(false);
 
     // Memoize Stellaris-style continuous organic empire borders for current timeline year
+    const wildEpoch = displayYear >= galaxy.currentYear ? null : getSnapshotForYear(galaxy, displayYear);
+    const wildAt = useMemo(() => wildSystems(galaxy, wildEpoch), [galaxy, wildEpoch]);
     const empireBorders = useMemo(() => {
       const snap = getSnapshotForYear(galaxy, displayYear);
       const isLive = displayYear >= galaxy.currentYear;
@@ -344,9 +349,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
           const single = snap?.systemOwners[sys.id];
           return single ? [{ empireId: single, share: 1 }] : [];
-        }
+        },
+        wildAt
       );
-    }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear]);
+    }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear, wildAt]);
 
     // Memoize Unions Map Mode bloc borders (Federations + Overlord/Vassal spheres + subdued independents)
     const unionData = useMemo(() => {
@@ -465,11 +471,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           return Array.from(merged.entries())
             .sort((a, b) => b[1] - a[1])
             .map(([empireId, share]) => ({ empireId, share }));
-        }
+        },
+        wildAt
       );
 
       return { borders, metaMap };
-    }, [galaxy.systems, galaxy.empires, galaxy.federations, galaxy.snapshots, galaxy.currentYear, displayYear]);
+    }, [galaxy.systems, galaxy.empires, galaxy.federations, galaxy.snapshots, galaxy.currentYear, displayYear, wildAt]);
 
     const lens = isLens(mapMode) ? mapMode : null;
     const isAtlas = mapMode === 'regions' && formationFrameIndex === null;
@@ -494,6 +501,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const pastEpoch = lens === 'divisions' && !isLatest ? epoch : null;
     const lensGalaxy = useMemo(() => (pastEpoch ? galaxyInYear(galaxy, pastEpoch.year, pastEpoch) : galaxy), [galaxy, pastEpoch]);
     const lensMap = useMemo(() => (lens ? buildLens(lensGalaxy, lens, onLight) : null), [lensGalaxy, lens, onLight]);
+
+    // Other data views colour every system, wild or not, so an outline there would only confuse
+    const wildShown = layers.wilds && !isAtlas && formationFrameIndex === null && (!lens || lens === 'divisions' || lens === 'danger');
+    const wildLand = useMemo(() => (wildShown ? wildAreas(galaxy, wildAt, wildEpoch) : []), [wildShown, galaxy, wildAt, wildEpoch]);
 
     // Listing every division of every nation would fill the screen, so only the selected nation's are shown
     const divided =
@@ -1802,6 +1813,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
+      drawWildAreas(ctx, wildLand, look, flat);
+
       // 5. Strict Zoom-LOD Hierarchy Borders (synchronized with normZoom!)
       if (layers.subSectors && normZoom >= 1.05) {
         const alpha = Math.min(0.42, (normZoom - 1.05) * 0.6 + 0.16);
@@ -2486,6 +2499,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // 10. Stellaris-Style Auto-Fitted Nation / Union Emblems & Names + Hierarchy Region Labels
       if (layers.regionLabels && !regionMap) {
+        const written: Box[] = [];
         // 10a. Emblems & Auto-Fitted Names centered inside each empire or union bloc's borders
         if (layers.empires && activeBorders.length > 0) {
           const labelMeta = new Map<
@@ -2558,6 +2572,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
           // Smallest first, so the most important label ends up on top
           for (const pl of placedLabels.reverse()) {
+            written.push(pl.box);
             const { subtitle, accentColor, emblemEmp, selected, dimmed } = labelMeta.get(pl.id)!;
             const labelAlpha = dimmed ? 0.62 : 0.96;
 
@@ -2620,6 +2635,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.restore();
           }
         }
+
+        drawWildNames(ctx, wildLand, look, (p) => {
+          const q = proj(p.x, p.y, 0);
+          return { x: q.sx, y: q.sy, scale: q.scale };
+        }, written, normZoom > 0.75);
 
         // 10b. Hierarchy Region Labels (Zoom-dependent LOD)
         ctx.textAlign = 'center';
@@ -2744,6 +2764,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       unionData,
       lensMap,
       regionMap,
+      wildLand,
       showKey,
       style,
       route,
@@ -2916,6 +2937,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ? `Shared System: ${holderNames.join(' · ')}`
               : holderNames.length === 1
               ? `Controlled by ${holderNames[0]}`
+              : wildAt.has(sys.id)
+              ? `${wildAt.get(sys.id)!.name} · ${WILD_KINDS[wildAt.get(sys.id)!.kind].label}`
               : 'Unclaimed Frontier',
           detail: lens && lensMap ? lensReadout(lensGalaxy, lens, lensMap, lensGalaxy === galaxy ? sys : lensGalaxy.systems.find((s) => s.id === sys.id) ?? sys) : regionMap ? `${regionMap.bandOf.has(sys.id) ? BANDS[regionMap.bandOf.get(sys.id)!].label : 'Beyond the rim'}, square ${gridRef(galaxy, sys)}` : undefined,
           hint: 'Double-click to open the system',

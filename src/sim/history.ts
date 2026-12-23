@@ -14,6 +14,7 @@ import type {
   Hyperlane,
   MajorRoute,
   MilitaryFleet,
+  Nebula,
   OfficialTrait,
   Planet,
   Ruler,
@@ -22,6 +23,7 @@ import type {
   TradeFleet,
   TradeRoute,
   WarRecord,
+  WildRegion,
 } from '../types/galaxy';
 import { bestTiers, indexLanes, laneBetween, stepRoads, tierOf } from './roads';
 import { generateNationEmblem } from '../render/emblem';
@@ -61,6 +63,7 @@ import {
   pickSubjectType,
 } from './politics';
 import { generateSyllableName, PRNG } from './prng';
+import { layWilds, stepWilds } from './wilds';
 import { adoptTechnologies, hasTech, techEffects } from './technology';
 import {
   aggressorSide,
@@ -102,6 +105,7 @@ export interface HistorySimResult {
   wars: WarRecord[];
   faiths: Faith[];
   crises: GalacticCrisis[];
+  wilds: WildRegion[];
 }
 
 /** Years covered by one step of the simulation. */
@@ -216,7 +220,7 @@ function snapshotState(
 }
 
 /** A nation needs a few systems to stand on, so a small galaxy cannot hold as many as a large one. */
-export const nationLimit = (systemCount: number) => Math.max(1, Math.floor(systemCount / 5));
+export const nationLimit = (systemCount: number, wildSpace = 0) => Math.max(1, Math.floor((systemCount * (1 - wildSpace)) / 5));
 
 /** How a province left, told through the people who took it. */
 function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Province, allies: Province[], chief: Ruler, size: number): string {
@@ -251,7 +255,7 @@ function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Pr
 }
 
 function nationCap(config: GalaxyConfig, systemCount: number): number {
-  if (config.nationTarget) return Math.min(Math.round(config.nationTarget), nationLimit(systemCount));
+  if (config.nationTarget) return Math.min(Math.round(config.nationTarget), nationLimit(systemCount, config.wildSpace));
   return Math.max(4, Math.min(18, Math.round((systemCount / 36) * (0.6 + config.lifeProbability * 0.9))));
 }
 
@@ -794,6 +798,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepPopulation(ctx, year);
   stepCulture(ctx, year);
   stepCrises(ctx, actions, year);
+  stepWilds(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
 
   for (const emp of activeEmpires) {
@@ -860,7 +865,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         if (!nSys) continue;
         const nHolders = getHoldersCached(nSys);
         if (nHolders.length === 0 && nSys.empireId === null) {
-          frontierUnclaimed.push(nSys);
+          if (!ctx.wild.has(nid)) frontierUnclaimed.push(nSys);
         } else {
           for (const hid of nHolders) {
             if (hid !== emp.id) borderingEmpires.add(hid);
@@ -2040,7 +2045,8 @@ export function simulateHistory(
   systems: StarSystem[],
   hyperlanes: Hyperlane[],
   config: GalaxyConfig,
-  regions: Omit<MapShape, 'hyperlanes'>
+  regions: Omit<MapShape, 'hyperlanes'>,
+  nebulae: Nebula[] = []
 ): HistorySimResult {
   const rng = new PRNG(`${config.seed}:history`);
   const adj = buildHyperlaneAdjacency(systems, hyperlanes);
@@ -2059,6 +2065,9 @@ export function simulateHistory(
   const maxNativeEmpires = nationCap(config, systems.length);
 
   const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires);
+
+  const wildRng = new PRNG(`${config.seed}:wilds`);
+  const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace);
 
   const ctx: HistoryContext = {
     rng,
@@ -2096,6 +2105,9 @@ export function simulateHistory(
     usedWarNames: new Set(),
     faiths: [],
     crises: [],
+    wilds,
+    wild: new Map(),
+    wildRng,
     map: { ...regions, hyperlanes },
     provinces: new Map(),
   };
@@ -2120,6 +2132,7 @@ export function simulateHistory(
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    wilds: ctx.wilds,
     majorRoutes: ctx.majorRoutes,
     currentYear: maxYear,
   };
@@ -2327,6 +2340,9 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
     faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
+    wilds: (galaxy.wilds ?? []).map((w) => ({ ...w, systemIds: [...w.systemIds], until: { ...w.until } })),
+    wild: new Map(),
+    wildRng: new PRNG(`${galaxy.config.seed}:wilds:${galaxy.currentYear}`),
     map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices },
     provinces: new Map(),
   };
@@ -2352,6 +2368,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    wilds: ctx.wilds,
     hyperlanes,
     majorRoutes: ctx.majorRoutes,
     currentYear: year,

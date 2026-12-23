@@ -17,8 +17,8 @@ describe('Number of nations', () => {
 
   it('fits as many as a small galaxy can hold', () => {
     const g = make({ ...small, nationTarget: 30 });
-    expect(nationLimit(g.systems.length)).toBeLessThan(30);
-    expect(nations(g)).toBe(nationLimit(g.systems.length));
+    expect(nationLimit(g.systems.length, DEFAULT_GALAXY_CONFIG.wildSpace)).toBeLessThan(30);
+    expect(nations(g)).toBe(nationLimit(g.systems.length, DEFAULT_GALAXY_CONFIG.wildSpace));
   });
 
   it('still lets nations fall along the way, and lets history run free afterward', () => {

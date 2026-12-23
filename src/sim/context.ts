@@ -18,6 +18,7 @@ import type {
   TradeFleet,
   TradeRoute,
   WarRecord,
+  WildRegion,
 } from '../types/galaxy';
 import type { MapShape } from './administration';
 import type { Province } from './officials';
@@ -65,6 +66,11 @@ export interface HistoryContext {
   usedWarNames: Set<string>;
   faiths: Faith[];
   crises: GalacticCrisis[];
+  wilds: WildRegion[];
+  /** The wild region each untamed star belongs to; nobody can settle there */
+  wild: Map<string, WildRegion>;
+  /** Its own source of chance, so that a galaxy without wild space is unaffected by any of this */
+  wildRng: PRNG;
   /** Lanes, regions, and names given by the user, which decide how nations are divided */
   map: MapShape;
   /** The largest divisions of each nation, as they stood when the last epoch closed */

@@ -486,8 +486,25 @@ export function computeEmpireBorders(
   systems: StarSystem[],
   getOwner: (sys: StarSystem) => string | null,
   getIsCapital: (sys: StarSystem, ownerId: string) => boolean,
-  getHoldings?: (sys: StarSystem) => { empireId: string; share: number }[]
+  getHoldings?: (sys: StarSystem) => { empireId: string; share: number }[],
+  /** Unclaimed stars that push borders back as a neighbor would, by the region they belong to */
+  wild?: Map<string, { id: string }>
 ): EmpireBorderGeometry[] {
+  if (wild?.size) {
+    const regions = new Set([...wild.values()].map((w) => w.id));
+    const within = (sys: StarSystem) => (getOwner(sys) ? undefined : wild.get(sys.id)?.id);
+    return computeEmpireBorders(
+      systems,
+      (sys) => getOwner(sys) ?? within(sys) ?? null,
+      (sys, ownerId) => !within(sys) && getIsCapital(sys, ownerId),
+      (sys) => {
+        const region = within(sys);
+        if (region) return [{ empireId: region, share: 1 }];
+        const owner = getOwner(sys);
+        return getHoldings?.(sys) ?? (owner ? [{ empireId: owner, share: 1 }] : []);
+      }
+    ).filter((b) => !regions.has(b.empireId));
+  }
   let maxCoord = 960;
   let minStarRadius = Infinity;
   for (const sys of systems) {

@@ -1,5 +1,6 @@
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { getSystemEmpires } from '../sim/ownership';
+import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { GalaxyData, MapLens, StarSystem } from '../types/galaxy';
 import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders';
 
@@ -12,7 +13,7 @@ export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
   { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
   { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
-  { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and lawless space' },
+  { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
 ];
 
 /** Drawn like a data view, but offered beside the political map because it shows territory. */
@@ -66,13 +67,16 @@ export function dangerOf(galaxy: GalaxyData): (sys: StarSystem) => number {
   for (const w of galaxy.wars ?? []) {
     if (w.endYear === null) for (const id of [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds]) atWar.add(id);
   }
+  const wild = wildSystems(galaxy);
   return (sys) => {
+    const region = wild.get(sys.id);
     let d = Math.min(4, (battles.get(sys.id) ?? 0) * 1.6);
     if (crises.some((c) => c.systemIds.includes(sys.id))) d += 3;
     if (sys.empireId && crises.some((c) => c.empireId === sys.empireId)) d += 5;
     if (sys.empireId && atWar.has(sys.empireId)) d += 1;
     if (sys.spectralClass === 'BlackHole' || sys.spectralClass === 'Neutron') d += 2;
     if (!sys.empireId) d += 1.5;
+    if (region) d += WILD_KINDS[region.kind].danger;
     return d;
   };
 }
@@ -148,7 +152,8 @@ const bordersOf = (galaxy: GalaxyData, keyBySystem: Map<string, string>) =>
     (s) => {
       const k = keyBySystem.get(s.id);
       return k ? [{ empireId: k, share: 1 }] : [];
-    }
+    },
+    wildSystems(galaxy)
   );
 
 function buildDivisions(galaxy: GalaxyData): LensMap {

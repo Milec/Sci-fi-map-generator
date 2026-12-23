@@ -1,4 +1,5 @@
 import { LANE_TIERS, tierOf } from './roads';
+import { wildSystems } from './wilds';
 import { dangerOf } from '../render/lenses';
 import type { GalaxyData, LaneTier, TravelSettings } from '../types/galaxy';
 
@@ -20,8 +21,8 @@ export interface Route {
   effectiveLy: number;
   /** Light-years travelled on main roads: hyperways and arterials */
   mainRoadLy: number;
-  /** Nations whose space is entered, in order; null is unclaimed space */
-  borders: { empireId: string | null; from: string }[];
+  /** Nations whose space is entered, in order; null is unclaimed space, which may be a named wild region */
+  borders: { empireId: string | null; wild?: string; from: string }[];
   riskiest: { systemId: string; danger: number } | null;
 }
 
@@ -31,6 +32,9 @@ export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger =
   if (!systems.has(from) || !systems.has(to)) return null;
   const ly = (g.travel ?? DEFAULT_TRAVEL).radiusLy / g.radius;
   const danger = dangerOf(g);
+  const wild = wildSystems(g);
+  // Ships feel their way through a nebula at half speed
+  const slow = (id: string) => (wild.get(id)?.kind === 'Nebula' ? 2 : 1);
   const next = new Map<string, { id: string; length: number; tier: LaneTier }[]>();
   for (const l of g.hyperlanes) {
     const a = systems.get(l.from);
@@ -53,7 +57,7 @@ export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger =
     const here = best.get(at)!;
     for (const n of next.get(at) ?? []) {
       const risk = avoidDanger && n.id !== to ? 1 + danger(systems.get(n.id)!) : 1;
-      const time = n.length / LANE_TIERS[n.tier].speed;
+      const time = (n.length / LANE_TIERS[n.tier].speed) * ((slow(at) + slow(n.id)) / 2);
       const cost = here.cost + time * risk;
       if (cost < (best.get(n.id)?.cost ?? Infinity)) {
         best.set(n.id, { cost, length: here.length + n.length, time: here.time + time, main: here.main + (n.tier >= 3 ? n.length : 0), back: at });
@@ -67,7 +71,9 @@ export function findRoute(g: GalaxyData, from: string, to: string, avoidDanger =
   let riskiest: Route['riskiest'] = null;
   for (const id of ids) {
     const s = systems.get(id)!;
-    if (!borders.length || borders[borders.length - 1].empireId !== s.empireId) borders.push({ empireId: s.empireId, from: id });
+    const last = borders[borders.length - 1];
+    const region = wild.get(id)?.name;
+    if (!last || last.empireId !== s.empireId || last.wild !== region) borders.push({ empireId: s.empireId, wild: region, from: id });
     const d = danger(s);
     if (!riskiest || d > riskiest.danger) riskiest = { systemId: id, danger: d };
   }

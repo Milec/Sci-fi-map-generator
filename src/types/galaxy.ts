@@ -32,6 +32,8 @@ export interface GalaxyConfig {
   powerImbalance: number; // 0.0 (equal peers) - 1.0 (extreme superpower vs minor gap)
   crisisFactor: number; // 0.0 (none) - 1.0 (frequent plagues, machine revolts & swarms)
   nationTarget: number; // Nations alive when generation ends; 0 lets history decide
+  /** Share of the galaxy that stays unclaimed (0 to 0.6). Absent in older maps, which have no wild space */
+  wildSpace?: number;
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -56,6 +58,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   powerImbalance: 0.7,
   crisisFactor: 0.5,
   nationTarget: 0,
+  wildSpace: 0.2,
 };
 
 export interface GalacticCore {
@@ -643,6 +646,28 @@ export interface GalacticCrisis {
   returned: boolean;
 }
 
+export type WildKind = 'Nebula' | 'Dead Zone' | 'Creatures' | 'Guardians' | 'Pirates';
+
+/** A stretch of space that keeps settlers out until someone tames it. */
+export interface WildRegion {
+  id: string;
+  kind: WildKind;
+  name: string;
+  /** What lives there or causes it, in a few words, e.g. "star wyrms" */
+  dweller: string;
+  lairSystemId: string;
+  /** Every star that ever belonged to it */
+  systemIds: string[];
+  /** Year in which a star stopped being part of it */
+  until: Record<string, number>;
+  /** 0 for regions older than history */
+  sinceYear: number;
+  endYear: number | null;
+  /** Technology level at which taming it becomes likely */
+  difficulty: number;
+  lostExpeditions: number;
+}
+
 export type EmpireStatus = 'Active' | 'Fallen' | 'Extinct';
 
 export type EmpireDoctrine =
@@ -826,6 +851,8 @@ export interface Empire {
   vacated?: Record<string, number[]>;
   /** Multiplier on industry and mining, from how honest and able the officials are */
   governance?: number;
+  /** Share of output lost to pirates */
+  raided?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
@@ -954,6 +981,7 @@ export type HistoryCategory =
   | 'population'
   | 'technology'
   | 'crisis'
+  | 'wilds'
   | 'trade';
 
 export interface BattleRecord {
@@ -1044,6 +1072,7 @@ export interface GalaxyData {
   wars?: WarRecord[];
   faiths?: Faith[];
   crises?: GalacticCrisis[];
+  wilds?: WildRegion[];
   /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
   edited?: boolean;
   /** Set on copies made for players, with every secret taken out */
@@ -1108,6 +1137,7 @@ export interface MapStyleSettings {
 export interface LayerVisibility {
   galacticDust: boolean;
   nebulae: boolean;
+  wilds: boolean;
   gravityVectors: boolean;
   quadrants: boolean;
   superSectors: boolean;
@@ -1134,6 +1164,7 @@ export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility>
   regions: {
     galacticDust: true,
     nebulae: false,
+    wilds: false,
     gravityVectors: false,
     quadrants: false,
     superSectors: false,
@@ -1154,6 +1185,7 @@ export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility>
   political: {
     galacticDust: true,
     nebulae: true,
+    wilds: true,
     gravityVectors: false,
     quadrants: false,
     superSectors: false,
@@ -1174,6 +1206,7 @@ export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility>
   unions: {
     galacticDust: true,
     nebulae: true,
+    wilds: true,
     gravityVectors: false,
     quadrants: false,
     superSectors: false,
@@ -1194,6 +1227,7 @@ export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility>
   hierarchy: {
     galacticDust: true,
     nebulae: true,
+    wilds: false,
     gravityVectors: false,
     quadrants: true,
     superSectors: true,
@@ -1214,6 +1248,7 @@ export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility>
   space: {
     galacticDust: true,
     nebulae: true,
+    wilds: true,
     gravityVectors: true,
     quadrants: false,
     superSectors: false,

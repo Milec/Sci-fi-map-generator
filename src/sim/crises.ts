@@ -132,10 +132,10 @@ function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number)
     seeds = spreadFrom(ctx, seedId, Math.max(3, Math.round(owned.length * 0.3)), (s) => s.empireId === host!.id && s.id !== host!.capitalSystemId);
   } else {
     // Comes in from the rim
-    const rim = [...ctx.systems].sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y)).slice(0, 24);
+    const rim = ctx.systems.filter((s) => !ctx.wild.has(s.id)).sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y)).slice(0, 24);
     const start = rng.pick(rim);
     const capitals = new Set(nations.map((e) => e.capitalSystemId));
-    seeds = spreadFrom(ctx, start.id, 5, (s) => !capitals.has(s.id));
+    seeds = spreadFrom(ctx, start.id, 5, (s) => !capitals.has(s.id) && !ctx.wild.has(s.id));
   }
   if (seeds.length === 0) return;
 
@@ -261,7 +261,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
 
   // Advance along the frontier
   const frontier = [...held].flatMap((id) => ctx.adj.get(id) ?? []).map((id) => ctx.systemById.get(id)!)
-    .filter((s, i, all) => s.empireId !== emp.id && all.indexOf(s) === i);
+    .filter((s, i, all) => s.empireId !== emp.id && !ctx.wild.has(s.id) && all.indexOf(s) === i);
   rng.shuffle(frontier);
   let taken = 0;
   let fell: StarSystem | null = null;

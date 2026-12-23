@@ -61,6 +61,7 @@ import { findRoute } from './sim/routing';
 import { generateRandomSeed } from './sim/prng';
 import {
   DEFAULT_LAYERS,
+  DEFAULT_GALAXY_CONFIG,
   MAP_MODE_LAYERS,
   type EditorTool,
   type GalaxyConfig,
@@ -78,8 +79,11 @@ interface AppProps {
   initialNotice?: string;
 }
 
+/** Maps from before wild space existed have none, but the next galaxy made from the controls should. */
+const controlsFor = (c: GalaxyConfig): GalaxyConfig => (c.wildSpace === undefined ? { ...c, wildSpace: DEFAULT_GALAXY_CONFIG.wildSpace } : c);
+
 export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
-  const [config, setConfig] = useState<GalaxyConfig>(initialGalaxy.config);
+  const [config, setConfig] = useState<GalaxyConfig>(controlsFor(initialGalaxy.config));
   const [history, dispatch] = useReducer(editReducer, initialGalaxy, startHistory);
   const [isPlayerView, setIsPlayerView] = useState(false);
   const full = history.present;
@@ -140,7 +144,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     }
     setIsPlayerView(false);
     dispatch({ type: 'replace', label, galaxy: nextGalaxy });
-    setConfig(nextGalaxy.config);
+    setConfig(controlsFor(nextGalaxy.config));
     setReplayYear(null);
     setIsPlayingHistory(false);
     setIsLiveSimulating(false);
@@ -181,7 +185,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     dispatch({ type });
-    if (target.config !== full.config) setConfig(target.config);
+    if (target.config !== full.config) setConfig(controlsFor(target.config));
   };
   const timeTravelRef = useRef(timeTravel);
   timeTravelRef.current = timeTravel;

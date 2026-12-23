@@ -7,6 +7,8 @@ import { drawRegionBase, drawRegionTop } from '../render/drawRegions';
 import { buildRegions } from '../render/regions';
 import { SvgCanvas } from '../render/svgCanvas';
 import { buildLens, isLens } from '../render/lenses';
+import { wildAreas, wildSVG } from '../render/drawWilds';
+import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import { MARKER_ICONS, markerSVG } from '../render/markers';
 import { isLight, resolveStyle } from '../render/mapStyle';
 import { galaxyInYear } from '../sim/administration';
@@ -69,6 +71,8 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     ...parsed,
     config: {
       ...DEFAULT_GALAXY_CONFIG,
+      // Maps from before wild space existed keep simulating without it
+      wildSpace: undefined,
       ...parsed.config,
     },
     markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(
@@ -83,6 +87,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
             tierHistory: (Array.isArray(l.tierHistory) ? l.tierHistory : []).filter((t) => Array.isArray(t) && Number.isFinite(t[0]) && isTier(t[1])),
           }
     ),
+    wilds: (Array.isArray(parsed.wilds) ? parsed.wilds : []).filter((w) => w?.id && w.kind in WILD_KINDS && Array.isArray(w.systemIds) && w.until && typeof w.until === 'object'),
     majorRoutes: (Array.isArray(parsed.majorRoutes) ? parsed.majorRoutes : []).filter((r) => r?.id && Array.isArray(r.systemIds)),
     federations: Array.isArray(parsed.federations) ? parsed.federations : [],
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
@@ -159,7 +164,8 @@ export function buildGalaxySVG(
         }
         const single = snap?.systemOwners[sys.id];
         return single ? [{ empireId: single, share: 1 }] : [];
-      }
+      },
+      wildSystems(galaxy, isLive ? null : snap)
     );
 
   const lines: string[] = [];
@@ -382,6 +388,11 @@ export function buildGalaxySVG(
       }
     }
     lines.push('</g>');
+  }
+
+  if (layers.wilds && mapMode !== 'regions' && (!lens || mapMode === 'divisions' || mapMode === 'danger')) {
+    const then = isLive ? null : snap;
+    lines.push(wildSVG(wildAreas(galaxy, wildSystems(galaxy, then), then), look, layers.regionLabels, escapeXml));
   }
 
   // Hierarchy polygons

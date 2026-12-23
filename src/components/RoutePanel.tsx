@@ -77,7 +77,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
             <ol className="route-borders">
               {route.borders.map((b) => (
                 <li key={b.from}>
-                  {nation(b.empireId)} <span className="life-dim">at {names.get(b.from)}</span>
+                  {b.wild ?? nation(b.empireId)} <span className="life-dim">at {names.get(b.from)}</span>
                 </li>
               ))}
             </ol>

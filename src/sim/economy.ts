@@ -405,9 +405,10 @@ export function simulateEconomyTick(
         cap.consumerGoods = round2(cap.consumerGoods * (1 + fx.industry));
         cap.munitions = round2(cap.munitions * (1 + fx.industry));
       }
-      if (emp?.governance) {
+      if (emp?.governance || emp?.raided) {
+        const kept = (emp.governance ?? 1) * (1 - (emp.raided ?? 0));
         const cap = p.economy.capacity;
-        for (const good of ['ore', 'alloys', 'consumerGoods', 'munitions'] as const) cap[good] = round2(cap[good] * emp.governance);
+        for (const good of ['ore', 'alloys', 'consumerGoods', 'munitions'] as const) cap[good] = round2(cap[good] * kept);
       }
       p.economy.production = emptyBundle();
       p.economy.consumption = emptyBundle();

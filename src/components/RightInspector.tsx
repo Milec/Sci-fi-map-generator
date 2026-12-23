@@ -39,6 +39,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { WildCard, WildList } from './WildPanel';
 import { AdministrationPanel, ChainOfCommand } from './AdministrationPanel';
 
 function opinionColor(score: number): string {
@@ -312,6 +313,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
             </div>
           )}
+
+          <WildList galaxy={galaxy} onSelect={(id) => onSelect({ type: 'system', id })} />
 
           <div className="section-card">
             <div className="section-title">
@@ -659,6 +662,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          <WildCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <LanesCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <SystemEditCard
             galaxy={galaxy}
