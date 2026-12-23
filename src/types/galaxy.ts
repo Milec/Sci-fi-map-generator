@@ -673,6 +673,15 @@ export type HistoryCategory =
   | 'wonder'
   | 'schism';
 
+export interface BattleRecord {
+  /** Nation that opened the engagement (HistoryEvent.empireId is always the victor) */
+  attackerId: string;
+  result: 'sweep' | 'annex' | 'foothold' | 'repulse' | 'subjugation';
+  systemsTaken: number;
+  /** World, station, or system fought over */
+  place: string;
+}
+
 export interface HistoryEvent {
   id: string;
   year: number;
@@ -683,6 +692,8 @@ export interface HistoryEvent {
   empireId?: string;
   secondaryEmpireId?: string;
   quadrantId?: string;
+  /** Present on battles; absent in saves made before battles were tracked */
+  battle?: BattleRecord;
 }
 
 export interface FederationSnapshot {

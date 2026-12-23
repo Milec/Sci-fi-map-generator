@@ -1,4 +1,5 @@
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
+import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { getSnapshotForYear } from '../sim/generator';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
@@ -186,6 +187,7 @@ export function buildGalaxySVG(
       }
     );
     lines.push('<g id="empires">');
+    const labelInputs: LabelInput[] = [];
     let hatchIdx = 0;
     for (const border of borders) {
       const emp = empireMap.get(border.empireId);
@@ -231,31 +233,53 @@ export function buildGalaxySVG(
       lines.push(
         `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
       );
-      if (layers.regionLabels && border.labelPlacement) {
+      if (border.labelPlacement) {
         const lp = border.labelPlacement;
-        const embSize = Math.max(36, Math.min(185, Math.min(lp.inscribedRadius * 0.85, lp.innerWidth * 0.34)));
-        const embScale = embSize / 100;
-        const fontSize = Math.max(
-          16,
-          Math.min(
-            74,
-            (lp.innerWidth * 0.86) / Math.max(4, emp.name.length * 0.6),
-            lp.inscribedRadius * 0.44,
-            embSize * 0.48
+        labelInputs.push({
+          id: emp.id,
+          name: emp.name,
+          systemCount: border.systemCount,
+          x: lp.x,
+          y: lp.y,
+          radius: lp.inscribedRadius,
+          width: lp.innerWidth,
+        });
+      }
+    }
+    if (layers.regionLabels) {
+      const placed = layoutLabels(labelInputs, {
+        unitFont: galaxy.radius * 0.07,
+        unitSystems: galaxy.systems.length,
+        minFont: 24,
+        maxFont: 84,
+        // No canvas to measure with here; 0.6 em is a safe average for bold sans-serif
+        measure: (t) => t.length * 0.6,
+      });
+      for (const pl of placed) {
+        const emp = empireMap.get(pl.id)!;
+        if (pl.leader) {
+          const ex = Math.max(pl.box.x0, Math.min(pl.box.x1, pl.leader.x));
+          const ey = Math.max(pl.box.y0, Math.min(pl.box.y1, pl.leader.y));
+          lines.push(
+            `  <line x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}" x2="${pl.leader.x.toFixed(1)}" y2="${pl.leader.y.toFixed(1)}" stroke="${emp.color}" stroke-width="3" />`
+          );
+        }
+        if (pl.emblemY !== null) {
+          const sp = galaxy.species.find((s) => s.id === emp.speciesId);
+          const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+          const half = pl.emblemSize * 0.5;
+          lines.push(
+            `  <g transform="translate(${(pl.x - half).toFixed(1)}, ${(pl.emblemY - half).toFixed(1)}) scale(${(pl.emblemSize / 100).toFixed(2)})" opacity="0.92">${buildEmblemInnerSVG(resolveEmpireEmblem(emp, sp), emp.color, embClip)}</g>`
+          );
+        }
+        const tspans = pl.lines
+          .map(
+            (ln, i) =>
+              `<tspan x="${pl.x.toFixed(1)}" y="${(pl.firstLineY + i * pl.lineHeight).toFixed(1)}">${escapeXml(ln)}</tspan>`
           )
-        );
-        const gap = embSize * 0.14;
-        const totalH = embSize + gap + fontSize * 1.1;
-        const embTop = lp.y - totalH * 0.5;
-        const textY = embTop + embSize + gap + fontSize * 0.55;
-        const sp = galaxy.species.find((s) => s.id === emp.speciesId);
-        const emb = resolveEmpireEmblem(emp, sp);
-        const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+          .join(' ');
         lines.push(
-          `  <g transform="translate(${(lp.x - embSize * 0.5).toFixed(1)}, ${embTop.toFixed(1)}) scale(${embScale.toFixed(2)})" opacity="0.92">${buildEmblemInnerSVG(emb, emp.color, embClip)}</g>`
-        );
-        lines.push(
-          `  <text x="${lp.x.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.94" stroke="#040711" stroke-width="${Math.max(3, fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="600">${escapeXml(emp.name)}</text>`
+          `  <text text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.94" stroke="#040711" stroke-width="${Math.max(3, pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${tspans}</text>`
         );
       }
     }

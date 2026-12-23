@@ -1,4 +1,5 @@
 import type {
+  BattleRecord,
   Empire,
   EmpireDoctrine,
   EmpireStatus,
@@ -26,6 +27,16 @@ import {
   simulateEconomyTick,
 } from './economy';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
+import {
+  battleTitle,
+  biomeLabel,
+  describeBattle,
+  lifeCradle,
+  ordinalName,
+  Phrasebook,
+  withArticle,
+  type BattleFacts,
+} from './narrative';
 import { getSystemEmpires, syncSystemPrimaryOwner } from './ownership';
 import {
   assignGovernmentFromEthics,
@@ -59,10 +70,6 @@ const ETHIC_PAIRS: [Ethic, Ethic][] = [
   ['Materialist', 'Spiritualist'],
   ['Egalitarian', 'Authoritarian'],
   ['Xenophile', 'Xenophobe'],
-];
-
-const WAR_ADJECTIVES = [
-  'First', 'Great', 'Crimson', 'Silent', 'Shattered', 'Iron', 'Starfire', 'Outer', 'Long', 'Final',
 ];
 
 const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citadel' | 'ResearchArray' }[] = [
@@ -100,6 +107,9 @@ interface HistoryContext {
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
   eventCounter: number;
+  /** Titles already used, so a repeated battle or famine is numbered rather than duplicated */
+  usedTitles: Set<string>;
+  phrases: Phrasebook;
   colorCursor: number;
   fedColorCursor: number;
   usedFedNames: Set<string>;
@@ -128,16 +138,45 @@ function pushEvent(
     empireId?: string;
     secondaryEmpireId?: string;
     quadrantId?: string;
+    battle?: BattleRecord;
   }
 ) {
   ctx.events.push({
     id: `evt-${ctx.eventCounter++}`,
     year,
     category,
-    title,
+    title: ordinalName(title, ctx.usedTitles),
     description,
     ...extra,
   });
+}
+
+function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string) {
+  pushEvent(
+    ctx,
+    facts.year,
+    'war',
+    battleTitle(facts),
+    describeBattle(ctx.phrases, facts, ctx.events),
+    {
+      systemId: facts.systemId,
+      empireId: facts.victor.id,
+      secondaryEmpireId: facts.loser.id,
+      quadrantId,
+      battle: {
+        attackerId: facts.result === 'repulse' ? facts.loser.id : facts.victor.id,
+        result: facts.result,
+        systemsTaken: facts.systemsTaken,
+        place: facts.prize ?? facts.systemName,
+      },
+    }
+  );
+}
+
+function foundingSystemId(ctx: HistoryContext, empireId: string): string | undefined {
+  return ctx.events.find(
+    (e) => e.empireId === empireId && (e.category === 'ftl' || e.category === 'schism')
+  )?.systemId;
 }
 
 function nextEmpireColor(ctx: HistoryContext): string {
@@ -277,7 +316,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'life',
             `Abiogenesis on ${planet.name}`,
-            `Self-replicating microbial life emerged in the ${planet.biome.toLowerCase()} seas of ${planet.name} (${system.name} system).`,
+            ctx.phrases.pick('abiogenesis', [
+              `Self-replicating microbes emerged ${lifeCradle(planet.biome)} of ${planet.name}.`,
+              `The first living cells divided ${lifeCradle(planet.biome)} of ${planet.name}, unseen by anyone.`,
+              `Chemistry became biology ${lifeCradle(planet.biome)} of ${planet.name} in the ${system.name} system.`,
+              `A single lineage of microbes took hold ${lifeCradle(planet.biome)} of ${planet.name} and began to spread.`,
+            ]),
             { systemId: system.id, quadrantId: system.quadrantId }
           );
         }
@@ -318,7 +362,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'life',
           `Sapience Dawns: The ${spName}`,
-          `The ${sp.archetype.toLowerCase()} ${spName} achieved sapience on ${planet.name} in ${system.name}, entering the Stone Age.`,
+          ctx.phrases.pick('sapience', [
+            `The ${sp.archetype.toLowerCase()} ${spName} achieved sapience on ${planet.name} and entered the Stone Age.`,
+            `On ${planet.name}, the ${sp.archetype.toLowerCase()} ${spName} learned to make tools, and then to pass the knowledge on.`,
+            `The earliest art in the ${system.name} system dates from this year, left by the ${sp.archetype.toLowerCase()} ${spName} of ${planet.name}.`,
+            `The ${sp.archetype.toLowerCase()} ${spName} of ${planet.name} began to name the stars above them.`,
+          ]),
           { systemId: system.id, quadrantId: system.quadrantId }
         );
       }
@@ -774,7 +823,14 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               year,
               'colonization',
               `${emp.name} Colonizes ${bestPlanet.name}`,
-              `Colony fleets from ${emp.name} established a permanent settlement on the ${bestPlanet.biome.toLowerCase()} world of ${bestPlanet.name} in ${target.name}.`,
+              ctx.phrases.pick('colony', [
+                `${emp.name} founded a permanent settlement on the ${biomeLabel(bestPlanet.biome).toLowerCase()} world of ${bestPlanet.name}.`,
+                `The first landers from ${emp.name} touched down on ${bestPlanet.name}, ${withArticle(biomeLabel(bestPlanet.biome).toLowerCase())} world in the ${target.name} system.`,
+                `With the settlement of ${bestPlanet.name}, ${emp.name} could count ${owned.size} systems as its own.`,
+                `Surveyors rated ${bestPlanet.name} ${bestPlanet.habitability}% habitable. ${emp.name} sent colonists within the decade.`,
+                `Prefabricated towns went up across ${bestPlanet.name} as ${emp.name} claimed the ${target.name} system.`,
+                `A generation of volunteers left the core worlds of ${emp.name} to tame the ${biomeLabel(bestPlanet.biome).toLowerCase()} landscapes of ${bestPlanet.name}.`,
+              ]),
               { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
             );
           }
@@ -860,7 +916,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'colonization',
             `Orbital ${stLabel} at ${hPl.name}`,
-            `${emp.name} deployed an automated ${stLabel} around the uninhabitable ${hPl.biome} body ${hPl.name} (${hSys.name}) to harvest its rich ${preferEnergy ? 'energy' : 'ore'} reserves.`,
+            ctx.phrases.pick('orbital', [
+              `${emp.name} deployed an automated ${stLabel} around ${hPl.name}, ${withArticle(biomeLabel(hPl.biome).toLowerCase())} rich in ${preferEnergy ? 'energy' : 'ore'}.`,
+              `Nobody could live on ${hPl.name}, but ${emp.name} found its ${preferEnergy ? 'energy' : 'ore'} worth the trip to ${hSys.name}.`,
+              `Crews from ${emp.name} spent years assembling the ${stLabel} that now circles ${hPl.name}.`,
+            ]),
             { systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId }
           );
         }
@@ -888,7 +948,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'colonization',
           `Shared System: ${emp.name} Settles ${sparePlanet.name}`,
-          `${emp.name} established a colony on ${sparePlanet.name} in the ${target.name} system alongside ${existingOwner?.name ?? 'local powers'}, creating a co-owned star system.`,
+          ctx.phrases.pick('shared', [
+            `${emp.name} established a colony on ${sparePlanet.name}, sharing the ${target.name} system with ${existingOwner?.name ?? 'local powers'}.`,
+            `With the consent of ${existingOwner?.name ?? 'local powers'}, settlers from ${emp.name} made ${sparePlanet.name} their own.`,
+            `${existingOwner?.name ?? 'Local powers'} had left ${sparePlanet.name} empty. ${emp.name} did not.`,
+            `Two flags now fly in ${target.name}: ${emp.name} on ${sparePlanet.name}, and ${existingOwner?.name ?? 'local powers'} elsewhere in the system.`,
+            `A trading post on ${sparePlanet.name} grew into a full colony of ${emp.name}, under the watchful eye of ${existingOwner?.name ?? 'local powers'}.`,
+          ]),
           {
             systemId: target.id,
             empireId: emp.id,
@@ -1121,12 +1187,22 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   year,
                   'war',
                   `Subjugation of ${other.name}`,
-                  `After decisive fleet victories near ${contested.name}, ${emp.name} forced ${other.name} into vassalage as a ${other.subjectType}.`,
+                  ctx.phrases.pick('subjugation', [
+                    `After decisive victories near ${contested.name}, ${emp.name} forced ${other.name} into vassalage as a ${other.subjectType}.`,
+                    `Its fleet lost at ${contested.name}, ${other.name} kept its worlds but not its freedom, becoming a ${other.subjectType} of ${emp.name}.`,
+                    `The envoys of ${other.name} knelt aboard the flagship of ${emp.name} above ${contested.name}, accepting the terms of a ${other.subjectType}.`,
+                  ]),
                   {
                     systemId: contested.id,
                     empireId: emp.id,
                     secondaryEmpireId: other.id,
                     quadrantId: contested.quadrantId,
+                    battle: {
+                      attackerId: emp.id,
+                      result: 'subjugation',
+                      systemsTaken: 0,
+                      place: contested.name,
+                    },
                   }
                 );
                 continue;
@@ -1155,18 +1231,20 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
                 ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
 
-                pushEvent(
+                pushBattle(
                   ctx,
-                  year,
-                  'war',
-                  `Contested Front: Siege of ${seizedName}`,
-                  `In a grueling campaign in ${contested.name}, ${emp.name} wrested control of ${seizedName} from ${other.name}, splitting the star system between both powers.`,
                   {
+                    year,
+                    result: 'foothold',
+                    victor: emp,
+                    loser: other,
                     systemId: contested.id,
-                    empireId: emp.id,
-                    secondaryEmpireId: other.id,
-                    quadrantId: contested.quadrantId,
-                  }
+                    systemName: contested.name,
+                    prize: seizedName,
+                    systemsTaken: 0,
+                    loserRemaining: otherOwned.size,
+                  },
+                  contested.quadrantId
                 );
                 continue;
               }
@@ -1226,32 +1304,36 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
               other.fleetPower = Math.max(40, Math.round(other.fleetPower * defLossFactor));
 
-              const casusBelli =
-                conquered.length >= 3
-                  ? 'Blitzkrieg Offensive'
-                  : opportunisticConquest
-                  ? 'War of Subjugation'
-                  : hungryForFood
-                  ? 'Grain War'
-                  : hungryForOre
-                  ? 'Ore Offensive'
-                  : `${rng.pick(WAR_ADJECTIVES)} Battle`;
-              const warName = `The ${casusBelli} of ${contested.name}`;
+              // Entry wording no longer uses the simulation PRNG. Draw the value it used to take,
+              // so existing seeds keep producing the same galaxies.
+              if (conquered.length < 3 && !opportunisticConquest && !hungryForFood && !hungryForOre) {
+                rng.next();
+              }
 
-              pushEvent(
+              pushBattle(
                 ctx,
-                year,
-                'war',
-                warName,
-                conquered.length > 1
-                  ? `Overwhelming armadas of ${emp.name} crushed ${other.name}'s defenses, sweeping ${conquered.length} systems including ${contested.name}.`
-                  : `Armadas of ${emp.name} shattered the defenses of ${other.name} and annexed their holdings in ${contested.name}.`,
                 {
+                  year,
+                  result: conquered.length > 1 ? 'sweep' : 'annex',
+                  victor: emp,
+                  loser: other,
                   systemId: contested.id,
-                  empireId: emp.id,
-                  secondaryEmpireId: other.id,
-                  quadrantId: contested.quadrantId,
-                }
+                  systemName: contested.name,
+                  systemsTaken: conquered.length,
+                  loserRemaining: otherOwned.size,
+                  // Displaced governments relocate constantly, so only the founding capital is news
+                  tookCapital: conquered.some(
+                    (cs) => cs.id === other.capitalSystemId && cs.id === foundingSystemId(ctx, other.id)
+                  ),
+                  motive: opportunisticConquest
+                    ? 'conquest'
+                    : hungryForFood
+                    ? 'food'
+                    : hungryForOre
+                    ? 'ore'
+                    : undefined,
+                },
+                contested.quadrantId
               );
 
               if (otherOwned.size === 0) {
@@ -1263,7 +1345,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   year,
                   'catastrophe',
                   `Total Annexation of ${other.name}`,
-                  `With the fall of ${contested.name}, ${emp.name} completely absorbed the ${other.name} into its dominion.`,
+                  ctx.phrases.pick('annexed', [
+                    `With the fall of ${contested.name}, ${emp.name} absorbed the last territory of ${other.name}.`,
+                    `${contested.name} was the last system flying the colors of ${other.name}. ${emp.name} lowered them after ${year - other.foundedYear} years.`,
+                    `The final cabinet of ${other.name} signed its state out of existence at ${contested.name}, and its worlds became provinces of ${emp.name}.`,
+                    `Nothing remained of ${other.name} after ${contested.name} but exiles, archives, and a grudge against ${emp.name}.`,
+                  ]),
                   { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId }
                 );
               } else if (conquered.some((cs) => cs.id === other.capitalSystemId)) {
@@ -1277,18 +1364,20 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               recordBattleLoss(other.id, 0.9);
               emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));
               other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.9));
-              pushEvent(
+              rng.next(); // keeps existing seeds stable, as above
+              pushBattle(
                 ctx,
-                year,
-                'war',
-                `The ${rng.pick(WAR_ADJECTIVES)} Battle of ${contested.name}`,
-                `Fleets of ${other.name} heroically repelled an invasion by ${emp.name} in the skies of ${contested.name}.`,
                 {
+                  year,
+                  result: 'repulse',
+                  victor: other,
+                  loser: emp,
                   systemId: contested.id,
-                  empireId: other.id,
-                  secondaryEmpireId: emp.id,
-                  quadrantId: contested.quadrantId,
-                }
+                  systemName: contested.name,
+                  systemsTaken: 0,
+                  loserRemaining: owned.size,
+                },
+                contested.quadrantId
               );
             }
           }
@@ -1377,7 +1466,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'wonder',
             `Arcology Project: ${epl.name} Becomes an Ecumenopolis`,
-            `At Tech Tier ${emp.techLevel}, ${emp.name} encased the ${prevBiome} world of ${epl.name} (${esys.name}) in a planet-spanning Ecumenopolis city-world.`,
+            ctx.phrases.pick('ecumenopolis', [
+              `${emp.name} encased the ${biomeLabel(prevBiome).toLowerCase()} world of ${epl.name} (${esys.name}) in a planet-spanning city.`,
+              `The last open ground on ${epl.name} was paved over this year. ${emp.name} now counts ${Math.round(epl.populationBillions)} billion people there.`,
+              `Seen from orbit, the night side of ${epl.name} no longer goes dark. ${emp.name} calls it the proof of its age.`,
+              `Once ${withArticle(biomeLabel(prevBiome).toLowerCase())} world, ${epl.name} became a single city under ${emp.name}, fed entirely by convoy.`,
+            ]),
             { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
           );
         }
@@ -1401,7 +1495,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'wonder',
           `${emp.name} Completes ${wonder.title}`,
-          `Architects of ${emp.name} unveiled the monumental ${wonder.title} in ${cap.name}, heralding a golden age.`,
+          ctx.phrases.pick('wonder', [
+            `Architects of ${emp.name} unveiled the ${wonder.title} in ${cap.name}, and declared a golden age.`,
+            `The ${wonder.title} of ${cap.name} took three generations to build. ${emp.name} dedicated it to the workers who never saw it finished.`,
+            `Pilgrims and spies alike came to ${cap.name} to see the ${wonder.title} of ${emp.name}.`,
+          ]),
           { systemId: cap.id, empireId: emp.id, quadrantId: cap.quadrantId }
         );
       }
@@ -1815,7 +1913,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'catastrophe',
         `Famine on ${fam.planetName}`,
-        `Severed food supply lines triggered a famine on ${fam.planetName} (${famSys.name}), reducing ${famEmp.name}'s local population by ${fam.lostPop.toFixed(1)}B.`,
+        ctx.phrases.pick('famine', [
+          `Severed supply lines brought famine to ${fam.planetName}. ${famEmp.name} lost ${fam.lostPop.toFixed(1)} billion people there.`,
+          `The grain convoys to ${fam.planetName} stopped, and ${fam.lostPop.toFixed(1)} billion citizens of ${famEmp.name} starved or fled.`,
+          `Rationing failed on ${fam.planetName} in the ${famSys.name} system. The population of the ${famEmp.name} colony fell by ${fam.lostPop.toFixed(1)} billion.`,
+        ]),
         { systemId: famSys.id, empireId: famEmp.id, quadrantId: famSys.quadrantId }
       );
     }
@@ -1867,6 +1969,8 @@ export function simulateHistory(
     events: [],
     snapshots: [],
     eventCounter: 0,
+    usedTitles: new Set(),
+    phrases: new Phrasebook(`${config.seed}:history`),
     colorCursor: 0,
     fedColorCursor: 0,
     usedFedNames: new Set(),
@@ -2067,6 +2171,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     events,
     snapshots,
     eventCounter: events.length + 1,
+    usedTitles: new Set(events.map((e) => e.title)),
+    phrases: new Phrasebook(`${galaxy.config.seed}:continue:${galaxy.currentYear}`),
     colorCursor: empires.length,
     fedColorCursor: federations.length,
     usedFedNames: new Set(federations.map((f) => f.name)),

@@ -19,6 +19,8 @@ import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, RESOURCE_MET
 import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
 import { GOVERNMENT_CATALOG } from '../sim/politics';
 import { SPECTRAL_META } from '../sim/systems';
+import { describeFallen, partitionEmpires } from '../sim/chronicle';
+import { biomeLabel } from '../sim/narrative';
 import type {
   DiplomaticRelation,
   DiplomaticStance,
@@ -158,7 +160,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   // Default: Galactic Overview
   if (!selection) {
-    const activeEmpires = galaxy.empires.filter((e) => e.status === 'Active');
+    const { living, fallen } = partitionEmpires(galaxy);
+    const activeEmpires = living.filter((e) => e.status === 'Active');
     const vassalCount = activeEmpires.filter((e) => Boolean(e.overlordId)).length;
     const habPlanets = galaxy.systems.reduce(
       (sum, s) => sum + s.planets.filter((p) => p.habitability >= 50).length,
@@ -303,7 +306,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {galaxy.empires.map((emp) => {
+                {living.map((emp) => {
                   const sysCount = galaxy.systems.filter((s) =>
                     getSystemEmpires(s).includes(emp.id)
                   ).length;
@@ -336,6 +339,43 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
             )}
           </div>
+
+          {fallen.length > 0 && (
+            <div className="section-card">
+              <div className="section-title">
+                <span>Fallen Empires ({fallen.length})</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {fallen
+                  .map((emp) => describeFallen(galaxy, emp))
+                  .sort((a, b) => b.endYear - a.endYear)
+                  .map(({ empire: emp, epitaph, endYear }) => (
+                    <div
+                      key={emp.id}
+                      className="event-row is-fallen"
+                      onClick={() => onSelect({ type: 'empire', id: emp.id })}
+                    >
+                      <span className="emblem-wrap">
+                        <NationEmblem
+                          empire={emp}
+                          species={galaxy.species.find((s) => s.id === emp.speciesId)}
+                          size={24}
+                        />
+                      </span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, color: '#fff' }}>{emp.name}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                          Yr {emp.foundedYear}–{endYear}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {epitaph}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
             Click any Black Hole, Federation, Empire, Sector, or Star System on the map to inspect & edit.
@@ -655,7 +695,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       {p.name} {p.isHomeworld ? '★' : ''}
                     </strong>
                     <span style={{ fontSize: 10, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
-                      {p.biome} · {uninhab ? 'Uninhab.' : `${p.habitability}% Hab`}
+                      {biomeLabel(p.biome)} · {uninhab ? 'Uninhab.' : `${p.habitability}% Hab`}
                     </span>
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
@@ -1188,6 +1228,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         return target && target.status !== 'Extinct';
       })
       .sort((a, b) => b.opinion - a.opinion);
+    const isFallen = partitionEmpires(galaxy).fallen.some((e) => e.id === emp.id);
     const empEvents = galaxy.events
       .filter((ev) => ev.empireId === emp.id || ev.secondaryEmpireId === emp.id)
       .slice(-15)
@@ -1199,8 +1240,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">
               <span>Galactic Empire</span>
-              <span className="chip">{emp.status}</span>
+              <span className="chip">{isFallen ? 'Fallen Empire' : emp.status === 'Fallen' ? 'Stagnant' : emp.status}</span>
             </div>
+            {isFallen && <p className="epitaph">{describeFallen(galaxy, emp).epitaph}</p>}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <NationEmblem empire={emp} species={sp} size={46} />
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>

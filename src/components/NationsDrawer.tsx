@@ -14,13 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
+import { buildEras, buildWars, describeFallen, partitionEmpires } from '../sim/chronicle';
 import { getSystemEmpires } from '../sim/ownership';
 import { GOVERNMENT_CATALOG } from '../sim/politics';
 import type {
   DiplomaticRelation,
   DiplomaticStance,
   Empire,
-  EmpireStatus,
   FiscalHealth,
   GalaxyData,
   HistoryEvent,
@@ -121,7 +121,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   onRerollEmblem,
   onClose,
 }) => {
-  const [statusFilter, setStatusFilter] = useState<EmpireStatus | 'All'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Living' | 'Fallen'>('All');
   const [sortBy, setSortBy] = useState<SortKey>('population');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -141,7 +141,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         emp.status === 'Extinct'
           ? 'Extinct'
           : emp.status === 'Fallen'
-          ? 'Fallen Empire'
+          ? 'Stagnant Power'
           : galaxySharePct >= 50
           ? 'Galactic Hegemon'
           : galaxySharePct >= 28
@@ -201,10 +201,16 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
 
   const federations = galaxy.federations ?? [];
 
+  const fallenIds = useMemo(
+    () => new Set(partitionEmpires(galaxy).fallen.map((e) => e.id)),
+    [galaxy]
+  );
+  const eras = useMemo(() => buildEras(galaxy, buildWars(galaxy)), [galaxy]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nations
-      .filter((n) => (statusFilter === 'All' ? true : n.empire.status === statusFilter))
+      .filter((n) => statusFilter === 'All' || (statusFilter === 'Fallen') === fallenIds.has(n.empire.id))
       .filter((n) => {
         if (!q) return true;
         const fedName = n.empire.federationId
@@ -221,16 +227,21 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         );
       })
       .sort((a, b) => {
+        const fallenOrder = Number(fallenIds.has(a.empire.id)) - Number(fallenIds.has(b.empire.id));
+        if (fallenOrder !== 0) return fallenOrder;
+        // Fallen nations have no living statistics to rank by, so list the latest fall first
+        if (fallenIds.has(a.empire.id)) {
+          return (b.empire.collapsedYear ?? 0) - (a.empire.collapsedYear ?? 0);
+        }
         if (sortBy === 'population') return b.populationBillions - a.populationBillions;
         if (sortBy === 'systems') return b.systemCount - a.systemCount;
         if (sortBy === 'age') return b.ageYears - a.ageYears;
         return b.empire.fleetPower - a.empire.fleetPower;
       });
-  }, [nations, federations, statusFilter, query, sortBy]);
+  }, [nations, federations, fallenIds, statusFilter, query, sortBy]);
 
   const activeNation =
     filtered.find((n) => n.empire.id === selectedId) ??
-    nations.find((n) => n.empire.id === selectedId) ??
     filtered[0] ??
     null;
 
@@ -250,7 +261,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   const activeGovDef = activeNation?.empire.governmentSubType
     ? GOVERNMENT_CATALOG[activeNation.empire.governmentSubType]
     : undefined;
-  const activeRelations: DiplomaticRelation[] = activeNation
+  const activeRelations: DiplomaticRelation[] = activeNation && !fallenIds.has(activeNation.empire.id)
     ? Object.values(activeNation.empire.relations ?? {})
         .filter((rel) => {
           const target = galaxy.empires.find((e) => e.id === rel.targetEmpireId);
@@ -268,12 +279,16 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       .reverse();
   }, [galaxy.events, activeNation]);
 
-  const eraLabel = (yr: number) => {
-    if (yr < 400) return 'Primordial Dawn';
-    if (yr < 900) return 'First Expansion Era';
-    if (yr < 1500) return 'Galactic Golden Age';
-    return 'Late Stellar Era';
-  };
+  const eraLabel = (yr: number) =>
+    [...eras].reverse().find((e) => e.startYear <= yr)?.title ?? eras[0].title;
+
+  const fallenRecord = useMemo(
+    () =>
+      activeNation && fallenIds.has(activeNation.empire.id)
+        ? describeFallen(galaxy, activeNation.empire)
+        : null,
+    [galaxy, activeNation, fallenIds]
+  );
 
   return (
     <div className="nations-drawer">
@@ -282,12 +297,12 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           <Flag size={15} color="var(--accent)" />
           <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Nations</strong>
           <span className="chip" style={{ whiteSpace: 'nowrap' }}>
-            {filtered.length} / {galaxy.empires.length}
+            {galaxy.empires.length - fallenIds.size} living · {fallenIds.size} fallen
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {(['All', 'Active', 'Fallen', 'Extinct'] as const).map((st) => (
+          {(['All', 'Living', 'Fallen'] as const).map((st) => (
             <button
               key={st}
               className={`btn btn-sm ${statusFilter === st ? 'btn-active' : ''}`}
@@ -297,7 +312,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
             </button>
           ))}
 
-          <select
+          {statusFilter !== 'Fallen' && <select
             className="select"
             style={{ height: 24, fontSize: 11, padding: '0 6px' }}
             value={sortBy}
@@ -307,7 +322,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
             <option value="systems">Sort: Systems</option>
             <option value="age">Sort: Formation Age</option>
             <option value="fleet">Sort: Fleet Power</option>
-          </select>
+          </select>}
 
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
@@ -316,7 +331,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
             />
             <input
               className="input"
-              style={{ paddingLeft: 24, height: 24, width: 145, fontSize: 11 }}
+              style={{ paddingLeft: 24, height: 24, width: 125, fontSize: 11 }}
               placeholder="Search nations..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -337,16 +352,22 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               No nations match the current filter.
             </div>
           ) : (
-            filtered.map((n) => {
+            filtered.map((n, idx) => {
+              const isFallen = fallenIds.has(n.empire.id);
+              const startsFallen =
+                isFallen && (idx === 0 || !fallenIds.has(filtered[idx - 1].empire.id));
               const isSel = activeNation?.empire.id === n.empire.id;
               const nSp = galaxy.species.find((s) => s.id === n.empire.speciesId);
               return (
+                <React.Fragment key={n.empire.id}>
+                {startsFallen && <div className="list-divider">Fallen Empires</div>}
                 <div
-                  key={n.empire.id}
-                  className={`nation-row ${isSel ? 'selected' : ''}`}
+                  className={`nation-row ${isSel ? 'selected' : ''} ${isFallen ? 'is-fallen' : ''}`}
                   onClick={() => setSelectedId(n.empire.id)}
                 >
-                  <NationEmblem empire={n.empire} species={nSp} size={28} />
+                  <span className="emblem-wrap" style={{ display: 'flex' }}>
+                    <NationEmblem empire={n.empire} species={nSp} size={28} />
+                  </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
@@ -360,18 +381,21 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       {n.empire.name}
                     </div>
                     <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
-                      {n.powerRank} · {n.galaxySharePct}% · Yr {n.empire.foundedYear}
+                      {isFallen
+                        ? `Yr ${n.empire.foundedYear}–${n.empire.collapsedYear ?? '?'}`
+                        : `${n.powerRank} · ${n.galaxySharePct}% · Yr ${n.empire.foundedYear}`}
                     </div>
                   </div>
-                  <div style={{ textAlign: 'right', fontSize: 10, whiteSpace: 'nowrap' }}>
+                  {!isFallen && <div style={{ textAlign: 'right', fontSize: 10, whiteSpace: 'nowrap' }}>
                     <div style={{ color: 'var(--accent)', fontWeight: 700 }}>
                       {n.populationBillions.toFixed(1)}B
                     </div>
                     <div style={{ color: 'var(--text-muted)' }}>
                       {n.systemCount} sys{n.sharedSystemCount > 0 ? ` (${n.sharedSystemCount} sh)` : ''}
                     </div>
-                  </div>
+                  </div>}
                 </div>
+                </React.Fragment>
               );
             })
           )}
@@ -419,7 +443,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                           : undefined
                       }
                     >
-                      {activeNation.powerRank} ({activeNation.galaxySharePct}%)
+                      {fallenRecord
+                        ? 'Fallen Empire'
+                        : `${activeNation.powerRank} (${activeNation.galaxySharePct}%)`}
                     </span>
                     {activeNation.empire.authority && (
                       <span
@@ -494,8 +520,25 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 </div>
               </div>
 
-              {activeGovDef && (
-                <div
+              {fallenRecord && (
+                <div className="epitaph">
+                  <p>{fallenRecord.epitaph}</p>
+                  {fallenRecord.lastEvent && (
+                    <button
+                      className="btn btn-sm"
+                      style={{ marginTop: 8 }}
+                      onClick={() => {
+                        onJumpToEvent(fallenRecord.lastEvent!);
+                        onClose();
+                      }}
+                    >
+                      Go to its last days, Yr {fallenRecord.lastEvent.year}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {activeGovDef && (                <div
                   style={{
                     fontSize: 11,
                     color: 'var(--text-secondary)',
@@ -520,7 +563,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               )}
 
               {/* Key Nation Stats Grid */}
-              <div className="nation-stat-grid">
+              {!fallenRecord && <div className="nation-stat-grid">
                 <div className="stat-box">
                   <div className="stat-label">Formation Age</div>
                   <div className="stat-value" style={{ color: 'var(--accent)' }}>
@@ -562,7 +605,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     {activeNation.stationsCount} orbital installations
                   </div>
                 </div>
-              </div>
+              </div>}
 
               {/* Capital Quick Actions */}
               {activeNation.empire.capitalSystemId && (
@@ -574,7 +617,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <MapPin size={12} /> Fly to Capital ({activeNation.capitalSystemName})
+                    <MapPin size={12} /> Fly to {fallenRecord ? 'Last Capital' : 'Capital'} ({activeNation.capitalSystemName})
                   </button>
                   <button
                     className="btn btn-sm"
@@ -588,7 +631,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               )}
 
               {/* National Economy (6 Resources + Itemized State Upkeep + Physical Fleets & Trade) */}
-              {activeNation.empire.economy && (() => {
+              {!fallenRecord && activeNation.empire.economy && (() => {
                 const eco = activeNation.empire.economy;
                 const empRoutes = galaxy.tradeRoutes.filter(
                   (tr) =>

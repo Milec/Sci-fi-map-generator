@@ -948,7 +948,7 @@ export function App() {
           {/* Chronicle Drawer */}
           {showChronicle && (
             <ChronicleDrawer
-              events={galaxy.events}
+              galaxy={galaxy}
               displayYear={displayYear}
               onJumpToEvent={(ev) => {
                 handleJumpToEvent(ev);

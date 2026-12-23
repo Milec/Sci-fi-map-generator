@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
+import { partitionEmpires } from '../sim/chronicle';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import type {
@@ -85,6 +86,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onCreateCustomEmpire,
   onSelectAndFocus,
 }) => {
+  const { living, fallen } = useMemo(() => partitionEmpires(galaxy), [galaxy]);
   const [tab, setTab] = useState<Tab>('generate');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'quad-0': true });
   const [openInfoKey, setOpenInfoKey] = useState<string | null>(null);
@@ -764,7 +766,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             <div className="section-card">
               <div className="section-title">
-                <span>Empires ({galaxy.empires.length})</span>
+                <span>Empires ({living.length})</span>
                 <button className="btn btn-sm" onClick={onCreateCustomEmpire}>
                   <Plus size={11} /> New
                 </button>
@@ -783,10 +785,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   Unclaimed / Erase Ownership
                 </button>
 
-                {galaxy.empires.map((emp) => {
+                {[...living, ...fallen].map((emp, idx) => {
                   const sp = galaxy.species.find((s) => s.id === emp.speciesId);
                   return (
-                    <div key={emp.id} style={{ display: 'flex', gap: 4 }}>
+                    <React.Fragment key={emp.id}>
+                    {idx === living.length && (
+                      <div className="list-divider">Fallen Empires ({fallen.length})</div>
+                    )}
+                    <div style={{ display: 'flex', gap: 4 }}>
                       <button
                         className={`btn btn-sm ${
                           tool === 'paint-empire' && paintEmpireId === emp.id ? 'btn-active' : ''
@@ -810,6 +816,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         Info
                       </button>
                     </div>
+                    </React.Fragment>
                   );
                 })}
               </div>

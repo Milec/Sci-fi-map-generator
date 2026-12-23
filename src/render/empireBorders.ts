@@ -21,6 +21,8 @@ export interface EmpireLabelPlacement {
 
 export interface EmpireBorderGeometry {
   empireId: string;
+  /** Star systems this nation or bloc is present in, shared systems included */
+  systemCount: number;
   /** Present when 2+ nations share planets/stations in the systems inside this border zone (primary first). */
   coEmpireIds?: string[];
   /** Closed organic border contour loops in galactic plane coordinates */
@@ -505,6 +507,8 @@ export function computeEmpireBorders(
   const coreVoidR = minStarRadius > 160 ? minStarRadius * 0.72 : 0;
 
   const buckets = new Map<string, TerritoryBucket>();
+  const presence = new Map<string, number>();
+  const countPresence = (id: string) => presence.set(id, (presence.get(id) ?? 0) + 1);
 
   const ensureBucket = (key: string, empireId: string, coEmpireIds?: string[]): TerritoryBucket => {
     let b = buckets.get(key);
@@ -520,6 +524,7 @@ export function computeEmpireBorders(
     if (holdings.length >= 2) {
       // Shared multi-nation system -> dedicated cross-hatched territory zone!
       const orderedIds = holdings.map((h) => h.empireId);
+      orderedIds.forEach(countPresence);
       const sortedKey = `shared:${[...orderedIds].sort().join('|')}`;
       const primaryId = orderedIds[0];
       const isCap = orderedIds.some((id) => getIsCapital(sys, id));
@@ -538,6 +543,7 @@ export function computeEmpireBorders(
 
     const owner = holdings.length === 1 ? holdings[0].empireId : getOwner(sys);
     if (!owner) continue;
+    countPresence(owner);
     const isCap = getIsCapital(sys, owner);
     const sigma = isCap ? capSigma : baseSigma;
     const weight = isCap ? 1.38 : 1.0;
@@ -663,6 +669,7 @@ export function computeEmpireBorders(
       const isShared = !!bucket.coEmpireIds && bucket.coEmpireIds.length >= 2;
       results.push({
         empireId: bucket.empireId,
+        systemCount: isShared ? bucket.stars.length : presence.get(bucket.empireId) ?? 0,
         coEmpireIds: isShared ? bucket.coEmpireIds : undefined,
         loops,
         labelPlacement: isShared ? undefined : computeLabelPlacement(loops),
