@@ -17,7 +17,7 @@ interface SurfaceMapProps {
   onLeave: () => void;
 }
 
-const MAX_ZOOM = 6;
+const MAX_ZOOM = 8;
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The surface of one world, as a globe to turn or a flat map to slide. */
@@ -28,7 +28,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
   const [flat, setFlat] = useState(false);
   const [layer, setLayer] = useState<SurfaceLayer>('terrain');
   const range = useMemo(() => heatRange(surface), [surface]);
-  const texture = useMemo(() => paintSurface(surface, layer), [surface, layer]);
+  const texture = useMemo(() => paintSurface(surface, layer, planet.biome), [surface, layer, planet.biome]);
   const view = useRef<View>({ lat: 12, lon: 0, zoom: 1 });
   const drawn = useRef<DrawnPlace[]>([]);
   const spinning = useRef(!still());
@@ -47,7 +47,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
     const p = surface.places.find((x) => x.id === picked);
     if (!p) return;
     spinning.current = false;
-    goal.current = { lat: p.lat, lon: p.lon, zoom: Math.max(view.current.zoom, 1.5) };
+    goal.current = { lat: p.lat, lon: p.lon, zoom: Math.max(view.current.zoom, p.reach ? 3 : 1.5) };
   }, [picked]);
 
   useEffect(() => {
@@ -185,6 +185,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
           <option value="terrain">Terrain</option>
           <option value="heat">Temperature</option>
           <option value="height">Elevation</option>
+          {surface.development > 0.05 && <option value="lights">Night lights</option>}
         </select>
       </div>
       <div className="canvas-zoom-controls" style={{ top: 8, right: 8 }}>
@@ -209,6 +210,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
 
 const GROUPS: [string, Place['kind'][]][] = [
   ['Cities', ['capital', 'city']],
+  ['Sites', ['spaceport', 'mine', 'power', 'lab', 'base']],
   ['Lands', ['continent', 'island', 'region', 'mountain']],
   ['Seas', ['ocean', 'sea']],
   ['Ruins', ['ruin']],

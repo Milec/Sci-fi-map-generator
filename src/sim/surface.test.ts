@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_GALAXY_CONFIG, type Planet, type PlanetBiome } from '../types/galaxy';
+import { paintSettlements } from '../render/settlements';
 import { generateGalaxy } from './generator';
 import { buildSurface, degreesApart, SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Surface } from './surface';
 
@@ -69,10 +70,34 @@ describe('planet surfaces', () => {
     expect(renamed.terrain).toEqual(first.terrain);
   });
 
+  it('spreads cities by the people in them, and joins them by roads that stay on land', () => {
+    const { surface } = made.get('Continental')!;
+    const cities = surface.places.filter((p) => p.kind === 'city' || p.kind === 'capital').sort((a, b) => b.people! - a.people!);
+    expect(cities[0].reach!).toBeGreaterThan(cities[cities.length - 1].reach! * 1.3);
+    expect(surface.roads.length).toBeGreaterThan(0);
+    const wet = surface.roads.flatMap((r) => r.points).filter(([x, y]) => surface.height[Math.round(y) * SURFACE_W + (((Math.round(x) % SURFACE_W) + SURFACE_W) % SURFACE_W)] < 0);
+    // Smoothing may clip a bay, but no road may cross a sea
+    expect(wet.length).toBeLessThan(surface.roads.flatMap((r) => r.points).length * 0.12);
+    for (const s of surface.places.filter((p) => p.id.startsWith('site-'))) {
+      for (const c of cities) expect(degreesApart(s, c)).toBeGreaterThan(c.reach!);
+    }
+  });
+
+  it('paints far more city on a crowded, rich world than on a small, poor one', () => {
+    const { planet } = made.get('Continental')!;
+    const society = planet.society!;
+    const amount = (p: Planet) => paintSettlements(buildSurface(p), p.biome).glow.reduce((n, v) => n + v, 0);
+    const rich = amount({ ...planet, populationBillions: 40, society: { ...society, prosperity: 1 } });
+    const poor = amount({ ...planet, populationBillions: 0.5, society: { ...society, prosperity: 0.1 } });
+    expect(poor).toBeGreaterThan(0);
+    expect(rich).toBeGreaterThan(poor * 5);
+    expect(amount({ ...planet, populationBillions: 0, nativeSpeciesId: null })).toBe(0);
+  });
+
   it('keeps the land when people move in', () => {
     const { planet, surface } = made.get('Continental')!;
     const empty = buildSurface({ ...planet, populationBillions: 0, nativeSpeciesId: null });
     expect(empty.terrain).toEqual(surface.terrain);
-    expect(empty.places.map((p) => p.name)).toEqual(surface.places.filter((p) => !p.id.startsWith('city')).map((p) => p.name));
+    expect(empty.places.map((p) => p.name)).toEqual(surface.places.filter((p) => !/^(city|site)-/.test(p.id)).map((p) => p.name));
   });
 });

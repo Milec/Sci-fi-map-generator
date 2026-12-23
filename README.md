@@ -75,7 +75,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - A page for every nation, ruler, war, species, faith, era, crisis, wild region, federation, region, and star system. Names in the text link to their pages.
 - **Planet surfaces (`src/sim/surface.ts`, `src/render/surfacePaint.ts`, `src/components/SurfaceView.tsx`)**
-  - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. View terrain, temperature, or elevation, rename places, and save the map as an image.
+  - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
 - **Background simulation (`src/state/sim.worker.ts`)**
   - Galaxies are built in a web worker with progress and a cancel button, so the page stays responsive.

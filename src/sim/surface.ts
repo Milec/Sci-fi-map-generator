@@ -45,7 +45,8 @@ export type Terrain = keyof typeof TERRAINS;
 export const TERRAIN_KEYS = Object.keys(TERRAINS) as Terrain[];
 const T = Object.fromEntries(TERRAIN_KEYS.map((k, i) => [k, i])) as Record<Terrain, number>;
 
-export type PlaceKind = 'capital' | 'city' | 'continent' | 'island' | 'ocean' | 'sea' | 'region' | 'mountain' | 'storm' | 'ruin';
+export type PlaceKind = 'capital' | 'city' | 'continent' | 'island' | 'ocean' | 'sea' | 'region' | 'mountain' | 'storm' | 'ruin' | SiteKind;
+export type SiteKind = 'spaceport' | 'mine' | 'power' | 'lab' | 'base';
 
 export interface Place {
   /** Stays the same while the world does, so a place can be renamed */
@@ -59,6 +60,8 @@ export interface Place {
   lon: number;
   /** Billions of people, for cities */
   people?: number;
+  /** How far the built-up area of a city or site spreads, in degrees */
+  reach?: number;
   /** Larger places are labelled first */
   weight: number;
 }
@@ -72,6 +75,12 @@ export interface Surface {
   heat: Float32Array;
   rivers: { points: [x: number, y: number][]; width: number }[];
   places: Place[];
+  /** Land routes between cities */
+  roads: { points: [x: number, y: number][]; main: boolean }[];
+  /** 0 (camps and dirt tracks) to 1 (rich, crowded, and lit all night) */
+  development: number;
+  /** Share of the workers who farm, which decides how far the fields reach */
+  farming: number;
   /** Share of the surface that each terrain covers, largest first */
   cover: { terrain: Terrain; share: number }[];
   climate: string;
@@ -199,7 +208,7 @@ let cached: { key: string; surface: Surface } | null = null;
 export function surfaceOf(planet: Planet): Surface {
   const key = JSON.stringify([
     planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
-    planet.techAge, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
+    planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
   ]);
   if (cached?.key !== key) cached = { key, surface: buildSurface(planet) };
   return cached.surface;
@@ -243,6 +252,7 @@ function describeClimate(planet: Planet, heat: Float32Array, cover: Surface['cov
 }
 
 type Ground = Omit<Surface, 'cover' | 'climate'>;
+const EMPTY = { roads: [], development: 0, farming: 0 };
 
 function cloudTops(planet: Planet, noise: ReturnType<typeof makeNoise>, rng: PRNG): Ground {
   const cool = planet.biome === 'IceGiant';
@@ -280,7 +290,7 @@ function cloudTops(planet: Planet, noise: ReturnType<typeof makeNoise>, rng: PRN
     name: `${i === 0 ? 'Great ' : ''}${generateSyllableName(rng)} Storm`,
     note: `A storm ${Math.round(s.r * 2 * 1.7 * (planet.size / 30) * 11) * 100} km across`,
   }));
-  return { height, terrain, heat, rivers: [], places };
+  return { height, terrain, heat, rivers: [], places, ...EMPTY };
 }
 
 function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof makeNoise>, rng: PRNG, cos: Float32Array): Ground {
@@ -377,7 +387,14 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
   const rivers = living && liquid > 0 && !cities ? runRivers(height, isSea, wetness, (i) => local(heat[i]), cos) : [];
   const places = namePlaces({ planet, family, height, terrain, shore, isSea, cos, liquid, rng });
   const settled = settle({ planet, height, terrain, shore, isSea, wetness, heat: (i) => local(heat[i]), rivers });
-  return { height, terrain, heat, rivers, places: [...settled, ...places] };
+  const sites = buildSites(planet, settled, height, terrain, shore, isSea);
+  return {
+    height, terrain, heat, rivers,
+    places: [...settled, ...sites, ...places],
+    roads: settled.length > 1 && planet.techAge !== 'Stone' ? layRoads(settled, height, terrain, isSea, cos) : [],
+    development: settled.length > 0 ? developmentOf(planet) : 0,
+    farming: planet.society?.jobs.farming ?? 0.2,
+  };
 }
 
 function strikeCraters(height: Float32Array, rng: PRNG, many: number) {
@@ -591,6 +608,121 @@ function namePlaces({ planet, family, height, terrain, shore, isSea, cos, liquid
   return places;
 }
 
+/** Natives by their age, and colonies by how well their people live. */
+function developmentOf(planet: Planet): number {
+  if (planet.populationBillions <= 0) return { Stone: 0, Bronze: 0.12, Industrial: 0.4, Atomic: 0.55, EarlySpace: 0.65 }[planet.techAge as string] ?? 0.6;
+  return clamp(0.4 + (planet.society?.prosperity ?? 0.5) * 0.65, 0.4, 1);
+}
+
+const cellAt = (p: { lat: number; lon: number }) =>
+  clamp(Math.floor(((90 - p.lat) / 180) * SURFACE_H), 0, SURFACE_H - 1) * SURFACE_W + clamp(Math.floor(((p.lon + 180) / 360) * SURFACE_W), 0, SURFACE_W - 1);
+
+/** Ports, pits, and power fields that a star-faring people builds outside its cities. */
+function buildSites(planet: Planet, cities: Place[], height: Float32Array, terrain: Uint8Array, shore: Int16Array, isSea: (i: number) => boolean): Place[] {
+  if (planet.populationBillions <= 0 || cities.length === 0) return [];
+  const rng = new PRNG(`${planet.id}|sites`);
+  const jobs = planet.society?.jobs;
+  // Inland, so that nothing hangs over the water, unless the world has no such place
+  const inland = every(3, (i) => !isSea(i) && terrain[i] !== T.ice && shore[i] >= 3);
+  const land = inland.length > 200 ? inland : every(1, (i) => !isSea(i) && terrain[i] !== T.ice);
+  /** Distance from each of those spots to the nearest street or site */
+  const free = new Float32Array(land.length).fill(180);
+  const block = (p: Place) => land.forEach((i, k) => (free[k] = Math.min(free[k], degreesApart(p, spot(i)) - (p.reach ?? 0) * 1.1)));
+  cities.forEach(block);
+  const sites: Place[] = [];
+  const site = (kind: SiteKind, title: string, note: string, reach: number, score: (i: number) => number) => {
+    const name = `${generateSyllableName(rng)} ${title}`;
+    // Clear of the streets, but near enough to a city to be of use
+    let best = -1, most = -Infinity;
+    land.forEach((i, k) => {
+      if (free[k] < reach) return;
+      const s = score(i) - free[k] / 14;
+      if (s > most) [best, most] = [i, s];
+    });
+    if (best < 0) return;
+    const made: Place = { id: `site-${kind}`, kind, name, note, reach, weight: 50 - sites.length, ...spot(best) };
+    sites.push(made);
+    block(made);
+  };
+  const toCapital = (i: number) => -degreesApart(cities[0], spot(i)) / 12;
+  if (planet.techAge === 'FTL') site('spaceport', 'Spaceport', 'Spaceport', 1.7, (i) => toCapital(i) - height[i] * 2);
+  if (planet.minerals >= 5 && (jobs?.extraction ?? 0.2) >= 0.12) site('mine', rng.pick(['Pit', 'Mines', 'Diggings']), 'Open-pit mine', 1.3 + planet.minerals * 0.07, (i) => Math.min(0.6, height[i]) * 3);
+  if (planet.energy >= 5) site('power', rng.pick(['Solar Fields', 'Array', 'Power Fields']), 'Solar power fields', 1.3 + planet.energy * 0.08, (i) => (terrain[i] === T.desert ? 1.5 : terrain[i] === T.scrub ? 1 : 0) - height[i]);
+  if ((jobs?.research ?? 0) >= 0.09) site('lab', rng.pick(['Observatory', 'Institute', 'Laboratories']), 'Research complex', 1.1, (i) => height[i] * 1.5);
+  if ((jobs?.military ?? 0) >= 0.05) site('base', rng.pick(['Garrison', 'Fortress', 'Barracks']), 'Military base', 1.2, (i) => -height[i]);
+  return sites;
+}
+
+/** The cheapest ways over land from each city to its neighbours. */
+function layRoads(cities: Place[], height: Float32Array, terrain: Uint8Array, isSea: (i: number) => boolean, cos: Float32Array): Surface['roads'] {
+  const cost = new Float32Array(N).fill(Infinity);
+  const from = new Int32Array(N).fill(-1);
+  const owner = new Int8Array(N).fill(-1);
+  const queue: number[][] = [];
+  const push = (i: number) => (queue[Math.floor(cost[i])] ??= []).push(i);
+  cities.forEach((c, k) => {
+    const i = cellAt(c);
+    cost[i] = 0;
+    owner[i] = k;
+    push(i);
+  });
+  // All cities spread at once. Where two of them meet is the middle of the road between them.
+  const meet = new Map<string, { a: number; b: number; total: number }>();
+  for (let level = 0; level < queue.length; level++) {
+    const cells = queue[level];
+    if (!cells) continue;
+    for (let q = 0; q < cells.length; q++) {
+      const i = cells[q];
+      if (Math.floor(cost[i]) !== level) continue;
+      const x = i % SURFACE_W, y = Math.floor(i / SURFACE_W);
+      for (let dy = -1; dy <= 1; dy++) {
+        if (y + dy < 0 || y + dy >= SURFACE_H) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = (y + dy) * SURFACE_W + ((x + dx + SURFACE_W) % SURFACE_W);
+          if (j === i || isSea(j)) continue;
+          const next = cost[i] + Math.hypot(dx * cos[y], dy) * (2 + Math.max(0, height[j]) * 10 + (terrain[j] === T.ice ? 6 : 0)) + 0.1;
+          if (next < cost[j] && (owner[j] < 0 || owner[j] === owner[i])) {
+            cost[j] = next;
+            from[j] = i;
+            owner[j] = owner[i];
+            push(j);
+          } else if (owner[j] !== owner[i]) {
+            const [a, b] = owner[i] < owner[j] ? [i, j] : [j, i];
+            const key = `${owner[a]}-${owner[b]}`;
+            const total = cost[a] + cost[b];
+            if (total < (meet.get(key)?.total ?? 420)) meet.set(key, { a, b, total });
+          }
+        }
+      }
+    }
+  }
+  const group = cities.map((_, k) => k);
+  const rootOf = (k: number): number => (group[k] === k ? k : rootOf(group[k]));
+  const roads: Surface['roads'] = [];
+  for (const { a, b, total } of [...meet.values()].sort((p, q) => p.total - q.total)) {
+    const [ra, rb] = [rootOf(owner[a]), rootOf(owner[b])];
+    if (ra === rb && total > 90) continue;
+    group[ra] = rb;
+    const cells: number[] = [];
+    for (let i = a; i >= 0; i = from[i]) cells.unshift(i);
+    for (let i = b; i >= 0; i = from[i]) cells.push(i);
+    let lastX = cells[0] % SURFACE_W;
+    const raw = cells.map((i): [number, number] => {
+      // Keeps counting past the edge of the map, so that no road jumps across it
+      lastX += ((((i % SURFACE_W) - lastX) % SURFACE_W) + SURFACE_W * 1.5) % SURFACE_W - SURFACE_W / 2;
+      return [lastX, Math.floor(i / SURFACE_W)];
+    });
+    const points = raw.map(([x, y], k): [number, number] => {
+      const w = Math.min(3, k, raw.length - 1 - k);
+      if (w === 0) return [x, y];
+      const near = raw.slice(k - w, k + w + 1);
+      return [near.reduce((n, p) => n + p[0], 0) / near.length, near.reduce((n, p) => n + p[1], 0) / near.length];
+    });
+    roads.push({ points, main: owner[a] < 4 && owner[b] < 7 });
+  }
+  return roads;
+}
+
 interface Settling {
   planet: Planet;
   height: Float32Array;
@@ -626,16 +758,21 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
   const total = share.reduce((a, b) => a + b, 0) * (planet.biome === 'Ecumenopolis' ? 1.3 : 2.6);
   const word = natives
     ? { Stone: 'Camp', Bronze: 'Walled town', Industrial: 'Industrial city' }[planet.techAge as string] ?? 'City'
-    : people < 0.02 ? 'Outpost' : planet.biome === 'Ecumenopolis' ? 'City district' : 'City';
+    : '';
+  const comfort = 0.7 + (planet.society?.prosperity ?? 0.5) * 0.45;
+  const size = (n: number) => clamp((1.3 + 6 * n ** 0.5) * comfort, 0.7, 14) * (planet.biome === 'Ecumenopolis' ? 0.42 : 1);
+  const rank = (n: number) => (planet.biome === 'Ecumenopolis' ? 'City district' : n >= 0.8 ? 'Megacity' : n >= 0.15 ? 'Metropolis' : n >= 0.02 ? 'City' : 'Outpost');
   return picked.map((i, k): Place => {
+    const mine = natives ? 0 : (people * share[k]) / total;
     const capital = k === 0 && !(natives && planet.techAge === 'Stone');
     return {
       id: `city-${k}`,
       kind: capital ? 'capital' : 'city',
       name: generateSyllableName(rng) + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : ''),
-      note: capital ? (natives ? 'Largest settlement' : 'Capital of this world') : word,
+      note: capital ? (natives ? 'Largest settlement' : `Capital, ${rank(mine).toLowerCase()}`) : natives ? word : rank(mine),
       ...spot(i),
-      people: natives ? undefined : (people * share[k]) / total,
+      people: natives ? undefined : mine,
+      reach: natives ? ({ Stone: 0.6, Bronze: 0.9, Industrial: 1.6, Atomic: 2.3 }[planet.techAge as string] ?? 2.6) * (capital ? 1.4 : 1) : size(mine),
       weight: capital ? 120 : 62 - k * 2,
     };
   });
