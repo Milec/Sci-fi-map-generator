@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { partitionEmpires } from '../sim/chronicle';
 import { nationLimit } from '../sim/history';
+import { MAX_WILD } from '../sim/wilds';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import { StylePanel } from './StylePanel';
@@ -102,6 +103,7 @@ const CONTROL_HELP: Record<string, string> = {
   consolidationFactor: 'Controls whether large empires snowball into unified superpowers/hegemons or fracture into smaller competing states.',
   powerImbalance: 'Controls the power gap between Galactic Conquerors, Regional Powers, and Struggling Minors.',
   crisisFactor: 'How often the whole galaxy is threatened by plagues, machine revolts, and swarms from outside. At 0% they never happen.',
+  wildSpace: 'About how much of the galaxy is never tamed: nebulae, dead zones, creature nests, precursor guardians, and pirate havens. Some regions open up over time while others spread. At 0% there are none.',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -173,7 +175,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     (key) => (config[key] ?? defaults[key]) === defaults[key]
   );
   const nationTarget = config.nationTarget ?? 0;
-  const mostNations = Math.min(30, nationLimit(estimatedSystems));
+  const mostNations = Math.min(30, nationLimit(estimatedSystems, config.wildSpace));
 
   const densityVal = config.hyperlaneDensity ?? 0.45;
   const densityTag =
@@ -573,7 +575,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
                 {nationTarget > mostNations && (
                   <div className="text-warn" style={{ fontSize: 11 }}>
-                    A galaxy of this size has room for about {mostNations}. Add more stars to fit {nationTarget}.
+                    This galaxy has room for about {mostNations}. Add more stars or less wild space to fit {nationTarget}.
                   </div>
                 )}
               </div>
@@ -713,6 +715,28 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   }
                 />
               </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Wild Space</span>
+                    {renderInfoBtn('wildSpace', 'Wild Space')}
+                  </span>
+                  <span className="field-val">{Math.round((config.wildSpace ?? 0) * 100)}%</span>
+                </div>
+                {renderInfoBox('wildSpace')}
+                <input
+                  aria-label="Wild Space"
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={MAX_WILD}
+                  step={0.05}
+                  value={config.wildSpace ?? 0}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, wildSpace: Number(e.target.value) })
+                  }
+                />
+              </div>
             </div>
 
             <button className="btn btn-primary" style={{ height: 36, flexShrink: 0 }} onClick={() => onGenerate(config)}>
@@ -842,6 +866,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   checked={layers.nebulae}
                   onChange={() => onToggleLayer('nebulae')}
                 />
+              </label>
+              <label className="toggle-row">
+                <span>Wild Space</span>
+                <input type="checkbox" checked={layers.wilds} onChange={() => onToggleLayer('wilds')} />
               </label>
               <label className="toggle-row">
                 <span>Gravity Vector Field</span>

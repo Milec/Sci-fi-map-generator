@@ -4,6 +4,7 @@ import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { LANE_TIERS, tierOf } from '../sim/roads';
 import { DEFAULT_TRAVEL } from '../sim/routing';
+import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
@@ -132,6 +133,23 @@ export function buildTable(g: GalaxyData, id: string): Table {
         }),
       };
     }
+    case 'wilds': {
+      const at = new Map(g.systems.map((s) => [s.id, s]));
+      const held = new Map<string, number>();
+      for (const w of wildSystems(g).values()) held.set(w.id, (held.get(w.id) ?? 0) + 1);
+      return {
+        id, label: 'Wild space',
+        columns: ['Name', 'Kind', 'Home to', 'Heart', 'Systems now', 'Technology needed', 'Since', 'Tamed', 'Expeditions lost'],
+        rows: (g.wilds ?? []).map((w) => ({
+          key: w.id,
+          target: at.has(w.lairSystemId) ? { type: 'system' as const, id: w.lairSystemId } : null,
+          cells: [
+            w.name, WILD_KINDS[w.kind].label, w.dweller, at.get(w.lairSystemId)?.name ?? '', held.get(w.id) ?? 0, Math.round(w.difficulty),
+            w.sinceYear > 0 ? w.sinceYear : 'Before history', w.endYear ?? '', w.lostExpeditions,
+          ],
+        })),
+      };
+    }
     case 'markers': {
       const star = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
@@ -174,7 +192,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['wilds', 'Wild space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

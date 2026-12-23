@@ -299,6 +299,7 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
       events: g.deepTime.events.map(forget),
       precursor: { ...g.deepTime.precursor, ruinSystemIds: g.deepTime.precursor.ruinSystemIds.filter((r) => r !== id) },
     },
+    wilds: g.wilds?.map((w) => (w.systemIds.includes(id) ? { ...w, systemIds: w.systemIds.filter((s) => s !== id) } : w)),
     crises: g.crises?.map((c) => (c.systemIds.includes(id) ? { ...c, systemIds: c.systemIds.filter((s) => s !== id) } : c)),
     markers: g.markers?.map((m) => (m.systemId === id ? { ...m, systemId: null } : m)),
   });

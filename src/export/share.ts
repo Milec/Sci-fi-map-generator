@@ -1,5 +1,6 @@
 import { generateGalaxy } from '../sim/generator';
 import { hashString } from '../sim/prng';
+import { MAX_WILD } from '../sim/wilds';
 import { MAP_STYLES } from '../render/mapStyle';
 import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type MapStyleId } from '../types/galaxy';
 
@@ -31,6 +32,7 @@ const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: numbe
   powerImbalance: [0, 1],
   crisisFactor: [0, 1],
   nationTarget: [0, 30, true],
+  wildSpace: [0, MAX_WILD],
 };
 
 export function fingerprint(g: GalaxyData): string {
@@ -53,6 +55,8 @@ export function shareHash(g: GalaxyData): string | null {
     // Maps saved before a setting existed have no value for it
     if ((g.config[key] ?? DEFAULT_GALAXY_CONFIG[key]) !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
   }
+  // Always named, because links made before wild space existed must keep opening galaxies without it
+  q.set('wildSpace', String(g.config.wildSpace ?? 0));
   if (g.style && g.style.preset !== 'deep-space') q.set('style', g.style.preset);
   q.set('check', fingerprint(g));
   return q.toString();
@@ -68,7 +72,7 @@ export function readShareHash(hash: string): SharedMap | null {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   const seed = q.get('seed')?.slice(0, 80);
   if (!seed) return null;
-  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, seed };
+  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, seed };
   const preset = q.get('preset') as GalaxyPreset;
   if (PRESETS.includes(preset)) config.preset = preset;
   for (const [key, [min, max, whole]] of Object.entries(LIMITS) as [keyof typeof LIMITS, [number, number, boolean?]][]) {
