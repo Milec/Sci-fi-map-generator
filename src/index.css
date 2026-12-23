@@ -1768,11 +1768,21 @@ button.chip.is-on {
 
 @media (max-width: 900px) {
   .route-panel {
-    top: 104px;
+    top: 100px;
     left: 8px;
-    right: 8px;
+    right: 54px;
     width: auto;
-    max-height: 42%;
+    max-height: 38%;
+  }
+
+  .lens-legend {
+    left: 8px;
+    bottom: 62px;
+    max-width: 190px;
+    max-height: 132px;
+    padding: 7px 10px;
+    overflow-y: auto;
+    font-size: 11px;
   }
 }
 
@@ -1946,6 +1956,10 @@ button.chip.is-on {
 
   .print-sheet header {
     flex-direction: column;
+  }
+
+  .print-sheet table {
+    min-width: 560px;
   }
 }
 

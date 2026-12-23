@@ -3307,7 +3307,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                 : 'Hyperlane Tool: Tap first star system'}
             </div>
           )}
-          {TOOL_HINTS[tool] && (
+          {TOOL_HINTS[tool] && tool !== 'measure' && (
             <div className="hud-pill" style={{ borderColor: '#4cc9f0', color: '#bae6fd' }}>
               {TOOL_HINTS[tool]}
             </div>
