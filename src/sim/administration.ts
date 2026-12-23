@@ -1,6 +1,6 @@
 import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
 import { currentRuler } from './leaders';
-import { getSystemEmpires } from './ownership';
+import { isPresentIn } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
 
 /**
@@ -736,7 +736,7 @@ export const styleOf = (empire: Empire): AdministrationStyle =>
 function build(galaxy: Galaxy, empireId: string, topOnly = false): Administration | null {
   const empire = galaxy.empires.find((e) => e.id === empireId);
   if (!empire || empire.crisisId) return null;
-  const held = galaxy.systems.filter((s) => getSystemEmpires(s).includes(empireId));
+  const held = galaxy.systems.filter((s) => isPresentIn(s, empireId));
   if (held.length === 0) return null;
 
   const style = styleOf(empire);

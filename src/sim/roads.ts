@@ -71,22 +71,28 @@ export function quickestFrom(start: number, arcs: Arc[][], cost: (a: Arc, from: 
   const via: (Hyperlane | null)[] = new Array(n).fill(null);
   const done = new Uint8Array(n);
   const order: number[] = [];
-  const heap: [number, number][] = [[0, start]];
+  // Two lists in step, since a pair for every entry would be millions of short-lived objects
+  const when: number[] = [0];
+  const where: number[] = [start];
   time[start] = 0;
-  while (heap.length) {
-    const [t, at] = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
+  while (when.length) {
+    const t = when[0];
+    const at = where[0];
+    const lastWhen = when.pop()!;
+    const lastWhere = where.pop()!;
+    if (when.length) {
       let i = 0;
       for (;;) {
         let c = i * 2 + 1;
-        if (c >= heap.length) break;
-        if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
-        if (heap[c][0] >= last[0]) break;
-        heap[i] = heap[c];
+        if (c >= when.length) break;
+        if (c + 1 < when.length && when[c + 1] < when[c]) c++;
+        if (when[c] >= lastWhen) break;
+        when[i] = when[c];
+        where[i] = where[c];
         i = c;
       }
-      heap[i] = last;
+      when[i] = lastWhen;
+      where[i] = lastWhere;
     }
     if (done[at]) continue;
     done[at] = 1;
@@ -98,14 +104,17 @@ export function quickestFrom(start: number, arcs: Arc[][], cost: (a: Arc, from: 
       time[arc.to] = next;
       back[arc.to] = at;
       via[arc.to] = arc.lane;
-      let i = heap.push([next, arc.to]) - 1;
+      let i = when.push(next) - 1;
+      where.push(arc.to);
       while (i > 0) {
         const up = (i - 1) >> 1;
-        if (heap[up][0] <= next) break;
-        heap[i] = heap[up];
+        if (when[up] <= next) break;
+        when[i] = when[up];
+        where[i] = where[up];
         i = up;
       }
-      heap[i] = [next, arc.to];
+      when[i] = next;
+      where[i] = arc.to;
     }
   }
   return { time, back, via, order };

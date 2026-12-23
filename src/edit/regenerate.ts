@@ -1,6 +1,7 @@
 import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
 import { simulateHistory } from '../sim/history';
+import type { OnProgress } from '../sim/progress';
 import { getSystemEmpires } from '../sim/ownership';
 import { PRNG } from '../sim/prng';
 import { generateStarAndPlanets, SPECTRAL_META } from '../sim/systems';
@@ -102,7 +103,7 @@ function keepNations(g: GalaxyData) {
  * Writes a new history on the same star map: star positions, lanes, regions, markers, and notes
  * all stay. Locked stars keep their worlds, and locked nations keep their land, people, and past.
  */
-export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolean): GalaxyData {
+export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolean, onProgress?: OnProgress): GalaxyData {
   const kept = keepNations(g);
   const land = new Map(kept.land.map((s) => [s.id, s]));
   const free = g.systems.filter((s) => !land.has(s.id));
@@ -125,7 +126,8 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
       nationTarget: g.config.nationTarget ? Math.max(1, g.config.nationTarget - kept.empires.length) : 0,
     },
     { superSectors: g.superSectors, sectors: g.sectors, subSectors: g.subSectors },
-    g.nebulae
+    g.nebulae,
+    onProgress
   );
   const systems = new Map(open.map((s) => [s.id, s]));
   // Lanes among locked stars keep their class; the rest are local again until the new history widens them

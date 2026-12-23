@@ -20,13 +20,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { regenerateHistory } from './edit/regenerate';
 import { rerollNames } from './edit/names';
 import {
   addMarker, addSystem, createNation, deleteMarker, deleteNation, deleteSystem, isProtected, moveSystem, newId, paintSystems, patchMarker,
 } from './edit/operations';
 import { playerView } from './edit/playerView';
-import { openShared, readShareHash } from './export/share';
+import { finishShared, readShareHash, type SharedMap } from './export/share';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import type { Remake } from './components/EditorPanels';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
@@ -53,9 +52,12 @@ import { isLens } from './render/lenses';
 import { MARKER_ICONS } from './render/markers';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
-import { generateGalaxy, getSnapshotForYear } from './sim/generator';
+import { getSnapshotForYear } from './sim/generator';
 import { runGravitySimulation } from './sim/gravity';
 import { advanceHistory } from './sim/history';
+import { Cancelled, cancelSim, runSim } from './state/simClient';
+import type { SimJob } from './state/simJobs';
+import { ProgressCard, type Work } from './components/BusyVeil';
 import { computePrimarySystemOwner } from './sim/ownership';
 import { findRoute } from './sim/routing';
 import { generateRandomSeed } from './sim/prng';
@@ -155,32 +157,33 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
-  const [busy, setBusy] = useState<string | null>(null);
-  /** Shows a message before work that keeps the page from responding for a few seconds. */
-  const whileBusy = (message: string, work: () => void) => {
-    setBusy(message);
-    // One frame to draw the message, and a timer so that the drawing is finished before the work begins
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        try {
-          work();
-        } catch (err) {
-          setNotice((err as Error).message);
-        } finally {
-          setBusy(null);
-        }
-      })
-    );
+  const [work, setWork] = useState<Work | null>(null);
+  /** Work in the background holds a copy of the map, so nothing may change until it is done */
+  const working = useRef(false);
+  /** Runs long work in the background and hands over the result, unless it is cancelled. */
+  const simulate = async (title: string, job: SimJob, use: (made: GalaxyData) => void) => {
+    if (working.current) return;
+    working.current = true;
+    setIsLiveSimulating(false);
+    setWork({ title, done: 0, text: 'Starting' });
+    try {
+      use(await runSim(job, (done, text) => setWork({ title, done, text })));
+    } catch (err) {
+      if (!(err instanceof Cancelled)) setNotice((err as Error).message);
+    } finally {
+      working.current = false;
+      setWork(null);
+    }
   };
 
   const handleGenerate = (nextConfig: GalaxyConfig) =>
-    whileBusy('Charting a new galaxy…', () =>
-      openGalaxy('New galaxy', { ...generateGalaxy(nextConfig), style: full.style, travel: full.travel })
+    simulate('Charting a new galaxy…', { kind: 'generate', config: nextConfig }, (made) =>
+      openGalaxy('New galaxy', { ...made, style: full.style, travel: full.travel })
     );
 
   const timeTravel = (type: 'undo' | 'redo') => {
     const target = type === 'undo' ? history.past[history.past.length - 1]?.galaxy : history.future[0]?.galaxy;
-    if (!target || isPlayerView) return;
+    if (!target || isPlayerView || working.current) return;
     setIsLiveSimulating(false);
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
@@ -210,17 +213,21 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const openGalaxyRef = useRef(openGalaxy);
-  openGalaxyRef.current = openGalaxy;
+  const openLink = (shared: SharedMap) =>
+    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config }, (made) => {
+      const opened = finishShared(shared, made);
+      openGalaxy('Open shared map', opened.galaxy);
+      setNotice(opened.notice ?? null);
+    });
+  const openLinkRef = useRef(openLink);
+  openLinkRef.current = openLink;
   // A share link pasted into a tab that already has Aether open only changes the part after the #
   useEffect(() => {
     const onHash = () => {
       const shared = readShareHash(window.location.hash);
       if (!shared) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      const opened = openShared(shared);
-      openGalaxyRef.current('Open shared map', opened.galaxy);
-      setNotice(opened.notice ?? null);
+      void openLinkRef.current(shared);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -230,7 +237,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     setReplayYear(null);
-    whileBusy(`Simulating ${years} years…`, () => edit(`Simulate ${years} years`, (prev) => advanceHistory(prev, years)));
+    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next));
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
@@ -450,8 +458,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleRegenerate = (what: Remake) =>
-    whileBusy(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', () => {
-      const next = regenerateHistory(galaxy, generateRandomSeed(), what === 'worlds');
+    simulate(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', {
+      kind: 'regenerate', galaxy, seed: generateRandomSeed(), newWorlds: what === 'worlds',
+    }, (next) => {
       setReplayYear(null);
       setIsLiveSimulating(false);
       edit(what === 'worlds' ? 'Regenerate worlds' : 'Regenerate history', () => next);
@@ -1350,9 +1359,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         </button>
       </nav>
 
-      {busy && (
-        <div className="busy-veil" role="status">
-          <span>{busy}</span>
+      {work && (
+        <div className="busy-veil">
+          <ProgressCard work={work} onCancel={cancelSim} />
         </div>
       )}
 
