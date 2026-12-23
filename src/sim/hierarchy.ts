@@ -208,7 +208,7 @@ function buildOrganicClusterHull(points: Vec2[], padding: number): { polygon: Ve
     const b = padded[(i + 1) % padded.length];
     refined.push(a);
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const segs = Math.max(1, Math.min(4, Math.ceil(len / 85)));
+    const segs = Math.max(1, Math.min(4, Math.ceil(len / 125)));
     for (let s = 1; s < segs; s++) {
       const t = s / segs;
       refined.push({
@@ -364,7 +364,7 @@ export function buildHierarchy(
   for (let q = 0; q < 4; q++) {
     const qGroup = quadClusters[q];
     const qPts = qGroup.map((idx) => ({ x: particles[idx].x, y: particles[idx].y }));
-    const { polygon: qPoly, centroid: qCentroid } = buildOrganicClusterHull(qPts, 64);
+    const { polygon: qPoly, centroid: qCentroid } = buildOrganicClusterHull(qPts, 88);
     const meta = QUADRANT_DEFAULTS[q];
 
     const quad: Quadrant = {
@@ -391,7 +391,7 @@ export function buildHierarchy(
       const ssGroup = ssClusters[ssi];
       const ssId = `ss-${q}-${ssi}`;
       const ssPts = ssGroup.map((idx) => ({ x: particles[idx].x, y: particles[idx].y }));
-      const { polygon: ssPoly, centroid: ssCentroid } = buildOrganicClusterHull(ssPts, 48);
+      const { polygon: ssPoly, centroid: ssCentroid } = buildOrganicClusterHull(ssPts, 66);
       quad.superSectorIds.push(ssId);
 
       const superSector: SuperSector = {
@@ -418,7 +418,7 @@ export function buildHierarchy(
         const secGroup = secClusters[si];
         const secId = `sec-${q}-${ssi}-${si}`;
         const secPts = secGroup.map((idx) => ({ x: particles[idx].x, y: particles[idx].y }));
-        const { polygon: secPoly, centroid: secCentroid } = buildOrganicClusterHull(secPts, 34);
+        const { polygon: secPoly, centroid: secCentroid } = buildOrganicClusterHull(secPts, 48);
         superSector.sectorIds.push(secId);
 
         const sector: Sector = {
@@ -446,7 +446,7 @@ export function buildHierarchy(
           const subGroup = subClusters[subi];
           const subId = `sub-${q}-${ssi}-${si}-${subi}`;
           const subPts = subGroup.map((idx) => ({ x: particles[idx].x, y: particles[idx].y }));
-          const { polygon: subPoly, centroid: subCentroid } = buildOrganicClusterHull(subPts, 22);
+          const { polygon: subPoly, centroid: subCentroid } = buildOrganicClusterHull(subPts, 32);
           sector.subSectorIds.push(subId);
 
           const subSector: SubSector = {

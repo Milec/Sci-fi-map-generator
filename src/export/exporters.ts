@@ -89,7 +89,20 @@ export function buildGalaxySVG(
 
   const lines: string[] = [];
   lines.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" style="background:#050812;font-family:Inter,sans-serif">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" style="background:#040711;font-family:Inter,sans-serif">`
+  );
+  lines.push(
+    `<defs>
+      <radialGradient id="galactic-core-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fffcf0" stop-opacity="0.88" />
+        <stop offset="14%" stop-color="#ffe8bc" stop-opacity="0.45" />
+        <stop offset="38%" stop-color="#b4a8e6" stop-opacity="0.14" />
+        <stop offset="100%" stop-color="#040711" stop-opacity="0" />
+      </radialGradient>
+    </defs>`
+  );
+  lines.push(
+    `<circle cx="0" cy="0" r="${(galaxy.radius * 0.42).toFixed(1)}" fill="url(#galactic-core-glow)" />`
   );
 
   // Nebulae
@@ -105,7 +118,7 @@ export function buildGalaxySVG(
     lines.push('</g>');
   }
 
-  // Continuous organic empire territories & pushing borders
+  // Continuous organic empire territories, cross-hatched shared zones, and auto-fitted emblems + names
   if (layers.empires) {
     const borders = computeEmpireBorders(
       galaxy.systems,
@@ -125,6 +138,7 @@ export function buildGalaxySVG(
       }
     );
     lines.push('<g id="empires">');
+    let hatchIdx = 0;
     for (const border of borders) {
       const emp = empireMap.get(border.empireId);
       if (!emp) continue;
@@ -140,45 +154,61 @@ export function buildGalaxySVG(
             ' Z'
         )
         .join(' ');
-      if (d) {
-        const clipId = `clip-${border.empireId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-        lines.push(`  <defs><clipPath id="${clipId}"><path d="${d}" clip-rule="evenodd" /></clipPath></defs>`);
+      if (!d) continue;
+
+      const isShared = !!border.coEmpireIds && border.coEmpireIds.length >= 2;
+      if (isShared) {
+        const coColors = border
+          .coEmpireIds!.map((id) => empireMap.get(id)?.color)
+          .filter((c): c is string => !!c);
+        if (coColors.length === 0) continue;
+        const patId = `hatch-${hatchIdx++}`;
+        const c0 = coColors[0];
+        const c1 = coColors[1] ?? coColors[0];
         lines.push(
-          `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
+          `  <defs><pattern id="${patId}" width="24" height="24" patternUnits="userSpaceOnUse">
+            <rect width="24" height="24" fill="#0a0f1e" fill-opacity="0.35" />
+            <path d="M -6 6 L 6 -6 M 0 24 L 24 0 M 18 30 L 30 18" stroke="${c0}" stroke-opacity="0.72" stroke-width="5" />
+            <path d="M -6 18 L 6 30 M 0 0 L 24 24 M 18 -6 L 30 6" stroke="${c1}" stroke-opacity="0.72" stroke-width="5" />
+          </pattern></defs>`
         );
-        if (layers.regionLabels && border.loops[0] && border.loops[0].length >= 3) {
-          let bestLoop = border.loops[0];
-          let bestBoxArea = 0;
-          let bx0 = 0, bx1 = 0, by0 = 0, by1 = 0;
-          for (const lp of border.loops) {
-            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-            for (const p of lp) {
-              if (p.x < minX) minX = p.x;
-              if (p.x > maxX) maxX = p.x;
-              if (p.y < minY) minY = p.y;
-              if (p.y > maxY) maxY = p.y;
-            }
-            const area = (maxX - minX) * (maxY - minY);
-            if (area > bestBoxArea) {
-              bestBoxArea = area;
-              bestLoop = lp;
-              bx0 = minX; bx1 = maxX; by0 = minY; by1 = maxY;
-            }
-          }
-          const cx = bestLoop.reduce((s, p) => s + p.x, 0) / bestLoop.length;
-          const cy = bestLoop.reduce((s, p) => s + p.y, 0) / bestLoop.length;
-          const fontSize = Math.max(16, Math.min(68, (bx1 - bx0) / Math.max(4, emp.name.length * 0.72), (by1 - by0) * 0.45));
-          const sp = galaxy.species.find((s) => s.id === emp.speciesId);
-          const emb = resolveEmpireEmblem(emp, sp);
-          const embScale = Math.max(0.32, Math.min(0.85, fontSize / 48));
-          const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-          lines.push(
-            `  <g transform="translate(${(cx - 50 * embScale).toFixed(1)}, ${(cy - fontSize * 0.65 - 95 * embScale).toFixed(1)}) scale(${embScale.toFixed(2)})" opacity="0.88">${buildEmblemInnerSVG(emb, emp.color, embClip)}</g>`
-          );
-          lines.push(
-            `  <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" clip-path="url(#${clipId})" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.92" stroke="#040711" stroke-width="${Math.max(2, fontSize * 0.12).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="800">${escapeXml(emp.name.toUpperCase())}</text>`
-          );
-        }
+        lines.push(
+          `  <path d="${d}" fill="url(#${patId})" fill-rule="evenodd" stroke="${c0}" stroke-opacity="0.88" stroke-width="3.2" stroke-dasharray="14 10" stroke-linejoin="round" />`
+        );
+        continue;
+      }
+
+      const clipId = `clip-${border.empireId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+      lines.push(`  <defs><clipPath id="${clipId}"><path d="${d}" clip-rule="evenodd" /></clipPath></defs>`);
+      lines.push(
+        `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
+      );
+      if (layers.regionLabels && border.labelPlacement) {
+        const lp = border.labelPlacement;
+        const embSize = Math.max(36, Math.min(185, Math.min(lp.inscribedRadius * 0.85, lp.innerWidth * 0.34)));
+        const embScale = embSize / 100;
+        const fontSize = Math.max(
+          16,
+          Math.min(
+            74,
+            (lp.innerWidth * 0.86) / Math.max(4, emp.name.length * 0.6),
+            lp.inscribedRadius * 0.44,
+            embSize * 0.48
+          )
+        );
+        const gap = embSize * 0.14;
+        const totalH = embSize + gap + fontSize * 1.1;
+        const embTop = lp.y - totalH * 0.5;
+        const textY = embTop + embSize + gap + fontSize * 0.55;
+        const sp = galaxy.species.find((s) => s.id === emp.speciesId);
+        const emb = resolveEmpireEmblem(emp, sp);
+        const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        lines.push(
+          `  <g transform="translate(${(lp.x - embSize * 0.5).toFixed(1)}, ${embTop.toFixed(1)}) scale(${embScale.toFixed(2)})" opacity="0.92">${buildEmblemInnerSVG(emb, emp.color, embClip)}</g>`
+        );
+        lines.push(
+          `  <text x="${lp.x.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.94" stroke="#040711" stroke-width="${Math.max(3, fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${fontSize.toFixed(1)}" font-weight="600">${escapeXml(emp.name)}</text>`
+        );
       }
     }
     lines.push('</g>');

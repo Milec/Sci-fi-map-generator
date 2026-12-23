@@ -1,13 +1,35 @@
-import type { StarSystem, Vec2 } from '../types/galaxy';
+import type {
+  LayerVisibility,
+  MapMode,
+  Quadrant,
+  Sector,
+  SelectionTarget,
+  StarSystem,
+  SubSector,
+  SuperSector,
+  Vec2,
+} from '../types/galaxy';
+
+export interface EmpireLabelPlacement {
+  x: number;
+  y: number;
+  inscribedRadius: number;
+  innerWidth: number;
+  innerHeight: number;
+  area: number;
+}
 
 export interface EmpireBorderGeometry {
   empireId: string;
+  /** Present when 2+ nations share planets/stations in the systems inside this border zone (primary first). */
+  coEmpireIds?: string[];
   /** Closed organic border contour loops in galactic plane coordinates */
   loops: Vec2[][];
+  /** Visual interior center (pole of inaccessibility) & safe span for auto-fitted emblem + name */
+  labelPlacement?: EmpireLabelPlacement;
 }
 
-const GRID_RES = 144;
-const WORLD_HALF = 1080;
+const GRID_RES = 168;
 const THRESHOLD = 0.24;
 
 interface Seg {
@@ -15,6 +37,241 @@ interface Seg {
   ay: number;
   bx: number;
   by: number;
+}
+
+function pointInLoop(px: number, py: number, poly: Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > py !== yj > py &&
+      px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Even-odd point-in-polygon test across multiple contour loops (handles holes & enclaves).
+ */
+export function pointInEvenOddLoops(pt: Vec2, loops: Vec2[][]): boolean {
+  let hits = 0;
+  for (const loop of loops) {
+    if (loop.length >= 3 && pointInLoop(pt.x, pt.y, loop)) hits++;
+  }
+  return hits % 2 === 1;
+}
+
+function distSqToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-8) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ex = px - cx;
+  const ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
+function distToLoopsBoundary(px: number, py: number, loops: Vec2[][]): number {
+  let minD2 = Infinity;
+  for (const loop of loops) {
+    const n = loop.length;
+    if (n < 2) continue;
+    // Sample every 2nd vertex when loops are dense from Chaikin smoothing for speed
+    const step = n > 64 ? 2 : 1;
+    for (let i = 0; i < n; i += step) {
+      const a = loop[i];
+      const b = loop[(i + step) % n];
+      const d2 = distSqToSegment(px, py, a.x, a.y, b.x, b.y);
+      if (d2 < minD2) minD2 = d2;
+    }
+  }
+  return Math.sqrt(minD2);
+}
+
+/**
+ * Computes the horizontal interior chord width containing (px, py) across all loops.
+ */
+function horizontalInteriorSpan(px: number, py: number, loops: Vec2[][]): number {
+  const xs: number[] = [];
+  for (const loop of loops) {
+    const n = loop.length;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const a = loop[j];
+      const b = loop[i];
+      if ((a.y > py) !== (b.y > py)) {
+        const xHit = a.x + ((py - a.y) * (b.x - a.x)) / (b.y - a.y + 1e-12);
+        xs.push(xHit);
+      }
+    }
+  }
+  if (xs.length < 2) return 0;
+  xs.sort((a, b) => a - b);
+  for (let i = 0; i + 1 < xs.length; i += 2) {
+    if (px >= xs[i] - 1e-3 && px <= xs[i + 1] + 1e-3) {
+      return xs[i + 1] - xs[i];
+    }
+  }
+  return 0;
+}
+
+/**
+ * Computes the vertical interior chord height containing (px, py) across all loops.
+ */
+function verticalInteriorSpan(px: number, py: number, loops: Vec2[][]): number {
+  const ys: number[] = [];
+  for (const loop of loops) {
+    const n = loop.length;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const a = loop[j];
+      const b = loop[i];
+      if ((a.x > px) !== (b.x > px)) {
+        const yHit = a.y + ((px - a.x) * (b.y - a.y)) / (b.x - a.x + 1e-12);
+        ys.push(yHit);
+      }
+    }
+  }
+  if (ys.length < 2) return 0;
+  ys.sort((a, b) => a - b);
+  for (let i = 0; i + 1 < ys.length; i += 2) {
+    if (py >= ys[i] - 1e-3 && py <= ys[i + 1] + 1e-3) {
+      return ys[i + 1] - ys[i];
+    }
+  }
+  return 0;
+}
+
+/**
+ * Finds the best visual interior center (pole of inaccessibility biased toward wide horizontal room)
+ * for placing an auto-fitted emblem + empire name inside its organic territory border.
+ */
+function computeLabelPlacement(loops: Vec2[][]): EmpireLabelPlacement | undefined {
+  if (loops.length === 0) return undefined;
+
+  let bestLoop: Vec2[] | null = null;
+  let bestArea = -1;
+  for (const loop of loops) {
+    if (loop.length < 3) continue;
+    let area = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i];
+      const b = loop[(i + 1) % loop.length];
+      area += a.x * b.y - b.x * a.y;
+    }
+    const absArea = Math.abs(area) * 0.5;
+    if (absArea > bestArea) {
+      bestArea = absArea;
+      bestLoop = loop;
+    }
+  }
+
+  if (!bestLoop || bestArea < 400) return undefined;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let sumX = 0;
+  let sumY = 0;
+  for (const p of bestLoop) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    sumX += p.x;
+    sumY += p.y;
+  }
+
+  const boxW = maxX - minX;
+  const boxH = maxY - minY;
+  if (boxW < 10 || boxH < 10) return undefined;
+
+  const gridN = 14;
+  const stepX = boxW / gridN;
+  const stepY = boxH / gridN;
+
+  let bestX = sumX / bestLoop.length;
+  let bestY = sumY / bestLoop.length;
+  let bestScore = -1;
+  let bestR = 0;
+
+  const evaluateCandidate = (cx: number, cy: number) => {
+    if (!pointInEvenOddLoops({ x: cx, y: cy }, loops)) return;
+    const r = distToLoopsBoundary(cx, cy, loops);
+    const w = horizontalInteriorSpan(cx, cy, loops);
+    // Prefer deep interior points that also enjoy wide horizontal room for the nation name
+    const score = r * 1.12 + Math.min(w, r * 4.2) * 0.24;
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = cx;
+      bestY = cy;
+      bestR = r;
+    }
+  };
+
+  // Evaluate centroid first as baseline
+  evaluateCandidate(bestX, bestY);
+
+  // Coarse interior grid scan
+  for (let gy = 0; gy < gridN; gy++) {
+    const cy = minY + (gy + 0.5) * stepY;
+    for (let gx = 0; gx < gridN; gx++) {
+      const cx = minX + (gx + 0.5) * stepX;
+      evaluateCandidate(cx, cy);
+    }
+  }
+
+  // Local refinement around the best coarse interior point
+  const refStepX = stepX * 0.28;
+  const refStepY = stepY * 0.28;
+  const seedX = bestX;
+  const seedY = bestY;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      evaluateCandidate(seedX + dx * refStepX, seedY + dy * refStepY);
+    }
+  }
+
+  if (bestR <= 0) {
+    bestR = Math.min(boxW, boxH) * 0.35;
+  }
+
+  // Measure safe horizontal width across the emblem + text vertical band so neither emblem nor text crosses borders
+  const wMid = horizontalInteriorSpan(bestX, bestY, loops);
+  const wText = horizontalInteriorSpan(bestX, bestY + bestR * 0.42, loops);
+  const wLow = horizontalInteriorSpan(bestX, bestY + bestR * 0.22, loops);
+  const wHigh = horizontalInteriorSpan(bestX, bestY - bestR * 0.25, loops);
+  const spans = [wMid, wLow, wText, wHigh].filter((v) => v > 0);
+  const minBandW = spans.length > 0 ? Math.min(...spans) : bestR * 1.7;
+  const innerWidth = Math.max(bestR * 1.3, Math.min(wMid || bestR * 1.8, minBandW * 1.04));
+  const innerHeight = Math.max(bestR * 1.75, verticalInteriorSpan(bestX, bestY, loops));
+
+  return {
+    x: bestX,
+    y: bestY,
+    inscribedRadius: bestR,
+    innerWidth,
+    innerHeight,
+    area: bestArea,
+  };
 }
 
 /**
@@ -96,7 +353,6 @@ function stitchSegmentsToLoops(segments: Seg[]): Vec2[][] {
     }
 
     if (loop.length >= 4) {
-      // Remove duplicate closing point if present
       const first = loop[0];
       const last = loop[loop.length - 1];
       if (Math.hypot(first.x - last.x, first.y - last.y) < 1) {
@@ -144,7 +400,6 @@ function marchingSquares(field: Float32Array, res: number, cellSize: number, ori
       const x0 = origin + gx * cellSize;
       const x1 = x0 + cellSize;
 
-      // Edge crossing points: Top(0), Right(1), Bottom(2), Left(3)
       const topX = x0 + interp(vTL, vTR) * cellSize;
       const rightY = y0 + interp(vTR, vBR) * cellSize;
       const bottomX = x0 + interp(vBL, vBR) * cellSize;
@@ -207,11 +462,19 @@ function marchingSquares(field: Float32Array, res: number, cellSize: number, ori
   return segs;
 }
 
+interface TerritoryBucket {
+  key: string;
+  empireId: string;
+  coEmpireIds?: string[];
+  stars: { x: number; y: number; weight: number; coreScale: number; inv2Sigma2: number }[];
+}
+
 /**
  * Computes Stellaris-style continuous organic empire borders.
- * Each claimed star radiates a smooth Gaussian influence field; stars of the same empire
- * merge seamlessly into continuous territories, while neighboring empires naturally push
- * against each other along curved equal-influence frontiers.
+ * - Single-owner stars radiate smooth Gaussian influence fields that merge into continuous territories
+ *   and push naturally against rivals along curved equal-influence frontiers.
+ * - Multi-nation shared systems (2+ empires owning planets or stations) form dedicated contested zones
+ *   (`coEmpireIds`) that seamlessly interlock with surrounding borders for cross-hatched rendering.
  */
 export function computeEmpireBorders(
   systems: StarSystem[],
@@ -219,50 +482,67 @@ export function computeEmpireBorders(
   getIsCapital: (sys: StarSystem, ownerId: string) => boolean,
   getHoldings?: (sys: StarSystem) => { empireId: string; share: number }[]
 ): EmpireBorderGeometry[] {
-  // Group claimed stars by empire (supporting shared multi-nation star systems!)
-  const starsByEmpire = new Map<
-    string,
-    { x: number; y: number; weight: number; coreScale: number; inv2Sigma2: number }[]
-  >();
+  let maxCoord = 960;
+  let minStarRadius = Infinity;
+  for (const sys of systems) {
+    const ax = Math.abs(sys.x);
+    const ay = Math.abs(sys.y);
+    if (ax > maxCoord) maxCoord = ax;
+    if (ay > maxCoord) maxCoord = ay;
+    const r = Math.hypot(sys.x, sys.y);
+    if (r < minStarRadius) minStarRadius = r;
+  }
+
+  // Dynamically adapt grid bounds and influence sigma to the galaxy scale (supports both legacy 1000r & spacious 1520r)
+  const worldScale = Math.max(1, maxCoord / 950);
+  const worldHalf = Math.ceil(maxCoord + 165 * worldScale);
+  const baseSigma = 62 * worldScale;
+  const capSigma = 74 * worldScale;
+  const coreSigma = 22 * worldScale;
+  const coreCutoff = 90 * worldScale;
+  const stencilWorldR = 225 * worldScale;
+  // Keep borders from bleeding across the empty central galactic core void
+  const coreVoidR = minStarRadius > 160 ? minStarRadius * 0.72 : 0;
+
+  const buckets = new Map<string, TerritoryBucket>();
+
+  const ensureBucket = (key: string, empireId: string, coEmpireIds?: string[]): TerritoryBucket => {
+    let b = buckets.get(key);
+    if (!b) {
+      b = { key, empireId, coEmpireIds, stars: [] };
+      buckets.set(key, b);
+    }
+    return b;
+  };
+
   for (const sys of systems) {
     const holdings = getHoldings ? getHoldings(sys) : [];
-    if (holdings.length > 0) {
-      const multi = holdings.length > 1;
-      holdings.forEach((h, idx) => {
-        const isCap = getIsCapital(sys, h.empireId);
-        const sigma = isCap ? 74 : multi ? 54 + h.share * 10 : 62;
-        const weight = (isCap ? 1.38 : 1.0) * (multi ? 0.55 + h.share * 0.65 : 1.0);
-        const coreScale = multi ? 0.45 + h.share * 0.6 : 1.0;
-        // Tiny deterministic angular offset for co-owners so shared systems sit cleanly on the frontier
-        const ang = multi ? (idx / holdings.length) * Math.PI * 2 : 0;
-        const off = multi ? 7.5 : 0;
-        let list = starsByEmpire.get(h.empireId);
-        if (!list) {
-          list = [];
-          starsByEmpire.set(h.empireId, list);
-        }
-        list.push({
-          x: sys.x + Math.cos(ang) * off,
-          y: sys.y + Math.sin(ang) * off,
-          weight,
-          coreScale,
-          inv2Sigma2: 1 / (2 * sigma * sigma),
-        });
+    if (holdings.length >= 2) {
+      // Shared multi-nation system -> dedicated cross-hatched territory zone!
+      const orderedIds = holdings.map((h) => h.empireId);
+      const sortedKey = `shared:${[...orderedIds].sort().join('|')}`;
+      const primaryId = orderedIds[0];
+      const isCap = orderedIds.some((id) => getIsCapital(sys, id));
+      const sigma = isCap ? capSigma * 0.98 : baseSigma * 0.96;
+      const weight = isCap ? 1.32 : 1.04;
+      const bucket = ensureBucket(sortedKey, primaryId, orderedIds);
+      bucket.stars.push({
+        x: sys.x,
+        y: sys.y,
+        weight,
+        coreScale: 1.05,
+        inv2Sigma2: 1 / (2 * sigma * sigma),
       });
       continue;
     }
 
-    const owner = getOwner(sys);
+    const owner = holdings.length === 1 ? holdings[0].empireId : getOwner(sys);
     if (!owner) continue;
     const isCap = getIsCapital(sys, owner);
-    const sigma = isCap ? 74 : 62;
+    const sigma = isCap ? capSigma : baseSigma;
     const weight = isCap ? 1.38 : 1.0;
-    let list = starsByEmpire.get(owner);
-    if (!list) {
-      list = [];
-      starsByEmpire.set(owner, list);
-    }
-    list.push({
+    const bucket = ensureBucket(owner, owner);
+    bucket.stars.push({
       x: sys.x,
       y: sys.y,
       weight,
@@ -271,26 +551,26 @@ export function computeEmpireBorders(
     });
   }
 
-  if (starsByEmpire.size === 0) return [];
+  if (buckets.size === 0) return [];
 
-  const empireIds = Array.from(starsByEmpire.keys());
-  const numEmpires = empireIds.length;
+  const bucketList = Array.from(buckets.values());
+  const numBuckets = bucketList.length;
   const totalCells = GRID_RES * GRID_RES;
-  const cellSize = (WORLD_HALF * 2) / (GRID_RES - 1);
-  const origin = -WORLD_HALF;
+  const cellSize = (worldHalf * 2) / (GRID_RES - 1);
+  const origin = -worldHalf;
 
-  // Evaluate each empire's smooth influence field on the galactic grid (bounded stencil for speed!)
-  // Uses max(star) + soft-union blend so same-empire stars merge seamlessly without allowing
-  // dense clusters to overwhelm a rival star at its own position.
-  const fields: Float32Array[] = empireIds.map(() => new Float32Array(totalCells));
+  const fields: Float32Array[] = bucketList.map(() => new Float32Array(totalCells));
   const maxTemp = new Float32Array(totalCells);
   const sumTemp = new Float32Array(totalCells);
-  const stencilRadius = Math.ceil(220 / cellSize);
+  const stencilRadius = Math.ceil(stencilWorldR / cellSize);
+  const stencilWorldR2 = stencilWorldR * stencilWorldR;
+  const coreCutoff2 = coreCutoff * coreCutoff;
+  const inv2CoreSigma2 = 1 / (2 * coreSigma * coreSigma);
 
-  for (let ei = 0; ei < numEmpires; ei++) {
+  for (let bi = 0; bi < numBuckets; bi++) {
     maxTemp.fill(0);
     sumTemp.fill(0);
-    const stars = starsByEmpire.get(empireIds[ei])!;
+    const stars = bucketList[bi].stars;
 
     for (const st of stars) {
       const cx = Math.round((st.x - origin) / cellSize);
@@ -301,15 +581,17 @@ export function computeEmpireBorders(
       const maxY = Math.min(GRID_RES - 1, cy + stencilRadius);
 
       for (let gy = minY; gy <= maxY; gy++) {
-        const dy = origin + gy * cellSize - st.y;
+        const wy = origin + gy * cellSize;
+        const dy = wy - st.y;
         const dy2 = dy * dy;
         const row = gy * GRID_RES;
         for (let gx = minX; gx <= maxX; gx++) {
-          const dx = origin + gx * cellSize - st.x;
+          const wx = origin + gx * cellSize;
+          const dx = wx - st.x;
           const d2 = dx * dx + dy2;
-          if (d2 > 220 * 220) continue;
+          if (d2 > stencilWorldR2) continue;
           const halo = st.weight * Math.exp(-d2 * st.inv2Sigma2);
-          const core = d2 < 90 * 90 ? 4.8 * st.coreScale * Math.exp(-d2 / (2 * 22 * 22)) : 0;
+          const core = d2 < coreCutoff2 ? 4.8 * st.coreScale * Math.exp(-d2 * inv2CoreSigma2) : 0;
           const v = halo + core;
           const c = row + gx;
           if (v > maxTemp[c]) maxTemp[c] = v;
@@ -318,42 +600,56 @@ export function computeEmpireBorders(
       }
     }
 
-    const field = fields[ei];
-    for (let c = 0; c < totalCells; c++) {
-      field[c] = maxTemp[c] + 0.22 * Math.max(0, sumTemp[c] - maxTemp[c]);
+    const field = fields[bi];
+    for (let gy = 0; gy < GRID_RES; gy++) {
+      const wy = origin + gy * cellSize;
+      const wy2 = wy * wy;
+      const row = gy * GRID_RES;
+      for (let gx = 0; gx < GRID_RES; gx++) {
+        const c = row + gx;
+        let val = maxTemp[c] + 0.22 * Math.max(0, sumTemp[c] - maxTemp[c]);
+        if (coreVoidR > 0 && val > 0) {
+          const wx = origin + gx * cellSize;
+          const rCore = Math.sqrt(wx * wx + wy2);
+          if (rCore < coreVoidR) {
+            // Smoothly carve the luminous galactic core free of empire border fills
+            const t = Math.max(0, (rCore - coreVoidR * 0.68) / (coreVoidR * 0.32));
+            val *= t * t;
+          }
+        }
+        field[c] = val;
+      }
     }
   }
 
-  // Track top-1 and top-2 empire influence at every cell so rival borders push naturally against each other!
+  // Track top-1 and top-2 influence at every cell so rival & shared borders interlock cleanly!
   const bestVal = new Float32Array(totalCells);
   const secondVal = new Float32Array(totalCells);
-  const bestEmp = new Int32Array(totalCells).fill(-1);
+  const bestBucket = new Int32Array(totalCells).fill(-1);
 
-  for (let ei = 0; ei < numEmpires; ei++) {
-    const f = fields[ei];
+  for (let bi = 0; bi < numBuckets; bi++) {
+    const f = fields[bi];
     for (let c = 0; c < totalCells; c++) {
       const v = f[c];
       if (v > bestVal[c]) {
         secondVal[c] = bestVal[c];
         bestVal[c] = v;
-        bestEmp[c] = ei;
+        bestBucket[c] = bi;
       } else if (v > secondVal[c]) {
         secondVal[c] = v;
       }
     }
   }
 
-  // Extract continuous organic contour loops for each empire where it beats both THRESHOLD and all rivals
   const signedField = new Float32Array(totalCells);
   const results: EmpireBorderGeometry[] = [];
 
-  for (let ei = 0; ei < numEmpires; ei++) {
-    const f = fields[ei];
+  for (let bi = 0; bi < numBuckets; bi++) {
+    const f = fields[bi];
     let hasPositive = false;
     for (let c = 0; c < totalCells; c++) {
       const own = f[c];
-      const strongestOther = bestEmp[c] === ei ? secondVal[c] : bestVal[c];
-      // Signed field: > 0 strictly inside this empire's territory, = 0 on frontier & contested borders!
+      const strongestOther = bestBucket[c] === bi ? secondVal[c] : bestVal[c];
       const val = Math.min(own - THRESHOLD, own - strongestOther);
       signedField[c] = val;
       if (val > 0) hasPositive = true;
@@ -363,9 +659,128 @@ export function computeEmpireBorders(
     const segs = marchingSquares(signedField, GRID_RES, cellSize, origin);
     const loops = stitchSegmentsToLoops(segs);
     if (loops.length > 0) {
-      results.push({ empireId: empireIds[ei], loops });
+      const bucket = bucketList[bi];
+      const isShared = !!bucket.coEmpireIds && bucket.coEmpireIds.length >= 2;
+      results.push({
+        empireId: bucket.empireId,
+        coEmpireIds: isShared ? bucket.coEmpireIds : undefined,
+        loops,
+        labelPlacement: isShared ? undefined : computeLabelPlacement(loops),
+      });
     }
   }
 
   return results;
+}
+
+/**
+ * Resolves what clicking/tapping on open space (not directly on a star system) should select,
+ * strictly respecting the active map mode and visible layers:
+ * - Political mode -> selects the nation whose border contains the point (cycles co-owners on shared cross-hatched zones)
+ * - Hierarchy mode -> selects the visible sub-sector / sector / super-sector / quadrant at the current zoom level
+ * - Space mode -> returns null (Galactic Overview)
+ * - Custom mode -> prioritizes visible empire borders, then visible hierarchy tiers
+ */
+export function resolveSpaceClickTarget(params: {
+  worldPoint: Vec2;
+  normZoom: number;
+  mapMode: MapMode | 'custom';
+  layers: LayerVisibility;
+  empireBorders: EmpireBorderGeometry[];
+  quadrants: Quadrant[];
+  superSectors: SuperSector[];
+  sectors: Sector[];
+  subSectors: SubSector[];
+  currentSelection: SelectionTarget;
+}): SelectionTarget {
+  const {
+    worldPoint,
+    normZoom,
+    mapMode,
+    layers,
+    empireBorders,
+    quadrants,
+    superSectors,
+    sectors,
+    subSectors,
+    currentSelection,
+  } = params;
+
+  const hitTestEmpire = (): SelectionTarget => {
+    // 1. Check shared cross-hatched zones first so clicking contested space selects/cycles co-owners
+    for (const border of empireBorders) {
+      if (!border.coEmpireIds || border.coEmpireIds.length < 2) continue;
+      if (pointInEvenOddLoops(worldPoint, border.loops)) {
+        const ids = border.coEmpireIds;
+        if (currentSelection?.type === 'empire') {
+          const curIdx = ids.indexOf(currentSelection.id);
+          if (curIdx >= 0) {
+            return { type: 'empire', id: ids[(curIdx + 1) % ids.length] };
+          }
+        }
+        return { type: 'empire', id: ids[0] };
+      }
+    }
+    // 2. Single-nation continuous borders
+    for (const border of empireBorders) {
+      if (border.coEmpireIds && border.coEmpireIds.length >= 2) continue;
+      if (pointInEvenOddLoops(worldPoint, border.loops)) {
+        return { type: 'empire', id: border.empireId };
+      }
+    }
+    return null;
+  };
+
+  const hitTestHierarchy = (): SelectionTarget => {
+    if (layers.subSectors && normZoom >= 1.05) {
+      const sub = subSectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (sub) return { type: 'subSector', id: sub.id };
+    }
+    if (layers.sectors && normZoom >= 0.52) {
+      const sec = sectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (sec) return { type: 'sector', id: sec.id };
+    }
+    if (layers.superSectors && normZoom >= 0.34) {
+      const ss = superSectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (ss) return { type: 'superSector', id: ss.id };
+    }
+    if (layers.quadrants) {
+      const quad = quadrants.find((q) => pointInLoop(worldPoint.x, worldPoint.y, q.polygon));
+      if (quad) return { type: 'quadrant', id: quad.id };
+    }
+    // Fallback when user toggled off quadrants in custom mode while zoomed out
+    if (layers.superSectors) {
+      const ss = superSectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (ss) return { type: 'superSector', id: ss.id };
+    }
+    if (layers.sectors) {
+      const sec = sectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (sec) return { type: 'sector', id: sec.id };
+    }
+    if (layers.subSectors) {
+      const sub = subSectors.find((s) => pointInLoop(worldPoint.x, worldPoint.y, s.polygon));
+      if (sub) return { type: 'subSector', id: sub.id };
+    }
+    return null;
+  };
+
+  if (mapMode === 'political') {
+    return hitTestEmpire();
+  }
+  if (mapMode === 'hierarchy') {
+    return hitTestHierarchy();
+  }
+  if (mapMode === 'space') {
+    return null;
+  }
+
+  // Custom mode follows whichever layer families are active
+  if (layers.empires) {
+    const empHit = hitTestEmpire();
+    if (empHit) return empHit;
+  }
+  if (layers.subSectors || layers.sectors || layers.superSectors || layers.quadrants) {
+    return hitTestHierarchy();
+  }
+  return null;
 }

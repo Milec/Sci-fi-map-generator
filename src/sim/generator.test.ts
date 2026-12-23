@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { buildGalaxySVG } from '../export/exporters';
 import { buildEmblemSVG, generateNationEmblem } from '../render/emblem';
-import { computeEmpireBorders } from '../render/empireBorders';
+import {
+  computeEmpireBorders,
+  pointInEvenOddLoops,
+  resolveSpaceClickTarget,
+} from '../render/empireBorders';
 import { DEFAULT_GALAXY_CONFIG, DEFAULT_LAYERS, MAP_MODE_LAYERS } from '../types/galaxy';
 import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, recomputeLiveEconomy } from './economy';
 import { generateGalaxy } from './generator';
+import { GALACTIC_CORE_CLEARANCE } from './gravity';
 import { pointInPolygon } from './hierarchy';
 import { advanceHistory } from './history';
 import { computePrimarySystemOwner, getSystemBorderShares, getSystemEmpires, isSharedSystem } from './ownership';
@@ -728,5 +733,177 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     expect(targetPl.economy.production.ore).toBeGreaterThan(0);
     expect(targetPl.economy.production.energy).toBeGreaterThan(0);
     expect(updatedEmp.economy!.production.ore).toBeGreaterThan(beforeOre);
+  });
+
+  it('keeps stars clear of the galactic center with spacious separation, generates cross-hatched shared borders, interior label placements, and mode-aware space selection', () => {
+    const base = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'POLISH-2026',
+      historyYears: 2000,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.35,
+    });
+
+    // 1. Spacious radius and clear galactic center void
+    expect(base.radius).toBeGreaterThanOrEqual(1400);
+    for (const sys of base.systems) {
+      const dist = Math.hypot(sys.x, sys.y);
+      expect(dist).toBeGreaterThanOrEqual(GALACTIC_CORE_CLEARANCE - 2);
+    }
+
+    // 2. Create a shared multi-nation system and verify cross-hatched border zone + SVG pattern
+    const activeEmpires = base.empires.filter((e) => e.status === 'Active');
+    expect(activeEmpires.length).toBeGreaterThanOrEqual(2);
+    const empA = activeEmpires[0];
+    const empB = activeEmpires[1];
+    const targetSys = base.systems.find((s) => s.planets.length >= 2)!;
+    const edited = {
+      ...base,
+      systems: base.systems.map((s) => {
+        if (s.id !== targetSys.id) return s;
+        const planets = s.planets.map((p, i) =>
+          i === 0
+            ? { ...p, colonyEmpireId: empA.id, populationBillions: 5 }
+            : i === 1
+            ? { ...p, colonyEmpireId: empB.id, populationBillions: 4 }
+            : p
+        );
+        const nextSys = { ...s, planets };
+        return { ...nextSys, empireId: computePrimarySystemOwner(nextSys, false) };
+      }),
+    };
+
+    const borders = computeEmpireBorders(
+      edited.systems,
+      (s) => s.empireId,
+      (s) => s.isCapital,
+      (s) => getSystemBorderShares(s)
+    );
+
+    const sharedBorder = borders.find(
+      (b) => b.coEmpireIds && b.coEmpireIds.includes(empA.id) && b.coEmpireIds.includes(empB.id)
+    );
+    expect(sharedBorder).toBeDefined();
+    expect(sharedBorder!.loops.length).toBeGreaterThan(0);
+
+    // Exported SVG includes cross-hatched pattern definition for the shared zone
+    const svg = buildGalaxySVG(edited, MAP_MODE_LAYERS.political, edited.currentYear);
+    expect(svg).toContain('id="hatch-0"');
+
+    // 3. Single-nation borders compute valid interior label placements inside their contours
+    const singleWithLabel = borders.find((b) => !b.coEmpireIds && b.labelPlacement);
+    expect(singleWithLabel).toBeDefined();
+    const lp = singleWithLabel!.labelPlacement!;
+    expect(pointInEvenOddLoops({ x: lp.x, y: lp.y }, singleWithLabel!.loops)).toBe(true);
+    expect(lp.inscribedRadius).toBeGreaterThan(10);
+    expect(lp.innerWidth).toBeGreaterThan(15);
+
+    // 4. Map-mode-dependent space click resolution
+    const sharedPt = { x: targetSys.x, y: targetSys.y };
+    const singlePt = { x: lp.x, y: lp.y };
+
+    // Political mode selects empire inside single border, and cycles co-owners on shared cross-hatched zone
+    const polSingle = resolveSpaceClickTarget({
+      worldPoint: singlePt,
+      normZoom: 0.4,
+      mapMode: 'political',
+      layers: MAP_MODE_LAYERS.political,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(polSingle).toEqual({ type: 'empire', id: singleWithLabel!.empireId });
+
+    const polShared1 = resolveSpaceClickTarget({
+      worldPoint: sharedPt,
+      normZoom: 0.4,
+      mapMode: 'political',
+      layers: MAP_MODE_LAYERS.political,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(polShared1?.type).toBe('empire');
+    expect(sharedBorder!.coEmpireIds).toContain(polShared1!.id);
+
+    const polShared2 = resolveSpaceClickTarget({
+      worldPoint: sharedPt,
+      normZoom: 0.4,
+      mapMode: 'political',
+      layers: MAP_MODE_LAYERS.political,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: polShared1,
+    });
+    expect(polShared2?.type).toBe('empire');
+    expect(polShared2!.id).not.toBe(polShared1!.id);
+    expect(sharedBorder!.coEmpireIds).toContain(polShared2!.id);
+
+    // Hierarchy mode selects quadrant / sector / sub-sector depending on zoom (never empire!)
+    const hierQuad = resolveSpaceClickTarget({
+      worldPoint: singlePt,
+      normZoom: 0.28,
+      mapMode: 'hierarchy',
+      layers: MAP_MODE_LAYERS.hierarchy,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(hierQuad?.type).toBe('quadrant');
+
+    const hierSec = resolveSpaceClickTarget({
+      worldPoint: { x: edited.sectors[0].centroid.x, y: edited.sectors[0].centroid.y },
+      normZoom: 0.72,
+      mapMode: 'hierarchy',
+      layers: MAP_MODE_LAYERS.hierarchy,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(hierSec?.type).toBe('sector');
+
+    const hierSub = resolveSpaceClickTarget({
+      worldPoint: { x: edited.subSectors[0].centroid.x, y: edited.subSectors[0].centroid.y },
+      normZoom: 1.35,
+      mapMode: 'hierarchy',
+      layers: MAP_MODE_LAYERS.hierarchy,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(hierSub?.type).toBe('subSector');
+
+    // Space mode returns null (Galactic Overview) when clicking empty space
+    const spaceHit = resolveSpaceClickTarget({
+      worldPoint: singlePt,
+      normZoom: 0.4,
+      mapMode: 'space',
+      layers: MAP_MODE_LAYERS.space,
+      empireBorders: borders,
+      quadrants: edited.quadrants,
+      superSectors: edited.superSectors,
+      sectors: edited.sectors,
+      subSectors: edited.subSectors,
+      currentSelection: null,
+    });
+    expect(spaceHit).toBeNull();
   });
 });

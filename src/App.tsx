@@ -194,23 +194,23 @@ export function App() {
     if (!target) return;
     if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
-      if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.85);
+      if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.35);
     } else if (target.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === target.id);
-      if (sub) canvasRef.current?.focusPoint(sub.centroid.x, sub.centroid.y, 1.5);
+      if (sub) canvasRef.current?.focusPoint(sub.centroid.x, sub.centroid.y, 1.05);
     } else if (target.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === target.id);
-      if (sec) canvasRef.current?.focusPoint(sec.centroid.x, sec.centroid.y, 0.95);
+      if (sec) canvasRef.current?.focusPoint(sec.centroid.x, sec.centroid.y, 0.72);
     } else if (target.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === target.id);
-      if (ss) canvasRef.current?.focusPoint(ss.centroid.x, ss.centroid.y, 0.62);
+      if (ss) canvasRef.current?.focusPoint(ss.centroid.x, ss.centroid.y, 0.48);
     } else if (target.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === target.id);
-      if (q) canvasRef.current?.focusPoint(q.centroid.x, q.centroid.y, 0.45);
+      if (q) canvasRef.current?.focusPoint(q.centroid.x, q.centroid.y, 0.34);
     } else if (target.type === 'empire') {
       const emp = galaxy.empires.find((x) => x.id === target.id);
       const cap = emp ? galaxy.systems.find((s) => s.id === emp.capitalSystemId) : null;
-      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.95);
+      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.65);
     }
   };
 
