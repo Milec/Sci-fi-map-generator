@@ -7,12 +7,15 @@ import {
   Globe2,
   Handshake,
   Landmark,
+  Navigation,
   Orbit,
+  Package,
   Shield,
   Sparkles,
+  Swords,
   Users,
 } from 'lucide-react';
-import { getPlanetHarvesters, isUninhabitablePlanet } from '../sim/economy';
+import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, RESOURCE_META } from '../sim/economy';
 import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
 import { GOVERNMENT_CATALOG } from '../sim/politics';
 import { SPECTRAL_META } from '../sim/systems';
@@ -21,8 +24,11 @@ import type {
   DiplomaticStance,
   Empire,
   Federation,
+  FiscalHealth,
+  FleetRole,
   GalaxyData,
   RelationFactors,
+  ResourceBundle,
   SelectionTarget,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
@@ -38,6 +44,47 @@ function opinionColor(score: number): string {
 function formatSigned(val: number): string {
   const rounded = Math.round(val);
   return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
+
+function fiscalHealthStyle(health?: FiscalHealth): React.CSSProperties | undefined {
+  switch (health) {
+    case 'Surplus':
+      return { borderColor: '#34d399', color: '#6ee7b7', background: 'rgba(52, 211, 153, 0.14)' };
+    case 'Balanced':
+      return { borderColor: '#38bdf8', color: '#7dd3fc', background: 'rgba(56, 189, 248, 0.12)' };
+    case 'Strained':
+      return { borderColor: '#fbbf24', color: '#fde68a', background: 'rgba(251, 191, 36, 0.14)' };
+    case 'Deficit':
+      return { borderColor: '#f87171', color: '#fca5a5', background: 'rgba(248, 113, 113, 0.16)' };
+    default:
+      return undefined;
+  }
+}
+
+function formatRoleLabel(role: FleetRole): string {
+  switch (role) {
+    case 'CapitalGuard':
+      return 'Capital Guard';
+    case 'FrontierPatrol':
+      return 'Frontier Patrol';
+    case 'StrikeForce':
+      return 'Strike Force';
+    case 'TradeEscort':
+      return 'Trade Escort';
+    case 'VassalAux':
+      return 'Vassal Auxiliary';
+  }
+}
+
+function formatUpkeepEntries(bundle: ResourceBundle): { label: string; value: number; color: string }[] {
+  const out: { label: string; value: number; color: string }[] = [];
+  for (const r of ALL_RESOURCES) {
+    const v = bundle[r];
+    if (Math.abs(v) >= 0.05) {
+      out.push({ label: RESOURCE_META[r].short, value: v, color: RESOURCE_META[r].color });
+    }
+  }
+  return out;
 }
 
 function stanceChipStyle(stance: DiplomaticStance): React.CSSProperties | undefined {
@@ -99,6 +146,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onRerollEmblem,
 }) => {
   const federations: Federation[] = galaxy.federations ?? [];
+  const fleets = galaxy.fleets ?? [];
+  const tradeFleets = galaxy.tradeFleets ?? [];
 
   // Default: Galactic Overview
   if (!selection) {
@@ -128,12 +177,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
             <div className="stat-grid">
               <div className="stat-box">
-                <div className="stat-label">Quadrants</div>
-                <div className="stat-value">{galaxy.quadrants.length}</div>
+                <div className="stat-label">Star Systems</div>
+                <div className="stat-value">{galaxy.systems.length}</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Super Sectors</div>
-                <div className="stat-value">{galaxy.superSectors.length}</div>
+                <div className="stat-label">Hyperlanes</div>
+                <div className="stat-value">{galaxy.hyperlanes.length}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Military Fleets</div>
+                <div className="stat-value">{fleets.length}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Trade Convoys</div>
+                <div className="stat-value">{tradeFleets.length}</div>
               </div>
               <div className="stat-box">
                 <div className="stat-label">Sectors</div>
@@ -142,14 +199,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="stat-box">
                 <div className="stat-label">Sub-Sectors</div>
                 <div className="stat-value">{galaxy.subSectors.length}</div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-label">Star Systems</div>
-                <div className="stat-value">{galaxy.systems.length}</div>
-              </div>
-              <div className="stat-box">
-                <div className="stat-label">Hyperlanes</div>
-                <div className="stat-value">{galaxy.hyperlanes.length}</div>
               </div>
               <div className="stat-box">
                 <div className="stat-label">Habitable Worlds</div>
@@ -477,6 +526,289 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     );
   }
 
+  // === MILITARY FLEET INSPECTOR ===
+  if (selection.type === 'fleet') {
+    const fl = fleets.find((f) => f.id === selection.id);
+    if (!fl) return null;
+    const emp = galaxy.empires.find((e) => e.id === fl.empireId);
+    const sp = emp ? galaxy.species.find((s) => s.id === emp.speciesId) : null;
+    const maintPct = Math.round((emp?.economy?.fleetMaintenanceRatio ?? 1) * 100);
+    const routeSystems = (fl.route.length > 0 ? fl.route : [fl.systemId])
+      .map((sid) => galaxy.systems.find((s) => s.id === sid))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+    const statusColor =
+      fl.status === 'Engaged'
+        ? '#f87171'
+        : fl.status === 'Mobilizing'
+        ? '#fbbf24'
+        : fl.status === 'Refitting'
+        ? '#94a3b8'
+        : '#38bdf8';
+
+    return (
+      <aside className="sidebar-right">
+        <div className="sidebar-body">
+          <div className="section-card">
+            <div className="section-title">
+              <span>Military Fleet</span>
+              <span className="chip" style={{ borderColor: statusColor, color: statusColor }}>
+                {fl.status}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {emp && <NationEmblem empire={emp} species={sp} size={36} />}
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <input
+                  className="input"
+                  style={{ fontSize: 13, fontWeight: 700 }}
+                  value={fl.name}
+                  onChange={(e) => onRenameEntity(selection, e.target.value)}
+                />
+                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                  {formatRoleLabel(fl.role)} · Naval Usage {fl.navalUsage}
+                </div>
+              </div>
+            </div>
+
+            {emp && (
+              <button
+                className="btn btn-sm"
+                style={{ justifyContent: 'space-between' }}
+                onClick={() => onSelect({ type: 'empire', id: emp.id })}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span className="color-dot" style={{ background: emp.color }} />
+                  <span>{emp.name}</span>
+                </span>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Inspect Nation</span>
+              </button>
+            )}
+
+            <div className="stat-grid">
+              <div className="stat-box">
+                <div className="stat-label">Combat Power</div>
+                <div className="stat-value">{fl.power.toLocaleString()}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Total Warships</div>
+                <div className="stat-value">{fl.shipCount}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Naval Weight</div>
+                <div className="stat-value">{fl.navalUsage}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Supply Readiness</div>
+                <div
+                  className="stat-value"
+                  style={{ color: maintPct >= 90 ? '#4ade80' : maintPct >= 75 ? '#fbbf24' : '#f87171' }}
+                >
+                  {maintPct}%
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Warship Hull Roster</span>
+              <Swords size={13} color={emp?.color ?? 'var(--accent)'} />
+            </div>
+            <div className="stat-grid">
+              <div className="stat-box">
+                <div className="stat-label">Corvettes</div>
+                <div className="stat-value">{fl.ships.corvettes}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Destroyers</div>
+                <div className="stat-value">{fl.ships.destroyers}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Cruisers</div>
+                <div className="stat-value">{fl.ships.cruisers}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Battleships</div>
+                <div className="stat-value">{fl.ships.battleships}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Fleet Upkeep Cost / Epoch</span>
+              <Shield size={13} color="#fca5a5" />
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              {formatUpkeepEntries(fl.upkeep).map((item) => (
+                <span key={item.label} className="rel-factor-chip" style={{ color: '#fca5a5' }}>
+                  <span style={{ color: item.color }}>{item.label}</span> -{item.value.toFixed(1)}
+                </span>
+              ))}
+            </div>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.38 }}>
+              Active patrols, mobilization, and combat engagements draw continuous Alloys, Energy, and
+              Munitions from the empire&apos;s national budget.
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Patrol & Deployment Route ({routeSystems.length} Systems)</span>
+              <Navigation size={13} color="var(--accent)" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {routeSystems.map((rs, idx) => (
+                <button
+                  key={`${rs.id}-${idx}`}
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => onSelect({ type: 'system', id: rs.id })}
+                >
+                  <span>
+                    {idx === 0 ? 'Anchor: ' : idx === routeSystems.length - 1 ? 'Target: ' : `Waypoint ${idx}: `}
+                    <strong>{rs.name}</strong>
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{rs.spectralClass}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  // === TRADE CONVOY INSPECTOR ===
+  if (selection.type === 'tradeFleet') {
+    const tf = tradeFleets.find((f) => f.id === selection.id);
+    if (!tf) return null;
+    const resMeta = RESOURCE_META[tf.resource];
+    const fromEmp = galaxy.empires.find((e) => e.id === tf.fromEmpireId);
+    const toEmp = galaxy.empires.find((e) => e.id === tf.toEmpireId);
+    const pathSystems = tf.path
+      .map((sid) => galaxy.systems.find((s) => s.id === sid))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    return (
+      <aside className="sidebar-right">
+        <div className="sidebar-body">
+          <div className="section-card">
+            <div className="section-title">
+              <span>Merchant Trade Convoy</span>
+              <span className="chip" style={{ borderColor: resMeta.color, color: resMeta.color }}>
+                {resMeta.label}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 8,
+                  background: `${resMeta.color}22`,
+                  border: `1.5px solid ${resMeta.color}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Package size={18} color={resMeta.color} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>{tf.name}</div>
+                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                  {tf.isInterEmpire ? 'Inter-Empire Trade Corridor' : 'Domestic Supply Line'} · {tf.hops}{' '}
+                  {tf.hops === 1 ? 'hyperlane hop' : 'hyperlane hops'}
+                </div>
+              </div>
+            </div>
+
+            <div className="stat-grid">
+              <div className="stat-box">
+                <div className="stat-label">Cargo Volume</div>
+                <div className="stat-value" style={{ color: resMeta.color }}>
+                  {tf.cargoAmount.toFixed(1)} {resMeta.short}
+                </div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Freighter Hulls</div>
+                <div className="stat-value">{tf.freighters}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Fuel Cost</div>
+                <div className="stat-value" style={{ color: '#fca5a5' }}>
+                  -{tf.upkeep.energy.toFixed(1)} En
+                </div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Hull Maint.</div>
+                <div className="stat-value" style={{ color: '#fca5a5' }}>
+                  -{tf.upkeep.alloys.toFixed(1)} Al
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {fromEmp && (
+                <button
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => onSelect({ type: 'empire', id: fromEmp.id })}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span className="color-dot" style={{ background: fromEmp.color }} />
+                    <span>Exporter: {fromEmp.name}</span>
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    {tf.isInterEmpire ? '55% cost' : '100% cost'}
+                  </span>
+                </button>
+              )}
+              {toEmp && toEmp.id !== fromEmp?.id && (
+                <button
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => onSelect({ type: 'empire', id: toEmp.id })}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span className="color-dot" style={{ background: toEmp.color }} />
+                    <span>Importer: {toEmp.name}</span>
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>45% cost</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Hyperlane Shipping Corridor ({pathSystems.length} Systems)</span>
+              <Navigation size={13} color={resMeta.color} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {pathSystems.map((ps, idx) => (
+                <button
+                  key={`${ps.id}-${idx}`}
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => onSelect({ type: 'system', id: ps.id })}
+                >
+                  <span>
+                    {idx === 0 ? 'Origin: ' : idx === pathSystems.length - 1 ? 'Dest: ' : `Transit ${idx}: `}
+                    <strong>{ps.name}</strong>
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{ps.spectralClass}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
   // === FEDERATION INSPECTOR ===
   if (selection.type === 'federation') {
     const fed = federations.find((f) => f.id === selection.id);
@@ -793,6 +1125,223 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </button>
             )}
           </div>
+
+          {/* National Budget, Real Upkeep & Naval Capacity */}
+          {emp.economy && (() => {
+            const eco = emp.economy;
+            const up = eco.upkeep;
+            const navUsed = eco.navalUsed ?? 0;
+            const navCap = eco.navalCapacity ?? 0;
+            const overCap = navCap > 0 && navUsed > navCap;
+            const maintPct = Math.round((eco.fleetMaintenanceRatio ?? 1) * 100);
+            const upkeepRows: { label: string; bundle: ResourceBundle }[] = up
+              ? [
+                  { label: 'Military Fleets', bundle: up.fleets },
+                  { label: 'Trade Convoys', bundle: up.trade },
+                  { label: 'Orbital Stations', bundle: up.stations },
+                  { label: 'Administration', bundle: up.administration },
+                  { label: 'Vassal Tribute', bundle: up.tribute },
+                ].filter((row) => formatUpkeepEntries(row.bundle).length > 0)
+              : [];
+
+            return (
+              <div className="section-card">
+                <div className="section-title">
+                  <span>National Budget & Upkeep</span>
+                  {eco.fiscalHealth && (
+                    <span className="chip" style={{ fontSize: 9, ...fiscalHealthStyle(eco.fiscalHealth) }}>
+                      {eco.fiscalHealth}
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  <span className="chip" style={{ fontSize: 10 }}>
+                    Stability {eco.stability}%
+                  </span>
+                  {navCap > 0 && (
+                    <span
+                      className="chip"
+                      style={{
+                        fontSize: 10,
+                        borderColor: overCap ? '#f87171' : undefined,
+                        color: overCap ? '#fca5a5' : undefined,
+                      }}
+                    >
+                      Naval Cap {navUsed}/{navCap}
+                    </span>
+                  )}
+                  <span
+                    className="chip"
+                    style={{
+                      fontSize: 10,
+                      color: maintPct >= 92 ? '#86efac' : maintPct >= 78 ? '#fde68a' : '#fca5a5',
+                    }}
+                  >
+                    Fleet Maint {maintPct}%
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 4,
+                  }}
+                >
+                  {ALL_RESOURCES.map((res) => {
+                    const metaRes = RESOURCE_META[res];
+                    const netVal = eco.net[res];
+                    return (
+                      <div key={res} className="stat-box" style={{ padding: '4px 6px' }}>
+                        <div style={{ fontSize: 9, color: metaRes.color, fontWeight: 700 }}>
+                          {metaRes.short}
+                        </div>
+                        <div
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: netVal < -0.5 ? '#f87171' : netVal < 2 ? '#fde68a' : '#e6eefc',
+                          }}
+                        >
+                          {netVal >= 0 ? `+${netVal.toFixed(1)}` : netVal.toFixed(1)}
+                        </div>
+                        <div style={{ fontSize: 9, color: 'var(--text-muted)' }}>
+                          +{eco.production[res].toFixed(0)} / -{eco.consumption[res].toFixed(0)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {upkeepRows.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                      State Upkeep Breakdown
+                    </div>
+                    {upkeepRows.map((row) => (
+                      <div key={row.label} className="rel-card" style={{ padding: '4px 7px', gap: 3 }}>
+                        <div style={{ fontSize: 10, fontWeight: 600, color: '#dbeafe' }}>
+                          {row.label}
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                          {formatUpkeepEntries(row.bundle).map((it) => (
+                            <span
+                              key={it.label}
+                              className="rel-factor-chip"
+                              style={{ color: it.value > 0 ? '#fca5a5' : '#86efac' }}
+                            >
+                              <span style={{ color: it.color }}>{it.label}</span>{' '}
+                              {it.value > 0 ? `-${it.value.toFixed(1)}` : `+${Math.abs(it.value).toFixed(1)}`}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Physical Military Fleets */}
+          {(() => {
+            const empFleets = fleets.filter((f) => f.empireId === emp.id);
+            const empConvoys = tradeFleets
+              .filter((tf) => tf.fromEmpireId === emp.id || tf.toEmpireId === emp.id)
+              .slice(0, 5);
+            if (empFleets.length === 0 && empConvoys.length === 0) return null;
+            return (
+              <div className="section-card">
+                <div className="section-title">
+                  <span>
+                    Fleets & Merchant Convoys ({empFleets.length} / {empConvoys.length})
+                  </span>
+                  <Swords size={13} color={emp.color} />
+                </div>
+
+                {empFleets.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {empFleets.map((fl) => (
+                      <button
+                        key={fl.id}
+                        className="btn btn-sm"
+                        style={{ justifyContent: 'space-between', width: '100%' }}
+                        onClick={() => onSelect({ type: 'fleet', id: fl.id })}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span
+                            className="color-dot"
+                            style={{
+                              background: fl.status === 'Engaged' ? '#f87171' : emp.color,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <strong>{fl.name}</strong> · {fl.shipCount}w
+                          </span>
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 10,
+                            color: 'var(--accent)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {fl.power.toLocaleString()}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {empConvoys.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                      Top Active Trade Convoys
+                    </div>
+                    {empConvoys.map((tf) => {
+                      const rm = RESOURCE_META[tf.resource];
+                      return (
+                        <button
+                          key={tf.id}
+                          className="btn btn-sm"
+                          style={{ justifyContent: 'space-between', width: '100%' }}
+                          onClick={() => onSelect({ type: 'tradeFleet', id: tf.id })}
+                        >
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              minWidth: 0,
+                            }}
+                          >
+                            <span className="color-dot" style={{ background: rm.color, flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {tf.name}
+                            </span>
+                          </span>
+                          <span style={{ fontSize: 10, color: rm.color, flexShrink: 0 }}>
+                            {tf.cargoAmount.toFixed(1)} {rm.short}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Unions, Overlord & Vassals */}
           {(fed || overlord || vassals.length > 0) && (

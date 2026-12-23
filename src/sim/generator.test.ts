@@ -1116,4 +1116,101 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     });
     expect(ovHit).toEqual({ type: 'empire', id: empB.id });
   });
+
+  it('physicalizes military fleets and trade convoys with real itemized national upkeep and realistic budgets', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'FLEETS-UPKEEP-2026',
+      historyYears: 2400,
+      lifeProbability: 0.85,
+      aggressionFactor: 0.45,
+    });
+
+    const active = g.empires.filter((e) => e.status === 'Active');
+    expect(active.length).toBeGreaterThanOrEqual(2);
+    expect(g.fleets.length).toBeGreaterThanOrEqual(active.length);
+    expect(g.tradeFleets.length).toBeGreaterThan(0);
+
+    // Every trade convoy maps to a real hyperlane path and incurs fuel + alloy hull upkeep
+    const laneSet = new Set<string>();
+    for (const l of g.hyperlanes) {
+      laneSet.add(`${l.from}|${l.to}`);
+      laneSet.add(`${l.to}|${l.from}`);
+    }
+    for (const tf of g.tradeFleets) {
+      expect(tf.freighters).toBeGreaterThanOrEqual(1);
+      expect(tf.cargoAmount).toBeGreaterThan(0);
+      expect(tf.upkeep.energy).toBeGreaterThan(0);
+      expect(tf.upkeep.alloys).toBeGreaterThan(0);
+      expect(tf.path.length).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < tf.path.length - 1; i++) {
+        expect(laneSet.has(`${tf.path[i]}|${tf.path[i + 1]}`)).toBe(true);
+      }
+    }
+
+    // Every active empire owns physical fleets whose sum matches emp.fleetPower and pays real state upkeep
+    for (const emp of active) {
+      const empFleets = g.fleets.filter((f) => f.empireId === emp.id);
+      expect(empFleets.length).toBeGreaterThanOrEqual(1);
+
+      const sumPower = empFleets.reduce((s, f) => s + f.power, 0);
+      expect(emp.fleetPower).toBe(sumPower);
+      expect(emp.fleetPower).toBeGreaterThan(0);
+      expect(emp.fleetPower).toBeLessThan(150000); // Bounded by real industrial capacity, not runaway inflation
+
+      for (const fl of empFleets) {
+        expect(fl.shipCount).toBeGreaterThan(0);
+        expect(fl.navalUsage).toBeGreaterThan(0);
+        expect(fl.upkeep.alloys).toBeGreaterThan(0);
+        expect(fl.upkeep.energy).toBeGreaterThan(0);
+        expect(fl.upkeep.munitions).toBeGreaterThan(0);
+        expect(fl.route.length).toBeGreaterThanOrEqual(1);
+        for (let i = 0; i < fl.route.length - 1; i++) {
+          expect(laneSet.has(`${fl.route[i]}|${fl.route[i + 1]}`)).toBe(true);
+        }
+      }
+
+      const eco = emp.economy!;
+      expect(eco).toBeDefined();
+      expect(eco.upkeep).toBeDefined();
+      expect(eco.navalCapacity).toBeGreaterThan(0);
+      expect(eco.navalUsed).toBeGreaterThan(0);
+      expect(eco.fleetMaintenanceRatio).toBeGreaterThanOrEqual(0.25);
+      expect(eco.fleetMaintenanceRatio).toBeLessThanOrEqual(1);
+      expect(eco.fiscalHealth).toBeDefined();
+
+      // Real fleet & administration upkeep must be deducted in national consumption
+      expect(eco.upkeep!.fleets.alloys).toBeGreaterThan(0);
+      expect(eco.upkeep!.fleets.energy).toBeGreaterThan(0);
+      expect(eco.upkeep!.administration.energy).toBeGreaterThan(0);
+      expect(eco.upkeep!.total.energy).toBeGreaterThan(0);
+      expect(eco.consumption.alloys).toBeGreaterThanOrEqual(eco.upkeep!.fleets.alloys);
+
+      // Verify state upkeep prevents absurd unchecked surpluses across empires
+      const grossProd = ALL_RESOURCES.reduce((s, r) => s + eco.production[r], 0);
+      const grossCons = ALL_RESOURCES.reduce((s, r) => s + eco.consumption[r], 0);
+      if (grossProd > 30) {
+        expect(grossCons / grossProd).toBeGreaterThan(0.45);
+      }
+    }
+
+    const totalGalacticProd = active.reduce(
+      (sum, e) => sum + ALL_RESOURCES.reduce((s, r) => s + (e.economy?.production[r] ?? 0), 0),
+      0
+    );
+    const totalGalacticCons = active.reduce(
+      (sum, e) => sum + ALL_RESOURCES.reduce((s, r) => s + (e.economy?.consumption[r] ?? 0), 0),
+      0
+    );
+    expect(totalGalacticCons / Math.max(1, totalGalacticProd)).toBeGreaterThan(0.7);
+
+    // Live recompute & advanceHistory both preserve and update physical fleets and convoys
+    const recomputed = recomputeLiveEconomy(g);
+    expect(recomputed.fleets.length).toBeGreaterThan(0);
+    expect(recomputed.tradeFleets.length).toBeGreaterThan(0);
+
+    const continued = advanceHistory(g, 100);
+    expect(continued.fleets.length).toBeGreaterThan(0);
+    expect(continued.tradeFleets.length).toBeGreaterThan(0);
+  });
 });

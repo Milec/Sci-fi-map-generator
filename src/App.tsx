@@ -163,6 +163,14 @@ export function App() {
       const f = (galaxy.federations ?? []).find((x) => x.id === selection.id);
       return f ? { label: f.name, badge: 'Federation', systemId: null } : null;
     }
+    if (selection.type === 'fleet') {
+      const fl = (galaxy.fleets ?? []).find((x) => x.id === selection.id);
+      return fl ? { label: fl.name, badge: 'Military Fleet', systemId: fl.systemId } : null;
+    }
+    if (selection.type === 'tradeFleet') {
+      const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === selection.id);
+      return tf ? { label: tf.name, badge: 'Trade Convoy', systemId: tf.path[0] ?? null } : null;
+    }
     if (selection.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === selection.id);
       return q ? { label: q.name, badge: 'Quadrant', systemId: null } : null;
@@ -220,6 +228,15 @@ export function App() {
       const leader = fed ? galaxy.empires.find((e) => e.id === fed.leaderEmpireId) : null;
       const cap = leader ? galaxy.systems.find((s) => s.id === leader.capitalSystemId) : null;
       if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.45);
+    } else if (target.type === 'fleet') {
+      const fl = (galaxy.fleets ?? []).find((x) => x.id === target.id);
+      const sys = fl ? galaxy.systems.find((s) => s.id === fl.systemId) : null;
+      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.95);
+    } else if (target.type === 'tradeFleet') {
+      const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === target.id);
+      const midId = tf ? tf.path[Math.floor(tf.path.length / 2)] ?? tf.path[0] : null;
+      const sys = midId ? galaxy.systems.find((s) => s.id === midId) : null;
+      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.85);
     }
   };
 
@@ -497,6 +514,14 @@ export function App() {
         return {
           ...prev,
           federations: (prev.federations ?? []).map((x) =>
+            x.id === target.id ? { ...x, name: newName } : x
+          ),
+        };
+      }
+      if (target.type === 'fleet') {
+        return {
+          ...prev,
+          fleets: (prev.fleets ?? []).map((x) =>
             x.id === target.id ? { ...x, name: newName } : x
           ),
         };

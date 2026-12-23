@@ -1,7 +1,10 @@
 import type {
   Empire,
+  EmpireUpkeepBreakdown,
+  FiscalHealth,
   GalaxyData,
   Hyperlane,
+  MilitaryFleet,
   Moon,
   Planet,
   PlanetBiome,
@@ -9,9 +12,16 @@ import type {
   ResourceBundle,
   ResourceType,
   SpaceStation,
+  SpaceStationType,
   StarSystem,
+  TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
+import {
+  buildTradeFleetsFromRoutes,
+  computeEmpireNavalCapacity,
+  reconcileGalaxyMilitaryFleets,
+} from './fleets';
 
 export const ALL_RESOURCES: ResourceType[] = [
   'food',
@@ -206,8 +216,19 @@ export function createInitialPlanetEconomy(
   };
 }
 
+export const STATION_UPKEEP: Record<SpaceStationType, Partial<ResourceBundle>> = {
+  Starport: { alloys: 1.15, energy: 2.1, munitions: 0.4 },
+  Citadel: { alloys: 1.9, energy: 2.9, munitions: 1.35 },
+  ResearchArray: { alloys: 0.45, energy: 2.4, consumerGoods: 1.35 },
+  MiningHub: { alloys: 0.5, energy: 1.35 },
+  EnergyHarvester: { alloys: 0.6, energy: 0.45 },
+  JumpGate: { alloys: 1.6, energy: 4.8 },
+  DysonSwarm: { alloys: 4.2 },
+};
+
 export interface EconomyTickResult {
   tradeRoutes: TradeRoute[];
+  tradeFleets: TradeFleet[];
   famineColonies: {
     systemId: string;
     planetName: string;
@@ -266,17 +287,20 @@ function buildReachabilityTree(
       if (!neighbors) continue;
       for (const nb of neighbors) {
         if (dist.has(nb)) continue;
-        // Never transit through a hostile rival empire's space (blockade!), unless we hold a foothold there
+        // Never transit through a hostile rival empire's space (blockade!); adjacent footholds may be endpoints only
         const nbSys = systemById.get(nb);
         const owner = nbSys?.empireId;
+        const isHostilePrimary = !!(owner && emp && emp.rivals.includes(owner));
         const hasFoothold =
           !!nbSys &&
           (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
             nbSys.stations.some((st) => st.empireId === sourceEmpId));
-        if (!hasFoothold && owner && emp && emp.rivals.includes(owner)) continue;
+        if (isHostilePrimary && !hasFoothold) continue;
         dist.set(nb, depth + 1);
         parent.set(nb, curr);
-        nextFrontier.push(nb);
+        if (!isHostilePrimary) {
+          nextFrontier.push(nb);
+        }
       }
     }
     frontier = nextFrontier;
@@ -316,7 +340,8 @@ export function simulateEconomyTick(
   systems: StarSystem[],
   empires: Empire[],
   adj: Map<string, string[]>,
-  growPopulations = true
+  growPopulations = true,
+  fleets: MilitaryFleet[] = []
 ): EconomyTickResult {
   const empireById = new Map(empires.map((e) => [e.id, e]));
   const systemById = new Map(systems.map((s) => [s.id, s]));
@@ -391,7 +416,7 @@ export function simulateEconomyTick(
       planet.economy.production.energy = round2(
         Math.min(cap.energy, cap.energy * node.harvesterEnergyRatio)
       );
-      planet.economy.consumption.energy = round2(Math.min(1.5, cap.energy * 0.08));
+      planet.economy.consumption.energy = round2(Math.min(1.8, cap.energy * 0.1));
       planet.economy.foodSustainedPop = 0;
       continue;
     }
@@ -404,8 +429,8 @@ export function simulateEconomyTick(
     planet.economy.production.energy = round2(Math.min(cap.energy, cap.energy * workforceRatio));
 
     planet.economy.consumption.food = round2(pop * 1.0);
-    planet.economy.consumption.consumerGoods = round2(pop * 0.52);
-    planet.economy.consumption.energy = round2(pop * 0.38);
+    planet.economy.consumption.consumerGoods = round2(pop * 0.64);
+    planet.economy.consumption.energy = round2(pop * 0.54);
   }
 
   const tradeRoutes: TradeRoute[] = [];
@@ -697,79 +722,340 @@ export function simulateEconomyTick(
     }
   }
 
-  // 6. Aggregate Empire-Wide Economy, Stability & Munitions Combat Readiness
+  // 6. Physicalize Active Trade Convoys & Compute Real National Upkeep, Budgets & Readiness
+  tradeRoutes.sort((a, b) => b.amount - a.amount);
+  const activeTradeRoutes = tradeRoutes.slice(0, 90);
+  const tradeFleets = buildTradeFleetsFromRoutes(activeTradeRoutes, empires);
+
+  // Pre-group owned systems, fleets, and trade convoy upkeep per empire
+  const ownedSystemsByEmp = new Map<string, StarSystem[]>();
+  const fleetsByEmp = new Map<string, MilitaryFleet[]>();
+  const tradeUpkeepByEmp = new Map<string, ResourceBundle>();
+  const stationUpkeepByEmp = new Map<string, ResourceBundle>();
+  const dysonEnergyByEmp = new Map<string, number>();
+
+  for (const emp of empires) {
+    ownedSystemsByEmp.set(emp.id, []);
+    fleetsByEmp.set(emp.id, []);
+    tradeUpkeepByEmp.set(emp.id, emptyBundle());
+    stationUpkeepByEmp.set(emp.id, emptyBundle());
+    dysonEnergyByEmp.set(emp.id, 0);
+  }
+
+  for (const sys of systems) {
+    if (sys.empireId && ownedSystemsByEmp.has(sys.empireId)) {
+      ownedSystemsByEmp.get(sys.empireId)!.push(sys);
+    }
+    for (const st of sys.stations) {
+      if (!st.empireId || !stationUpkeepByEmp.has(st.empireId)) continue;
+      if (st.type === 'DysonSwarm') {
+        dysonEnergyByEmp.set(st.empireId, round2((dysonEnergyByEmp.get(st.empireId) ?? 0) + 28));
+      }
+      const stCost = STATION_UPKEEP[st.type];
+      const bucket = stationUpkeepByEmp.get(st.empireId)!;
+      for (const r of ALL_RESOURCES) {
+        const c = stCost[r] ?? 0;
+        if (c > 0) bucket[r] = round2(bucket[r] + c);
+      }
+    }
+  }
+
+  for (const fl of fleets) {
+    const arr = fleetsByEmp.get(fl.empireId);
+    if (arr) arr.push(fl);
+  }
+
+  for (const tf of tradeFleets) {
+    if (tf.fromEmpireId === tf.toEmpireId) {
+      const bucket = tradeUpkeepByEmp.get(tf.fromEmpireId);
+      if (bucket) {
+        for (const r of ALL_RESOURCES) {
+          if (tf.upkeep[r] > 0) bucket[r] = round2(bucket[r] + tf.upkeep[r]);
+        }
+      }
+    } else {
+      const expBucket = tradeUpkeepByEmp.get(tf.fromEmpireId);
+      const impBucket = tradeUpkeepByEmp.get(tf.toEmpireId);
+      for (const r of ALL_RESOURCES) {
+        if (tf.upkeep[r] <= 0) continue;
+        if (expBucket) expBucket[r] = round2(expBucket[r] + tf.upkeep[r] * 0.55);
+        if (impBucket) impBucket[r] = round2(impBucket[r] + tf.upkeep[r] * 0.45);
+      }
+    }
+  }
+
+  // First pass: aggregate planetary production, planetary consumption, tradeNet, and gross stats per empire
+  const empGross = new Map<
+    string,
+    {
+      prod: ResourceBundle;
+      planetCons: ResourceBundle;
+      tradeNet: ResourceBundle;
+      colonyCount: number;
+      totalPop: number;
+    }
+  >();
+
   for (const emp of empires) {
     const prod = emptyBundle();
-    const cons = emptyBundle();
+    const planetCons = emptyBundle();
     const tradeNet = emptyBundle();
-    const net = emptyBundle();
+    let colonyCount = 0;
+    let totalPop = 0;
 
     for (const node of colonies) {
       if (node.empireId !== emp.id) continue;
+      if (!node.isOrbitalHarvester) {
+        colonyCount++;
+        totalPop += node.planet.populationBillions;
+      }
       const eco = node.planet.economy;
       for (const r of ALL_RESOURCES) {
         prod[r] = round2(prod[r] + eco.production[r]);
-        cons[r] = round2(cons[r] + eco.consumption[r]);
+        planetCons[r] = round2(planetCons[r] + eco.consumption[r]);
         tradeNet[r] = round2(tradeNet[r] + eco.tradeNet[r]);
       }
     }
 
-    // Credit stellar Dyson Swarms with direct solar energy harvesting
-    for (const sys of systems) {
-      for (const st of sys.stations) {
-        if (st.empireId === emp.id && st.type === 'DysonSwarm') {
-          prod.energy = round2(prod.energy + 35);
-        }
-      }
+    const dysonEnergy = dysonEnergyByEmp.get(emp.id) ?? 0;
+    if (dysonEnergy > 0) {
+      prod.energy = round2(prod.energy + dysonEnergy);
     }
+
+    empGross.set(emp.id, { prod, planetCons, tradeNet, colonyCount, totalPop });
+  }
+
+  // Compute real Vassal Tribute & Overlord Subsidies (positive = cost paid, negative = tribute received)
+  const tributeByEmp = new Map<string, ResourceBundle>();
+  for (const emp of empires) tributeByEmp.set(emp.id, emptyBundle());
+
+  for (const emp of empires) {
+    if (emp.status !== 'Active' || !emp.overlordId) continue;
+    const ov = empireById.get(emp.overlordId);
+    if (!ov || ov.status !== 'Active') continue;
+    const vGross = empGross.get(emp.id);
+    if (!vGross) continue;
+    const vTrib = tributeByEmp.get(emp.id)!;
+    const oTrib = tributeByEmp.get(ov.id)!;
+
+    if (emp.subjectType === 'Tributary') {
+      const orePay = round2(vGross.prod.ore * 0.18);
+      const enPay = round2(vGross.prod.energy * 0.18);
+      vTrib.ore = round2(vTrib.ore + orePay);
+      vTrib.energy = round2(vTrib.energy + enPay);
+      oTrib.ore = round2(oTrib.ore - orePay);
+      oTrib.energy = round2(oTrib.energy - enPay);
+    } else if (emp.subjectType === 'Subsidiary') {
+      const enPay = round2(vGross.prod.energy * 0.16);
+      const cgPay = round2(vGross.prod.consumerGoods * 0.14);
+      vTrib.energy = round2(vTrib.energy + enPay);
+      vTrib.consumerGoods = round2(vTrib.consumerGoods + cgPay);
+      oTrib.energy = round2(oTrib.energy - enPay);
+      oTrib.consumerGoods = round2(oTrib.consumerGoods - cgPay);
+    } else if (emp.subjectType === 'Satrapy') {
+      const enPay = round2(vGross.prod.energy * 0.14);
+      const alPay = round2(vGross.prod.alloys * 0.14);
+      vTrib.energy = round2(vTrib.energy + enPay);
+      vTrib.alloys = round2(vTrib.alloys + alPay);
+      oTrib.energy = round2(oTrib.energy - enPay);
+      oTrib.alloys = round2(oTrib.alloys - alPay);
+    } else if (emp.subjectType === 'March' || emp.subjectType === 'Protectorate') {
+      // Overlord subsidizes frontier defense & tech integration
+      const subEn = 1.6;
+      const subAl = 1.2;
+      const subMun = emp.subjectType === 'March' ? 1.1 : 0.4;
+      oTrib.energy = round2(oTrib.energy + subEn);
+      oTrib.alloys = round2(oTrib.alloys + subAl);
+      oTrib.munitions = round2(oTrib.munitions + subMun);
+      vTrib.energy = round2(vTrib.energy - subEn);
+      vTrib.alloys = round2(vTrib.alloys - subAl);
+      vTrib.munitions = round2(vTrib.munitions - subMun);
+    }
+  }
+
+  // Second pass: combine planetary consumption + real national upkeep & compute tight realistic budgets!
+  for (const emp of empires) {
+    const gross = empGross.get(emp.id)!;
+    const { prod, planetCons, tradeNet, colonyCount, totalPop } = gross;
+    const ownedSystems = ownedSystemsByEmp.get(emp.id) ?? [];
+    const empFleets = fleetsByEmp.get(emp.id) ?? [];
+
+    const navalCapacity = computeEmpireNavalCapacity(emp, ownedSystems, totalPop);
+    const navalUsed = empFleets.reduce((sum, f) => sum + f.navalUsage, 0);
+    // Exceeding naval capacity imposes a steep maintenance surcharge!
+    const overCapMult =
+      navalUsed > navalCapacity
+        ? 1 + ((navalUsed - navalCapacity) / Math.max(1, navalCapacity)) * 1.45
+        : 1.0;
+
+    // 6a. Physical Military Fleets Upkeep
+    const fleetUpkeep = emptyBundle();
+    for (const fl of empFleets) {
+      fleetUpkeep.alloys = round2(fleetUpkeep.alloys + fl.upkeep.alloys * overCapMult);
+      fleetUpkeep.energy = round2(fleetUpkeep.energy + fl.upkeep.energy * overCapMult);
+      fleetUpkeep.munitions = round2(fleetUpkeep.munitions + fl.upkeep.munitions * overCapMult);
+    }
+
+    // 6b. Physical Trade Convoys Upkeep
+    const tradeUpkeep = tradeUpkeepByEmp.get(emp.id) ?? emptyBundle();
+
+    // 6c. Orbital Stations & Megastructures Upkeep
+    const stationUpkeep = stationUpkeepByEmp.get(emp.id) ?? emptyBundle();
+
+    // 6d. State Administration, Planetary Infrastructure, Tech Upkeep & Empire Sprawl
+    const adminUpkeep = emptyBundle();
+    if (emp.status === 'Active' && (ownedSystems.length > 0 || colonyCount > 0)) {
+      const govSprawlFactor =
+        emp.governmentSubType === 'Electoral Empire' ||
+        emp.governmentSubType === 'Workers Union' ||
+        emp.governmentSubType === 'Trade Consortium'
+          ? 0.84
+          : emp.governmentSubType === 'Absolute Autocracy' ||
+            emp.governmentSubType === 'Vanguard Autocracy' ||
+            emp.governmentSubType === 'Military Junta'
+          ? 1.14
+          : 1.0;
+      const sprawlExcess = Math.max(0, ownedSystems.length - 5);
+      // Logarithmic sprawl overhead: noticeable diseconomy of scale (1.0x .. ~1.95x) without exploding at 100+ systems
+      const sprawlMult = 1 + Math.log1p(sprawlExcess / 10) * 0.36 * govSprawlFactor;
+      const isGestalt = emp.authority === 'Gestalt';
+      const techTierMult = 1 + Math.max(0, emp.techLevel - 1) * 0.045;
+
+      // System frontier relays, hyperlane beacons, planetary bureaucracy & civil infrastructure
+      adminUpkeep.energy = round2(
+        (ownedSystems.length * 1.9 + colonyCount * 2.6 + totalPop * 0.34) *
+          sprawlMult *
+          techTierMult +
+          (isGestalt ? totalPop * 0.32 : 0)
+      );
+      adminUpkeep.alloys = round2(
+        (ownedSystems.length * 0.48 + colonyCount * 0.72 + totalPop * 0.09) *
+          sprawlMult *
+          (0.85 + techTierMult * 0.15)
+      );
+      adminUpkeep.ore = round2(
+        (ownedSystems.length * 0.55 + colonyCount * 0.85 + totalPop * 0.22) * sprawlMult
+      );
+      adminUpkeep.consumerGoods = isGestalt
+        ? 0
+        : round2((colonyCount * 1.05 + totalPop * 0.16) * sprawlMult * (0.75 + techTierMult * 0.25));
+      // Strategic food reserves, transit spoilage, and state rations
+      adminUpkeep.food = round2(colonyCount * 0.65 + totalPop * 0.12 * sprawlMult);
+      // Planetary defense grids, garrison armories & militia drills
+      adminUpkeep.munitions = round2(
+        (ownedSystems.length * 0.55 + colonyCount * 0.85 + totalPop * 0.04) *
+          sprawlMult *
+          (emp.ethics.includes('Militarist') ? 1.25 : 0.92)
+      );
+    }
+
+    // 6e. Vassal Tribute / Overlord Subsidies
+    const tributeUpkeep = tributeByEmp.get(emp.id) ?? emptyBundle();
+
+    const totalUpkeep = emptyBundle();
+    const totalCons = emptyBundle();
+    const net = emptyBundle();
 
     for (const r of ALL_RESOURCES) {
-      net[r] = round2(prod[r] + tradeNet[r] - cons[r]);
+      totalUpkeep[r] = round2(
+        fleetUpkeep[r] +
+          tradeUpkeep[r] +
+          stationUpkeep[r] +
+          adminUpkeep[r] +
+          tributeUpkeep[r]
+      );
+      totalCons[r] = round2(Math.max(0, planetCons[r] + totalUpkeep[r]));
+      net[r] = round2(prod[r] + tradeNet[r] - totalCons[r]);
     }
 
-    const foodRatio =
-      cons.food > 0 ? Math.min(1.15, (prod.food + tradeNet.food) / cons.food) : 1;
-    const cgRatio =
-      cons.consumerGoods > 0
-        ? Math.min(1.15, (prod.consumerGoods + tradeNet.consumerGoods) / cons.consumerGoods)
-        : 1;
-    const energyRatio =
-      cons.energy > 0 ? Math.min(1.15, (prod.energy + tradeNet.energy) / cons.energy) : 1;
-    const munitionsRatio =
-      cons.munitions > 0
-        ? round2(Math.min(1.25, Math.max(0.45, (prod.munitions + tradeNet.munitions) / cons.munitions)))
+    const upkeep: EmpireUpkeepBreakdown = {
+      fleets: fleetUpkeep,
+      trade: tradeUpkeep,
+      stations: stationUpkeep,
+      administration: adminUpkeep,
+      tribute: tributeUpkeep,
+      total: totalUpkeep,
+    };
+
+    const ratioOf = (r: ResourceType, maxCap = 1.15) =>
+      totalCons[r] > 0
+        ? Math.min(maxCap, Math.max(0, (prod[r] + tradeNet[r]) / totalCons[r]))
         : 1;
 
+    const foodRatio = ratioOf('food', 1.1);
+    const cgRatio = emp.authority === 'Gestalt' ? 1.0 : ratioOf('consumerGoods', 1.1);
+    const energyRatio = ratioOf('energy', 1.1);
+    const alloyRatio = ratioOf('alloys', 1.1);
+    const munitionsRatio =
+      totalCons.munitions > 0
+        ? round2(
+            Math.min(
+              1.25,
+              Math.max(0.45, (prod.munitions + tradeNet.munitions) / totalCons.munitions)
+            )
+          )
+        : 1;
+
+    const fleetMaintenanceRatio = round2(
+      Math.min(1, Math.max(0.25, Math.min(alloyRatio, energyRatio, munitionsRatio)))
+    );
+
+    const deficitResources = ALL_RESOURCES.filter((r) => net[r] < -0.5);
+
+    let fiscalHealth: FiscalHealth = 'Balanced';
+    if (
+      deficitResources.length >= 2 ||
+      fleetMaintenanceRatio < 0.78 ||
+      net.energy < -10 ||
+      net.alloys < -6
+    ) {
+      fiscalHealth = 'Deficit';
+    } else if (deficitResources.length === 1 || fleetMaintenanceRatio < 0.94 || navalUsed > navalCapacity) {
+      fiscalHealth = 'Strained';
+    } else {
+      const totalProdSum = ALL_RESOURCES.reduce((s, r) => s + prod[r], 0);
+      const totalNetSum = ALL_RESOURCES.reduce((s, r) => s + Math.max(0, net[r]), 0);
+      fiscalHealth = totalProdSum > 0 && totalNetSum / totalProdSum > 0.24 ? 'Surplus' : 'Balanced';
+    }
+
+    const deficitPenalty = deficitResources.length * 4 + (fiscalHealth === 'Deficit' ? 6 : 0);
     const stability = Math.max(
       10,
-      Math.min(100, Math.round(foodRatio * 45 + cgRatio * 35 + energyRatio * 20))
+      Math.min(
+        100,
+        Math.round(foodRatio * 42 + cgRatio * 34 + energyRatio * 24 - deficitPenalty)
+      )
     );
 
     emp.economy = {
       production: prod,
-      consumption: cons,
+      consumption: totalCons,
       tradeNet,
       net,
+      upkeep,
+      navalCapacity,
+      navalUsed,
+      fleetMaintenanceRatio,
+      fiscalHealth,
+      deficitResources,
       stability,
       munitionsRatio,
     };
   }
 
-  tradeRoutes.sort((a, b) => b.amount - a.amount);
   return {
-    tradeRoutes: tradeRoutes.slice(0, 90),
+    tradeRoutes: activeTradeRoutes,
+    tradeFleets,
     famineColonies,
     interEmpireTradeVolume,
   };
 }
 
 /**
- * Reactively recomputes the entire galaxy's economy & hyperlane trade corridors
- * after live Map Editor mutations (painting territory or adding/removing hyperlanes).
+ * Reactively recomputes the entire galaxy's economy, physicalized trade convoys,
+ * military fleet routes/upkeep, and hyperlane trade corridors after live Map Editor mutations.
  */
 export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
-  // Deep-clone only the mutable systems/planets/stations/empires slices needed by simulateEconomyTick,
-  // preserving per-planet & per-station multi-nation ownership inside shared systems!
   const clonedSystems: StarSystem[] = galaxy.systems.map((s) => ({
     ...s,
     stations: s.stations.map((st) => ({ ...st })),
@@ -786,13 +1072,32 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
   }));
 
   const clonedEmpires: Empire[] = galaxy.empires.map((e) => ({ ...e }));
+  const clonedFleets: MilitaryFleet[] = (galaxy.fleets ?? []).map((f) => ({
+    ...f,
+    route: [...f.route],
+    ships: { ...f.ships },
+    upkeep: { ...f.upkeep },
+  }));
   const adj = buildHyperlaneAdjacency(clonedSystems, galaxy.hyperlanes);
-  const { tradeRoutes } = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false);
+
+  // First evaluate trade & base production, then reconcile physical fleets & re-apply exact upkeep
+  const pass1 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false, clonedFleets);
+  const reconciledFleets = reconcileGalaxyMilitaryFleets({
+    empires: clonedEmpires,
+    systems: clonedSystems,
+    adj,
+    tradeRoutes: pass1.tradeRoutes,
+    existingFleets: clonedFleets,
+    battleSystemIds: [],
+  });
+  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, false, reconciledFleets);
 
   return {
     ...galaxy,
     systems: clonedSystems,
     empires: clonedEmpires,
-    tradeRoutes,
+    tradeRoutes: pass2.tradeRoutes,
+    tradeFleets: pass2.tradeFleets,
+    fleets: reconciledFleets,
   };
 }
