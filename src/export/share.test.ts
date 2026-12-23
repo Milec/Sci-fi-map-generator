@@ -37,6 +37,13 @@ describe('share links', () => {
     expect([c.systemsPerSubSector, c.historyYears, c.armCount, c.preset, style]).toEqual([8, 4000, DEFAULT_GALAXY_CONFIG.armCount, 'spiral', undefined]);
     expect(readShareHash('#chapter-2')).toBeNull();
   });
+
+  it('carries the number of nations, and leaves it out of maps saved before the setting existed', () => {
+    const at = (nationTarget?: number) => shareHash({ ...galaxy, config: { ...galaxy.config, nationTarget } as typeof galaxy.config })!;
+    expect(readShareHash(at(12))!.config.nationTarget).toBe(12);
+    expect(readShareHash('seed=X&nationTarget=9999')!.config.nationTarget).toBe(30);
+    expect(at(undefined)).not.toContain('nationTarget');
+  });
 });
 
 describe('player view', () => {

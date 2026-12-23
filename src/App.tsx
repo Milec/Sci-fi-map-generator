@@ -996,6 +996,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setMobileSheet('map');
             }}
             onToggleLayer={handleToggleLayer}
+            onResetLayers={() => handleSelectMapMode(mapMode === 'custom' ? 'political' : mapMode)}
             onSelectTool={(nextTool) => {
               setTool(nextTool);
               if (nextTool !== 'select') setMobileSheet('map');
@@ -1185,7 +1186,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               />
 
               <div className="timeline-stats">
-                {count(activeSnapshot?.activeEmpiresCount ?? 0, 'nation')} · {activeSnapshot?.colonizedSystemsCount ?? 0} of{' '}
+                {count(Object.values(activeSnapshot?.empireStatus ?? {}).filter((s) => s !== 'Extinct').length, 'nation')} · {activeSnapshot?.colonizedSystemsCount ?? 0} of{' '}
                 {galaxy.systems.length} systems
               </div>
 

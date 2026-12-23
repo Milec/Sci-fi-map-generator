@@ -210,6 +210,14 @@ function snapshotState(
   });
 }
 
+/** A nation needs a few systems to stand on, so a small galaxy cannot hold as many as a large one. */
+export const nationLimit = (systemCount: number) => Math.max(1, Math.floor(systemCount / 5));
+
+function nationCap(config: GalaxyConfig, systemCount: number): number {
+  if (config.nationTarget) return Math.min(Math.round(config.nationTarget), nationLimit(systemCount));
+  return Math.max(4, Math.min(18, Math.round((systemCount / 36) * (0.6 + config.lifeProbability * 0.9))));
+}
+
 function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const {
     rng,
@@ -274,6 +282,19 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
   };
 
+  const goal = ctx.nationGoal;
+  const livingCount = () =>
+    empires.filter((e) => e.status !== 'Extinct' && !e.crisisId && (empireSystems.get(e.id)?.size ?? 0) > 0).length;
+  /** Nations the galaxy should have by now: it fills up over the first 70% of history */
+  const quota = goal ? Math.ceil(goal.count * Math.min(1, year / (goal.lastYear * 0.7))) : 0;
+  const closing = goal !== undefined && year >= goal.lastYear * 0.85;
+  /** True while losing another nation would put the asked-for number out of reach */
+  const mustEndure = () => {
+    if (!goal) return false;
+    const n = livingCount();
+    return n <= quota && (closing || n <= quota * 0.75);
+  };
+
   // 1. NATIVE CIVILIZATIONS REACH THE DATES SET IN THE DEEP-TIME PROLOGUE
   for (const { planet, system } of habitablePlanets) {
     if (planet.colonyEmpireId) continue;
@@ -304,7 +325,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     applyMilestones(planet, sp, year, rng);
     if (starflight === null || year < starflight) continue;
 
-    const activeCount = empires.filter((e) => e.status === 'Active').length;
+    const activeCount = goal ? livingCount() : empires.filter((e) => e.status === 'Active').length;
     // If another nation already controls a world in this system, either absorb OR emerge as a co-owning sovereign nation!
     if (system.empireId !== null && (activeCount >= maxNativeEmpires || rng.chance(0.35))) {
       planet.colonyEmpireId = system.empireId;
@@ -584,6 +605,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   /** Provinces of `emp` break away to form a new nation, which then has to fight for its freedom. */
   const secede: EpochActions['secede'] = (emp, share, claim) => {
+    if (goal && livingCount() >= goal.count) return null;
     const owned = empireSystems.get(emp.id)!;
     const seeds = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
     if (seeds.length === 0) return null;
@@ -690,7 +712,16 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       year,
       'schism',
       `The ${rebelName} Secession`,
-      `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
+      goal && claim === 'Secession'
+        ? ctx.phrases.pick('secession', [
+            `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${seed.name} as its capital (${rebelSet.size} systems).`,
+            `The governor at ${seed.name} stopped forwarding taxes to ${emp.name}, then stopped answering. ${rebelSet.size} systems followed, and called themselves the ${rebelName}.`,
+            `An assembly on ${seed.name} voted to leave ${emp.name}. The ${rebelName} it proclaimed was a ${rebSub} of ${rebelSet.size} systems.`,
+            `Garrisons across ${rebelSet.size} systems took down the flag of ${emp.name} on the same day. By the next, ${seed.name} was the capital of the ${rebelName}.`,
+            `Orders from ${emp.name} had been arriving at ${seed.name} too late to matter for generations. The ${rebelName} made the distance official, taking ${rebelSet.size} systems with it.`,
+            `${emp.name} raised its levies once too often. ${seed.name} refused, ${rebelSet.size - 1} neighboring ${rebelSet.size === 2 ? 'system' : 'systems'} joined it, and the ${rebelName} was born.`,
+          ])
+        : `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
       { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id }
     );
     return rebel;
@@ -1230,7 +1261,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           (openWarsOf(ctx, emp.id).length > 0 ? 0.35 : 1) *
           ((emp.unrest ?? 0) >= 20 ? 0.6 : 1);
 
-        const fights = war
+        const cornered = (empireSystems.get(other.id)?.size ?? 0) <= 3 && mustEndure();
+        const fights = cornered
+          ? false
+          : war
           ? rng.chance(powerRatio >= 0.8 ? 0.8 : 0.35)
           : !isAlly &&
             !crisisRages &&
@@ -1336,7 +1370,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
               // Overwhelming Blitzkrieg: superior powers sweep multiple contiguous enemy systems (scaled by `consolidationFactor`)!
               const blitzBoost = consolidation >= 0.75 ? 1 : 0;
-              const maxSpoils =
+              const spoils =
                 consolidation < 0.25
                   ? 1
                   : ratio >= 2.6
@@ -1344,6 +1378,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   : ratio >= 1.6
                   ? Math.max(1, Math.round(rng.int(2, 3) * (0.5 + consolidation * 0.7)))
                   : 1;
+
+              const maxSpoils = mustEndure() ? Math.min(spoils, otherOwned.size - 2) : spoils;
 
               const conquered: StarSystem[] = [contested];
               const seenConq = new Set<string>([contested.id]);
@@ -1629,6 +1665,21 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         `After a millennium of galactic prominence, ${emp.name} withdrew behind its ancient citadels as a Fallen Empire.`,
         { systemId: emp.capitalSystemId, empireId: emp.id }
       );
+    }
+  }
+
+  // 4a. A galaxy with too few nations for the number asked for sees its largest realms come apart
+  if (goal) {
+    const missing = quota - livingCount();
+    const epochsLeft = Math.max(0, Math.round((goal.lastYear - year) / EPOCH_YEARS));
+    let splits = missing <= 0 ? 0 : closing ? Math.ceil((missing * 2) / (epochsLeft + 1)) : rng.chance(0.5) ? 1 : 0;
+    const sizeOf = (e: Empire) => empireSystems.get(e.id)?.size ?? 0;
+    for (let tries = 0; splits > 0 && tries < 40; tries++) {
+      const realms = empires.filter((e) => isNation(e) && sizeOf(e) >= 4).sort((a, b) => sizeOf(b) - sizeOf(a));
+      if (realms.length === 0) break;
+      // Later tries look further down the list, in case the largest realms cannot be divided
+      const emp = rng.pick(realms.slice(0, 2 + tries));
+      if (secede(emp, sizeOf(emp) < 6 ? 0.5 : rng.range(0.25, 0.45), 'Secession')) splits--;
     }
   }
 
@@ -1954,10 +2005,7 @@ export function simulateHistory(
   }
   rng.shuffle(habitablePlanets);
 
-  const maxNativeEmpires = Math.max(
-    4,
-    Math.min(18, Math.round((systems.length / 36) * (0.6 + config.lifeProbability * 0.9)))
-  );
+  const maxNativeEmpires = nationCap(config, systems.length);
 
   const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires);
 
@@ -2001,6 +2049,7 @@ export function simulateHistory(
 
   // Year 0 is the first starflight; everything earlier belongs to the deep-time prologue
   const maxYear = Math.max(200, config.historyYears);
+  if (config.nationTarget) ctx.nationGoal = { count: maxNativeEmpires, lastYear: maxYear };
   for (let year = 0; year <= maxYear; year += EPOCH_YEARS) {
     stepSingleEpoch(ctx, year);
   }
@@ -2176,10 +2225,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
   }
   rng.shuffle(habitablePlanets);
 
-  const maxNativeEmpires = Math.max(
-    4,
-    Math.min(18, Math.round((systems.length / 36) * (0.6 + galaxy.config.lifeProbability * 0.9)))
-  );
+  const maxNativeEmpires = nationCap(galaxy.config, systems.length);
 
   // Reconstruct recent inter-empire trade volume from current tradeRoutes
   const prevTradeVolume = new Map<string, number>();

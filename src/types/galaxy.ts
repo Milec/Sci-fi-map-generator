@@ -31,6 +31,7 @@ export interface GalaxyConfig {
   consolidationFactor: number; // 0.0 (fragmented) - 1.0 (hegemonic consolidation)
   powerImbalance: number; // 0.0 (equal peers) - 1.0 (extreme superpower vs minor gap)
   crisisFactor: number; // 0.0 (none) - 1.0 (frequent plagues, machine revolts & swarms)
+  nationTarget: number; // Nations alive when generation ends; 0 lets history decide
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -54,6 +55,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   consolidationFactor: 0.65,
   powerImbalance: 0.7,
   crisisFactor: 0.5,
+  nationTarget: 0,
 };
 
 export interface GalacticCore {

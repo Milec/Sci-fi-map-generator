@@ -49,6 +49,8 @@ export interface HistoryContext {
   fedColorCursor: number;
   usedFedNames: Set<string>;
   maxNativeEmpires: number;
+  /** How many nations should be alive in the last generated year, when the user asked for a number */
+  nationGoal?: { count: number; lastYear: number };
   prevTradeVolume: Map<string, number>;
   latestTradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];

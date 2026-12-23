@@ -181,8 +181,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const livingBySize = living
       .map((emp) => ({ emp, sysCount: galaxy.systems.filter((s) => getSystemEmpires(s).includes(emp.id)).length }))
       .sort((a, b) => b.sysCount - a.sysCount);
-    const activeEmpires = living.filter((e) => e.status === 'Active');
-    const vassalCount = activeEmpires.filter((e) => Boolean(e.overlordId)).length;
+    const vassalCount = living.filter((e) => Boolean(e.overlordId)).length;
     const habPlanets = galaxy.systems.reduce(
       (sum, s) => sum + s.planets.filter((p) => p.habitability >= 50).length,
       0
@@ -316,7 +315,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">
               <span>
-                Spacefaring Empires ({activeEmpires.length} Active
+                Spacefaring Empires ({living.length} Living
                 {vassalCount > 0 ? `, ${vassalCount} Vassals` : ''})
               </span>
             </div>

@@ -31,6 +31,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Population (`src/sim/population.ts`)**: every world has children, workers, and elders who are born, study, work, move, and die. Workers staff farms, mines, factories, labs, and the fleet, so a shortage of them cuts output. Recruits lost in war are missed for a generation, educated nations research faster and crew better ships, and hardship causes unrest and emigration.
   - **Technologies & Crises (`src/sim/technology.ts`, `src/sim/crises.ts`)**: 16 technologies with real effects, plus plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
   - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
+  - **Number of Nations** sets how many nations are alive when generation ends, up to 30 (one per five systems at most); left on Automatic, history decides.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
   - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:

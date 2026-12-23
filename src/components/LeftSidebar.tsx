@@ -10,6 +10,7 @@ import {
   Layers,
   MapPin,
   Move,
+  RotateCcw,
   Route,
   Star,
   Trash2,
@@ -20,11 +21,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { partitionEmpires } from '../sim/chronicle';
+import { nationLimit } from '../sim/history';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import { StylePanel } from './StylePanel';
 import { MarkerList, NamesCard, RegenerateCard, type Remake } from './EditorPanels';
 import type { NameOptions } from '../edit/names';
+import { DEFAULT_GALAXY_CONFIG } from '../types/galaxy';
 import type {
   EditorTool,
   GalaxyConfig,
@@ -46,6 +49,7 @@ interface LeftSidebarProps {
   onConfigChange: (next: GalaxyConfig) => void;
   onGenerate: (cfg: GalaxyConfig) => void;
   onToggleLayer: (key: keyof LayerVisibility) => void;
+  onResetLayers: () => void;
   onStyleChange: (style: MapStyleSettings) => void;
   onSelectTool: (tool: EditorTool) => void;
   onSelectPaintEmpire: (empireId: string | null) => void;
@@ -91,6 +95,7 @@ const CONTROL_HELP: Record<string, string> = {
   sectors: 'Number of Tier-3 Sectors clustered inside each Super Sector.',
   subSectors: 'Number of Tier-4 Sub-Sectors clustered inside each Sector.',
   systemsPerSub: 'Average number of star systems per Sub-Sector. Raises total star count across the galaxy.',
+  nationTarget: 'How many nations should be alive when generation ends. History still decides who they are and how large they grow. Set to Automatic, it decides the number too.',
   historyYears: 'Years simulated after the first starflight, which is Year 0. The billions of years before it are covered by the Deep Time page of the Chronicle.',
   lifeProbability: 'Share of habitable worlds where life arose, and how many went on to evolve thinking species.',
   aggressionFactor: 'Scales border tension, war frequency, secession crises, and pre-FTL nuclear catastrophes.',
@@ -110,6 +115,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onConfigChange,
   onGenerate,
   onToggleLayer,
+  onResetLayers,
   onStyleChange,
   onSelectTool,
   onSelectPaintEmpire,
@@ -160,6 +166,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     config.sectorsPerSuperSector *
     config.subSectorsPerSector *
     config.systemsPerSubSector;
+
+  // The seed says which galaxy this is, not how it is made, so a reset leaves it alone
+  const defaults: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, seed: config.seed };
+  const isDefault = (Object.keys(defaults) as (keyof GalaxyConfig)[]).every(
+    (key) => (config[key] ?? defaults[key]) === defaults[key]
+  );
+  const nationTarget = config.nationTarget ?? 0;
+  const mostNations = Math.min(30, nationLimit(estimatedSystems));
 
   const densityVal = config.hyperlaneDensity ?? 0.45;
   const densityTag =
@@ -216,6 +230,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <div className="section-card">
               <div className="section-title">
                 <span>Seed & Morphology</span>
+                <button
+                  className="btn btn-sm"
+                  disabled={isDefault}
+                  title="Put every setting on this tab back to its default. The seed stays."
+                  onClick={() => onConfigChange(defaults)}
+                >
+                  <RotateCcw size={12} /> Reset to defaults
+                </button>
               </div>
               <div className="field-row">
                 <div className="field-label">
@@ -530,6 +552,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
+                    <span>Number of Nations</span>
+                    {renderInfoBtn('nationTarget', 'Number of Nations')}
+                  </span>
+                  <span className="field-val">{nationTarget || 'Automatic'}</span>
+                </div>
+                {renderInfoBox('nationTarget')}
+                <input
+                  aria-label="Number of Nations"
+                  aria-valuetext={nationTarget ? String(nationTarget) : 'Automatic'}
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={30}
+                  step={1}
+                  value={nationTarget}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, nationTarget: Number(e.target.value) })
+                  }
+                />
+                {nationTarget > mostNations && (
+                  <div className="text-warn" style={{ fontSize: 11 }}>
+                    A galaxy of this size has room for about {mostNations}. Add more stars to fit {nationTarget}.
+                  </div>
+                )}
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
                     <span>History Span (Years)</span>
                     {renderInfoBtn('historyYears', 'History Span (Years)')}
                   </span>
@@ -665,7 +715,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             </div>
 
-            <button className="btn btn-primary" style={{ height: 36 }} onClick={() => onGenerate(config)}>
+            <button className="btn btn-primary" style={{ height: 36, flexShrink: 0 }} onClick={() => onGenerate(config)}>
               <Sparkles size={14} /> Simulate & Generate Galaxy
             </button>
           </>
@@ -675,7 +725,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <>
             <StylePanel settings={galaxy.style} onChange={onStyleChange} />
             <div className="section-card">
-              <div className="section-title">Hierarchy Boundaries</div>
+              <div className="section-title">
+                <span>Hierarchy Boundaries</span>
+                <button
+                  className="btn btn-sm"
+                  title="Show the layers that this map view starts with"
+                  onClick={onResetLayers}
+                >
+                  <RotateCcw size={12} /> Reset layers
+                </button>
+              </div>
               <label className="toggle-row">
                 <span>4 Quadrants</span>
                 <input
