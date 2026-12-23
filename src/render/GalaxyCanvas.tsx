@@ -35,6 +35,8 @@ import type {
 
 export interface GalaxyCanvasHandle {
   focusPoint: (x: number, y: number, targetZoom?: number) => void;
+  /** Glides to a point, or back out to the whole galaxy; `lift` keeps it that many pixels above the middle */
+  flyTo: (at: { x: number; y: number; zoom: number } | null, lift?: number) => void;
   resetView: () => void;
   zoomBy: (factor: number) => void;
   exportPNG: () => string | null;
@@ -247,6 +249,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       pitch: DEFAULT_PITCH,
     });
     const cameraRef = useRef(camera);
+    /** The camera move in progress, stopped when the map is dragged */
+    const flight = useRef(0);
+    useEffect(() => () => cancelAnimationFrame(flight.current), []);
     cameraRef.current = camera;
 
     const dragRef = useRef<{
@@ -670,6 +675,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     useImperativeHandle(ref, () => ({
       focusPoint(x: number, y: number, targetZoom?: number) {
+        cancelAnimationFrame(flight.current);
         setCamera((prev) => ({
           ...prev,
           x,
@@ -677,7 +683,29 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           zoom: targetZoom ?? Math.max(prev.zoom, 0.95),
         }));
       },
+      flyTo(at, lift = 0) {
+        const fit = fitZoomFor(size, galaxy.radius);
+        const from = cameraRef.current;
+        const to = { ...from, x: at?.x ?? 0, y: at?.y ?? 0, zoom: at?.zoom ?? fit * 0.85 };
+        // Looking at a spot below the target puts the target itself above the middle
+        const below = unprojectToGalacticPlane(size.width / 2, size.height / 2 + lift, to, size.width, size.height);
+        [to.x, to.y] = [below.x, below.y];
+        cancelAnimationFrame(flight.current);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setCamera(to);
+        const began = performance.now();
+        const move = (now: number) => {
+          const t = Math.min(1, Math.max(0, (now - began) / 1500));
+          const k = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+          const mix = (a: number, b: number) => a + (b - a) * k;
+          // Pulls back a little on the way, so that long trips do not blur past
+          const zoom = Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom))) * (1 - 0.25 * Math.sin(Math.PI * k));
+          setCamera((prev) => ({ ...prev, x: mix(from.x, to.x), y: mix(from.y, to.y), zoom }));
+          if (t < 1) flight.current = requestAnimationFrame(move);
+        };
+        flight.current = requestAnimationFrame(move);
+      },
       resetView() {
+        cancelAnimationFrame(flight.current);
         const fitZoom = fitZoomFor(size, galaxy.radius);
         setCamera({
           x: 0,
@@ -2776,6 +2804,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     // Mouse / Wheel Handlers
     const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+      cancelAnimationFrame(flight.current);
       e.preventDefault();
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
@@ -2796,6 +2825,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      cancelAnimationFrame(flight.current);
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -3097,6 +3127,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+      cancelAnimationFrame(flight.current);
       const rect = e.currentTarget.getBoundingClientRect();
       const cam = cameraRef.current;
       if (e.touches.length === 1) {

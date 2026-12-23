@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { count, pressable } from './format';
-import { BookOpen, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { BookOpen, BookText, ChevronDown, ChevronRight, Play, Search, X } from 'lucide-react';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
 import { formatYear } from '../sim/narrative';
 import type { GalaxyData, HistoryCategory, HistoryEvent } from '../types/galaxy';
@@ -9,6 +9,8 @@ interface ChronicleDrawerProps {
   galaxy: GalaxyData;
   displayYear: number;
   onJumpToEvent: (event: Pick<HistoryEvent, 'year' | 'systemId' | 'empireId'>) => void;
+  onPlayStory: () => void;
+  onOpenCodex: () => void;
   onClose: () => void;
 }
 
@@ -88,6 +90,8 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
   galaxy,
   displayYear,
   onJumpToEvent,
+  onPlayStory,
+  onOpenCodex,
   onClose,
 }) => {
   const [filter, setFilter] = useState<HistoryCategory | 'all'>('all');
@@ -225,6 +229,8 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         </div>
 
         <div className="drawer-tools">
+          <button className="btn btn-sm" onClick={onPlayStory}><Play size={12} /> Play the story</button>
+          <button className="btn btn-sm" onClick={onOpenCodex}><BookText size={12} /> Codex</button>
           {view === 'log' && (
             <select
               className="input"

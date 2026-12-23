@@ -143,6 +143,8 @@ interface RightInspectorProps {
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
   onOpenCoreModal: (coreId: string) => void;
+  /** Opens the codex at an entry such as "system:sys-3" */
+  onReadCodex: (key: string) => void;
   onRenameGalaxy: (newName: string) => void;
   onRenameCoreGalaxy: (coreId: string, newGalaxyName: string) => void;
   onRenameEntity: (target: NonNullable<SelectionTarget>, newName: string) => void;
@@ -164,6 +166,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onSelect,
   onOpenSystem,
   onOpenCoreModal,
+  onReadCodex,
   onRenameGalaxy,
   onRenameCoreGalaxy,
   onRenameEntity,
@@ -599,9 +602,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <Orbit size={14} /> Open System Orbital View
               <ExternalLink size={12} />
             </button>
-            <button className="btn btn-sm" onClick={() => onPrint(sys.id)}>
-              Printable sheet
-            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <button className="btn btn-sm" onClick={() => onPrint(sys.id)}>Printable sheet</button>
+              <button className="btn btn-sm" onClick={() => onReadCodex(`system:${sys.id}`)}>Codex page</button>
+            </div>
 
             <div className="field-row" style={{ marginTop: 4 }}>
               <span className="field-label">
@@ -1413,6 +1417,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          {!emp.crisisId && <button className="btn btn-sm" onClick={() => onReadCodex(`nation:${emp.id}`)}>Read its codex page</button>}
           <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
           {!isFallen && (
             <AdministrationPanel key={emp.id} galaxy={galaxy} empire={emp} edit={edit} onGoTo={(id) => onSelect({ type: 'system', id })} />
