@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
 import {
@@ -15,6 +16,8 @@ import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 
 interface SystemModalProps {
+  onPrint: () => void;
+  edit: Edit;
   galaxy: GalaxyData;
   systemId: string;
   showNationHalos: boolean;
@@ -33,6 +36,8 @@ interface SystemModalProps {
 }
 
 export const SystemModal: React.FC<SystemModalProps> = ({
+  onPrint,
+  edit,
   galaxy,
   systemId,
   showNationHalos,
@@ -136,9 +141,14 @@ export const SystemModal: React.FC<SystemModalProps> = ({
               </div>
             </div>
           </div>
-          <button className="btn btn-icon" onClick={onClose} title="Close System View">
-            <X size={16} />
-          </button>
+          <div className="dialog-tools">
+            <button className="btn" onClick={onPrint}>
+              Printable sheet
+            </button>
+            <button className="btn btn-icon" onClick={onClose} title="Close System View">
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="modal-body">
@@ -531,7 +541,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
                 </div>
 
-                <div className="section-card">
+                <div className="section-card gm-only">
                   <div className="section-title">World Notes</div>
                   <textarea
                     className="textarea"
@@ -545,6 +555,8 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </div>
               </>
             )}
+
+            <WorldEditCard system={sys} planet={selectedPlanet} edit={edit} onSelectPlanet={setSelectedPlanetId} />
 
             <div className="section-card">
               <div className="section-title">

@@ -1,6 +1,7 @@
 import type { Empire, WarGoal, WarRecord, WarResult } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { tierOf } from './roads';
 import { currentRuler, rulerHas } from './leaders';
 import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS } from './narrative';
 
@@ -41,6 +42,20 @@ export function alliedStrength(ctx: HistoryContext, war: WarRecord, side: 'aggre
   }, 0);
 }
 
+/** The busiest main road running from `a` into `d`: its name, or a description when it has none. */
+function prizeRoad(ctx: HistoryContext, a: Empire, d: Empire): string | null {
+  let best: { from: string; to: string; traffic: number } | null = null;
+  for (const l of ctx.lanes.values()) {
+    if (tierOf(l) < 3) continue;
+    const owners = [ctx.systemById.get(l.from)?.empireId, ctx.systemById.get(l.to)?.empireId];
+    if (owners.includes(a.id) && owners.includes(d.id) && (l.traffic ?? 0) > (best?.traffic ?? 0)) best = { ...l, traffic: l.traffic ?? 0 };
+  }
+  if (!best) return null;
+  const { from, to } = best;
+  const route = ctx.majorRoutes.find((r) => r.endedYear === null && r.systemIds.includes(from) && r.systemIds.includes(to));
+  return route?.name ?? `road from ${ctx.systemById.get(from)!.name} to ${ctx.systemById.get(to)!.name}`;
+}
+
 function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
   const size = (e: Empire) => ctx.empireSystems.get(e.id)?.size ?? 0;
   const threat = Math.abs(a.relations?.[d.id]?.factors.expansionThreat ?? 0);
@@ -52,6 +67,7 @@ function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
     { value: 'Subjugation', weight: canSubjugate ? (a.authority === 'Imperial' || a.authority === 'Megacorp' ? 3 : 1.6) : 0 },
     { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
     { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) : 0 },
+    { value: 'Trade Route', weight: prizeRoad(ctx, a, d) ? (a.authority === 'Megacorp' ? 5 : 2.6) : 0 },
     { value: 'Containment', weight: threat >= 14 && size(d) > size(a) ? 3 : 0 },
   ]);
 }
@@ -69,6 +85,8 @@ function warName(ctx: HistoryContext, goal: WarGoal, a: Empire, d: Empire, place
   if (prior) return prior.baseName;
   const { rng } = ctx;
   if (goal === 'Holy War' && rng.chance(0.6)) return `${place} Crusade`;
+  const road = goal === 'Trade Route' ? prizeRoad(ctx, a, d) : null;
+  if (road && !road.startsWith('road')) return `War for the ${road}`;
   if (goal === 'Containment' && rng.chance(0.5)) return `War of the ${ds} Coalition`;
   return rng.pick([`${rng.pick(WAR_EPITHETS)} War`, `${place} War`, `${as}–${ds} War`]);
 }
@@ -86,6 +104,11 @@ const CAUSE: Record<WarGoal, (a: string, d: string) => string | string[]> = {
     `An insult to the ambassador of ${a} could, it was said, only be answered one way.`,
   ],
   'Holy War': (a, d) => `The priests of ${a} had declared the creed of ${d} an offence to be answered.`,
+  'Trade Route': (a, d) => [
+    `${a} had tired of paying ${d} for the use of the main road between them.`,
+    `Tolls at the harbors of ${d} had doubled twice in a decade, and the merchants of ${a} wanted the gates themselves.`,
+    `The busiest lane in the region crossed the border of ${d}, and ${a} meant to own both ends.`,
+  ],
   Containment: (_a, d) => `Every year of waiting made ${d} harder to stop.`,
   Independence: (a, d) => `${a} would no longer be a subject of ${d}.`,
   Reunification: (a) => `${a} did not recognize the secession, and called the campaign a police action.`,

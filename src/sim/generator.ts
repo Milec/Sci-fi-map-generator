@@ -86,6 +86,7 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
     wars: history.wars,
     faiths: history.faiths,
     crises: history.crises,
+    majorRoutes: history.majorRoutes,
     currentYear: history.currentYear,
     cores,
     dustClouds: grav.dustClouds,

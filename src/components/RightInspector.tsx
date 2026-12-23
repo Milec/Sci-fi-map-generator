@@ -15,6 +15,9 @@ import {
   Swords,
   Users,
 } from 'lucide-react';
+import { LanesCard, MarkerInspector, NationEditCard, SystemEditCard, type Edit } from './EditorPanels';
+import type { MapItem } from '../render/GalaxyCanvas';
+import type { StarSystem } from '../types/galaxy';
 import { ALL_RESOURCES, getPlanetHarvesters, isUninhabitablePlanet, RESOURCE_META } from '../sim/economy';
 import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
 import { GOVERNMENT_CATALOG } from '../sim/politics';
@@ -126,6 +129,12 @@ function getFactorChips(factors: RelationFactors): { label: string; value: numbe
 }
 
 interface RightInspectorProps {
+  edit: Edit;
+  onAddMarker: (system: StarSystem) => void;
+  onDeleteItem: (item: MapItem) => void;
+  onDeleteNation: (empireId: string) => void;
+  onPaintFor: (empireId: string) => void;
+  onPrint: (systemId: string) => void;
   galaxy: GalaxyData;
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
@@ -141,6 +150,12 @@ interface RightInspectorProps {
 }
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
+  edit,
+  onAddMarker,
+  onDeleteItem,
+  onDeleteNation,
+  onPaintFor,
+  onPrint,
   galaxy,
   selection,
   onSelect,
@@ -519,6 +534,24 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   }
 
   // === STAR SYSTEM INSPECTOR ===
+  if (selection.type === 'marker') {
+    const marker = galaxy.markers?.find((m) => m.id === selection.id);
+    if (!marker) return null;
+    return (
+      <aside className="sidebar-right">
+        <div className="sidebar-body">
+          <MarkerInspector
+            galaxy={galaxy}
+            marker={marker}
+            edit={edit}
+            onSelect={onSelect}
+            onDelete={(id) => onDeleteItem({ type: 'marker', id })}
+          />
+        </div>
+      </aside>
+    );
+  }
+
   if (selection.type === 'system') {
     const sys = galaxy.systems.find((s) => s.id === selection.id);
     if (!sys) return null;
@@ -557,6 +590,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             >
               <Orbit size={14} /> Open System Orbital View
               <ExternalLink size={12} />
+            </button>
+            <button className="btn btn-sm" onClick={() => onPrint(sys.id)}>
+              Printable sheet
             </button>
 
             <div className="field-row" style={{ marginTop: 4 }}>
@@ -616,6 +652,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </button>
             )}
           </div>
+
+          <LanesCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
+          <SystemEditCard
+            galaxy={galaxy}
+            system={sys}
+            edit={edit}
+            onAddMarker={onAddMarker}
+            onDelete={(s) => onDeleteItem({ type: 'system', id: s.id })}
+          />
 
           <div className="section-card">
             <div className="section-title">Galactic Coordinates (5-Tier)</div>
@@ -719,7 +764,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             })}
           </div>
 
-          <div className="section-card">
+          <div className="section-card gm-only">
             <div className="section-title">System Notes & Lore</div>
             <textarea
               className="textarea"
@@ -1781,6 +1826,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               ))}
             </div>
+          )}
+          {!emp.crisisId && (
+            <NationEditCard galaxy={galaxy} empire={emp} edit={edit} onPaint={onPaintFor} onDelete={(e) => onDeleteNation(e.id)} />
           )}
         </div>
       </aside>

@@ -26,6 +26,7 @@ const CATEGORY_STYLE: Record<HistoryCategory, { bg: string; fg: string; label: s
   population: { bg: 'rgba(52, 211, 153, 0.18)', fg: '#6ee7b7', label: 'Population' },
   technology: { bg: 'rgba(34, 211, 238, 0.18)', fg: '#67e8f9', label: 'Technology' },
   crisis: { bg: 'rgba(225, 29, 72, 0.32)', fg: '#fecdd3', label: 'Crisis' },
+  trade: { bg: 'rgba(148, 163, 184, 0.24)', fg: '#e2e8f0', label: 'Trade' },
 };
 
 const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
@@ -42,6 +43,7 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'population',
   'technology',
   'crisis',
+  'trade',
 ];
 
 type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';

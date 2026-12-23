@@ -56,14 +56,37 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Both military warships and merchant freighters animate live along 3D hyperlanes on the galaxy map and can be hovered or clicked to inspect their rosters, upkeep, and highlighted routes.
 
 ### 3D Map Modes, Shared Systems, Orbital View & Export
-- **3D Galaxy Canvas & 4 Map Modes (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 7 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
+  - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
+  - *Color by* species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
+  - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
   - Double-click any star system (or click *Open System Orbital View*) to inspect & edit individual planets, moons, stations, per-body nation ownership, and orbital harvesters in 3D.
 - **Reactive Live Editor & Export (`src/App.tsx`, `src/export/exporters.ts`)**
   - Paint empire territories, create custom nations, edit names/colors/emblems/lore, add/remove hyperlanes, and watch trade convoys, fleet patrols, borders, and national budgets recompute live.
   - Export/Import `.json` saves, `.png` map snapshots, and layered `.svg` vector maps (with cross-hatched shared zones and embedded procedural emblems).
+
+### Lane Classes & Trade Routes
+- Hyperlanes come in four classes: **local lanes**, **collectors**, **arterials** and **hyperways** (`src/sim/roads.ts`). All of them start as local lanes in Year 0.
+- **They emerge from the simulation.** Each generation, freight, travellers between populous worlds, and navies take the quickest way there. Nations widen the lanes that fill up, as far as their technology and budget allow, and wider lanes are quicker, so they draw more traffic.
+- **They feed back into history.** Wide lanes extend trade, boost industry, attract settlers, carry plagues and faiths, and guide invasions. Nations go to war over them, battles damage them, and neglected ones shrink.
+- Long hyperways are named in the Chronicle when they open and when they fall apart.
+
+### Map Editor
+- **Add, move, change and delete** stars, worlds, nations and hyperlanes, and paint territory with an adjustable brush (`src/edit/operations.ts`).
+- **Markers and notes** of your own, which can be attached to a star.
+- **Lock** the stars and nations you like, then **regenerate the rest** (`src/edit/regenerate.ts`).
+- **Name lists:** rename stars from your own list, or have similar names made up (`src/edit/names.ts`).
+- **Undo and redo**, automatic saving in the browser, and a library of named maps. Maps never leave your device unless you export them.
+
+### Tools for Game Masters & Writers
+- **Travel times** along hyperlanes by ship class, with your own scale and speed, and an option to avoid dangerous space (`src/sim/routing.ts`).
+- **Tables** of every system, nation, world, species and marker: sort, search and export as CSV.
+- **Printable system sheets.**
+- **Player view:** mark stars and markers as secret, then show the map or export a copy with the secrets removed from the data (`src/edit/playerView.ts`).
+- **Share links** that recreate an unedited galaxy (`src/export/share.ts`). Edited maps are shared as a file.
 
 ---
 
@@ -107,6 +130,8 @@ src/
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, new species, faiths & unrest
 │   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
+│   ├── roads.ts          # Lane classes, traffic & named trade routes
+│   ├── routing.ts        # Shortest routes & travel times
 │   ├── technology.ts     # Technologies, prerequisites & effects
 │   ├── crises.ts         # Plagues, machine revolts & swarms
 │   ├── context.ts        # State shared by the history systems within one step
@@ -116,10 +141,18 @@ src/
 │   ├── chronicle.test.ts # Chronicle, wording & label layout tests
 │   ├── simulation.test.ts# Deep time, rulers, war, culture, technology, crisis & balance tests
 │   └── generator.test.ts # Vitest test suite (integration & invariant tests)
+├── edit/                 # Editing operations, name lists, regeneration around locks & player view
+├── state/                # Undo history, autosave & the browser's map library
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, live animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware clicks
 │   ├── labelLayout.ts    # Nation label sizing by system count & collision-free placement
+│   ├── lenses.ts         # Data views (species, faith, population, …)
+│   ├── regions.ts        # Regions of settled space, roads & grid for the Regions view
+│   ├── drawRegions.ts    # Draws the Regions view
+│   ├── svgCanvas.ts      # Lets the same drawing code write SVG
+│   ├── mapStyle.ts       # Map styles, fonts & backgrounds
+│   ├── markers.ts        # Marker icons (Canvas & SVG)
 │   ├── emblem.ts         # Procedural heraldic nation emblem generator (Canvas & SVG)
 │   └── SystemCanvas3D.tsx# 3D orbital star system viewer
 ├── components/
@@ -129,8 +162,14 @@ src/
 │   ├── NationLife.tsx    # Ruler, peoples, creed, wars & technologies of one nation
 │   ├── PopulationPanel.tsx# Ages, work, living conditions & population history
 │   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping
-│   └── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
+│   ├── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
+│   ├── EditorPanels.tsx  # Star, nation, world, marker, name & regeneration cards
+│   ├── TablesDialog.tsx  # Sortable tables & CSV
+│   ├── SystemSheet.tsx   # Printable page for one system
+│   ├── RoutePanel.tsx    # Travel times
+│   └── MapsDialog.tsx    # Saved maps, sharing & files
 ├── export/
+│   ├── share.ts          # Links that recreate a galaxy
 │   └── exporters.ts      # JSON save/load, PNG export & layered SVG vector export
 └── types/
     └── galaxy.ts         # Core data structures, configs, map modes & selection targets

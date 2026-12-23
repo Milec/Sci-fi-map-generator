@@ -1,4 +1,5 @@
 import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
+import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
 import { generateNationEmblem } from '../render/emblem';
@@ -86,7 +87,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
       addUnrest(emp, 0.8);
     }
     for (const nid of ctx.adj.get(id) ?? []) {
-      if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance(0.7)) next.add(nid);
+      if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance(0.5 + 0.12 * tierOf(laneBetween(ctx.lanes, id, nid)!))) next.add(nid);
     }
   }
   // Convoys carry sickness much further than neighbours do

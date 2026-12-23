@@ -343,6 +343,10 @@ export interface StarSystem {
   isCapital: boolean;
   discoveredYear: number | null;
   lore: string;
+  /** Protected from the brush, from deletion, and from regeneration */
+  locked?: boolean;
+  /** Left out of the player view and player exports */
+  secret?: boolean;
 }
 
 export interface RegionBase {
@@ -388,6 +392,23 @@ export interface Hyperlane {
   from: string; // systemId
   to: string; // systemId
   isMajor: boolean; // cross-sector or trade spine
+  /** 1 local lane, 2 collector, 3 arterial, 4 hyperway; absent means local */
+  tier?: LaneTier;
+  /** Ships per season, averaged over recent generations */
+  traffic?: number;
+  /** [year, class] each time the lane was widened or fell into disrepair */
+  tierHistory?: [number, LaneTier][];
+}
+
+export type LaneTier = 1 | 2 | 3 | 4;
+
+/** A named road made of hyperways. */
+export interface MajorRoute {
+  id: string;
+  name: string;
+  systemIds: string[];
+  foundedYear: number;
+  endedYear: number | null;
 }
 
 export interface Nebula {
@@ -518,6 +539,7 @@ export type WarGoal =
   | 'Humiliation'
   | 'Holy War'
   | 'Containment'
+  | 'Trade Route'
   | 'Independence'
   | 'Reunification';
 
@@ -779,6 +801,8 @@ export interface Empire {
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
   population?: NationPopulation;
+  /** Protected from the brush, from deletion, and from regeneration */
+  locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
   crisisId?: string;
   fleetPower: number;
@@ -904,7 +928,8 @@ export type HistoryCategory =
   | 'culture'
   | 'population'
   | 'technology'
-  | 'crisis';
+  | 'crisis'
+  | 'trade';
 
 export interface BattleRecord {
   /** Nation that opened the engagement (HistoryEvent.empireId is always the victor) */
@@ -978,6 +1003,8 @@ export interface GalaxyData {
   subSectors: SubSector[];
   systems: StarSystem[];
   hyperlanes: Hyperlane[];
+  /** Named hyperways, past and present; absent in older saves */
+  majorRoutes?: MajorRoute[];
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
   tradeFleets: TradeFleet[];
@@ -992,11 +1019,63 @@ export interface GalaxyData {
   wars?: WarRecord[];
   faiths?: Faith[];
   crises?: GalacticCrisis[];
+  /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
+  edited?: boolean;
+  /** Set on copies made for players, with every secret taken out */
+  playerCopy?: boolean;
+  style?: MapStyleSettings;
+  markers?: MapMarker[];
+  travel?: TravelSettings;
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];
   formationFrames: FormationFrame[];
   gravityField: GravityFieldSample[];
+}
+
+export interface TravelSettings {
+  /** Distance from the core to the rim, in light-years */
+  radiusLy: number;
+  /** Speed of an ordinary ship */
+  lyPerDay: number;
+  /** Time spent at each star on the way */
+  hoursPerStop: number;
+}
+
+export type MarkerIcon = 'flag' | 'ruins' | 'anomaly' | 'danger' | 'treasure' | 'station' | 'party' | 'quest';
+
+/** A pin the user placed on the map */
+export interface MapMarker {
+  id: string;
+  x: number;
+  y: number;
+  /** Set while the marker is attached to a star, and then it moves with it */
+  systemId: string | null;
+  icon: MarkerIcon;
+  name: string;
+  notes: string;
+  color: string;
+  /** Left out of the player view and player exports */
+  secret?: boolean;
+}
+
+export type MapStyleId = 'deep-space' | 'naval' | 'parchment' | 'hologram' | 'print';
+
+export interface MapStyleSettings {
+  preset: MapStyleId;
+  /** Values that override the preset */
+  custom?: {
+    background?: string;
+    backgroundEdge?: string;
+    ink?: string;
+    font?: string;
+    labelColor?: string;
+    labelHalo?: string;
+    labelScale?: number;
+    fill?: number;
+    border?: number;
+    emblems?: boolean;
+  };
 }
 
 export interface LayerVisibility {
@@ -1017,11 +1096,34 @@ export interface LayerVisibility {
   regionLabels: boolean;
   starLabels: boolean;
   battles: boolean;
+  markers: boolean;
 }
 
-export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space';
+export type MapLens = 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
-export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
+export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
+
+export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility> = {
+  regions: {
+    galacticDust: true,
+    nebulae: false,
+    gravityVectors: false,
+    quadrants: false,
+    superSectors: false,
+    sectors: false,
+    subSectors: false,
+    empires: true,
+    starNationHalos: false,
+    hyperlanes: true,
+    tradeRoutes: false,
+    militaryFleets: false,
+    tradeFleets: false,
+    stars: true,
+    regionLabels: true,
+    starLabels: true,
+    battles: false,
+    markers: true,
+  },
   political: {
     galacticDust: true,
     nebulae: true,
@@ -1040,6 +1142,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     regionLabels: true,
     starLabels: true,
     battles: false,
+    markers: true,
   },
   unions: {
     galacticDust: true,
@@ -1059,6 +1162,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     regionLabels: true,
     starLabels: true,
     battles: false,
+    markers: true,
   },
   hierarchy: {
     galacticDust: true,
@@ -1078,6 +1182,7 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     regionLabels: true,
     starLabels: true,
     battles: false,
+    markers: true,
   },
   space: {
     galacticDust: true,
@@ -1097,12 +1202,13 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     regionLabels: false,
     starLabels: false,
     battles: false,
+    markers: true,
   },
 };
 
 export const DEFAULT_LAYERS: LayerVisibility = MAP_MODE_LAYERS.political;
 
-export type EditorTool = 'select' | 'paint-empire' | 'hyperlane';
+export type EditorTool = 'select' | 'paint-empire' | 'hyperlane' | 'move' | 'add-system' | 'marker' | 'delete' | 'measure';
 
 export type SelectionTarget =
   | { type: 'quadrant'; id: string }
@@ -1115,4 +1221,5 @@ export type SelectionTarget =
   | { type: 'fleet'; id: string }
   | { type: 'tradeFleet'; id: string }
   | { type: 'core'; id: string }
+  | { type: 'marker'; id: string }
   | null;
