@@ -127,6 +127,9 @@ interface RightInspectorProps {
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
+  onOpenCoreModal: (coreId: string) => void;
+  onRenameGalaxy: (newName: string) => void;
+  onRenameCoreGalaxy: (coreId: string, newGalaxyName: string) => void;
   onRenameEntity: (target: NonNullable<SelectionTarget>, newName: string) => void;
   onUpdateLore: (target: NonNullable<SelectionTarget>, lore: string) => void;
   onChangeSystemEmpire: (systemId: string, empireId: string | null) => void;
@@ -139,6 +142,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   selection,
   onSelect,
   onOpenSystem,
+  onOpenCoreModal,
+  onRenameGalaxy,
+  onRenameCoreGalaxy,
   onRenameEntity,
   onUpdateLore,
   onChangeSystemEmpire,
@@ -148,6 +154,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const federations: Federation[] = galaxy.federations ?? [];
   const fleets = galaxy.fleets ?? [];
   const tradeFleets = galaxy.tradeFleets ?? [];
+  const cores = galaxy.cores ?? [];
 
   // Default: Galactic Overview
   if (!selection) {
@@ -210,6 +217,48 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
             </div>
           </div>
+
+          {cores.length > 0 && (
+            <div className="section-card">
+              <div className="section-title">
+                <span>
+                  {cores.length >= 2
+                    ? `Colliding Galactic Cores (${cores.length})`
+                    : 'Supermassive Galactic Core'}
+                </span>
+                <Orbit size={13} color="#fbbf24" />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {cores.map((c) => (
+                  <div
+                    key={c.id}
+                    className="event-row"
+                    style={{ alignItems: 'center' }}
+                    onClick={() => onSelect({ type: 'core', id: c.id })}
+                  >
+                    <span
+                      className="color-dot"
+                      style={{
+                        background: c.isPrimary ? '#fbbf24' : '#7dd3fc',
+                        boxShadow: c.isPrimary ? '0 0 6px #fbbf24' : '0 0 6px #7dd3fc',
+                        width: 10,
+                        height: 10,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, color: '#fff' }}>
+                        {c.isPrimary ? galaxy.name : c.galaxyName}
+                      </div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        {c.name} · {c.massMillionsSolar.toFixed(1)}M M☉ SMBH
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {federations.length > 0 && (
             <div className="section-card">
@@ -289,7 +338,139 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-            Click any Federation, Empire, Sector, or Star System on the map to inspect & edit.
+            Click any Black Hole, Federation, Empire, Sector, or Star System on the map to inspect & edit.
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  // === SUPERMASSIVE BLACK HOLE / GALACTIC CORE INSPECTOR ===
+  if (selection.type === 'core') {
+    const core = cores.find((c) => c.id === selection.id) ?? cores[0];
+    if (!core) return null;
+    const companion = cores.length >= 2 ? cores.find((c) => c.id !== core.id) ?? null : null;
+    const separation = companion
+      ? Math.round(Math.hypot(core.x - companion.x, core.y - companion.y, core.z - companion.z))
+      : null;
+
+    return (
+      <aside className="sidebar-right">
+        <div className="sidebar-body">
+          <div className="section-card">
+            <div className="section-title">
+              <span>
+                {cores.length >= 2
+                  ? core.isPrimary
+                    ? 'Primary Colliding Core'
+                    : 'Companion Colliding Core'
+                  : 'Supermassive Black Hole'}
+              </span>
+              <Orbit size={14} color={core.isPrimary ? '#fbbf24' : '#7dd3fc'} />
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                <span>{core.isPrimary ? 'Galaxy Name' : 'Progenitor Galaxy Name'}</span>
+              </label>
+              <input
+                className="input"
+                value={core.isPrimary ? galaxy.name : core.galaxyName}
+                onChange={(e) => {
+                  if (core.isPrimary) {
+                    onRenameGalaxy(e.target.value);
+                  } else {
+                    onRenameCoreGalaxy(core.id, e.target.value);
+                  }
+                }}
+              />
+            </div>
+
+            <div className="field" style={{ marginTop: 8 }}>
+              <label className="field-label">
+                <span>Black Hole Designation</span>
+              </label>
+              <input
+                className="input"
+                value={core.name}
+                onChange={(e) => onRenameEntity({ type: 'core', id: core.id }, e.target.value)}
+              />
+            </div>
+
+            <div className="stat-grid" style={{ marginTop: 10 }}>
+              <div className="stat-box">
+                <div className="stat-label">SMBH Mass</div>
+                <div className="stat-value">{core.massMillionsSolar.toFixed(1)}M M☉</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Clearance</div>
+                <div className="stat-value">{Math.round(core.clearanceRadius)} ly</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Morphology</div>
+                <div className="stat-value" style={{ fontSize: 12 }}>
+                  {galaxy.config.preset}
+                </div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">
+                  {separation !== null ? 'Core Separation' : 'Star Systems'}
+                </div>
+                <div className="stat-value">
+                  {separation !== null ? `${separation} ly` : galaxy.systems.length}
+                </div>
+              </div>
+            </div>
+
+            <button
+              className="btn btn-primary"
+              style={{ width: '100%', marginTop: 10, justifyContent: 'center' }}
+              onClick={() => onOpenCoreModal(core.id)}
+            >
+              <ExternalLink size={13} /> Inspect Black Hole & Galaxy
+            </button>
+          </div>
+
+          {companion && (
+            <div className="section-card">
+              <div className="section-title">
+                <span>Colliding Companion Nucleus</span>
+              </div>
+              <div
+                className="event-row"
+                style={{ alignItems: 'center' }}
+                onClick={() => onSelect({ type: 'core', id: companion.id })}
+              >
+                <span
+                  className="color-dot"
+                  style={{
+                    background: companion.isPrimary ? '#fbbf24' : '#7dd3fc',
+                    width: 10,
+                    height: 10,
+                  }}
+                />
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600, color: '#fff' }}>
+                    {companion.isPrimary ? galaxy.name : companion.galaxyName}
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    {companion.name} · {companion.massMillionsSolar.toFixed(1)}M M☉
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Galactic Core Lore</span>
+            </div>
+            <textarea
+              className="textarea"
+              rows={4}
+              value={core.lore}
+              onChange={(e) => onUpdateLore({ type: 'core', id: core.id }, e.target.value)}
+            />
           </div>
         </div>
       </aside>

@@ -58,7 +58,26 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
     tradeFleets: Array.isArray(parsed.tradeFleets) ? parsed.tradeFleets : [],
+    cores:
+      Array.isArray(parsed.cores) && parsed.cores.length > 0
+        ? parsed.cores
+        : [
+            {
+              id: 'core-0',
+              name: `${parsed.name} A*`,
+              galaxyName: parsed.name,
+              x: 0,
+              y: 0,
+              z: 0,
+              massMillionsSolar: 4.3,
+              radiusScale: 1.0,
+              clearanceRadius: 290,
+              isPrimary: true,
+              lore: `Central supermassive black hole anchoring ${parsed.name}.`,
+            },
+          ],
     formationFrames: Array.isArray(parsed.formationFrames) ? parsed.formationFrames : [],
+    dustClouds: Array.isArray(parsed.dustClouds) ? parsed.dustClouds : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
   };
 }
@@ -104,9 +123,35 @@ export function buildGalaxySVG(
       </radialGradient>
     </defs>`
   );
-  lines.push(
-    `<circle cx="0" cy="0" r="${(galaxy.radius * 0.42).toFixed(1)}" fill="url(#galactic-core-glow)" />`
-  );
+  const svgCores =
+    galaxy.cores && galaxy.cores.length > 0
+      ? galaxy.cores
+      : [{ x: 0, y: 0, radiusScale: 1 }];
+  for (const core of svgCores) {
+    lines.push(
+      `<circle cx="${core.x.toFixed(1)}" cy="${core.y.toFixed(1)}" r="${(
+        galaxy.radius *
+        0.38 *
+        core.radiusScale
+      ).toFixed(1)}" fill="url(#galactic-core-glow)" />`
+    );
+  }
+
+  // Gravity-simulated galactic dust clouds
+  if (layers.galacticDust && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
+    const dustToneHex = ['#ffe0ae', '#9cc6ff', '#8894ec', '#ec8ac4', '#060a18'];
+    lines.push('<g id="galactic-dust">');
+    for (let i = 0; i < galaxy.dustClouds.length; i += 2) {
+      const d = galaxy.dustClouds[i];
+      const deg = ((d.angle * 180) / Math.PI).toFixed(1);
+      const rx = (d.radius * d.stretch * 0.54).toFixed(1);
+      const ry = (d.radius * 0.44).toFixed(1);
+      lines.push(
+        `  <ellipse cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" rx="${rx}" ry="${ry}" transform="rotate(${deg} ${d.x.toFixed(1)} ${d.y.toFixed(1)})" fill="${dustToneHex[d.tone] ?? '#9cc6ff'}" fill-opacity="${(d.opacity * 0.45).toFixed(2)}" />`
+      );
+    }
+    lines.push('</g>');
+  }
 
   // Nebulae
   if (layers.nebulae) {

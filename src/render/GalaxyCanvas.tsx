@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Eye, Pause, Play, X } from 'lucide-react';
 import { RESOURCE_META } from '../sim/economy';
 import { buildTradeFleetsFromRoutes } from '../sim/fleets';
 import { getSnapshotForYear } from '../sim/generator';
@@ -9,6 +10,7 @@ import { drawEmpireEmblemOnCanvas, resolveEmpireEmblem } from './emblem';
 import { computeEmpireBorders, resolveSpaceClickTarget } from './empireBorders';
 import type {
   EditorTool,
+  GalacticCore,
   GalaxyData,
   LayerVisibility,
   MapMode,
@@ -38,6 +40,7 @@ interface GalaxyCanvasProps {
   onSelectMapMode: (mode: MapMode) => void;
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
+  onOpenCoreModal: (coreId: string) => void;
   onPaintSystem: (systemId: string, empireId: string | null) => void;
   onToggleHyperlane: (fromId: string, toId: string) => void;
 }
@@ -48,6 +51,7 @@ interface HoverInfo {
   title: string;
   subtitle: string;
   extra?: string;
+  hint?: string;
 }
 
 interface Camera3D {
@@ -160,6 +164,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       onSelectMapMode,
       onSelect,
       onOpenSystem,
+      onOpenCoreModal,
       onPaintSystem,
       onToggleHyperlane,
     },
@@ -241,6 +246,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [laneStartId, setLaneStartId] = useState<string | null>(null);
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
+    const [hoveredCoreId, setHoveredCoreId] = useState<string | null>(null);
+    const [isFleetsPaused, setIsFleetsPaused] = useState(false);
+    const animElapsedRef = useRef(0);
     const [size, setSize] = useState({ width: 900, height: 640 });
     const [orbitModeToggle, setOrbitModeToggle] = useState(false);
 
@@ -515,6 +523,33 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       skyboxRef.current = { stars, clouds, distantGalaxies, coreDust };
     }
 
+    // Pre-baked 64x64 radial dust cloud sprites for silky 60 FPS galactic dust rendering
+    const dustSpritesRef = useRef<HTMLCanvasElement[] | null>(null);
+    if (!dustSpritesRef.current && typeof document !== 'undefined') {
+      const palettes: [string, string, string][] = [
+        ['rgba(255, 228, 178, 0.92)', 'rgba(242, 196, 146, 0.42)', 'rgba(242, 196, 146, 0)'], // 0: warm core/bar gold
+        ['rgba(156, 202, 255, 0.88)', 'rgba(112, 162, 245, 0.36)', 'rgba(112, 162, 245, 0)'], // 1: luminous spiral sapphire
+        ['rgba(138, 152, 240, 0.82)', 'rgba(92, 110, 212, 0.32)', 'rgba(92, 110, 212, 0)'], // 2: outer halo indigo
+        ['rgba(244, 144, 206, 0.86)', 'rgba(196, 108, 224, 0.34)', 'rgba(196, 108, 224, 0)'], // 3: H-II star-forming rose
+        ['rgba(4, 6, 16, 0.92)', 'rgba(6, 10, 24, 0.46)', 'rgba(6, 10, 24, 0)'], // 4: dark silhouette dust lane
+      ];
+      dustSpritesRef.current = palettes.map(([c0, c1, c2]) => {
+        const sp = document.createElement('canvas');
+        sp.width = 64;
+        sp.height = 64;
+        const sctx = sp.getContext('2d');
+        if (sctx) {
+          const g = sctx.createRadialGradient(32, 32, 1, 32, 32, 31);
+          g.addColorStop(0, c0);
+          g.addColorStop(0.45, c1);
+          g.addColorStop(1, c2);
+          sctx.fillStyle = g;
+          sctx.fillRect(0, 0, 64, 64);
+        }
+        return sp;
+      });
+    }
+
     useImperativeHandle(ref, () => ({
       focusPoint(x: number, y: number, targetZoom?: number) {
         setCamera((prev) => ({
@@ -592,6 +627,42 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return buildTradeFleetsFromRoutes(snap?.tradeRoutes ?? [], galaxy.empires);
     }, [galaxy, displayYear]);
 
+    const galaxyCores: GalacticCore[] = useMemo(() => {
+      if (galaxy.cores && galaxy.cores.length > 0) return galaxy.cores;
+      return [
+        {
+          id: 'core-0',
+          name: `${galaxy.name} A*`,
+          galaxyName: galaxy.name,
+          x: 0,
+          y: 0,
+          z: 0,
+          massMillionsSolar: 4.2,
+          radiusScale: 1,
+          clearanceRadius: GALACTIC_CORE_CLEARANCE,
+          isPrimary: true,
+          lore: `Supermassive black hole anchoring the core of ${galaxy.name}.`,
+        },
+      ];
+    }, [galaxy.cores, galaxy.name]);
+
+    const coreHitTargetsRef = useRef<{ id: string; sx: number; sy: number; r: number }[]>([]);
+
+    const findCoreAtScreen = (sx: number, sy: number, isTouch = false): GalacticCore | null => {
+      const pad = isTouch ? 14 : 6;
+      let best: { id: string; d2: number } | null = null;
+      for (const item of coreHitTargetsRef.current) {
+        const rr = item.r + pad;
+        const d2 = (item.sx - sx) ** 2 + (item.sy - sy) ** 2;
+        if (d2 > rr * rr) continue;
+        if (!best || d2 < best.d2) {
+          best = { id: item.id, d2 };
+        }
+      }
+      if (!best) return null;
+      return galaxyCores.find((c) => c.id === best!.id) ?? null;
+    };
+
     const fleetHitTargetsRef = useRef<
       { type: 'fleet' | 'tradeFleet'; id: string; sx: number; sy: number; r: number }[]
     >([]);
@@ -649,9 +720,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const normZoom = camera.zoom * (galaxy.radius / 1000);
       const sky = skyboxRef.current!;
 
-      const renderScene = (nowMs: number) => {
+      const renderScene = (animTime: number) => {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const animTime = nowMs * 0.001;
         const nextHitTargets: {
           type: 'fleet' | 'tradeFleet';
           id: string;
@@ -659,6 +729,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           sy: number;
           r: number;
         }[] = [];
+        const nextCoreHitTargets: { id: string; sx: number; sy: number; r: number }[] = [];
 
       // 1. Rich Multi-Layer Cosmic Skybox Backdrop
       const bgShiftX = Math.sin(camera.yaw) * W * 0.14;
@@ -758,66 +829,153 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.fill();
       }
 
-      // 2. Projected 3D Luminous Galactic Core Bulge & Equatorial Disk Halo
-      const coreP = proj(0, 0, 0);
+      // 2. Projected 3D Luminous Galactic Core Bulge(s) & Equatorial Disk Halo
       const tiltSquash = Math.max(0.22, Math.cos(camera.pitch));
-      const diskRx = galaxy.radius * 1.08 * coreP.scale;
-      const coreZoneR = Math.max(24, GALACTIC_CORE_CLEARANCE * coreP.scale);
+      const replayFrame =
+        formationFrameIndex !== null && galaxy.formationFrames.length > 0
+          ? galaxy.formationFrames[
+              Math.max(0, Math.min(galaxy.formationFrames.length - 1, formationFrameIndex))
+            ]
+          : null;
 
-      // Wide equatorial galactic disk luminescence
-      ctx.save();
-      ctx.translate(coreP.sx, coreP.sy);
-      ctx.scale(1, tiltSquash);
-      const diskGrad = ctx.createRadialGradient(0, 0, coreZoneR * 0.12, 0, 0, diskRx);
-      diskGrad.addColorStop(0, 'rgba(255, 244, 218, 0.34)');
-      diskGrad.addColorStop(0.14, 'rgba(232, 206, 178, 0.2)');
-      diskGrad.addColorStop(0.32, 'rgba(148, 166, 232, 0.11)');
-      diskGrad.addColorStop(0.66, 'rgba(56, 82, 158, 0.05)');
-      diskGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
-      ctx.fillStyle = diskGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, diskRx, 0, Math.PI * 2);
-      ctx.fill();
+      interface RenderCoreSpec {
+        id?: string;
+        x: number;
+        y: number;
+        z: number;
+        radiusScale: number;
+        clearanceRadius: number;
+        isPrimary: boolean;
+      }
 
-      // Swirling golden-lavender galactic bulge dust wisps (rotated with yaw)
-      ctx.rotate(camera.yaw);
-      for (let w = 0; w < 4; w++) {
+      const activeRenderCores: RenderCoreSpec[] =
+        replayFrame && replayFrame.cores && replayFrame.cores.length > 0
+          ? replayFrame.cores.map((rc, idx) => ({
+              id: galaxyCores[idx]?.id,
+              x: rc.x,
+              y: rc.y,
+              z: rc.z,
+              radiusScale: rc.radiusScale,
+              clearanceRadius:
+                galaxyCores[idx]?.clearanceRadius ?? GALACTIC_CORE_CLEARANCE * rc.radiusScale,
+              isPrimary: idx === 0,
+            }))
+          : galaxyCores.map((c) => ({
+              id: c.id,
+              x: c.x,
+              y: c.y,
+              z: c.z,
+              radiusScale: c.radiusScale,
+              clearanceRadius: c.clearanceRadius,
+              isPrimary: c.isPrimary,
+            }));
+
+      const isMultiCore = activeRenderCores.length >= 2;
+
+      // Outer merged galactic disk glow when colliding galaxies share an extended halo
+      if (isMultiCore) {
+        const originP = proj(0, 0, 0);
+        const outerDiskRx = galaxy.radius * 1.12 * originP.scale;
         ctx.save();
-        ctx.rotate((w * Math.PI) / 2);
-        const wispGrad = ctx.createRadialGradient(
-          coreZoneR * 0.32,
-          0,
-          coreZoneR * 0.04,
-          coreZoneR * 0.32,
-          0,
-          coreZoneR * 1.15
-        );
-        wispGrad.addColorStop(0, w % 2 === 0 ? 'rgba(255, 234, 194, 0.15)' : 'rgba(186, 198, 255, 0.11)');
-        wispGrad.addColorStop(0.55, 'rgba(165, 148, 224, 0.05)');
-        wispGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
-        ctx.fillStyle = wispGrad;
+        ctx.translate(originP.sx, originP.sy);
+        ctx.scale(1, tiltSquash);
+        const outerGrad = ctx.createRadialGradient(0, 0, outerDiskRx * 0.08, 0, 0, outerDiskRx);
+        outerGrad.addColorStop(0, 'rgba(186, 198, 248, 0.16)');
+        outerGrad.addColorStop(0.45, 'rgba(118, 142, 224, 0.09)');
+        outerGrad.addColorStop(0.75, 'rgba(56, 82, 158, 0.04)');
+        outerGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
+        ctx.fillStyle = outerGrad;
         ctx.beginPath();
-        ctx.ellipse(coreZoneR * 0.35, 0, coreZoneR * 1.05, coreZoneR * 0.42, 0.45, 0, Math.PI * 2);
+        ctx.arc(0, 0, outerDiskRx, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // Soft warm incandescent galactic core halo
-      const bulgeGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, coreZoneR * 1.05);
-      bulgeGrad.addColorStop(0, 'rgba(255, 252, 240, 0.72)');
-      bulgeGrad.addColorStop(0.24, 'rgba(255, 232, 188, 0.42)');
-      bulgeGrad.addColorStop(0.52, 'rgba(196, 178, 238, 0.16)');
-      bulgeGrad.addColorStop(0.82, 'rgba(104, 134, 212, 0.05)');
-      bulgeGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
-      ctx.fillStyle = bulgeGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, coreZoneR * 1.05, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Per-core equatorial disk luminescence, swirling bulge wisps & incandescent halo
+      for (let cIdx = 0; cIdx < activeRenderCores.length; cIdx++) {
+        const coreSpec = activeRenderCores[cIdx];
+        const cP = proj(coreSpec.x, coreSpec.y, coreSpec.z);
+        const cZoneR = Math.max(20, coreSpec.clearanceRadius * cP.scale);
+        const cDiskRx =
+          galaxy.radius * (isMultiCore ? 0.62 * coreSpec.radiusScale : 1.08) * cP.scale;
 
-      // 3D micro-starlight dust specks swirling inside the luminous galactic core bulge
-      for (const cd of sky.coreDust) {
-        const dp = proj(Math.cos(cd.angle) * cd.r, Math.sin(cd.angle) * cd.r, cd.z);
+        ctx.save();
+        ctx.translate(cP.sx, cP.sy);
+        ctx.scale(1, tiltSquash);
+        const diskGrad = ctx.createRadialGradient(0, 0, cZoneR * 0.12, 0, 0, cDiskRx);
+        diskGrad.addColorStop(
+          0,
+          coreSpec.isPrimary ? 'rgba(255, 244, 218, 0.34)' : 'rgba(224, 236, 255, 0.3)'
+        );
+        diskGrad.addColorStop(
+          0.16,
+          coreSpec.isPrimary ? 'rgba(232, 206, 178, 0.2)' : 'rgba(186, 204, 255, 0.18)'
+        );
+        diskGrad.addColorStop(0.36, 'rgba(148, 166, 232, 0.11)');
+        diskGrad.addColorStop(0.68, 'rgba(56, 82, 158, 0.05)');
+        diskGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
+        ctx.fillStyle = diskGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, cDiskRx, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Swirling golden-lavender galactic bulge dust wisps (rotated with yaw)
+        ctx.rotate(camera.yaw + cIdx * 0.9);
+        for (let w = 0; w < 4; w++) {
+          ctx.save();
+          ctx.rotate((w * Math.PI) / 2);
+          const wispGrad = ctx.createRadialGradient(
+            cZoneR * 0.32,
+            0,
+            cZoneR * 0.04,
+            cZoneR * 0.32,
+            0,
+            cZoneR * 1.15
+          );
+          wispGrad.addColorStop(
+            0,
+            w % 2 === 0
+              ? coreSpec.isPrimary
+                ? 'rgba(255, 234, 194, 0.15)'
+                : 'rgba(208, 224, 255, 0.15)'
+              : 'rgba(186, 198, 255, 0.11)'
+          );
+          wispGrad.addColorStop(0.55, 'rgba(165, 148, 224, 0.05)');
+          wispGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
+          ctx.fillStyle = wispGrad;
+          ctx.beginPath();
+          ctx.ellipse(cZoneR * 0.35, 0, cZoneR * 1.05, cZoneR * 0.42, 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Soft warm incandescent galactic core halo
+        const bulgeGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, cZoneR * 1.05);
+        bulgeGrad.addColorStop(0, 'rgba(255, 252, 240, 0.72)');
+        bulgeGrad.addColorStop(
+          0.24,
+          coreSpec.isPrimary ? 'rgba(255, 232, 188, 0.42)' : 'rgba(220, 234, 255, 0.4)'
+        );
+        bulgeGrad.addColorStop(0.52, 'rgba(196, 178, 238, 0.16)');
+        bulgeGrad.addColorStop(0.82, 'rgba(104, 134, 212, 0.05)');
+        bulgeGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
+        ctx.fillStyle = bulgeGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, cZoneR * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3D micro-starlight dust specks swirling inside each luminous galactic core bulge
+      for (let dIdx = 0; dIdx < sky.coreDust.length; dIdx++) {
+        const cd = sky.coreDust[dIdx];
+        const host = activeRenderCores[dIdx % activeRenderCores.length];
+        const rScale = host.clearanceRadius / GALACTIC_CORE_CLEARANCE;
+        const dp = proj(
+          host.x + Math.cos(cd.angle) * cd.r * rScale,
+          host.y + Math.sin(cd.angle) * cd.r * rScale,
+          host.z + cd.z * rScale
+        );
         const dr = Math.max(0.45, cd.size * Math.sqrt(Math.max(0.2, dp.scale)));
         ctx.fillStyle = cd.warm
           ? `rgba(255, 240, 212, ${cd.alpha.toFixed(3)})`
@@ -827,98 +985,158 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.fill();
       }
 
-      // Helper to paint the refined central galactic nucleus & ethereal luminous bulge
-      const drawGalacticNucleus = () => {
-        const nucleusR = Math.max(16, coreZoneR * 0.44);
-
-        // Soft luminous spherical bulge bloom (un-squashed so the 3D core bulge has real height!)
-        const sphereGrad = ctx.createRadialGradient(
-          coreP.sx,
-          coreP.sy,
-          0,
-          coreP.sx,
-          coreP.sy,
-          nucleusR * 2.35
-        );
-        sphereGrad.addColorStop(0, 'rgba(255, 253, 246, 0.96)');
-        sphereGrad.addColorStop(0.18, 'rgba(255, 240, 206, 0.68)');
-        sphereGrad.addColorStop(0.42, 'rgba(232, 198, 248, 0.24)');
-        sphereGrad.addColorStop(0.72, 'rgba(128, 152, 232, 0.08)');
-        sphereGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
-        ctx.fillStyle = sphereGrad;
-        ctx.beginPath();
-        ctx.arc(coreP.sx, coreP.sy, nucleusR * 2.35, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Delicate tilted accretion rings & inner coronal glow around the galactic nucleus
-        ctx.save();
-        ctx.translate(coreP.sx, coreP.sy);
-        ctx.scale(1, Math.max(0.28, tiltSquash));
-        ctx.rotate(camera.yaw * 0.45);
-        ctx.strokeStyle = 'rgba(255, 236, 192, 0.3)';
-        ctx.lineWidth = Math.max(1, nucleusR * 0.075);
-        ctx.beginPath();
-        ctx.arc(0, 0, nucleusR * 0.78, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(218, 226, 255, 0.16)';
-        ctx.lineWidth = Math.max(0.8, nucleusR * 0.04);
-        ctx.beginPath();
-        ctx.arc(0, 0, nucleusR * 1.38, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // Subtle ethereal cross starlight flare from the bright galactic core
-        ctx.save();
-        ctx.translate(coreP.sx, coreP.sy);
-        const flareLen = nucleusR * 1.75;
-        for (const angle of [0, Math.PI / 2]) {
+      // Helper to paint all supermassive black hole nuclei & ethereal luminous bulges
+      const drawGalacticNuclei = (recordHits: boolean) => {
+        // Subtle luminous gravitational tidal bridge between colliding cores
+        if (activeRenderCores.length >= 2) {
+          const pA = proj(activeRenderCores[0].x, activeRenderCores[0].y, activeRenderCores[0].z);
+          const pB = proj(activeRenderCores[1].x, activeRenderCores[1].y, activeRenderCores[1].z);
+          const bridgeGrad = ctx.createLinearGradient(pA.sx, pA.sy, pB.sx, pB.sy);
+          bridgeGrad.addColorStop(0, 'rgba(255, 232, 188, 0.22)');
+          bridgeGrad.addColorStop(0.5, 'rgba(186, 206, 255, 0.14)');
+          bridgeGrad.addColorStop(1, 'rgba(210, 228, 255, 0.22)');
           ctx.save();
-          ctx.rotate(angle);
-          const fg = ctx.createLinearGradient(-flareLen, 0, flareLen, 0);
-          fg.addColorStop(0, 'rgba(255, 244, 218, 0)');
-          fg.addColorStop(0.5, 'rgba(255, 250, 236, 0.28)');
-          fg.addColorStop(1, 'rgba(255, 244, 218, 0)');
-          ctx.fillStyle = fg;
+          ctx.strokeStyle = bridgeGrad;
+          ctx.lineWidth = Math.max(2, 18 * Math.min(pA.scale, pB.scale));
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.ellipse(0, 0, flareLen, Math.max(1.2, nucleusR * 0.065), 0, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(pA.sx, pA.sy);
+          ctx.lineTo(pB.sx, pB.sy);
+          ctx.stroke();
           ctx.restore();
         }
-        ctx.restore();
 
-        // Refined central singularity pinhole with soft warm golden photon ring
-        const bhR = Math.max(2.4, Math.min(7.5, 5.8 * Math.sqrt(coreP.scale)));
-        const photonGrad = ctx.createRadialGradient(
-          coreP.sx,
-          coreP.sy,
-          bhR * 0.4,
-          coreP.sx,
-          coreP.sy,
-          bhR * 3.2
-        );
-        photonGrad.addColorStop(0, 'rgba(255, 252, 238, 0.96)');
-        photonGrad.addColorStop(0.35, 'rgba(255, 224, 162, 0.52)');
-        photonGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = photonGrad;
-        ctx.beginPath();
-        ctx.arc(coreP.sx, coreP.sy, bhR * 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        for (const coreSpec of activeRenderCores) {
+          const cP = proj(coreSpec.x, coreSpec.y, coreSpec.z);
+          const cZoneR = Math.max(20, coreSpec.clearanceRadius * cP.scale);
+          const nucleusR = Math.max(15, cZoneR * 0.44);
+          const isSelectedCore =
+            recordHits && selection?.type === 'core' && selection.id === coreSpec.id;
+          const isHoveredCore = recordHits && hoveredCoreId === coreSpec.id;
 
-        const coreVoidGrad = ctx.createRadialGradient(
-          coreP.sx,
-          coreP.sy,
-          0,
-          coreP.sx,
-          coreP.sy,
-          bhR
-        );
-        coreVoidGrad.addColorStop(0, 'rgba(12, 10, 22, 0.92)');
-        coreVoidGrad.addColorStop(0.7, 'rgba(38, 28, 48, 0.72)');
-        coreVoidGrad.addColorStop(1, 'rgba(255, 238, 198, 0.85)');
-        ctx.fillStyle = coreVoidGrad;
-        ctx.beginPath();
-        ctx.arc(coreP.sx, coreP.sy, bhR, 0, Math.PI * 2);
-        ctx.fill();
+          // Soft luminous spherical bulge bloom (un-squashed so the 3D core bulge has real height!)
+          const sphereGrad = ctx.createRadialGradient(
+            cP.sx,
+            cP.sy,
+            0,
+            cP.sx,
+            cP.sy,
+            nucleusR * 2.35
+          );
+          sphereGrad.addColorStop(0, 'rgba(255, 253, 246, 0.96)');
+          sphereGrad.addColorStop(
+            0.18,
+            coreSpec.isPrimary ? 'rgba(255, 240, 206, 0.68)' : 'rgba(220, 236, 255, 0.66)'
+          );
+          sphereGrad.addColorStop(0.42, 'rgba(232, 198, 248, 0.24)');
+          sphereGrad.addColorStop(0.72, 'rgba(128, 152, 232, 0.08)');
+          sphereGrad.addColorStop(1, 'rgba(4, 7, 17, 0)');
+          ctx.fillStyle = sphereGrad;
+          ctx.beginPath();
+          ctx.arc(cP.sx, cP.sy, nucleusR * 2.35, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Delicate tilted accretion rings & inner coronal glow around the galactic nucleus
+          ctx.save();
+          ctx.translate(cP.sx, cP.sy);
+          ctx.scale(1, Math.max(0.28, tiltSquash));
+          ctx.rotate(camera.yaw * 0.45 + (coreSpec.isPrimary ? 0 : 0.7));
+          ctx.strokeStyle = coreSpec.isPrimary
+            ? 'rgba(255, 236, 192, 0.34)'
+            : 'rgba(196, 224, 255, 0.34)';
+          ctx.lineWidth = Math.max(1, nucleusR * 0.075);
+          ctx.beginPath();
+          ctx.arc(0, 0, nucleusR * 0.78, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(218, 226, 255, 0.18)';
+          ctx.lineWidth = Math.max(0.8, nucleusR * 0.04);
+          ctx.beginPath();
+          ctx.arc(0, 0, nucleusR * 1.38, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Subtle ethereal cross starlight flare from the bright galactic core
+          ctx.save();
+          ctx.translate(cP.sx, cP.sy);
+          const flareLen = nucleusR * 1.75;
+          for (const angle of [0, Math.PI / 2]) {
+            ctx.save();
+            ctx.rotate(angle);
+            const fg = ctx.createLinearGradient(-flareLen, 0, flareLen, 0);
+            fg.addColorStop(0, 'rgba(255, 244, 218, 0)');
+            fg.addColorStop(0.5, 'rgba(255, 250, 236, 0.28)');
+            fg.addColorStop(1, 'rgba(255, 244, 218, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, flareLen, Math.max(1.2, nucleusR * 0.065), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+
+          // Refined central singularity pinhole with warm golden / blue-white photon ring
+          const bhR = Math.max(
+            2.6,
+            Math.min(8.2, 5.8 * Math.sqrt(cP.scale) * Math.max(0.78, coreSpec.radiusScale))
+          );
+          const photonGrad = ctx.createRadialGradient(
+            cP.sx,
+            cP.sy,
+            bhR * 0.4,
+            cP.sx,
+            cP.sy,
+            bhR * 3.2
+          );
+          photonGrad.addColorStop(0, 'rgba(255, 252, 238, 0.96)');
+          photonGrad.addColorStop(
+            0.35,
+            coreSpec.isPrimary ? 'rgba(255, 224, 162, 0.56)' : 'rgba(180, 220, 255, 0.54)'
+          );
+          photonGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = photonGrad;
+          ctx.beginPath();
+          ctx.arc(cP.sx, cP.sy, bhR * 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          const coreVoidGrad = ctx.createRadialGradient(cP.sx, cP.sy, 0, cP.sx, cP.sy, bhR);
+          coreVoidGrad.addColorStop(0, 'rgba(10, 8, 20, 0.96)');
+          coreVoidGrad.addColorStop(0.7, 'rgba(38, 28, 48, 0.78)');
+          coreVoidGrad.addColorStop(1, 'rgba(255, 238, 198, 0.9)');
+          ctx.fillStyle = coreVoidGrad;
+          ctx.beginPath();
+          ctx.arc(cP.sx, cP.sy, bhR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Selection / Hover targeting reticle around clickable black hole
+          if (isSelectedCore || isHoveredCore) {
+            const retR = Math.max(18, bhR * 3.1);
+            ctx.save();
+            ctx.strokeStyle = isSelectedCore ? '#fbbf24' : 'rgba(125, 211, 252, 0.85)';
+            ctx.lineWidth = isSelectedCore ? 2.0 : 1.4;
+            ctx.setLineDash(isSelectedCore ? [6, 4] : [4, 4]);
+            ctx.beginPath();
+            ctx.arc(cP.sx, cP.sy, retR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (isSelectedCore) {
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(cP.sx, cP.sy, retR + 5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          if (recordHits && coreSpec.id) {
+            nextCoreHitTargets.push({
+              id: coreSpec.id,
+              sx: cP.sx,
+              sy: cP.sy,
+              r: Math.max(20, Math.min(42, nucleusR * 0.9)),
+            });
+          }
+        }
       };
 
       // Subtle concentric galactic plane rings when in 3D tilted view
@@ -945,6 +1163,32 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         const prevFrame = galaxy.formationFrames[Math.max(0, clamped - 1)];
         const stride = frame.positions.length === galaxy.systems.length * 3 ? 3 : 2;
 
+        // Proto-galactic dust clouds coalescing under gravity in 3D
+        const sprites = dustSpritesRef.current;
+        if (layers.galacticDust && sprites && frame.dustPositions && frame.dustPositions.length >= 3) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const dustPos = frame.dustPositions;
+          for (let i = 0; i < dustPos.length; i += 3) {
+            const dx = dustPos[i];
+            const dy = dustPos[i + 1];
+            const dz = dustPos[i + 2];
+            const dp = proj(dx, dy, dz);
+            const rScreen = Math.max(8, 118 * dp.scale);
+            const rDist = Math.hypot(dx, dy);
+            const sprite = rDist < galaxy.radius * 0.34 ? sprites[0] : sprites[1];
+            ctx.globalAlpha = 0.14;
+            ctx.drawImage(
+              sprite,
+              dp.sx - rScreen,
+              dp.sy - rScreen * Math.max(0.32, tiltSquash),
+              rScreen * 2,
+              rScreen * 2 * Math.max(0.32, tiltSquash)
+            );
+          }
+          ctx.restore();
+        }
+
         // Gravity field vectors
         ctx.strokeStyle = 'rgba(76, 201, 240, 0.24)';
         ctx.lineWidth = 1.2;
@@ -958,6 +1202,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.moveTo(p0.sx, p0.sy);
           ctx.lineTo(p1.sx, p1.sy);
           ctx.stroke();
+        }
+
+        // Core orbital trajectory trails during colliding-galaxy formation replay
+        if (frame.cores && frame.cores.length >= 2) {
+          ctx.save();
+          for (let cIdx = 0; cIdx < frame.cores.length; cIdx++) {
+            ctx.strokeStyle =
+              cIdx === 0 ? 'rgba(251, 191, 36, 0.45)' : 'rgba(125, 211, 252, 0.45)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            let started = false;
+            for (let fIdx = 0; fIdx <= clamped; fIdx++) {
+              const fc = galaxy.formationFrames[fIdx].cores?.[cIdx];
+              if (!fc) continue;
+              const fp = proj(fc.x, fc.y, fc.z);
+              if (!started) {
+                ctx.moveTo(fp.sx, fp.sy);
+                started = true;
+              } else {
+                ctx.lineTo(fp.sx, fp.sy);
+              }
+            }
+            if (started) ctx.stroke();
+          }
+          ctx.restore();
         }
 
         // Proto-stars in 3D
@@ -985,7 +1254,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.fill();
         }
 
-        drawGalacticNucleus();
+        drawGalacticNuclei(false);
+        coreHitTargetsRef.current = [];
+        fleetHitTargetsRef.current = [];
         return;
       }
 
@@ -997,6 +1268,81 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       const empireMap = new Map(galaxy.empires.map((e) => [e.id, e]));
       const speciesMap = new Map(galaxy.species.map((sp) => [sp.id, sp]));
+
+      // 2b. Gravity-Simulated Galactic Dust Clouds & Spiral/Tidal Filaments
+      const dustSprites = dustSpritesRef.current;
+      if (layers.galacticDust && dustSprites && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
+        const cosY = Math.cos(camera.yaw);
+        const sinY = Math.sin(camera.yaw);
+        const lumBoost = layers.empires ? 0.78 : 1.08;
+        const darkBoost = layers.empires ? 0.58 : 0.88;
+        const padCull = 260;
+
+        // Pass 1: Luminous unresolved starlight haze, warm bulge dust & H-II star-forming knots
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const d of galaxy.dustClouds) {
+          if (d.kind === 'dark') continue;
+          const p = proj(d.x, d.y, d.z);
+          if (p.sx < -padCull || p.sx > W + padCull || p.sy < -padCull || p.sy > H + padCull) {
+            continue;
+          }
+          const rScreen = d.radius * p.scale;
+          if (rScreen < 2.5) continue;
+
+          const tx = Math.cos(d.angle);
+          const ty = Math.sin(d.angle);
+          const rx = tx * cosY - ty * sinY;
+          const ry = tx * sinY + ty * cosY;
+          const screenAngle = Math.atan2(ry * tiltSquash, rx);
+          const tangFactor = Math.max(0.32, Math.hypot(rx, ry * tiltSquash));
+          const perpFactor = Math.max(0.28, Math.hypot(-ry, rx * tiltSquash));
+
+          const halfW = rScreen * d.stretch * tangFactor;
+          const halfH = rScreen * 0.74 * perpFactor;
+          const sprite = dustSprites[d.tone] ?? dustSprites[1];
+
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.65, d.opacity * lumBoost);
+          ctx.translate(p.sx, p.sy);
+          ctx.rotate(screenAngle);
+          ctx.drawImage(sprite, -halfW, -halfH, halfW * 2, halfH * 2);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Pass 2: Subtle dark interstellar silhouette dust lanes along spiral/tidal ridges
+        ctx.save();
+        const darkSprite = dustSprites[4];
+        for (const d of galaxy.dustClouds) {
+          if (d.kind !== 'dark') continue;
+          const p = proj(d.x, d.y, d.z);
+          if (p.sx < -padCull || p.sx > W + padCull || p.sy < -padCull || p.sy > H + padCull) {
+            continue;
+          }
+          const rScreen = d.radius * p.scale;
+          if (rScreen < 2.5) continue;
+
+          const tx = Math.cos(d.angle);
+          const ty = Math.sin(d.angle);
+          const rx = tx * cosY - ty * sinY;
+          const ry = tx * sinY + ty * cosY;
+          const screenAngle = Math.atan2(ry * tiltSquash, rx);
+          const tangFactor = Math.max(0.32, Math.hypot(rx, ry * tiltSquash));
+          const perpFactor = Math.max(0.28, Math.hypot(-ry, rx * tiltSquash));
+
+          const halfW = rScreen * d.stretch * tangFactor;
+          const halfH = rScreen * 0.62 * perpFactor;
+
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.55, d.opacity * darkBoost);
+          ctx.translate(p.sx, p.sy);
+          ctx.rotate(screenAngle);
+          ctx.drawImage(darkSprite, -halfW, -halfH, halfW * 2, halfH * 2);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
 
       // 3. Nebulae (soft atmospheric clouds)
       if (layers.nebulae) {
@@ -1620,8 +1966,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
-      // 8b. Central Luminous Galactic Nucleus (sits cleanly inside the star-free core clearance)
-      drawGalacticNucleus();
+      // 8b. Central Luminous Galactic Nuclei (sit cleanly inside each star-free core clearance)
+      drawGalacticNuclei(true);
 
       // 8c. Physicalized Military Fleets patrolling, escorting, and engaging along 3D hyperlanes
       if (layers.militaryFleets && activeFleets.length > 0) {
@@ -2003,21 +2349,27 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
         fleetHitTargetsRef.current = nextHitTargets;
+        coreHitTargetsRef.current = nextCoreHitTargets;
       };
 
       const shouldAnimate =
+        !isFleetsPaused &&
         formationFrameIndex === null &&
         ((layers.militaryFleets && activeFleets.length > 0) ||
           (layers.tradeFleets && activeTradeFleets.length > 0));
 
       if (!shouldAnimate) {
-        renderScene(performance.now());
+        renderScene(animElapsedRef.current);
         return;
       }
 
       let rafId = 0;
+      let prevNow = performance.now();
       const tick = (now: number) => {
-        renderScene(now);
+        const dt = Math.min(0.1, Math.max(0, (now - prevNow) * 0.001));
+        prevNow = now;
+        animElapsedRef.current += dt;
+        renderScene(animElapsedRef.current);
         rafId = window.requestAnimationFrame(tick);
       };
       rafId = window.requestAnimationFrame(tick);
@@ -2031,12 +2383,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       camera,
       size,
       hoveredSystemId,
+      hoveredCoreId,
       laneStartId,
       formationFrameIndex,
       empireBorders,
       unionData,
       activeFleets,
       activeTradeFleets,
+      galaxyCores,
+      isFleetsPaused,
     ]);
 
     // Mouse / Wheel Handlers
@@ -2135,12 +2490,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const emp = fl ? galaxy.empires.find((em) => em.id === fl.empireId) : null;
           if (fl) {
             setHoveredSystemId(null);
+            setHoveredCoreId(null);
             setHoverInfo({
               screenX: sx + 14,
               screenY: sy + 14,
               title: fl.name,
               subtitle: `${emp?.name ?? 'Unknown'} · ${fl.shipCount} warships · Power ${fl.power}`,
               extra: `${fl.status} · Upkeep: -${fl.upkeep.alloys.toFixed(1)} Al, -${fl.upkeep.energy.toFixed(1)} En, -${fl.upkeep.munitions.toFixed(1)} Mun`,
+              hint: 'Click to inspect military fleet',
             });
             return;
           }
@@ -2149,6 +2506,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const resMeta = tf ? RESOURCE_META[tf.resource] : null;
           if (tf && resMeta) {
             setHoveredSystemId(null);
+            setHoveredCoreId(null);
             const fromEmp = galaxy.empires.find((em) => em.id === tf.fromEmpireId)?.name ?? '';
             const toEmp = galaxy.empires.find((em) => em.id === tf.toEmpireId)?.name ?? '';
             setHoverInfo({
@@ -2159,6 +2517,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               extra: tf.isInterEmpire
                 ? `${fromEmp} → ${toEmp} · Fuel -${tf.upkeep.energy.toFixed(1)} En`
                 : `Domestic (${fromEmp}) · Fuel -${tf.upkeep.energy.toFixed(1)} En`,
+              hint: 'Click to inspect trade convoy',
             });
             return;
           }
@@ -2168,6 +2527,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const sys = findSystemAtScreen(sx, sy, false);
       if (sys) {
         setHoveredSystemId(sys.id);
+        setHoveredCoreId(null);
         const holderIds = getSystemEmpires(sys);
         const holderNames = holderIds
           .map((id) => galaxy.empires.find((em) => em.id === id)?.name)
@@ -2184,11 +2544,42 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : holderNames.length === 1
               ? `Controlled by ${holderNames[0]}`
               : 'Unclaimed Frontier',
+          hint: 'Double-click to open System View',
         });
-      } else {
-        setHoveredSystemId(null);
-        setHoverInfo(null);
+        return;
       }
+
+      // Check hovered Supermassive Black Hole / Galactic Core
+      if (tool === 'select') {
+        const hitCore = findCoreAtScreen(sx, sy, false);
+        if (hitCore) {
+          setHoveredSystemId(null);
+          setHoveredCoreId(hitCore.id);
+          if (selection?.type === 'core' && selection.id === hitCore.id) {
+            setHoverInfo(null);
+            return;
+          }
+          const displayGalaxyName = hitCore.isPrimary ? galaxy.name : hitCore.galaxyName;
+          setHoverInfo({
+            screenX: sx + 14,
+            screenY: sy + 14,
+            title: displayGalaxyName,
+            subtitle: `${hitCore.name} · ${hitCore.massMillionsSolar.toFixed(1)}M M☉ SMBH`,
+            extra:
+              galaxyCores.length >= 2
+                ? hitCore.isPrimary
+                  ? 'Primary Colliding Nucleus'
+                  : 'Companion Colliding Nucleus'
+                : 'Supermassive Galactic Nucleus',
+            hint: 'Click to select · Double-click to inspect galaxy',
+          });
+          return;
+        }
+      }
+
+      setHoveredSystemId(null);
+      setHoveredCoreId(null);
+      setHoverInfo(null);
     };
 
     const handlePointAction = (sx: number, sy: number, isTouch: boolean) => {
@@ -2237,6 +2628,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           touchRef.current.lastTapSystemId = sys.id;
         }
         onSelect({ type: 'system', id: sys.id });
+        return;
+      }
+
+      // Clicking a Supermassive Black Hole selects the galactic core & displays Galaxy Name + Inspect
+      const hitCore = findCoreAtScreen(sx, sy, isTouch);
+      if (hitCore) {
+        setHoverInfo(null);
+        onSelect({ type: 'core', id: hitCore.id });
         return;
       }
 
@@ -2390,20 +2789,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
     const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
-      const sys = findSystemAtScreen(e.clientX - rect.left, e.clientY - rect.top, false);
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const sys = findSystemAtScreen(sx, sy, false);
       if (sys) {
         onOpenSystem(sys.id);
+        return;
+      }
+      const hitCore = findCoreAtScreen(sx, sy, false);
+      if (hitCore) {
+        onSelect({ type: 'core', id: hitCore.id });
+        onOpenCoreModal(hitCore.id);
       }
     };
 
     const zoomPercent = Math.round(camera.zoom * 100);
     const is3D = camera.pitch > 0.1;
-    const lodLabel =
-      camera.zoom < 0.45
-        ? 'Quadrant / Super Sector'
-        : camera.zoom < 0.95
-        ? 'Sector / Empire'
-        : 'Sub-Sector / Systems';
+
+    // Floating on-map card when a supermassive black hole / galactic core is selected
+    const selectedCore =
+      formationFrameIndex === null && selection?.type === 'core'
+        ? galaxyCores.find((c) => c.id === selection.id) ?? null
+        : null;
+    const selectedCorePos = selectedCore
+      ? projectPoint3D(selectedCore.x, selectedCore.y, selectedCore.z, camera, size.width, size.height)
+      : null;
 
     return (
       <div ref={containerRef} className="canvas-stage">
@@ -2416,6 +2826,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           onMouseUp={handleMouseUp}
           onMouseLeave={() => {
             dragRef.current.active = false;
+            setHoveredSystemId(null);
+            setHoveredCoreId(null);
             setHoverInfo(null);
           }}
           onDoubleClick={handleDoubleClick}
@@ -2433,6 +2845,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ? 'crosshair'
               : tool === 'hyperlane'
               ? 'cell'
+              : hoveredCoreId
+              ? 'pointer'
               : dragRef.current.active
               ? 'grabbing'
               : 'grab',
@@ -2484,7 +2898,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           </button>
         </div>
 
-        {/* Top-left HUD: Galaxy Name + 1-click Map Mode Switcher */}
+        {/* Top-left HUD: Galaxy Name + 1-click Map Mode Switcher + Fleet Motion Pause */}
         <div className="hud-top-left">
           <div className="hud-pill" style={{ gap: 6 }}>
             <strong style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
@@ -2517,6 +2931,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             >
               Space
             </button>
+            <span style={{ color: 'var(--border-strong)' }}>|</span>
+            <button
+              className={`btn btn-sm ${isFleetsPaused ? 'btn-active' : ''}`}
+              style={{
+                height: 22,
+                padding: '0 8px',
+                fontSize: 10,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                borderColor: isFleetsPaused ? '#fbbf24' : undefined,
+                color: isFleetsPaused ? '#fde68a' : undefined,
+              }}
+              title={
+                isFleetsPaused
+                  ? 'Resume military fleet and trade convoy movement'
+                  : 'Pause military fleet and trade convoy movement'
+              }
+              aria-label={isFleetsPaused ? 'Resume fleet movements' : 'Pause fleet movements'}
+              aria-pressed={isFleetsPaused}
+              onClick={() => setIsFleetsPaused((v) => !v)}
+            >
+              {isFleetsPaused ? <Play size={11} /> : <Pause size={11} />}
+              <span>{isFleetsPaused ? 'Paused' : 'Pause Fleets'}</span>
+            </button>
             <span className="hide-mobile" style={{ color: 'var(--text-muted)', fontSize: 10 }}>
               {zoomPercent}%
             </span>
@@ -2546,6 +2985,101 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           )}
         </div>
 
+        {/* Selected Black Hole Floating Popover (Galaxy Name + Inspect Button) */}
+        {selectedCore && selectedCorePos && (
+          <div
+            className="core-selection-popover"
+            style={{
+              position: 'absolute',
+              left: Math.max(16, Math.min(size.width - 252, selectedCorePos.sx + 24)),
+              top: Math.max(66, Math.min(size.height - 138, selectedCorePos.sy - 56)),
+              width: 236,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'rgba(8, 13, 28, 0.92)',
+              border: '1px solid rgba(251, 191, 36, 0.55)',
+              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.6), 0 0 18px rgba(251, 191, 36, 0.16)',
+              backdropFilter: 'blur(10px)',
+              zIndex: 25,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 4,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#fbbf24',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: selectedCore.isPrimary ? '#fbbf24' : '#7dd3fc',
+                    boxShadow: selectedCore.isPrimary
+                      ? '0 0 6px #fbbf24'
+                      : '0 0 6px #7dd3fc',
+                  }}
+                />
+                {galaxyCores.length >= 2
+                  ? selectedCore.isPrimary
+                    ? 'Primary Core'
+                    : 'Colliding Core'
+                  : 'Galactic Core'}
+              </span>
+              <button
+                className="btn btn-icon"
+                style={{ width: 20, height: 20, padding: 0 }}
+                aria-label="Close black hole card"
+                onClick={() => onSelect(null)}
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div
+              style={{
+                fontSize: 14,
+                fontWeight: 700,
+                color: '#f8fafc',
+                lineHeight: 1.25,
+              }}
+            >
+              {selectedCore.isPrimary ? galaxy.name : selectedCore.galaxyName}
+            </div>
+            <div style={{ fontSize: 11, color: '#98aecf', marginTop: 2 }}>
+              {selectedCore.name} · {selectedCore.massMillionsSolar.toFixed(1)}M M☉
+            </div>
+            <div style={{ marginTop: 9, display: 'flex', gap: 6 }}>
+              <button
+                className="btn btn-sm btn-primary"
+                style={{
+                  flex: 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                }}
+                onClick={() => onOpenCoreModal(selectedCore.id)}
+              >
+                <Eye size={12} /> Inspect
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Hover Tooltip */}
         {hoverInfo && (
           <div
@@ -2560,9 +3094,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             {hoverInfo.extra && (
               <div style={{ color: '#4cc9f0', marginTop: 2, fontSize: 10 }}>{hoverInfo.extra}</div>
             )}
-            <div style={{ color: '#62779b', marginTop: 3, fontSize: 10 }}>
-              Double-click to open System View
-            </div>
+            {hoverInfo.hint && (
+              <div style={{ color: '#62779b', marginTop: 3, fontSize: 10 }}>{hoverInfo.hint}</div>
+            )}
           </div>
         )}
       </div>

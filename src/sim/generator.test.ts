@@ -1213,4 +1213,108 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     expect(continued.fleets.length).toBeGreaterThan(0);
     expect(continued.tradeFleets.length).toBeGreaterThan(0);
   });
+
+  it('simulates two mutually-orbiting supermassive black holes for colliding galaxies and one core for normal presets', () => {
+    const colliding = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'DUAL-SMBH-42',
+      preset: 'colliding',
+      historyYears: 400,
+    });
+
+    expect(colliding.cores.length).toBe(2);
+    const [coreA, coreB] = colliding.cores;
+    expect(coreA.isPrimary).toBe(true);
+    expect(coreB.isPrimary).toBe(false);
+    expect(coreA.galaxyName).toBe(colliding.name);
+    expect(coreB.galaxyName.length).toBeGreaterThan(0);
+    expect(coreA.massMillionsSolar).toBeGreaterThan(0);
+    expect(coreB.massMillionsSolar).toBeGreaterThan(0);
+
+    // The two colliding black holes must remain clearly separated
+    const coreDist = Math.hypot(coreA.x - coreB.x, coreA.y - coreB.y, coreA.z - coreB.z);
+    expect(coreDist).toBeGreaterThanOrEqual(460);
+
+    // Formation replay frames must record both moving black holes
+    expect(colliding.formationFrames.length).toBeGreaterThanOrEqual(2);
+    const firstFrame = colliding.formationFrames[0];
+    const lastFrame = colliding.formationFrames[colliding.formationFrames.length - 1];
+    expect(firstFrame.cores?.length).toBe(2);
+    expect(lastFrame.cores?.length).toBe(2);
+    const movedA = Math.hypot(
+      lastFrame.cores![0].x - firstFrame.cores![0].x,
+      lastFrame.cores![0].y - firstFrame.cores![0].y
+    );
+    const movedB = Math.hypot(
+      lastFrame.cores![1].x - firstFrame.cores![1].x,
+      lastFrame.cores![1].y - firstFrame.cores![1].y
+    );
+    expect(movedA).toBeGreaterThan(15);
+    expect(movedB).toBeGreaterThan(15);
+
+    // Every star system must respect the exclusion clearance around BOTH black holes
+    for (const sys of colliding.systems) {
+      for (const c of colliding.cores) {
+        const d = Math.hypot(sys.x - c.x, sys.y - c.y);
+        expect(d).toBeGreaterThanOrEqual(c.clearanceRadius - 2);
+      }
+    }
+
+    // Standard spiral galaxy still uses a single centered supermassive black hole
+    const spiral = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'SINGLE-SMBH-42',
+      preset: 'spiral',
+      historyYears: 200,
+    });
+    expect(spiral.cores.length).toBe(1);
+    expect(spiral.cores[0].x).toBe(0);
+    expect(spiral.cores[0].y).toBe(0);
+    expect(spiral.cores[0].isPrimary).toBe(true);
+  });
+
+  it('simulates gravity-driven galactic dust clouds that move across formation frames and export cleanly to SVG', () => {
+    const spiral = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'DUST-GRAV-99',
+      preset: 'spiral',
+      historyYears: 300,
+    });
+
+    expect(spiral.dustClouds.length).toBeGreaterThan(500);
+    expect(spiral.dustClouds.some((d) => d.kind === 'luminous')).toBe(true);
+    expect(spiral.dustClouds.some((d) => d.kind === 'dark')).toBe(true);
+    expect(spiral.dustClouds.some((d) => d.kind === 'hii')).toBe(true);
+    for (const d of spiral.dustClouds) {
+      expect(Number.isFinite(d.x)).toBe(true);
+      expect(Number.isFinite(d.y)).toBe(true);
+      expect(Number.isFinite(d.angle)).toBe(true);
+      expect(Math.hypot(d.x, d.y)).toBeLessThanOrEqual(spiral.radius * 1.06);
+    }
+
+    // Verify dust clouds actually moved along gravitational orbits during formation
+    const firstDust = spiral.formationFrames[0]?.dustPositions;
+    const lastDust = spiral.formationFrames[spiral.formationFrames.length - 1]?.dustPositions;
+    expect(firstDust).toBeDefined();
+    expect(lastDust).toBeDefined();
+    expect(firstDust!.length).toBeGreaterThanOrEqual(300);
+    expect(lastDust!.length).toBe(firstDust!.length);
+    let totalDisp = 0;
+    const count = firstDust!.length / 3;
+    for (let i = 0; i < firstDust!.length; i += 3) {
+      totalDisp += Math.hypot(lastDust![i] - firstDust![i], lastDust![i + 1] - firstDust![i + 1]);
+    }
+    expect(totalDisp / count).toBeGreaterThan(80);
+
+    // Colliding galaxies also generate moving dust clouds around both black holes
+    const colliding = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'DUST-COLLIDE-99',
+      preset: 'colliding',
+      historyYears: 200,
+    });
+    expect(colliding.dustClouds.length).toBeGreaterThan(500);
+    const svg = buildGalaxySVG(colliding, MAP_MODE_LAYERS.space, colliding.currentYear);
+    expect(svg).toContain('id="galactic-dust"');
+  });
 });

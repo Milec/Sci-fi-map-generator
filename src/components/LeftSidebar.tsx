@@ -683,6 +683,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
+                <span>Galactic Dust</span>
+                <input
+                  type="checkbox"
+                  checked={layers.galacticDust}
+                  onChange={() => onToggleLayer('galacticDust')}
+                />
+              </label>
+              <label className="toggle-row">
                 <span>Nebulae Clouds</span>
                 <input
                   type="checkbox"

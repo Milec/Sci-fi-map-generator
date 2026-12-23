@@ -2,27 +2,120 @@
 
 **Live Website:** [https://milec.github.io/Sci-fi-map-generator/](https://milec.github.io/Sci-fi-map-generator/)
 
-An Azgaar-inspired interactive sci-fi galaxy map generator and procedural galactic history simulator built with **Vite + React + TypeScript**.
+An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy history simulator, and worldbuilding editor built with **Vite + React + TypeScript**.
+
+> **Want to see how all simulation, economy, fleet, and diplomacy systems feed into each other?** See the full **[Features & Systems Feedback Map](FEATURES_MAP.md)** for detailed causal diagrams and the system-to-system dependency matrix.
+
+---
 
 ## Key Features
 
+### Astrophysics, Hierarchy & Hyperlanes
 - **Gravitational Vector Galaxy Formation (`src/sim/gravity.ts`)**
-  - Simulates proto-stars under a central supermassive black hole, dark matter halo potential, logarithmic spiral/bar/ring density waves, and local particle-mesh self-gravity clumping.
-  - Supports **Grand Spiral**, **Barred Spiral**, **Resonant Ring**, **Elliptical Halo**, and **Colliding Galaxies** presets.
-  - Includes a **Replay Gravity Formation** animation and a toggleable **Gravity Vector Field** overlay.
-- **Exact 5-Tier Galactic Hierarchy (`src/sim/hierarchy.ts`)**
-  - **Galaxy → 4 Quadrants → Super Sectors → Sectors → Sub-Sectors → Star Systems**
-  - Watertight hierarchical Voronoi subdivision via Sutherland–Hodgman half-plane clipping and k-means clustering over the gravity-simulated star distribution.
-  - Zoom-adaptive Level of Detail (LOD) borders & labels + collapsible **5-Tier Galactic Atlas** tree.
+  - Simulates 3D proto-star orbits under a central supermassive black hole (with luminous core clearance), dark matter halo potential, density-wave spiral/bar/ring perturbations, and local particle-mesh self-gravity clumping.
+  - Supports **Grand Spiral**, **Barred Spiral**, **Resonant Ring**, **Elliptical Halo**, and **Colliding Galaxies** presets, plus a **Replay Gravity Formation** animation and **Gravity Vector Field** overlay.
+- **Watertight 5-Tier Galactic Hierarchy (`src/sim/hierarchy.ts`)**
+  - **Galaxy → 4 Quadrants → Super Sectors → Sectors → Sub-Sectors → Star Systems** via Sutherland–Hodgman half-plane clipping and spatial clustering.
+  - Zoom-adaptive Level of Detail (LOD) borders/labels and a collapsible **5-Tier Galactic Atlas** tree.
+- **Stellaris-Style Systems & Editable Hyperlane Density (`src/sim/systems.ts`)**
+  - Scientifically classifies habitable worlds (`Continental`, `Ocean`, `Desert`, `Arctic`, `Gaia`, `Relic`, `Tomb`, `Ecumenopolis`, etc.) and deposit-bearing uninhabitable worlds (`GasGiant`, `IceGiant`, `Molten`, `Barren`, `Shattered`, etc.) with natural moons.
+  - **Hyperlane Density** slider (`0%` pure MST chokepoints → `100%` dense open web) guarantees 100% galaxy-wide connectivity. Every generator control includes an inline **`(i)` info button** explaining its effect.
+
+### Civilizations, 6×3 Governments, Diplomacy & Unions
 - **Procedural History Simulation (`src/sim/history.ts`)**
-  - Starts at **Year 0 (Galactic Coalescence)**, simulates **abiogenesis and evolution** on eligible habitable worlds, progresses sapient species through **Stone → Bronze → Industrial → Atomic → Early Space → FTL**, and simulates **empire founding, hyperlane exploration, colonization, diplomacy, wars, megastructures, schisms, and fallen empires**.
-  - Interactive **Timeline Scrubber** (Play/Pause/Scrub Year 0–4000) and searchable **Galactic Chronicle & Legends** drawer.
-- **System Drill-Down (`src/components/SystemModal.tsx`)**
-  - Double-click any star system (or click *Open System Orbital View*) to inspect its spectral class, orbital diagram, planets, biomes, habitability, moons, anomalies, biosphere/tech stage, and orbital installations.
-- **Map Editor & Export (`src/export/exporters.ts`)**
-  - Rename & add lore to any Quadrant, Super Sector, Sector, Sub-Sector, Star System, Planet, or Empire.
-  - Paint empire territories onto star systems, create custom empires, and add/remove hyperlanes.
-  - Save/Load `.json` galaxy files, export `.png` snapshots, and export layered `.svg` vector maps.
+  - Evolves worlds from **Year 0 (Galactic Coalescence)** through abiogenesis, sapience, **Stone → Bronze → Industrial → Atomic → Early Space → FTL**, expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires.
+  - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a searchable **Galactic Chronicle**, and a **Galactic Nations** dossier drawer.
+  - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
+- **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
+  - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:
+    - **Democratic**: `Constitutional Republic`, `Workers Union`, `Elite Democracy`
+    - **Oligarchic**: `Executive Directorate`, `Theocratic Conclave`, `Plutocratic Council`
+    - **Dictatorial**: `Military Junta`, `Vanguard Autocracy`, `Divine Mandate`
+    - **Imperial**: `Absolute Autocracy`, `Electoral Empire`, `Celestial Sultanate`
+    - **Megacorp**: `Trade Consortium`, `Corporate Syndicate`, `Venture Technocracy`
+    - **Gestalt**: `Neural Hive Mind`, `Machine Intelligence`, `Cybernetic Consensus`
+- **Deep Bilateral Relations (`-100` to `+100`), Vassals & Federations (`src/sim/politics.ts`, `src/sim/history.ts`)**
+  - Every contacted pair tracks bilateral opinion (`-100` to `+100`), **10 diplomatic stances**, and itemized modifiers: **Border Tension**, **Ideology**, **Expansion Fear/Threat**, **Trade**, **Trust**, **War Grievances**, and **Union Bond**.
+  - **Vassal & Overlord System**: Subjugation via decisive war or diplomatic fealty under threat, subject treaties (`Tributary`, `Protectorate`, `March`, `Satrapy`, `Subsidiary`), subject loyalty (`-100..+100`), real tribute/subsidy flows, and independence wars.
+  - **Multi-Nation Federations**: Allied nations or states facing a common feared hegemon unite into **Galactic Unions**, **Martial Alliances**, **Trade Leagues**, **Research Cooperatives**, or **Hegemonies** with cohesion tracking and collective defense deterrence.
+
+### 6-Resource Economy, Physical Fleets & Real National Upkeep
+- **Capacity-Bounded 6-Resource Economy & Real State Upkeep (`src/sim/economy.ts`)**
+  - Models **Food, Ore, Energy → Alloys, Consumer Goods, Munitions** with strict planetary capacity limits, **orbital harvesting stations** (`MiningHub` / `EnergyHarvester`) required to extract uninhabitable planet & moon deposits, rival-blockaded hyperlane trade, and a **hard food-sustained population cap** (Ecumenopoleis must import food or suffer famine).
+  - Deducts real itemized state upkeep so empires operate on tight, strategic budgets rather than runaway surpluses: **Military Fleets** (with over-naval-capacity surcharges), **Trade Convoys** (distance-scaled fuel & hull maintenance), **Orbital Stations**, logarithmic **Empire Administration & Sprawl**, and **Vassal Tribute / Subsidies**.
+  - Tracks **Fiscal Health** (`Surplus` / `Balanced` / `Strained` / `Deficit`), **Naval Capacity**, **Fleet Maintenance Readiness**, **Munitions Readiness**, and **Stability**.
+- **Physicalized Military Fleets & Merchant Convoys (`src/sim/fleets.ts`)**
+  - Every empire fields named physical **Military Fleets** (`CapitalGuard`, `FrontierPatrol`, `StrikeForce`, `TradeEscort`, `VassalAux`) composed of real hull classes (**Corvettes, Destroyers, Cruisers, Battleships**) built from actual Alloy/Energy/Munitions output, taking battle casualties and downsizing under sustained deficits.
+  - Active hyperlane trade corridors spawn physical **Trade Convoys** carrying real cargo tonnage with freighter hull counts and fuel costs.
+  - Both military warships and merchant freighters animate live along 3D hyperlanes on the galaxy map and can be hovered or clicked to inspect their rosters, upkeep, and highlighted routes.
+
+### 3D Map Modes, Shared Systems, Orbital View & Export
+- **3D Galaxy Canvas & 4 Map Modes (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+  - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
+  - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
+- **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
+  - Double-click any star system (or click *Open System Orbital View*) to inspect & edit individual planets, moons, stations, per-body nation ownership, and orbital harvesters in 3D.
+- **Reactive Live Editor & Export (`src/App.tsx`, `src/export/exporters.ts`)**
+  - Paint empire territories, create custom nations, edit names/colors/emblems/lore, add/remove hyperlanes, and watch trade convoys, fleet patrols, borders, and national budgets recompute live.
+  - Export/Import `.json` saves, `.png` map snapshots, and layered `.svg` vector maps (with cross-hatched shared zones and embedded procedural emblems).
+
+---
+
+## How the Systems Feed Into Each Other
+
+```mermaid
+flowchart LR
+    AST["Astrophysics & Hyperlanes (Gravity, 5-Tier Hierarchy, Planets)"] --> CIV["Civilizations & 6x3 Governments (Species, Ethics, Authority)"]
+    AST --> ECO["6-Resource Economy & Trade (Extraction, Blockades, Convoys)"]
+    CIV --> DIPLO["Diplomacy (-100..+100) & Unions (Vassals / Federations)"]
+    ECO -->|"Trade Volume (+Opinion) & Tribute"| DIPLO
+    DIPLO -->|"Rival Blockades & Vassal Treaties"| ECO
+    ECO -->|"Alloys, Energy, Munitions & Upkeep Limits"| MIL["Physical Military Fleets & Warfare"]
+    MIL -->|"Fleet Upkeep & Over-Cap Surcharges"| ECO
+    DIPLO -->|"Tension, Fear & Collective Defense"| MIL
+    MIL -->|"Conquests, Shared Systems, Grievances & Subjugation"| DIPLO
+    MIL -->|"Borders, Warships & Battles"| MAP["3D Galaxy Map, Unions Mode & Live Editor"]
+    ECO -->|"Convoys & National Budgets"| MAP
+    MAP -->|"Live Edits Recompute All"| ECO
+```
+
+For full subsystem breakdowns, causal loops, and the module-by-module feed matrix, read **[FEATURES_MAP.md](FEATURES_MAP.md)**.
+
+---
+
+## Project Structure
+
+```text
+src/
+├── sim/
+│   ├── gravity.ts        # 3D N-body gravitational formation & morphology presets
+│   ├── hierarchy.ts      # Watertight 5-tier Voronoi spatial subdivision
+│   ├── systems.ts        # Stars, Stellaris planets, moons & hyperlane density network
+│   ├── ownership.ts      # Multi-nation shared star system ownership & border shares
+│   ├── politics.ts       # 6x3 ethics-aligned governments & -100..+100 bilateral diplomacy
+│   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
+│   ├── economy.ts        # 6-resource economy, blockaded routing & itemized state upkeep
+│   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
+│   ├── generator.ts      # Top-level galaxy orchestration & snapshot lookup
+│   └── generator.test.ts # Vitest test suite (21 integration & invariant tests)
+├── render/
+│   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, live animated fleets/convoys & skybox
+│   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware clicks
+│   ├── emblem.ts         # Procedural heraldic nation emblem generator (Canvas & SVG)
+│   └── SystemCanvas3D.tsx# 3D orbital star system viewer
+├── components/
+│   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
+│   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
+│   ├── NationsDrawer.tsx # Filterable nations dossier, itemized upkeep & bilateral relations
+│   ├── ChronicleDrawer.tsx# Searchable galactic chronicle & timeline jumping
+│   └── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
+├── export/
+│   └── exporters.ts      # JSON save/load, PNG export & layered SVG vector export
+└── types/
+    └── galaxy.ts         # Core data structures, configs, map modes & selection targets
+```
+
+---
 
 ## Getting Started
 
