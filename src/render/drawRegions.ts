@@ -93,7 +93,7 @@ export function drawRegionTop(
   layers: LayerVisibility,
   look: MapStyle,
   to: Project,
-  view: { w: number; h: number; zoom: number; flat: boolean; topInset: number; selectedId: string | null; hoveredId: string | null }
+  view: { w: number; h: number; zoom: number; flat: boolean; topInset: number; showKey: boolean; selectedId: string | null; hoveredId: string | null }
 ) {
   const { w, h, zoom } = view;
   const light = isLight(look);
@@ -127,6 +127,7 @@ export function drawRegionTop(
 
   const top = map.routes.filter((r) => r.number !== null);
   if (layers.regionLabels) {
+    if (view.showKey) {
     // Key to the numbered routes and the lane classes
     const row = small ? 14 : 18;
     const size = small ? 9.5 : 12;
@@ -175,6 +176,7 @@ export function drawRegionTop(
         cy += row;
       }
     });
+    }
     const { ly } = gridOf(g);
     if (!small) {
       const text = `1 SQUARE EQUALS ${ly.toLocaleString('en-US')} LIGHT-YEARS`;

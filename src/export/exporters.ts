@@ -433,7 +433,7 @@ export function buildGalaxySVG(
     const k = page / (r * 2);
     const to = (p: Vec2) => ({ x: (p.x + r) * k, y: (p.y + r) * k });
     drawRegionBase(ctx, galaxy, map, layers, look, to, 1.6);
-    drawRegionTop(ctx, galaxy, map, layers, look, to, { w: page, h: page, zoom: 1.6, flat: true, topInset: 0, selectedId: null, hoveredId: null });
+    drawRegionTop(ctx, galaxy, map, layers, look, to, { w: page, h: page, zoom: 1.6, flat: true, topInset: 0, showKey: true, selectedId: null, hoveredId: null });
     lines.push(`<g id="atlas" transform="translate(${-r} ${-r}) scale(${(1 / k).toFixed(5)})">`, ...pen.out, '</g>');
   }
 

@@ -64,7 +64,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({ settings, onChange }) =>
         <div className="style-custom">
           <label className="style-row">
             <span>Font</span>
-            <select className="select" value={look.font} onChange={(e) => set({ font: e.target.value })}>
+            <select className="select" aria-label="Map font" value={look.font} onChange={(e) => set({ font: e.target.value })}>
               {FONTS.map((f) => (
                 <option key={f.label} value={f.stack}>
                   {f.label}

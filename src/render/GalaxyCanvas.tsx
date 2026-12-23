@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Eye, Pause, Play, X } from 'lucide-react';
+import { Eye, Pause, Play, RotateCw, X } from 'lucide-react';
 import { RESOURCE_META } from '../sim/economy';
 import { buildTradeFleetsFromRoutes } from '../sim/fleets';
 import { getSnapshotForYear } from '../sim/generator';
@@ -108,13 +108,21 @@ const OVERVIEW_FLEETS_PER_EMPIRE = 2;
 const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
   'paint-empire': 'Territory brush: drag over stars to hand them over',
   move: 'Move: drag a star or a marker',
-  'add-system': 'New star: click where it should go',
-  marker: 'Marker: click a star or an empty spot',
-  delete: 'Delete: click a star or a marker',
-  measure: 'Travel times: click two stars',
+  'add-system': 'New star: choose where it should go',
+  marker: 'Marker: choose a star or an empty spot',
+  delete: 'Delete: choose a star or a marker',
+  measure: 'Travel times: choose two stars',
 };
 
 /** Zoom that shows the full tilted disk, whose near edge reaches further down than its far edge does up. */
+const VIEWS: { id: MapMode; label: string; title: string }[] = [
+  { id: 'political', label: 'Political', title: 'Nations and their borders' },
+  { id: 'unions', label: 'Unions', title: 'Federations, overlords, and their subjects' },
+  { id: 'hierarchy', label: 'Hierarchy', title: 'Quadrants, sectors, and sub-sectors' },
+  { id: 'regions', label: 'Regions', title: 'Regions and main trade routes, drawn like an atlas' },
+  { id: 'space', label: 'Space', title: 'Stars, dust, and nebulae' },
+];
+
 function fitZoomFor(size: { width: number; height: number }, radius: number): number {
   return Math.max(0.11, Math.min(size.width * 0.43, size.height * 0.41) / radius);
 }
@@ -304,7 +312,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
     const [hoveredSystemId, setHoveredSystemId] = useState<string | null>(null);
     const [hoveredCoreId, setHoveredCoreId] = useState<string | null>(null);
-    const [isFleetsPaused, setIsFleetsPaused] = useState(false);
+    const [isFleetsPaused, setIsFleetsPaused] = useState(
+      () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+    /** Only matters on phones, where the key would cover much of the map */
+    const [showKey, setShowKey] = useState(false);
     const animElapsedRef = useRef(0);
     const [size, setSize] = useState({ width: 900, height: 640 });
     const [measured, setMeasured] = useState(false);
@@ -2207,7 +2219,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           zoom: normZoom / 0.42,
           flat: camera.pitch < 0.02 && Math.abs(camera.yaw) < 0.02,
           // Keeps the grid letters out from under the toolbar
-          topInset: W < 640 ? 92 : 44,
+          topInset: W < 640 ? 50 : 44,
+          showKey: W >= 640 || showKey,
           selectedId: selection?.type === 'system' ? selection.id : null,
           hoveredId: hoveredSystemId,
         });
@@ -2578,13 +2591,20 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         // 10b. Hierarchy Region Labels (Zoom-dependent LOD)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        const outlined = (text: string, x: number, y: number) => {
+          ctx.strokeStyle = fade(look.labelHalo, 0.85);
+          ctx.lineWidth = 3;
+          ctx.strokeText(text, x, y);
+          ctx.fillText(text, x, y);
+        };
 
         if (layers.quadrants && normZoom < 0.72) {
-          ctx.font = `700 13px ${look.font}`;
+          ctx.font = `600 15px ${look.font}`;
           for (const q of galaxy.quadrants) {
             const qp = proj(q.centroid.x, q.centroid.y, 0);
-            ctx.fillStyle = `${q.color}cc`;
-            ctx.fillText(q.name.toUpperCase(), qp.sx, qp.sy);
+            ctx.fillStyle = q.color;
+            outlined(q.name.toUpperCase(), qp.sx, qp.sy);
           }
         }
 
@@ -2593,7 +2613,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.fillStyle = fade(look.labelColor, 0.72);
           for (const ss of galaxy.superSectors) {
             const ssp = proj(ss.centroid.x, ss.centroid.y, 0);
-            ctx.fillText(ss.name, ssp.sx, ssp.sy);
+            outlined(ss.name, ssp.sx, ssp.sy);
           }
         }
 
@@ -2602,7 +2622,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.fillStyle = fade(look.labelColor, 0.66);
           for (const sec of galaxy.sectors) {
             const sp = proj(sec.centroid.x, sec.centroid.y, 0);
-            ctx.fillText(sec.name, sp.sx, sp.sy);
+            outlined(sec.name, sp.sx, sp.sy);
           }
         }
 
@@ -2611,7 +2631,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           ctx.fillStyle = fade(look.labelColor, 0.55);
           for (const sub of galaxy.subSectors) {
             const sp = proj(sub.centroid.x, sub.centroid.y, 0);
-            ctx.fillText(sub.name, sp.sx, sp.sy);
+            outlined(sub.name, sp.sx, sp.sy);
           }
         }
       }
@@ -2691,6 +2711,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       unionData,
       lensMap,
       regionMap,
+      showKey,
       style,
       route,
       activeFleets,
@@ -2816,7 +2837,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               title: fl.name,
               subtitle: `${emp?.name ?? 'Unknown'} · ${fl.shipCount} warships · Power ${fl.power}`,
               extra: `${fl.status} · Upkeep: -${fl.upkeep.alloys.toFixed(1)} Al, -${fl.upkeep.energy.toFixed(1)} En, -${fl.upkeep.munitions.toFixed(1)} Mun`,
-              hint: 'Click to inspect military fleet',
+              hint: 'Click for fleet details',
             });
             return;
           }
@@ -2836,7 +2857,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               extra: tf.isInterEmpire
                 ? `${fromEmp} → ${toEmp} · Fuel -${tf.upkeep.energy.toFixed(1)} En`
                 : `Domestic (${fromEmp}) · Fuel -${tf.upkeep.energy.toFixed(1)} En`,
-              hint: 'Click to inspect trade convoy',
+              hint: 'Click for convoy details',
             });
             return;
           }
@@ -2856,7 +2877,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           screenX: sx + 14,
           screenY: sy + 14,
           title: sys.name,
-          subtitle: `${SPECTRAL_META[sys.spectralClass].label} · ${sys.planets.length} planets (${habCount} hab)`,
+          subtitle: `${SPECTRAL_META[sys.spectralClass].label} · ${sys.planets.length} planets, ${habCount} habitable`,
           extra:
             holderNames.length >= 2
               ? `Shared System: ${holderNames.join(' · ')}`
@@ -2864,7 +2885,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ? `Controlled by ${holderNames[0]}`
               : 'Unclaimed Frontier',
           detail: lens && lensMap ? lensReadout(galaxy, lens, lensMap, sys) : regionMap ? `${regionMap.bandOf.has(sys.id) ? BANDS[regionMap.bandOf.get(sys.id)!].label : 'Beyond the rim'}, square ${gridRef(galaxy, sys)}` : undefined,
-          hint: 'Double-click to open System View',
+          hint: 'Double-click to open the system',
         });
         return;
       }
@@ -3234,10 +3255,12 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           <button
             className={`btn btn-icon ${orbitModeToggle ? 'btn-active' : ''}`}
             style={{ fontSize: 13 }}
-            title="Toggle Drag-to-Orbit 3D (or Right-Click / Shift+Drag)"
+            aria-label="Drag to rotate"
+            aria-pressed={orbitModeToggle}
+            title="Drag to rotate (or use the right mouse button, or hold Shift)"
             onClick={() => setOrbitModeToggle((v) => !v)}
           >
-            ⟳
+            <RotateCw size={15} />
           </button>
           <button
             className="btn btn-icon"
@@ -3264,46 +3287,21 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         {/* Top-left HUD: Galaxy Name + 1-click Map Mode Switcher + Fleet Motion Pause */}
         <div className="hud-top-left">
           <div className="hud-pill" style={{ gap: 6 }}>
-            <strong style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
-            <span style={{ color: 'var(--border-strong)' }}>|</span>
-            <button
-              className={`btn btn-sm ${mapMode === 'political' ? 'btn-active' : ''}`}
-              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
-              onClick={() => onSelectMapMode('political')}
-            >
-              Political
-            </button>
-            <button
-              className={`btn btn-sm ${mapMode === 'unions' ? 'btn-active' : ''}`}
-              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
-              onClick={() => onSelectMapMode('unions')}
-            >
-              Unions
-            </button>
-            <button
-              className={`btn btn-sm ${mapMode === 'hierarchy' ? 'btn-active' : ''}`}
-              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
-              onClick={() => onSelectMapMode('hierarchy')}
-            >
-              Hierarchy
-            </button>
-            <button
-              className={`btn btn-sm ${mapMode === 'regions' ? 'btn-active' : ''}`}
-              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
-              title="Regions and main trade routes, drawn like an atlas"
-              onClick={() => onSelectMapMode('regions')}
-            >
-              Regions
-            </button>
-            <button
-              className={`btn btn-sm ${mapMode === 'space' ? 'btn-active' : ''}`}
-              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
-              onClick={() => onSelectMapMode('space')}
-            >
-              Space
-            </button>
+            <strong className="hide-mobile" style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
+            <span className="hide-mobile" style={{ color: 'var(--border-strong)' }}>|</span>
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                className={`btn btn-sm hide-mobile ${mapMode === v.id ? 'btn-active' : ''}`}
+                aria-pressed={mapMode === v.id}
+                title={v.title}
+                onClick={() => onSelectMapMode(v.id)}
+              >
+                {v.label}
+              </button>
+            ))}
             <select
-              className={`select hud-select ${lens ? 'is-on' : ''}`}
+              className={`select hud-select hide-mobile ${lens ? 'is-on' : ''}`}
               aria-label="Color the map by"
               value={lens ?? ''}
               onChange={(e) => onSelectMapMode((e.target.value || 'political') as MapMode)}
@@ -3315,16 +3313,42 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                 </option>
               ))}
             </select>
-            <span style={{ color: 'var(--border-strong)' }}>|</span>
+            {/* On phones one list holds every view, which leaves the space to the map */}
+            <select
+              className="select hud-select show-mobile-inline"
+              aria-label="Map view"
+              value={mapMode}
+              onChange={(e) => onSelectMapMode(e.target.value as MapMode)}
+            >
+              {mapMode === 'custom' && <option value="custom">Custom layers</option>}
+              <optgroup label="Map">
+                {VIEWS.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Color by">
+                {LENSES.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            {(regionMap || lensMap) && (
+              <button
+                className={`btn btn-sm mobile-inline-only ${showKey ? 'btn-active' : ''}`}
+                aria-pressed={showKey}
+                onClick={() => setShowKey((v) => !v)}
+              >
+                Key
+              </button>
+            )}
+            <span className="hide-mobile" style={{ color: 'var(--border-strong)' }}>|</span>
             <button
               className={`btn btn-sm ${isFleetsPaused ? 'btn-active' : ''}`}
               style={{
-                height: 22,
-                padding: '0 8px',
-                fontSize: 10,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
                 borderColor: isFleetsPaused ? '#fbbf24' : undefined,
                 color: isFleetsPaused ? '#fde68a' : undefined,
               }}
@@ -3338,9 +3362,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               onClick={() => setIsFleetsPaused((v) => !v)}
             >
               {isFleetsPaused ? <Play size={11} /> : <Pause size={11} />}
-              <span>{isFleetsPaused ? 'Paused' : 'Pause Fleets'}</span>
+              <span className="hide-mobile">{isFleetsPaused ? 'Fleets paused' : 'Pause fleets'}</span>
             </button>
-            <span className="hide-mobile" style={{ color: 'var(--text-muted)', fontSize: 10 }}>
+            <span className="hide-mobile" style={{ color: 'var(--text-muted)' }}>
               {zoomPercent}%
             </span>
           </div>
@@ -3495,7 +3519,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         )}
 
         {lens && lensMap && formationFrameIndex === null && (
-          <div className="lens-legend">
+          <div className={`lens-legend ${showKey ? '' : 'hide-mobile'}`}>
             <strong>{LENSES.find((l) => l.id === lens)!.describes}</strong>
             {lensMap.legend.length === 0 && <span className="life-dim">Nothing to show in this galaxy yet.</span>}
             <ul>
@@ -3525,11 +3549,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             <div style={{ fontWeight: 700, color: '#fff' }}>{hoverInfo.title}</div>
             <div style={{ color: '#98aecf', marginTop: 2 }}>{hoverInfo.subtitle}</div>
             {hoverInfo.extra && (
-              <div style={{ color: '#4cc9f0', marginTop: 2, fontSize: 10 }}>{hoverInfo.extra}</div>
+              <div style={{ color: 'var(--accent)', marginTop: 2, fontSize: 11 }}>{hoverInfo.extra}</div>
             )}
             {hoverInfo.detail && <div style={{ marginTop: 2, fontSize: 11 }}>{hoverInfo.detail}</div>}
             {hoverInfo.hint && (
-              <div style={{ color: '#62779b', marginTop: 3, fontSize: 10 }}>{hoverInfo.hint}</div>
+              <div style={{ color: 'var(--text-muted)', marginTop: 3, fontSize: 11 }}>{hoverInfo.hint}</div>
             )}
           </div>
         )}

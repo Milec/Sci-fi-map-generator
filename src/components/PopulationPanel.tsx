@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatPeople } from './format';
 import type { NationPopulation, Society, WorkSector } from '../types/galaxy';
 
 const AGES = [
@@ -17,8 +18,6 @@ const JOBS: { key: WorkSector; label: string; color: string }[] = [
 ];
 
 const percent = (n: number) => (n > 0 && n < 0.01 ? '<1%' : `${Math.round(n * 100)}%`);
-const people = (billions: number) =>
-  billions >= 1000 ? `${(billions / 1000).toFixed(2)}T` : billions >= 10 ? `${Math.round(billions)}B` : `${billions.toFixed(1)}B`;
 
 const Shares: React.FC<{ title: string; parts: { label: string; color: string; share: number }[] }> = ({ title, parts }) => (
   <div>
@@ -56,14 +55,14 @@ const PopulationHistory: React.FC<{ points: PopulationPoint[] }> = ({ points }) 
   return (
     <div>
       <div className="life-dim">
-        {shown ? `Year ${shown.year}: ${people(shown.total)}` : `Peak of ${people(peak.total)} in Year ${peak.year}`}
+        {shown ? `Year ${shown.year}: ${formatPeople(shown.total)}` : `Peak of ${formatPeople(peak.total)} in Year ${peak.year}`}
       </div>
       <svg
         className="pop-history"
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Population from Year ${first} to Year ${first + span}, peaking at ${people(peak.total)} in Year ${peak.year}`}
+        aria-label={`Population from Year ${first} to Year ${first + span}, peaking at ${formatPeople(peak.total)} in Year ${peak.year}`}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const year = first + ((e.clientX - box.left) / box.width) * span;
@@ -101,7 +100,7 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
     {
       label: 'Growth',
       value: Math.abs(growth) < 0.005 ? 'Steady' : `${growth > 0 ? '+' : ''}${growth.toFixed(2)}% a year`,
-      title: `Last 25 years: ${people(s.births)} born, ${people(s.deaths)} died, ${s.migration >= 0 ? '+' : '−'}${people(Math.abs(s.migration))} net migration`,
+      title: `Last 25 years: ${formatPeople(s.births)} born, ${formatPeople(s.deaths)} died, ${s.migration >= 0 ? '+' : '−'}${formatPeople(Math.abs(s.migration))} net migration`,
     },
     { label: 'Prosperity', value: percent(s.prosperity), title: 'Low prosperity causes unrest and drives people abroad' },
     { label: 'Education', value: percent(s.education), title: 'Raises output per worker, research, and crew quality' },
@@ -109,10 +108,10 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
   ];
   if (nation) {
     facts.push(
-      { label: 'In service', value: people(nation.inService), title: `${percent(nation.mobilization)} of adults are called up. Every one is missing from the workforce` },
+      { label: 'In service', value: formatPeople(nation.inService), title: `${percent(nation.mobilization)} of adults are called up. Every one is missing from the workforce` },
       { label: 'Reserves', value: percent(nation.reserves), title: 'Recruits not yet spent by war. Low reserves shrink the navy and weaken its crews' }
     );
-    if (!compact) facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : people(nation.warDead), title: 'Citizens killed in battle since the founding' });
+    if (!compact) facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : formatPeople(nation.warDead), title: 'Citizens killed in battle since the founding' });
   }
   return (
     <>

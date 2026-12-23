@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { formatPeople } from './format';
 import { Orbit, Sparkles, X } from 'lucide-react';
 import { GALACTIC_CORE_CLEARANCE } from '../sim/gravity';
 import type { GalacticCore, GalaxyData } from '../types/galaxy';
@@ -464,6 +465,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                   <span>{core.isPrimary ? 'Galaxy Name' : 'Progenitor Galaxy Name'}</span>
                 </label>
                 <input
+                  aria-label="Galaxy name"
                   className="input"
                   value={core.isPrimary ? galaxy.name : core.galaxyName}
                   onChange={(e) => {
@@ -480,6 +482,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                   <span>Black Hole Designation</span>
                 </label>
                 <input
+                  aria-label="Name"
                   className="input"
                   value={core.name}
                   onChange={(e) => onRenameCore(core.id, e.target.value)}
@@ -540,7 +543,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                 </div>
                 <div className="stat-box">
                   <div className="stat-label">Galactic Pop.</div>
-                  <div className="stat-value">{totalPop.toFixed(1)}B</div>
+                  <div className="stat-value">{formatPeople(totalPop)}</div>
                 </div>
               </div>
             </div>
@@ -550,6 +553,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                 <span>Galactic Core Chronicle & Lore</span>
               </div>
               <textarea
+                aria-label="Description"
                 className="textarea"
                 rows={4}
                 value={core.lore}

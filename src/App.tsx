@@ -48,6 +48,7 @@ import { editReducer, startHistory } from './state/editHistory';
 import { saveMap, switchWorkingCopy } from './state/mapStore';
 import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
+import { count } from './components/format';
 import { isLens } from './render/lenses';
 import { MARKER_ICONS } from './render/markers';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
@@ -150,8 +151,28 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
-  const handleGenerate = (nextConfig: GalaxyConfig) => 
-    openGalaxy('New galaxy', { ...generateGalaxy(nextConfig), style: full.style, travel: full.travel });
+  const [busy, setBusy] = useState<string | null>(null);
+  /** Shows a message before work that keeps the page from responding for a few seconds. */
+  const whileBusy = (message: string, work: () => void) => {
+    setBusy(message);
+    // One frame to draw the message, and a timer so that the drawing is finished before the work begins
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        try {
+          work();
+        } catch (err) {
+          setNotice((err as Error).message);
+        } finally {
+          setBusy(null);
+        }
+      })
+    );
+  };
+
+  const handleGenerate = (nextConfig: GalaxyConfig) =>
+    whileBusy('Charting a new galaxy…', () =>
+      openGalaxy('New galaxy', { ...generateGalaxy(nextConfig), style: full.style, travel: full.travel })
+    );
 
   const timeTravel = (type: 'undo' | 'redo') => {
     const target = type === 'undo' ? history.past[history.past.length - 1]?.galaxy : history.future[0]?.galaxy;
@@ -167,7 +188,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) setTool('select');
+      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) {
+        setTool('select');
+        setShowNations(false);
+        setShowChronicle(false);
+        setMobileSheet('map');
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       // Text fields keep their own undo
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
@@ -200,7 +226,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     setReplayYear(null);
-    edit(`Simulate ${years} years`, (prev) => advanceHistory(prev, years));
+    whileBusy(`Simulating ${years} years…`, () => edit(`Simulate ${years} years`, (prev) => advanceHistory(prev, years)));
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
@@ -419,16 +445,13 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setSelection({ type: 'marker', id });
   };
 
-  const handleRegenerate = (what: Remake) => {
-    try {
+  const handleRegenerate = (what: Remake) =>
+    whileBusy(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', () => {
       const next = regenerateHistory(galaxy, generateRandomSeed(), what === 'worlds');
       setReplayYear(null);
       setIsLiveSimulating(false);
       edit(what === 'worlds' ? 'Regenerate worlds' : 'Regenerate history', () => next);
-    } catch (err) {
-      setNotice((err as Error).message);
-    }
-  };
+    });
 
   const handleMeasure = (id: string) =>
     setTrip((t) => (!t.from || t.to ? { from: id, to: null } : t.from === id ? t : { from: t.from, to: id }));
@@ -841,6 +864,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           </button>
           <button
             className="btn btn-primary"
+            aria-label="New galaxy"
+            title="Generate a new galaxy with a random seed"
             onClick={() => {
               const next = { ...config, seed: generateRandomSeed() };
               setConfig(next);
@@ -882,7 +907,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           <button
             className="btn"
             onClick={() => canvasRef.current?.resetView()}
-            title="Fit Galaxy to View"
+            aria-label="Fit galaxy to view"
+            title="Fit galaxy to view"
           >
             <Maximize2 size={13} /> <span className="hide-xs">Fit</span>
           </button>
@@ -947,7 +973,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           }`}
         >
           <div className="mobile-sheet-bar">
-            <strong>Controls & Atlas</strong>
+            <strong>Controls</strong>
             <button
               className="btn btn-sm btn-icon"
               onClick={() => setMobileSheet('map')}
@@ -1115,7 +1141,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <div className="timeline-bar">
               <button
                 className="btn btn-sm btn-icon"
-                title={isPlayingHistory ? 'Pause History Replay' : 'Replay History'}
+                aria-label={isPlayingHistory ? 'Pause history' : 'Play history'}
+                title={isPlayingHistory ? 'Pause history' : 'Play history'}
                 onClick={() => {
                   setIsLiveSimulating(false);
                   if (displayYear >= galaxy.currentYear) {
@@ -1129,7 +1156,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
               <button
                 className="btn btn-sm btn-icon"
-                title="Jump to Year 0 (First Starflight)"
+                aria-label="Go to Year 0"
+                title="Go to Year 0, the first starflight"
                 onClick={() => {
                   setIsPlayingHistory(false);
                   setIsLiveSimulating(false);
@@ -1147,6 +1175,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 min={0}
                 max={galaxy.currentYear}
                 step={25}
+                aria-label="Year"
                 value={displayYear}
                 onChange={(e) => {
                   setIsPlayingHistory(false);
@@ -1156,28 +1185,29 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               />
 
               <div className="timeline-stats">
-                {activeSnapshot?.activeEmpiresCount ?? 0} Emp ·{' '}
-                {activeSnapshot?.colonizedSystemsCount ?? 0}/{galaxy.systems.length}
+                {count(activeSnapshot?.activeEmpiresCount ?? 0, 'nation')} · {activeSnapshot?.colonizedSystemsCount ?? 0} of{' '}
+                {galaxy.systems.length} systems
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <button
                   className="btn btn-sm"
-                  title="Continue simulation +100 years"
+                  title="Simulate 100 more years"
                   onClick={() => handleContinueSimulation(100)}
                 >
                   +100y
                 </button>
                 <button
                   className="btn btn-sm hide-mobile"
-                  title="Continue simulation +500 years"
+                  title="Simulate 500 more years"
                   onClick={() => handleContinueSimulation(500)}
                 >
                   +500y
                 </button>
                 <button
                   className={`btn btn-sm ${isLiveSimulating ? 'btn-active' : 'btn-primary'}`}
-                  title={isLiveSimulating ? 'Pause Live Simulation' : 'Continuously simulate forward in real time'}
+                  aria-label={isLiveSimulating ? 'Stop the simulation' : 'Keep simulating'}
+                  title={isLiveSimulating ? 'Stop the simulation' : 'Keep simulating until stopped'}
                   onClick={() => {
                     setIsPlayingHistory(false);
                     setFormationFrameIndex(null);
@@ -1185,7 +1215,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                   }}
                 >
                   {isLiveSimulating ? <Pause size={12} /> : <FastForward size={12} />}
-                  <span className="hide-xs">{isLiveSimulating ? 'Stop' : 'Sim'}</span>
+                  <span className="hide-xs">{isLiveSimulating ? 'Stop' : 'Run'}</span>
                 </button>
               </div>
             </div>
@@ -1313,6 +1343,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           <span>Maps</span>
         </button>
       </nav>
+
+      {busy && (
+        <div className="busy-veil" role="status">
+          <span>{busy}</span>
+        </div>
+      )}
 
       {notice && (
         <div className="app-notice" role="status">
