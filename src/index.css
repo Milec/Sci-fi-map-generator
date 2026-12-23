@@ -1775,3 +1775,218 @@ button.chip.is-on {
     max-height: 42%;
   }
 }
+
+/* Player view hides the controls that belong to the map's owner */
+.is-player-view .gm-only {
+  display: none;
+}
+
+.mobile-only {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mobile-only {
+    display: grid;
+  }
+}
+
+/* Tables */
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.table-tools .input {
+  width: 220px;
+}
+
+.tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.table-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-panel-solid);
+  text-align: left;
+}
+
+.data-table th button,
+.link-button {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.data-table th button {
+  width: 100%;
+  padding: 8px 10px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-table td {
+  max-width: 260px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table td.is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(125, 175, 255, 0.07);
+}
+
+.link-button {
+  color: var(--accent);
+}
+
+.table-empty {
+  margin: 14px;
+}
+
+/* System sheet */
+.dialog-sheet {
+  width: min(860px, 95vw);
+}
+
+.print-sheet {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 34px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.print-sheet header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.print-sheet header svg {
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.print-sheet h1 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.print-sheet h2 {
+  margin: 16px 0 5px;
+  font-size: 14px;
+  border-bottom: 1px solid #94a3b8;
+}
+
+.print-sheet ul {
+  padding-left: 17px;
+}
+
+.print-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.print-sheet th,
+.print-sheet td {
+  padding: 3px 7px 3px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.print-sheet tbody tr:not(.sheet-note) td {
+  border-top: 1px solid #e2e8f0;
+}
+
+.sheet-note td {
+  color: #475569;
+}
+
+.sheet-lore {
+  white-space: pre-wrap;
+}
+
+@media screen and (max-width: 700px) {
+  .print-sheet {
+    padding: 16px;
+    overflow-x: auto;
+  }
+
+  .print-sheet header {
+    flex-direction: column;
+  }
+}
+
+@media print {
+  html:has(.print-sheet),
+  body:has(.print-sheet),
+  body:has(.print-sheet) #root,
+  .app-shell:has(.print-sheet) {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  .app-shell:has(.print-sheet) > :not(.modal-backdrop:has(.print-sheet)),
+  .modal-window:has(.print-sheet) > .modal-header {
+    display: none !important;
+  }
+
+  .modal-backdrop:has(.print-sheet),
+  .modal-window:has(.print-sheet),
+  .print-sheet {
+    position: static;
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: none;
+    background: #fff;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .print-sheet tr,
+  .print-sheet li {
+    break-inside: avoid;
+  }
+
+  .print-sheet h2 {
+    break-after: avoid;
+  }
+}

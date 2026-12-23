@@ -28,6 +28,8 @@ export type EditAction =
       /** Edits with the same key in quick succession become one undo step */
       key?: string;
       at: number;
+      /** Changes how the map looks but not what is on it, so the seed still recreates it */
+      cosmetic?: boolean;
     }
   /** Swaps in a whole galaxy (generated or opened). Undoable, and not counted as a hand edit */
   | { type: 'replace'; label: string; galaxy: GalaxyData }
@@ -52,7 +54,7 @@ export function editReducer(h: EditHistory, a: EditAction): EditHistory {
     case 'edit': {
       const next = a.update(h.present);
       if (next === h.present) return h;
-      const present = next.edited ? next : { ...next, edited: true };
+      const present = next.edited || a.cosmetic ? next : { ...next, edited: true };
       if (a.key && a.key === h.lastKey && a.at - h.lastAt < MERGE_MS && h.past.length > 0) {
         return { ...h, present, future: [], lastAt: a.at };
       }

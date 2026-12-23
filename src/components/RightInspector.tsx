@@ -134,6 +134,7 @@ interface RightInspectorProps {
   onDeleteItem: (item: MapItem) => void;
   onDeleteNation: (empireId: string) => void;
   onPaintFor: (empireId: string) => void;
+  onPrint: (systemId: string) => void;
   galaxy: GalaxyData;
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
@@ -154,6 +155,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onDeleteItem,
   onDeleteNation,
   onPaintFor,
+  onPrint,
   galaxy,
   selection,
   onSelect,
@@ -589,6 +591,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <Orbit size={14} /> Open System Orbital View
               <ExternalLink size={12} />
             </button>
+            <button className="btn btn-sm" onClick={() => onPrint(sys.id)}>
+              Printable sheet
+            </button>
 
             <div className="field-row" style={{ marginTop: 4 }}>
               <span className="field-label">
@@ -758,7 +763,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             })}
           </div>
 
-          <div className="section-card">
+          <div className="section-card gm-only">
             <div className="section-title">System Notes & Lore</div>
             <textarea
               className="textarea"

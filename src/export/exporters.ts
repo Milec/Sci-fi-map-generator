@@ -2,7 +2,7 @@ import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { buildLens, isLens } from '../render/lenses';
-import { markerSVG } from '../render/markers';
+import { MARKER_ICONS, markerSVG } from '../render/markers';
 import { isLight, resolveStyle } from '../render/mapStyle';
 import { getSnapshotForYear } from '../sim/generator';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
@@ -18,6 +18,11 @@ function triggerDownload(blob: Blob, filename: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadText(text: string, filename: string, type: string) {
+  // The mark at the front makes spreadsheets read accented names correctly
+  triggerDownload(new Blob(['\uFEFF', text], { type }), filename);
 }
 
 export function downloadDataUrl(dataUrl: string, filename: string) {
@@ -58,6 +63,9 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       ...DEFAULT_GALAXY_CONFIG,
       ...parsed.config,
     },
+    markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(
+      (m) => m?.id && m.icon in MARKER_ICONS && Number.isFinite(m.x) && Number.isFinite(m.y) && /^#[0-9a-f]{6}$/i.test(m.color)
+    ),
     federations: Array.isArray(parsed.federations) ? parsed.federations : [],
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],

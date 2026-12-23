@@ -37,6 +37,7 @@ import type {
 interface LeftSidebarProps {
   galaxy: GalaxyData;
   config: GalaxyConfig;
+  isPlayerView: boolean;
   layers: LayerVisibility;
   tool: EditorTool;
   paintEmpireId: string | null;
@@ -100,6 +101,7 @@ const CONTROL_HELP: Record<string, string> = {
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   galaxy,
   config,
+  isPlayerView,
   layers,
   tool,
   paintEmpireId,
@@ -118,7 +120,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onSelectAndFocus,
 }) => {
   const { living, fallen } = useMemo(() => partitionEmpires(galaxy), [galaxy]);
-  const [tab, setTab] = useState<Tab>('generate');
+  const [chosenTab, setTab] = useState<Tab>('generate');
+  // Players look at the map; they do not generate or edit it
+  const tab: Tab = isPlayerView && (chosenTab === 'generate' || chosenTab === 'editor') ? 'layers' : chosenTab;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'quad-0': true });
   const [openInfoKey, setOpenInfoKey] = useState<string | null>(null);
 
@@ -172,7 +176,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <aside className="sidebar-left">
       <div className="sidebar-tabs">
         <button
-          className={`sidebar-tab ${tab === 'generate' ? 'active' : ''}`}
+          className={`sidebar-tab gm-only ${tab === 'generate' ? 'active' : ''}`}
           onClick={() => setTab('generate')}
         >
           <Sliders size={13} /> Gen
@@ -184,7 +188,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <Layers size={13} /> Layers
         </button>
         <button
-          className={`sidebar-tab ${tab === 'editor' ? 'active' : ''}`}
+          className={`sidebar-tab gm-only ${tab === 'editor' ? 'active' : ''}`}
           onClick={() => setTab('editor')}
         >
           <Paintbrush size={13} /> Edit

@@ -145,7 +145,11 @@ export const MAP_STYLES: Record<MapStyleId, { label: string; style: MapStyle }> 
 
 export function resolveStyle(settings?: MapStyleSettings): MapStyle {
   const base = MAP_STYLES[settings?.preset ?? 'deep-space']?.style ?? DEEP_SPACE;
-  return { ...base, ...settings?.custom };
+  // Settings can come from a file made elsewhere, so anything that is not a plain color is ignored
+  const custom = Object.entries(settings?.custom ?? {}).filter(([key, value]) =>
+    ['background', 'backgroundEdge', 'ink', 'labelColor', 'labelHalo'].includes(key) ? /^#[0-9a-f]{6}$/i.test(String(value)) : true
+  );
+  return { ...base, ...Object.fromEntries(custom) };
 }
 
 export function isLight(style: MapStyle): boolean {

@@ -1,0 +1,53 @@
+import type { GalaxyData } from '../types/galaxy';
+
+/**
+ * A copy of the map that is safe to hand to players. Secrets are taken out of the data, not just
+ * hidden on screen, because a downloaded file can be read with any text editor.
+ */
+export function playerView(g: GalaxyData): GalaxyData {
+  const hidden = g.systems.filter((s) => s.secret);
+  const open: GalaxyData = {
+    ...g,
+    playerCopy: true,
+    // The seed would let anyone generate the original, secrets included
+    config: { ...g.config, seed: 'player-copy' },
+    formationFrames: [],
+    markers: g.markers?.filter((m) => !m.secret && !hidden.some((s) => s.id === m.systemId)),
+    systems: g.systems
+      .filter((s) => !s.secret)
+      .map((s) => ({ ...s, lore: '', locked: undefined, planets: s.planets.map((p) => (p.notes ? { ...p, notes: '' } : p)) })),
+    empires: g.empires.map((e) => (e.locked ? { ...e, locked: undefined } : e)),
+  };
+  if (!hidden.length) return open;
+
+  const ids = new Set(hidden.flatMap((s) => [s.id, ...s.planets.map((p) => p.id), ...s.stations.map((st) => st.id)]));
+  const names = hidden
+    .flatMap((s) => [s.name, ...s.planets.map((p) => p.name), ...s.stations.map((st) => st.name)])
+    .filter((n) => n.trim())
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const named = new RegExp(`(?<![\\p{L}\\d])(?:${names.join('|')})(?![\\p{L}\\d])`, 'u');
+  const everyName = new RegExp(named.source, 'gu');
+
+  const PLACE_KEYS = ['systemId', 'targetSystemId', 'fromSystemId', 'toSystemId', 'from', 'to'];
+  /** A lane, fleet, route, or event that is at or passes through a hidden star. */
+  const givesAway = (item: object) => {
+    const x = item as Record<string, unknown>;
+    if (PLACE_KEYS.some((k) => ids.has(x[k] as string))) return true;
+    if ([x.path, x.route].some((way) => Array.isArray(way) && way.some((id) => ids.has(id)))) return true;
+    return typeof x.description === 'string' && (named.test(x.description) || named.test(String(x.title)));
+  };
+  const clean = <T,>(value: T): T => {
+    if (typeof value === 'string') return (ids.has(value) ? '' : value.replace(everyName, 'an uncharted place')) as T;
+    if (Array.isArray(value)) {
+      return value
+        .filter((v) => (typeof v === 'string' ? !ids.has(v) : !(v && typeof v === 'object' && givesAway(v))))
+        .map(clean) as T;
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).filter(([k]) => !ids.has(k)).map(([k, v]) => [k, clean(v)])) as T;
+    }
+    return value;
+  };
+  return clean(open);
+}

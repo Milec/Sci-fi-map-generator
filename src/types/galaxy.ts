@@ -1000,6 +1000,8 @@ export interface GalaxyData {
   crises?: GalacticCrisis[];
   /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
   edited?: boolean;
+  /** Set on copies made for players, with every secret taken out */
+  playerCopy?: boolean;
   style?: MapStyleSettings;
   markers?: MapMarker[];
   travel?: TravelSettings;

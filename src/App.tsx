@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } 
 import {
   BookOpen,
   Compass,
+  Eye,
   FastForward,
   Flag,
   FolderOpen,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Sliders,
   Sparkles,
+  Table2,
   Undo2,
   X,
 } from 'lucide-react';
@@ -23,10 +25,14 @@ import { rerollNames } from './edit/names';
 import {
   addMarker, addSystem, createNation, deleteMarker, deleteNation, deleteSystem, isProtected, moveSystem, newId, paintSystems, patchMarker,
 } from './edit/operations';
+import { playerView } from './edit/playerView';
+import { openShared, readShareHash } from './export/share';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import type { Remake } from './components/EditorPanels';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
+import { SystemSheet } from './components/SystemSheet';
+import { TablesDialog } from './components/TablesDialog';
 import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
 import { RoutePanel } from './components/RoutePanel';
@@ -74,17 +80,24 @@ interface AppProps {
 export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
   const [config, setConfig] = useState<GalaxyConfig>(initialGalaxy.config);
   const [history, dispatch] = useReducer(editReducer, initialGalaxy, startHistory);
-  const galaxy = history.present;
+  const [isPlayerView, setIsPlayerView] = useState(false);
+  const full = history.present;
+  /** What is on screen: the whole map, or the version without secrets */
+  const galaxy = useMemo(() => (isPlayerView ? playerView(full) : full), [full, isPlayerView]);
   const [workingId, setWorkingId] = useState(initialWorkingId);
-  const saveStatus = useAutosave(galaxy, workingId);
+  const saveStatus = useAutosave(full, workingId);
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
   const [showMaps, setShowMaps] = useState(false);
+  const [showTables, setShowTables] = useState(false);
+  const [sheetId, setSheetId] = useState<string | null>(null);
 
   /** Applies a change as one undo step; repeated edits with the same key merge into it */
   const edit = useCallback(
-    (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) =>
-      dispatch({ type: 'edit', label, update, key, at: Date.now() }),
-    []
+    (label: string, update: (g: GalaxyData) => GalaxyData, key?: string, cosmetic?: boolean) => {
+      if (isPlayerView) setNotice('This is the player view. Leave it to make changes.');
+      else dispatch({ type: 'edit', label, update, key, cosmetic, at: Date.now() });
+    },
+    [isPlayerView]
   );
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
   const [mapMode, setMapMode] = useState<MapMode | 'custom'>('political');
@@ -118,12 +131,13 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
   /** Puts another galaxy on the map. Hand-edited work is kept as a separate working copy first */
   const openGalaxy = (label: string, nextGalaxy: GalaxyData) => {
-    if (galaxy.edited) {
-      saveMap(workingId, 'auto', galaxy.name, galaxy).catch(() =>
+    if (full.edited) {
+      saveMap(workingId, 'auto', full.name, full).catch(() =>
         setNotice('Your previous map could not be stored in this browser. Undo brings it back until you close this tab.')
       );
       setWorkingId(switchWorkingCopy());
     }
+    setIsPlayerView(false);
     dispatch({ type: 'replace', label, galaxy: nextGalaxy });
     setConfig(nextGalaxy.config);
     setReplayYear(null);
@@ -136,16 +150,17 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
-  const handleGenerate = (nextConfig: GalaxyConfig) => openGalaxy('New galaxy', generateGalaxy(nextConfig));
+  const handleGenerate = (nextConfig: GalaxyConfig) => 
+    openGalaxy('New galaxy', { ...generateGalaxy(nextConfig), style: full.style, travel: full.travel });
 
   const timeTravel = (type: 'undo' | 'redo') => {
     const target = type === 'undo' ? history.past[history.past.length - 1]?.galaxy : history.future[0]?.galaxy;
-    if (!target) return;
+    if (!target || isPlayerView) return;
     setIsLiveSimulating(false);
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     dispatch({ type });
-    if (target.config !== galaxy.config) setConfig(target.config);
+    if (target.config !== full.config) setConfig(target.config);
   };
   const timeTravelRef = useRef(timeTravel);
   timeTravelRef.current = timeTravel;
@@ -163,6 +178,22 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const openGalaxyRef = useRef(openGalaxy);
+  openGalaxyRef.current = openGalaxy;
+  // A share link pasted into a tab that already has Aether open only changes the part after the #
+  useEffect(() => {
+    const onHash = () => {
+      const shared = readShareHash(window.location.hash);
+      if (!shared) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      const opened = openShared(shared);
+      openGalaxyRef.current('Open shared map', opened.galaxy);
+      setNotice(opened.notice ?? null);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   const handleContinueSimulation = (years: number) => {
@@ -755,6 +786,13 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     }
   };
 
+  const togglePlayerView = () => {
+    setIsPlayerView((v) => !v);
+    setTool('select');
+    setIsLiveSimulating(false);
+    setFormationFrameIndex(null);
+  };
+
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -773,7 +811,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isPlayerView ? 'is-player-view' : ''}`}>
       {/* Top Navigation & Export Bar */}
       <header className="top-bar">
         <div className="brand">
@@ -785,7 +823,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         <div className="top-group">
           <button
             className="btn btn-icon"
-            disabled={history.past.length === 0}
+            disabled={isPlayerView || history.past.length === 0}
             aria-label="Undo"
             title={history.past.length ? `Undo: ${history.past[history.past.length - 1].label} (Ctrl+Z)` : 'Nothing to undo'}
             onClick={() => timeTravel('undo')}
@@ -794,7 +832,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           </button>
           <button
             className="btn btn-icon"
-            disabled={history.future.length === 0}
+            disabled={isPlayerView || history.future.length === 0}
             aria-label="Redo"
             title={history.future.length ? `Redo: ${history.future[0].label} (Ctrl+Shift+Z)` : 'Nothing to redo'}
             onClick={() => timeTravel('redo')}
@@ -814,6 +852,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button
             className={`btn ${formationFrameIndex !== null ? 'btn-active' : ''}`}
+            disabled={!!galaxy.playerCopy}
             title="Watch the gravity vector simulation coalesce the galaxy"
             onClick={() => {
               if (formationFrameIndex !== null) {
@@ -870,6 +909,19 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <BookOpen size={13} /> Chronicle ({galaxy.events.length})
           </button>
 
+          <button className="btn" onClick={() => setShowTables(true)}>
+            <Table2 size={13} /> Tables
+          </button>
+
+          <button
+            className={`btn ${isPlayerView ? 'btn-active' : ''}`}
+            aria-pressed={isPlayerView}
+            title="Show the map without your notes and secrets"
+            onClick={togglePlayerView}
+          >
+            <Eye size={13} /> Player view
+          </button>
+
           <button
             className={`btn ${showMaps ? 'btn-active' : ''}`}
             title="Save, open, share, and export maps"
@@ -907,6 +959,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           <LeftSidebar
             galaxy={galaxy}
             config={config}
+            isPlayerView={isPlayerView}
             layers={layers}
             tool={tool}
             paintEmpireId={paintEmpireId}
@@ -921,7 +974,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setTool(nextTool);
               if (nextTool !== 'select') setMobileSheet('map');
             }}
-            onStyleChange={(style) => edit('Change map style', (g) => ({ ...g, style }), 'style')}
+            onStyleChange={(style) => edit('Change map style', (g) => ({ ...g, style }), 'style', true)}
             onSelectPaintEmpire={setPaintEmpireId}
             brushSize={brushSize}
             onBrushSize={setBrushSize}
@@ -975,7 +1028,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               route={route}
               avoidDanger={avoidDanger}
               onAvoidDanger={setAvoidDanger}
-              onSettings={(travel) => edit('Change travel speed', (g) => ({ ...g, travel }), 'travel')}
+              onSettings={(travel) => edit('Change travel speed', (g) => ({ ...g, travel }), 'travel', true)}
               onClear={() => {
                 if (trip.from) setTrip({ from: null, to: null });
                 else setTool('select');
@@ -1172,6 +1225,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onUpdateLore={handleUpdateLore}
             onChangeSystemEmpire={(id, empireId) => handlePaintSystems([id], empireId)}
             edit={edit}
+            onPrint={setSheetId}
             onAddMarker={(s) => handleAddMarker({ x: s.x, y: s.y }, s.id)}
             onDeleteItem={handleDeleteItem}
             onDeleteNation={(id) => {
@@ -1271,7 +1325,17 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
       {showMaps && (
         <MapsDialog
-          galaxy={galaxy}
+          galaxy={full}
+          isPlayerView={isPlayerView}
+          onPlayerView={() => {
+            togglePlayerView();
+            setShowMaps(false);
+          }}
+          onTables={() => {
+            setShowMaps(false);
+            setShowTables(true);
+          }}
+          onExportPlayerCopy={() => exportGalaxyJSON(playerView(full))}
           saveStatus={saveStatus}
           workingId={workingId}
           onOpen={(g, label) => {
@@ -1285,10 +1349,23 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             if (url) downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
           }}
           onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear, mapMode)}
-          onExportJSON={() => exportGalaxyJSON(galaxy)}
+          onExportJSON={() => exportGalaxyJSON(full)}
           onClose={() => setShowMaps(false)}
         />
       )}
+
+      {showTables && (
+        <TablesDialog
+          galaxy={galaxy}
+          onSelect={(target) => {
+            setShowTables(false);
+            handleSelectAndFocus(target);
+          }}
+          onClose={() => setShowTables(false)}
+        />
+      )}
+
+      {sheetId && <SystemSheet galaxy={galaxy} systemId={sheetId} onClose={() => setSheetId(null)} />}
 
       {/* System Orbital Drill-Down Modal */}
       {openSystemId && (
@@ -1298,6 +1375,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           showNationHalos={layers.starNationHalos}
           onClose={() => setOpenSystemId(null)}
           edit={edit}
+          onPrint={() => {
+            setSheetId(openSystemId);
+            setOpenSystemId(null);
+          }}
           onRenamePlanet={handleRenamePlanet}
           onUpdatePlanetNotes={handleUpdatePlanetNotes}
           onChangePlanetEmpire={handleChangePlanetEmpire}

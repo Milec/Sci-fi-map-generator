@@ -41,7 +41,7 @@ export const SystemEditCard: React.FC<{
   const owner = galaxy.empires.find((e) => e.id === system.empireId);
   const guarded = isProtected(galaxy, system);
   return (
-    <div className="section-card">
+    <div className="section-card gm-only">
       <div className="section-title">Edit star</div>
       <label className="style-row">
         <span>Star type</span>
@@ -109,7 +109,7 @@ export const NationEditCard: React.FC<{
   onPaint: (id: string) => void;
   onDelete: (empire: Empire) => void;
 }> = ({ galaxy, empire, edit, onPaint, onDelete }) => (
-  <div className="section-card">
+  <div className="section-card gm-only">
     <div className="section-title">Edit nation</div>
     <label className="style-row">
       <span>Government</span>
@@ -195,7 +195,7 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
   const change = (patch: Parameters<typeof updatePlanet>[3], key?: string) =>
     planet && edit('Edit world', (g) => updatePlanet(g, system.id, planet.id, patch), key && `${key}-${planet.id}`);
   return (
-    <div className="section-card">
+    <div className="section-card gm-only">
       <div className="section-title">Edit worlds</div>
       {planet && (
         <>
@@ -281,7 +281,9 @@ export const MarkerInspector: React.FC<{
         <span>Color</span>
         <input type="color" value={marker.color} onChange={(e) => patch({ color: e.target.value }, 'color')} />
       </label>
-      <Toggle label="Secret (hidden from players)" checked={!!marker.secret} onChange={(secret) => patch({ secret })} />
+      <div className="gm-only">
+        <Toggle label="Secret (hidden from players)" checked={!!marker.secret} onChange={(secret) => patch({ secret })} />
+      </div>
       <textarea
         className="textarea"
         rows={6}

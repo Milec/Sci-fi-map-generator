@@ -1,0 +1,152 @@
+import { partitionEmpires } from '../sim/chronicle';
+import { biomeLabel } from '../sim/narrative';
+import { getSystemEmpires } from '../sim/ownership';
+import { SPECTRAL_META } from '../sim/systems';
+import { MARKER_ICONS } from '../render/markers';
+import type { GalaxyData, SelectionTarget } from '../types/galaxy';
+
+type Cell = string | number;
+
+export interface Row {
+  key: string;
+  cells: Cell[];
+  /** Where the map goes when the row is clicked */
+  target: SelectionTarget;
+}
+
+export interface Table {
+  id: string;
+  label: string;
+  columns: string[];
+  rows: Row[];
+}
+
+const round = (n: number, d = 1) => Number(n.toFixed(d));
+
+export function buildTable(g: GalaxyData, id: string): Table {
+  const nation = new Map(g.empires.map((e) => [e.id, e]));
+  const species = new Map(g.species.map((s) => [s.id, s]));
+  const faith = new Map((g.faiths ?? []).map((f) => [f.id, f.name]));
+  const region = new Map([...g.sectors, ...g.quadrants].map((r) => [r.id, r.name]));
+  const owner = (e: string | null) => (e ? nation.get(e)?.name ?? '' : '');
+  const people = (s: GalaxyData['systems'][number]) => s.planets.reduce((n, p) => n + p.populationBillions, 0);
+
+  switch (id) {
+    case 'nations': {
+      const fallen = new Set(partitionEmpires(g).fallen.map((e) => e.id));
+      const land = new Map<string, number>();
+      for (const s of g.systems) for (const e of getSystemEmpires(s)) land.set(e, (land.get(e) ?? 0) + 1);
+      const capital = new Map(g.systems.map((s) => [s.id, s.name]));
+      return {
+        id, label: 'Nations',
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
+        rows: g.empires.map((e) => ({
+          key: e.id,
+          target: { type: 'empire', id: e.id },
+          cells: [
+            e.name, fallen.has(e.id) ? 'Fallen' : e.crisisId ? 'Crisis' : e.overlordId ? 'Vassal' : 'Independent',
+            e.governmentSubType ?? e.government, species.get(e.speciesId)?.name ?? '',
+            e.rulers?.find((r) => r.endedYear === null)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
+            land.get(e.id) ?? 0, round(e.population?.total ?? 0), e.techLevel, Math.round(e.fleetPower),
+            fallen.has(e.id) ? 0 : Math.round(e.economy?.stability ?? 0), e.foundedYear,
+          ],
+        })),
+      };
+    }
+    case 'worlds':
+      return {
+        id, label: 'Worlds',
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'People (B)', 'Faith', 'Anomaly'],
+        rows: g.systems.flatMap((s) =>
+          s.planets.map((p) => ({
+            key: p.id,
+            target: { type: 'system' as const, id: s.id },
+            cells: [
+              p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, owner(p.colonyEmpireId),
+              round(p.populationBillions, 2), (p.faithId && faith.get(p.faithId)) || '', p.anomaly ?? '',
+            ],
+          }))
+        ),
+      };
+    case 'species': {
+      const total = new Map<string, number>();
+      const worlds = new Map<string, number>();
+      for (const p of g.systems.flatMap((s) => s.planets)) {
+        for (const [sp, share] of Object.entries(p.demographics ?? {})) {
+          total.set(sp, (total.get(sp) ?? 0) + share * p.populationBillions);
+          worlds.set(sp, (worlds.get(sp) ?? 0) + 1);
+        }
+      }
+      return {
+        id, label: 'Species',
+        columns: ['Name', 'Kind', 'Traits', 'People (B)', 'Worlds', 'Descended from'],
+        rows: g.species.map((s) => ({
+          key: s.id,
+          target: g.systems.some((x) => x.id === s.homeSystemId) ? { type: 'system', id: s.homeSystemId } : null,
+          cells: [
+            s.name, s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
+            (s.parentSpeciesId && species.get(s.parentSpeciesId)?.name) || '',
+          ],
+        })),
+      };
+    }
+    case 'markers': {
+      const star = new Map(g.systems.map((s) => [s.id, s.name]));
+      return {
+        id, label: 'Markers',
+        columns: ['Name', 'Kind', 'Star', 'Notes', 'Secret'],
+        rows: (g.markers ?? []).map((m) => ({
+          key: m.id,
+          target: { type: 'marker', id: m.id },
+          cells: [m.name, MARKER_ICONS[m.icon].label, (m.systemId && star.get(m.systemId)) || '', m.notes, m.secret ? 'Yes' : ''],
+        })),
+      };
+    }
+    default: {
+      const lanes = new Map<string, number>();
+      for (const l of g.hyperlanes) for (const end of [l.from, l.to]) lanes.set(end, (lanes.get(end) ?? 0) + 1);
+      return {
+        id: 'systems', label: 'Systems',
+        columns: ['Name', 'Star', 'Owner', 'Sector', 'Quadrant', 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Notes'],
+        rows: g.systems.map((s) => ({
+          key: s.id,
+          target: { type: 'system', id: s.id },
+          cells: [
+            s.name, SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
+            region.get(s.quadrantId) ?? '', s.planets.length, s.planets.filter((p) => p.habitability >= 50).length,
+            round(people(s)), s.stations.length, lanes.get(s.id) ?? 0, s.lore,
+          ],
+        })),
+      };
+    }
+  }
+}
+
+export const TABLE_TABS = [
+  ['systems', 'Systems'], ['nations', 'Nations'], ['worlds', 'Worlds'], ['species', 'Species'], ['markers', 'Markers'],
+] as const;
+
+export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = table.rows.filter((r) => {
+    const text = r.cells.join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const sign = descending ? -1 : 1;
+  return rows.sort((a, b) => {
+    const [x, y] = [a.cells[sortBy], b.cells[sortBy]];
+    // Blanks go last whichever way the column is sorted
+    if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1;
+    return sign * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }));
+  });
+}
+
+export function toCSV(table: Table, rows: Row[]): string {
+  const cell = (v: Cell) => {
+    if (typeof v === 'number') return String(v);
+    // Spreadsheets run cells that start like a formula, and names here can come from other people
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  return [table.columns, ...rows.map((r) => r.cells)].map((r) => r.map(cell).join(',')).join('\r\n');
+}
