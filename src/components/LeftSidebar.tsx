@@ -659,6 +659,22 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
+                <span>Military Fleets ({(galaxy.fleets ?? []).length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.militaryFleets}
+                  onChange={() => onToggleLayer('militaryFleets')}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Trade Convoys ({(galaxy.tradeFleets ?? []).length})</span>
+                <input
+                  type="checkbox"
+                  checked={layers.tradeFleets}
+                  onChange={() => onToggleLayer('tradeFleets')}
+                />
+              </label>
+              <label className="toggle-row">
                 <span>Star Systems ({galaxy.systems.length})</span>
                 <input
                   type="checkbox"

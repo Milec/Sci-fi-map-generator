@@ -532,9 +532,92 @@ export interface Empire {
     consumption: ResourceBundle;
     tradeNet: ResourceBundle;
     net: ResourceBundle;
-    stability: number; // 0..100 driven by food & consumer goods fulfillment
-    munitionsRatio: number; // 0..1.25 combat supply readiness
+    /** Itemized real state upkeep (fleets, trade convoys, stations, administration, vassal tribute) */
+    upkeep?: EmpireUpkeepBreakdown;
+    /** Fleet hull capacity supported by starports, population, and tech before upkeep surcharges apply */
+    navalCapacity?: number;
+    /** Naval hull capacity currently consumed by active military fleets */
+    navalUsed?: number;
+    /** 0..1.0 ratio of fleet alloy/energy/munitions upkeep met by national output */
+    fleetMaintenanceRatio?: number;
+    /** Overall fiscal balance classification */
+    fiscalHealth?: FiscalHealth;
+    /** Resources currently running a net deficit */
+    deficitResources?: ResourceType[];
+    stability: number; // 0..100 driven by food, consumer goods, energy & fiscal health
+    munitionsRatio: number; // 0.45..1.25 combat supply readiness
   };
+}
+
+export type FiscalHealth = 'Surplus' | 'Balanced' | 'Strained' | 'Deficit';
+
+export interface EmpireUpkeepBreakdown {
+  fleets: ResourceBundle;
+  trade: ResourceBundle;
+  stations: ResourceBundle;
+  administration: ResourceBundle;
+  tribute: ResourceBundle;
+  total: ResourceBundle;
+}
+
+export type FleetRole =
+  | 'CapitalGuard'
+  | 'FrontierPatrol'
+  | 'StrikeForce'
+  | 'TradeEscort'
+  | 'VassalAux';
+
+export type FleetStatus = 'Docked' | 'Patrolling' | 'Mobilizing' | 'Engaged' | 'Refitting';
+
+export interface FleetShipComposition {
+  corvettes: number;
+  destroyers: number;
+  cruisers: number;
+  battleships: number;
+}
+
+export interface MilitaryFleet {
+  id: string;
+  name: string;
+  empireId: string;
+  role: FleetRole;
+  status: FleetStatus;
+  /** Anchor / origin star system ID */
+  systemId: string;
+  /** Destination star system ID (equals systemId when docked) */
+  targetSystemId: string;
+  /** Ordered hyperlane path of star system IDs */
+  route: string[];
+  ships: FleetShipComposition;
+  shipCount: number;
+  /** Naval capacity weight consumed by this task force */
+  navalUsage: number;
+  /** Combat power derived from hull composition & tech level */
+  power: number;
+  /** Real per-epoch resource upkeep (Alloys, Energy, Munitions) */
+  upkeep: ResourceBundle;
+  /** Deterministic animation phase along route (0..1) */
+  phase: number;
+}
+
+export interface TradeFleet {
+  id: string;
+  name: string;
+  routeId: string;
+  ownerEmpireId: string;
+  fromEmpireId: string;
+  toEmpireId: string;
+  resource: ResourceType;
+  cargoAmount: number;
+  freighters: number;
+  /** Ordered hyperlane path of star system IDs */
+  path: string[];
+  hops: number;
+  isInterEmpire: boolean;
+  /** Real logistics upkeep (Energy fuel & Alloy hull maintenance) */
+  upkeep: ResourceBundle;
+  /** Deterministic animation phase along route (0..1) */
+  phase: number;
 }
 
 export type HistoryCategory =
@@ -589,6 +672,8 @@ export interface HistorySnapshot {
   battleSystemIds: string[];
   /** active trade corridors during this epoch */
   tradeRoutes?: TradeRoute[];
+  /** active physical military fleets during this epoch */
+  fleets?: MilitaryFleet[];
   activeEmpiresCount: number;
   colonizedSystemsCount: number;
 }
@@ -604,6 +689,8 @@ export interface GalaxyData {
   systems: StarSystem[];
   hyperlanes: Hyperlane[];
   tradeRoutes: TradeRoute[];
+  fleets: MilitaryFleet[];
+  tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];
   empires: Empire[];
@@ -626,6 +713,8 @@ export interface LayerVisibility {
   starNationHalos: boolean;
   hyperlanes: boolean;
   tradeRoutes: boolean;
+  militaryFleets: boolean;
+  tradeFleets: boolean;
   stars: boolean;
   regionLabels: boolean;
   starLabels: boolean;
@@ -646,6 +735,8 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     starNationHalos: false,
     hyperlanes: true,
     tradeRoutes: false,
+    militaryFleets: true,
+    tradeFleets: true,
     stars: true,
     regionLabels: true,
     starLabels: true,
@@ -662,6 +753,8 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     starNationHalos: false,
     hyperlanes: true,
     tradeRoutes: false,
+    militaryFleets: true,
+    tradeFleets: true,
     stars: true,
     regionLabels: true,
     starLabels: true,
@@ -678,6 +771,8 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     starNationHalos: false,
     hyperlanes: false,
     tradeRoutes: false,
+    militaryFleets: false,
+    tradeFleets: false,
     stars: true,
     regionLabels: true,
     starLabels: true,
@@ -694,6 +789,8 @@ export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
     starNationHalos: false,
     hyperlanes: true,
     tradeRoutes: false,
+    militaryFleets: false,
+    tradeFleets: false,
     stars: true,
     regionLabels: false,
     starLabels: false,
@@ -713,4 +810,6 @@ export type SelectionTarget =
   | { type: 'system'; id: string }
   | { type: 'empire'; id: string }
   | { type: 'federation'; id: string }
+  | { type: 'fleet'; id: string }
+  | { type: 'tradeFleet'; id: string }
   | null;

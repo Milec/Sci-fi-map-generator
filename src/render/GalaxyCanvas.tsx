@@ -1,5 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { RESOURCE_META } from '../sim/economy';
+import { buildTradeFleetsFromRoutes } from '../sim/fleets';
 import { getSnapshotForYear } from '../sim/generator';
 import { GALACTIC_CORE_CLEARANCE } from '../sim/gravity';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
@@ -11,8 +12,10 @@ import type {
   GalaxyData,
   LayerVisibility,
   MapMode,
+  MilitaryFleet,
   SelectionTarget,
   StarSystem,
+  TradeFleet,
   Vec2,
 } from '../types/galaxy';
 
@@ -572,6 +575,46 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [galaxy.config.seed, galaxy.radius]);
 
+    const activeFleets: MilitaryFleet[] = useMemo(() => {
+      const isLive = displayYear >= galaxy.currentYear;
+      if (isLive) return galaxy.fleets ?? [];
+      const snap = getSnapshotForYear(galaxy, displayYear);
+      return snap?.fleets ?? [];
+    }, [galaxy, displayYear]);
+
+    const activeTradeFleets: TradeFleet[] = useMemo(() => {
+      const isLive = displayYear >= galaxy.currentYear;
+      if (isLive) {
+        if (galaxy.tradeFleets && galaxy.tradeFleets.length > 0) return galaxy.tradeFleets;
+        return buildTradeFleetsFromRoutes(galaxy.tradeRoutes ?? [], galaxy.empires);
+      }
+      const snap = getSnapshotForYear(galaxy, displayYear);
+      return buildTradeFleetsFromRoutes(snap?.tradeRoutes ?? [], galaxy.empires);
+    }, [galaxy, displayYear]);
+
+    const fleetHitTargetsRef = useRef<
+      { type: 'fleet' | 'tradeFleet'; id: string; sx: number; sy: number; r: number }[]
+    >([]);
+
+    const findFleetAtScreen = (
+      sx: number,
+      sy: number,
+      isTouch = false
+    ): { type: 'fleet' | 'tradeFleet'; id: string } | null => {
+      const pad = isTouch ? 12 : 6;
+      let best: { type: 'fleet' | 'tradeFleet'; id: string; prio: number; d2: number } | null = null;
+      for (const item of fleetHitTargetsRef.current) {
+        const rr = item.r + pad;
+        const d2 = (item.sx - sx) ** 2 + (item.sy - sy) ** 2;
+        if (d2 > rr * rr) continue;
+        const prio = item.type === 'fleet' ? 2 : 1;
+        if (!best || prio > best.prio || (prio === best.prio && d2 < best.d2)) {
+          best = { type: item.type, id: item.id, prio, d2 };
+        }
+      }
+      return best ? { type: best.type, id: best.id } : null;
+    };
+
     const findSystemAtScreen = (sx: number, sy: number, isTouch = false): StarSystem | null => {
       const hitRadius = isTouch ? 26 : 15;
       const cam = cameraRef.current;
@@ -588,7 +631,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return best;
     };
 
-    // Main 3D Render Effect
+    // Main 3D Render Effect (animates live military fleets & trade convoys via rAF when visible)
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -598,7 +641,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.floor(size.width * dpr);
       canvas.height = Math.floor(size.height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const W = size.width;
       const H = size.height;
@@ -606,6 +648,17 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // Normalized zoom (~0.35 at full galaxy overview regardless of galaxy radius)
       const normZoom = camera.zoom * (galaxy.radius / 1000);
       const sky = skyboxRef.current!;
+
+      const renderScene = (nowMs: number) => {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const animTime = nowMs * 0.001;
+        const nextHitTargets: {
+          type: 'fleet' | 'tradeFleet';
+          id: string;
+          sx: number;
+          sy: number;
+          r: number;
+        }[] = [];
 
       // 1. Rich Multi-Layer Cosmic Skybox Backdrop
       const bgShiftX = Math.sin(camera.yaw) * W * 0.14;
@@ -1315,6 +1368,146 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.restore();
       }
 
+      // 7c. Physicalized Trade Convoys gliding smoothly along 3D hyperlane shipping lanes
+      if (layers.tradeFleets && activeTradeFleets.length > 0) {
+        const samplePath3D = (pathIds: string[], t01: number) => {
+          const pts: { sx: number; sy: number }[] = [];
+          for (const sid of pathIds) {
+            const node = projById.get(sid);
+            if (node) pts.push({ sx: node.p3.sx, sy: node.p3.sy });
+          }
+          if (pts.length === 0) return null;
+          if (pts.length === 1) return { sx: pts[0].sx, sy: pts[0].sy, angle: 0 };
+          let totalLen = 0;
+          const segLens: number[] = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const d = Math.hypot(pts[i + 1].sx - pts[i].sx, pts[i + 1].sy - pts[i].sy);
+            segLens.push(d);
+            totalLen += d;
+          }
+          if (totalLen < 1) return { sx: pts[0].sx, sy: pts[0].sy, angle: 0 };
+          let targetDist = Math.max(0, Math.min(1, t01)) * totalLen;
+          for (let i = 0; i < segLens.length; i++) {
+            if (targetDist <= segLens[i] || i === segLens.length - 1) {
+              const frac = segLens[i] > 0.001 ? targetDist / segLens[i] : 0;
+              const a = pts[i];
+              const b = pts[i + 1];
+              return {
+                sx: a.sx + (b.sx - a.sx) * frac,
+                sy: a.sy + (b.sy - a.sy) * frac,
+                angle: Math.atan2(b.sy - a.sy, b.sx - a.sx),
+              };
+            }
+            targetDist -= segLens[i];
+          }
+          const last = pts[pts.length - 1];
+          const prev = pts[pts.length - 2];
+          return { sx: last.sx, sy: last.sy, angle: Math.atan2(last.sy - prev.sy, last.sx - prev.sx) };
+        };
+
+        ctx.save();
+        for (const tf of activeTradeFleets) {
+          const isSelectedConvoy = selection?.type === 'tradeFleet' && selection.id === tf.id;
+          const isEmpSelected =
+            selection?.type === 'empire' &&
+            (tf.fromEmpireId === selection.id || tf.toEmpireId === selection.id);
+          const resColor = RESOURCE_META[tf.resource]?.color ?? '#fbbf24';
+
+          // Highlight full shipping lane when this convoy is selected
+          if (isSelectedConvoy && tf.path.length >= 2) {
+            ctx.save();
+            ctx.setLineDash([7, 4]);
+            ctx.lineDashOffset = -animTime * 22;
+            ctx.strokeStyle = resColor;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            let started = false;
+            for (const sid of tf.path) {
+              const node = projById.get(sid);
+              if (!node) continue;
+              if (!started) {
+                ctx.moveTo(node.p3.sx, node.p3.sy);
+                started = true;
+              } else {
+                ctx.lineTo(node.p3.sx, node.p3.sy);
+              }
+            }
+            if (started) ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          const speed = 0.038 + (1 / Math.max(1, tf.hops)) * 0.025;
+          const t = (tf.phase + animTime * speed) % 1;
+          const pos = samplePath3D(tf.path, t);
+          if (!pos) continue;
+
+          // Subtle cargo ion wake behind freighter
+          const trailT = Math.max(0, t - 0.055);
+          const trailPos = samplePath3D(tf.path, trailT);
+          if (trailPos && Math.hypot(pos.sx - trailPos.sx, pos.sy - trailPos.sy) < 60) {
+            const wake = ctx.createLinearGradient(trailPos.sx, trailPos.sy, pos.sx, pos.sy);
+            wake.addColorStop(0, `${resColor}00`);
+            wake.addColorStop(1, isSelectedConvoy ? `${resColor}dd` : `${resColor}78`);
+            ctx.strokeStyle = wake;
+            ctx.lineWidth = isSelectedConvoy ? 2.2 : 1.3;
+            ctx.beginPath();
+            ctx.moveTo(trailPos.sx, trailPos.sy);
+            ctx.lineTo(pos.sx, pos.sy);
+            ctx.stroke();
+          }
+
+          // Freighter convoy icon (sleek resource-tinted cargo diamond hull)
+          const hullSize = Math.max(
+            2.6,
+            Math.min(6.4, (2.6 + Math.sqrt(tf.freighters) * 0.55) * Math.sqrt(Math.max(0.45, normZoom * 1.4)))
+          );
+          ctx.save();
+          ctx.translate(pos.sx, pos.sy);
+          ctx.rotate(pos.angle);
+
+          ctx.fillStyle = isSelectedConvoy ? '#ffffff' : resColor;
+          ctx.strokeStyle = isSelectedConvoy || isEmpSelected ? '#ffffff' : 'rgba(4, 7, 17, 0.9)';
+          ctx.lineWidth = isSelectedConvoy ? 1.6 : 0.95;
+
+          ctx.beginPath();
+          ctx.moveTo(hullSize * 1.35, 0);
+          ctx.lineTo(0, hullSize * 0.68);
+          ctx.lineTo(-hullSize * 1.15, 0);
+          ctx.lineTo(0, -hullSize * 0.68);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Escort barge pip for large bulk convoys
+          if (tf.freighters >= 4) {
+            ctx.fillStyle = `${resColor}cc`;
+            ctx.beginPath();
+            ctx.arc(-hullSize * 1.65, 0, hullSize * 0.34, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+
+          if (isSelectedConvoy) {
+            ctx.strokeStyle = resColor;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(pos.sx, pos.sy, hullSize + 5.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          nextHitTargets.push({
+            type: 'tradeFleet',
+            id: tf.id,
+            sx: pos.sx,
+            sy: pos.sy,
+            r: Math.max(5.5, hullSize + 3),
+          });
+        }
+        ctx.restore();
+      }
+
       // 8. Depth-Sorted 3D Star Systems (back-to-front painter's order, subtle refined star colors!)
       if (layers.stars) {
         projectedStars.sort((a, b) => a.p3.depth - b.p3.depth);
@@ -1429,6 +1622,190 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // 8b. Central Luminous Galactic Nucleus (sits cleanly inside the star-free core clearance)
       drawGalacticNucleus();
+
+      // 8c. Physicalized Military Fleets patrolling, escorting, and engaging along 3D hyperlanes
+      if (layers.militaryFleets && activeFleets.length > 0) {
+        const sampleFleetPath = (routeIds: string[], t01: number) => {
+          const pts: { sx: number; sy: number }[] = [];
+          for (const sid of routeIds) {
+            const node = projById.get(sid);
+            if (node) pts.push({ sx: node.p3.sx, sy: node.p3.sy });
+          }
+          if (pts.length === 0) return null;
+          if (pts.length === 1) return { sx: pts[0].sx, sy: pts[0].sy, angle: 0, single: true };
+          let totalLen = 0;
+          const segLens: number[] = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const d = Math.hypot(pts[i + 1].sx - pts[i].sx, pts[i + 1].sy - pts[i].sy);
+            segLens.push(d);
+            totalLen += d;
+          }
+          if (totalLen < 1) return { sx: pts[0].sx, sy: pts[0].sy, angle: 0, single: true };
+          // Smooth ping-pong patrol between route endpoints
+          const cycle = ((t01 % 2) + 2) % 2;
+          const forward = cycle <= 1;
+          const u = forward ? cycle : 2 - cycle;
+          let targetDist = u * totalLen;
+          for (let i = 0; i < segLens.length; i++) {
+            if (targetDist <= segLens[i] || i === segLens.length - 1) {
+              const frac = segLens[i] > 0.001 ? targetDist / segLens[i] : 0;
+              const a = pts[i];
+              const b = pts[i + 1];
+              const rawAngle = Math.atan2(b.sy - a.sy, b.sx - a.sx);
+              return {
+                sx: a.sx + (b.sx - a.sx) * frac,
+                sy: a.sy + (b.sy - a.sy) * frac,
+                angle: forward ? rawAngle : rawAngle + Math.PI,
+                single: false,
+              };
+            }
+            targetDist -= segLens[i];
+          }
+          return { sx: pts[0].sx, sy: pts[0].sy, angle: 0, single: false };
+        };
+
+        ctx.save();
+        for (const fl of activeFleets) {
+          const emp = empireMap.get(fl.empireId);
+          if (!emp) continue;
+          const isSelectedFleet = selection?.type === 'fleet' && selection.id === fl.id;
+          const isEmpireSelected = selection?.type === 'empire' && selection.id === fl.empireId;
+          const routeIds = fl.route && fl.route.length > 0 ? fl.route : [fl.systemId];
+
+          // Draw tactical patrol/strike corridor when this fleet is selected
+          if (isSelectedFleet && routeIds.length >= 2) {
+            ctx.save();
+            ctx.setLineDash([6, 4]);
+            ctx.lineDashOffset = -animTime * 18;
+            ctx.strokeStyle = emp.color;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            let started = false;
+            for (const sid of routeIds) {
+              const node = projById.get(sid);
+              if (!node) continue;
+              if (!started) {
+                ctx.moveTo(node.p3.sx, node.p3.sy);
+                started = true;
+              } else {
+                ctx.lineTo(node.p3.sx, node.p3.sy);
+              }
+            }
+            if (started) ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          let sx = 0;
+          let sy = 0;
+          let angle = 0;
+
+          if (routeIds.length <= 1 || fl.status === 'Docked') {
+            const anchor = projById.get(fl.systemId);
+            if (!anchor) continue;
+            const orbitR = Math.max(8, 10.5 * Math.sqrt(Math.max(0.45, normZoom * 1.2)));
+            const orbAngle = fl.phase * Math.PI * 2 + animTime * 0.45;
+            sx = anchor.p3.sx + Math.cos(orbAngle) * orbitR;
+            sy = anchor.p3.sy + Math.sin(orbAngle) * orbitR * Math.max(0.35, tiltSquash);
+            angle = orbAngle + Math.PI / 2;
+          } else {
+            const speed =
+              fl.status === 'Engaged'
+                ? 0.08
+                : fl.status === 'Mobilizing'
+                ? 0.065
+                : 0.042;
+            const pos = sampleFleetPath(routeIds, fl.phase * 2 + animTime * speed);
+            if (!pos) continue;
+            sx = pos.sx;
+            sy = pos.sy;
+            angle = pos.angle;
+          }
+
+          const shipScale = Math.max(
+            4.2,
+            Math.min(9.5, (4.2 + Math.log1p(fl.navalUsage) * 0.85) * Math.sqrt(Math.max(0.45, normZoom * 1.25)))
+          );
+
+          // Pulsing tactical engagement ring for fleets actively fighting
+          if (fl.status === 'Engaged') {
+            const pulse = 0.55 + 0.45 * Math.sin(animTime * 5.2 + fl.phase * 6);
+            ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(sx, sy, shipScale + 4.5 + pulse * 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Selection / parent empire halo
+          if (isSelectedFleet || isEmpireSelected) {
+            ctx.strokeStyle = isSelectedFleet ? '#ffffff' : `${emp.color}cc`;
+            ctx.lineWidth = isSelectedFleet ? 2.0 : 1.2;
+            ctx.beginPath();
+            ctx.arc(sx, sy, shipScale + (isSelectedFleet ? 5.5 : 3.5), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Military warship delta chevron silhouette
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+
+          // Dark crisp contrast halo
+          ctx.fillStyle = 'rgba(4, 7, 17, 0.92)';
+          ctx.beginPath();
+          ctx.moveTo(shipScale * 1.45, 0);
+          ctx.lineTo(-shipScale * 1.05, shipScale * 0.96);
+          ctx.lineTo(-shipScale * 0.45, 0);
+          ctx.lineTo(-shipScale * 1.05, -shipScale * 0.96);
+          ctx.closePath();
+          ctx.fill();
+
+          // Empire-colored warship hull
+          ctx.fillStyle = fl.status === 'Refitting' ? '#94a3b8' : emp.color;
+          ctx.strokeStyle = isSelectedFleet ? '#ffffff' : '#f8fafc';
+          ctx.lineWidth = isSelectedFleet ? 1.45 : 0.9;
+          ctx.beginPath();
+          ctx.moveTo(shipScale * 1.25, 0);
+          ctx.lineTo(-shipScale * 0.88, shipScale * 0.78);
+          ctx.lineTo(-shipScale * 0.38, 0);
+          ctx.lineTo(-shipScale * 0.88, -shipScale * 0.78);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Engine thruster glow pip
+          ctx.fillStyle = fl.status === 'Engaged' ? '#fca5a5' : '#bae6fd';
+          ctx.beginPath();
+          ctx.arc(-shipScale * 0.52, 0, Math.max(1.1, shipScale * 0.22), 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+
+          // Compact tactical power label when selected or zoomed in
+          if (isSelectedFleet || normZoom >= 0.92) {
+            ctx.font = '600 9.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            const tag =
+              fl.power >= 1000 ? `${(fl.power / 1000).toFixed(1)}k` : `${fl.power}`;
+            ctx.strokeStyle = 'rgba(3, 6, 15, 0.92)';
+            ctx.lineWidth = 2.6;
+            ctx.strokeText(tag, sx, sy - shipScale - 3);
+            ctx.fillStyle = isSelectedFleet ? '#ffffff' : '#e2e8f0';
+            ctx.fillText(tag, sx, sy - shipScale - 3);
+          }
+
+          nextHitTargets.push({
+            type: 'fleet',
+            id: fl.id,
+            sx,
+            sy,
+            r: Math.max(7.5, shipScale + 3.5),
+          });
+        }
+        ctx.restore();
+      }
 
       // 9. Battle markers in the current epoch
       if (layers.battles && snapshot && snapshot.battleSystemIds.length > 0) {
@@ -1624,6 +2001,27 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
         }
       }
+
+        fleetHitTargetsRef.current = nextHitTargets;
+      };
+
+      const shouldAnimate =
+        formationFrameIndex === null &&
+        ((layers.militaryFleets && activeFleets.length > 0) ||
+          (layers.tradeFleets && activeTradeFleets.length > 0));
+
+      if (!shouldAnimate) {
+        renderScene(performance.now());
+        return;
+      }
+
+      let rafId = 0;
+      const tick = (now: number) => {
+        renderScene(now);
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+      return () => window.cancelAnimationFrame(rafId);
     }, [
       galaxy,
       displayYear,
@@ -1637,6 +2035,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       formationFrameIndex,
       empireBorders,
       unionData,
+      activeFleets,
+      activeTradeFleets,
     ]);
 
     // Mouse / Wheel Handlers
@@ -1727,6 +2127,44 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         return;
       }
 
+      // Check hovered physical Military Fleet or Trade Convoy first (when in select mode)
+      if (tool === 'select') {
+        const hitFleet = findFleetAtScreen(sx, sy, false);
+        if (hitFleet?.type === 'fleet') {
+          const fl = activeFleets.find((f) => f.id === hitFleet.id);
+          const emp = fl ? galaxy.empires.find((em) => em.id === fl.empireId) : null;
+          if (fl) {
+            setHoveredSystemId(null);
+            setHoverInfo({
+              screenX: sx + 14,
+              screenY: sy + 14,
+              title: fl.name,
+              subtitle: `${emp?.name ?? 'Unknown'} · ${fl.shipCount} warships · Power ${fl.power}`,
+              extra: `${fl.status} · Upkeep: -${fl.upkeep.alloys.toFixed(1)} Al, -${fl.upkeep.energy.toFixed(1)} En, -${fl.upkeep.munitions.toFixed(1)} Mun`,
+            });
+            return;
+          }
+        } else if (hitFleet?.type === 'tradeFleet') {
+          const tf = activeTradeFleets.find((f) => f.id === hitFleet.id);
+          const resMeta = tf ? RESOURCE_META[tf.resource] : null;
+          if (tf && resMeta) {
+            setHoveredSystemId(null);
+            const fromEmp = galaxy.empires.find((em) => em.id === tf.fromEmpireId)?.name ?? '';
+            const toEmp = galaxy.empires.find((em) => em.id === tf.toEmpireId)?.name ?? '';
+            setHoverInfo({
+              screenX: sx + 14,
+              screenY: sy + 14,
+              title: tf.name,
+              subtitle: `${tf.cargoAmount.toFixed(1)} ${resMeta.label} · ${tf.freighters} freighters (${tf.hops} hops)`,
+              extra: tf.isInterEmpire
+                ? `${fromEmp} → ${toEmp} · Fuel -${tf.upkeep.energy.toFixed(1)} En`
+                : `Domestic (${fromEmp}) · Fuel -${tf.upkeep.energy.toFixed(1)} En`,
+            });
+            return;
+          }
+        }
+      }
+
       const sys = findSystemAtScreen(sx, sy, false);
       if (sys) {
         setHoveredSystemId(sys.id);
@@ -1772,6 +2210,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       if (tool === 'paint-empire') {
         if (sys) onPaintSystem(sys.id, paintEmpireId);
+        return;
+      }
+
+      // Clicking a physical Military Fleet or Trade Convoy selects it (unless clicking directly on a star core)
+      const hitFleet = findFleetAtScreen(sx, sy, isTouch);
+      if (hitFleet && !sys) {
+        onSelect(hitFleet);
         return;
       }
 

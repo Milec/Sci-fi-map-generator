@@ -10,10 +10,12 @@ import type {
   HistoryEvent,
   HistorySnapshot,
   Hyperlane,
+  MilitaryFleet,
   Planet,
   Species,
   SpeciesTrait,
   StarSystem,
+  TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
 import { generateNationEmblem } from '../render/emblem';
@@ -23,6 +25,7 @@ import {
   isUninhabitablePlanet,
   simulateEconomyTick,
 } from './economy';
+import { reconcileGalaxyMilitaryFleets } from './fleets';
 import { getSystemEmpires, syncSystemPrimaryOwner } from './ownership';
 import {
   assignGovernmentFromEthics,
@@ -76,6 +79,8 @@ export interface HistorySimResult {
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
   tradeRoutes: TradeRoute[];
+  fleets: MilitaryFleet[];
+  tradeFleets: TradeFleet[];
   currentYear: number;
 }
 
@@ -101,6 +106,8 @@ interface HistoryContext {
   maxNativeEmpires: number;
   prevTradeVolume: Map<string, number>;
   latestTradeRoutes: TradeRoute[];
+  fleets: MilitaryFleet[];
+  latestTradeFleets: TradeFleet[];
   warGrievances: Map<string, number>;
   trustMap: Map<string, number>;
   recentConquests: Map<string, number>;
@@ -184,6 +191,12 @@ function snapshotState(
       leaderEmpireId: f.leaderEmpireId,
       memberEmpireIds: [...f.memberEmpireIds],
     }));
+  const fleetSnaps: MilitaryFleet[] = ctx.fleets.map((f) => ({
+    ...f,
+    route: [...f.route],
+    ships: { ...f.ships },
+    upkeep: { ...f.upkeep },
+  }));
   ctx.snapshots.push({
     year,
     systemOwners,
@@ -195,6 +208,7 @@ function snapshotState(
     federations: fedSnaps.length > 0 ? fedSnaps : undefined,
     battleSystemIds: [...battleSystemIds],
     tradeRoutes: epochTradeRoutes.slice(0, 45),
+    fleets: fleetSnaps.length > 0 ? fleetSnaps : undefined,
     activeEmpiresCount,
     colonizedSystemsCount,
   });
@@ -217,6 +231,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   } = ctx;
 
   const battleSystemIds: string[] = [];
+  const battleLossMult = new Map<string, number>();
+  const recordBattleLoss = (empId: string, retainMult: number) => {
+    const prev = battleLossMult.get(empId) ?? 1.0;
+    battleLossMult.set(empId, Math.max(0.35, prev * retainMult));
+  };
   const consolidation = Math.max(0, Math.min(1, config.consolidationFactor ?? 0.65));
   const imbalance = Math.max(0, Math.min(1, config.powerImbalance ?? 0.7));
 
@@ -570,8 +589,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const combatPowerOf = (e: Empire): number => {
     const amb = e.ambition ?? 1.0;
     const supply = e.economy?.munitionsRatio ?? 1.0;
-    const techMult = 1 + e.techLevel * 0.14;
-    return e.fleetPower * techMult * supply * (0.8 + amb * 0.2);
+    const maint = e.economy?.fleetMaintenanceRatio ?? 1.0;
+    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15);
   };
 
   // Defensive bloc deterrence: federation allies & overlord/vassals contribute mutual defense strength
@@ -621,7 +640,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const doctrine = emp.doctrine ?? 'Regional Power';
     const stability = emp.economy?.stability ?? 85;
 
-    // Asymmetric Tech & Fleet Snowballing scaled by `powerImbalance`
+    // Asymmetric Tech Progression scaled by `powerImbalance` & economic stability
     const rawTechRate =
       doctrine === 'Ascendant Power'
         ? 0.5
@@ -631,22 +650,14 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         ? 0.24
         : 0.1;
     const baseTechRate = 0.26 + (rawTechRate - 0.26) * (0.25 + imbalance * 0.95);
-    const techRate = Math.min(0.85, baseTechRate + (emp.ethics.includes('Materialist') ? 0.12 : 0));
+    const fiscalSlowdown = emp.economy?.fiscalHealth === 'Deficit' ? 0.65 : 1.0;
+    const techRate = Math.min(
+      0.85,
+      (baseTechRate + (emp.ethics.includes('Materialist') ? 0.12 : 0)) * fiscalSlowdown
+    );
     if (rng.chance(techRate)) emp.techLevel++;
-    if (ambition >= 1.75 && emp.techLevel < 18 && rng.chance(0.2 * imbalance)) emp.techLevel++;
-
-    const alloyBoost = emp.economy ? emp.economy.production.alloys * (1.2 * ambition) : 0;
-    const munBoost = emp.economy ? emp.economy.production.munitions * (1.8 * ambition) : 0;
-    if (doctrine === 'Struggling Minor' && imbalance > 0.35 && stability < 70) {
-      emp.fleetPower = Math.max(45, Math.round(emp.fleetPower * 0.94 + owned.size * 3));
-    } else {
-      const fleetGain = Math.round(
-        (owned.size * (emp.ethics.includes('Militarist') ? 18 : 10) + emp.techLevel * 14) *
-          ambition +
-          alloyBoost +
-          munBoost
-      );
-      emp.fleetPower += Math.max(8, fleetGain);
+    if (ambition >= 1.75 && emp.techLevel < 18 && stability >= 65 && rng.chance(0.18 * imbalance)) {
+      emp.techLevel++;
     }
 
     const frontierUnclaimed: StarSystem[] = [];
@@ -1100,6 +1111,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   : 0.22;
               if (canSubjugate && rng.chance(subChance)) {
                 bindVassal(emp, other);
+                recordBattleLoss(emp.id, 0.9);
+                recordBattleLoss(other.id, 0.72);
                 emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.9));
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.72));
                 ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 2);
@@ -1136,6 +1149,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   seizedName = targetSt.name;
                 }
                 syncSystemMembership(contested);
+                recordBattleLoss(emp.id, 0.86);
+                recordBattleLoss(other.id, 0.82);
                 emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
                 other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
                 ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
@@ -1204,8 +1219,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 (ctx.recentConquests.get(emp.id) ?? 0) + conquered.length
               );
 
-              const atkLossFactor = ratio >= 2.5 ? 0.96 : ratio >= 1.5 ? 0.9 : 0.83;
-              const defLossFactor = ratio >= 2.5 ? 0.52 : 0.7;
+              const atkLossFactor = ratio >= 2.5 ? 0.94 : ratio >= 1.5 ? 0.88 : 0.8;
+              const defLossFactor = ratio >= 2.5 ? 0.52 : 0.68;
+              recordBattleLoss(emp.id, atkLossFactor);
+              recordBattleLoss(other.id, defLossFactor);
               emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * atkLossFactor));
               other.fleetPower = Math.max(40, Math.round(other.fleetPower * defLossFactor));
 
@@ -1256,6 +1273,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 if (newCap && newCap.empireId === other.id) newCap.isCapital = true;
               }
             } else {
+              recordBattleLoss(emp.id, 0.75);
+              recordBattleLoss(other.id, 0.9);
               emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));
               other.fleetPower = Math.max(60, Math.round(other.fleetPower * 0.9));
               pushEvent(
@@ -1756,12 +1775,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
   }
 
-  // 5. RUN HYPERLANE-ROUTED 6-RESOURCE ECONOMY, BLOCKADES & HARD FOOD POP CAP
-  const ecoRes = simulateEconomyTick(systems, empires, adj, true);
-  ctx.latestTradeRoutes = ecoRes.tradeRoutes;
-  ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
-
-  // Refresh bilateral -100..+100 diplomacy with updated trade, federations, and vassalage
+  // 5. REFRESH DIPLOMACY, RECONCILE PHYSICAL MILITARY FLEETS & RUN HYPERLANE ECONOMY WITH REAL UPKEEP
+  // Refresh bilateral -100..+100 diplomacy first so trade routing respects all wars, federations, and vassals from this epoch
   evaluateAllDiplomacy({
     empires,
     federations: ctx.federations,
@@ -1775,6 +1790,21 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     recentConquests: ctx.recentConquests,
     aggressionFactor: config.aggressionFactor,
   });
+
+  ctx.fleets = reconcileGalaxyMilitaryFleets({
+    empires,
+    systems,
+    adj,
+    tradeRoutes: ctx.latestTradeRoutes,
+    existingFleets: ctx.fleets,
+    battleSystemIds,
+    battleLossMult,
+  });
+
+  const ecoRes = simulateEconomyTick(systems, empires, adj, true, ctx.fleets);
+  ctx.latestTradeRoutes = ecoRes.tradeRoutes;
+  ctx.latestTradeFleets = ecoRes.tradeFleets;
+  ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
 
   for (const fam of ecoRes.famineColonies.slice(0, 2)) {
     const famEmp = empireById.get(fam.empireId);
@@ -1843,6 +1873,8 @@ export function simulateHistory(
     maxNativeEmpires,
     prevTradeVolume: new Map(),
     latestTradeRoutes: [],
+    fleets: [],
+    latestTradeFleets: [],
     warGrievances: new Map(),
     trustMap: new Map(),
     recentConquests: new Map(),
@@ -1870,13 +1902,15 @@ export function simulateHistory(
     events: ctx.events,
     snapshots: ctx.snapshots,
     tradeRoutes: ctx.latestTradeRoutes,
+    fleets: ctx.fleets,
+    tradeFleets: ctx.latestTradeFleets,
     currentYear: maxYear,
   };
 }
 
 /**
  * Continues simulating an existing galaxy forward by `additionalYears` (in 25-year epochs),
- * preserving all current empires, federations, vassals, borders, populations, hyperlanes, custom edits, and chronicles!
+ * preserving all current empires, federations, vassals, fleets, borders, populations, hyperlanes, custom edits, and chronicles!
  */
 export function advanceHistory(galaxy: GalaxyData, additionalYears: number): GalaxyData {
   const epochs = Math.max(1, Math.round(additionalYears / 25));
@@ -1917,6 +1951,21 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
           consumption: { ...e.economy.consumption },
           tradeNet: { ...e.economy.tradeNet },
           net: { ...e.economy.net },
+          upkeep: e.economy.upkeep
+            ? {
+                fleets: { ...e.economy.upkeep.fleets },
+                trade: { ...e.economy.upkeep.trade },
+                stations: { ...e.economy.upkeep.stations },
+                administration: { ...e.economy.upkeep.administration },
+                tribute: { ...e.economy.upkeep.tribute },
+                total: { ...e.economy.upkeep.total },
+              }
+            : undefined,
+          navalCapacity: e.economy.navalCapacity,
+          navalUsed: e.economy.navalUsed,
+          fleetMaintenanceRatio: e.economy.fleetMaintenanceRatio,
+          fiscalHealth: e.economy.fiscalHealth,
+          deficitResources: e.economy.deficitResources ? [...e.economy.deficitResources] : undefined,
           stability: e.economy.stability,
           munitionsRatio: e.economy.munitionsRatio,
         }
@@ -1926,6 +1975,13 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
   const federations: Federation[] = (galaxy.federations ?? []).map((f) => ({
     ...f,
     memberEmpireIds: [...f.memberEmpireIds],
+  }));
+
+  const fleets: MilitaryFleet[] = (galaxy.fleets ?? []).map((f) => ({
+    ...f,
+    route: [...f.route],
+    ships: { ...f.ships },
+    upkeep: { ...f.upkeep },
   }));
 
   const events: HistoryEvent[] = galaxy.events.slice();
@@ -2017,6 +2073,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     maxNativeEmpires,
     prevTradeVolume,
     latestTradeRoutes: galaxy.tradeRoutes,
+    fleets,
+    latestTradeFleets: galaxy.tradeFleets ?? [],
     warGrievances,
     trustMap,
     recentConquests: new Map(),
@@ -2037,6 +2095,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
     events,
     snapshots,
     tradeRoutes: ctx.latestTradeRoutes,
+    fleets: ctx.fleets,
+    tradeFleets: ctx.latestTradeFleets,
     currentYear: year,
   };
 }

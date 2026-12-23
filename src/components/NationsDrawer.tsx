@@ -21,9 +21,11 @@ import type {
   DiplomaticStance,
   Empire,
   EmpireStatus,
+  FiscalHealth,
   GalaxyData,
   HistoryEvent,
   RelationFactors,
+  ResourceBundle,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 
@@ -585,20 +587,59 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 </div>
               )}
 
-              {/* National Economy (6 Resources + Stability + Hyperlane Trade Corridors) */}
+              {/* National Economy (6 Resources + Itemized State Upkeep + Physical Fleets & Trade) */}
               {activeNation.empire.economy && (() => {
+                const eco = activeNation.empire.economy;
                 const empRoutes = galaxy.tradeRoutes.filter(
                   (tr) =>
                     tr.fromEmpireId === activeNation.empire.id ||
                     tr.toEmpireId === activeNation.empire.id
                 );
-                const stab = activeNation.empire.economy.stability;
-                const munPct = Math.round(activeNation.empire.economy.munitionsRatio * 100);
+                const empFleets = (galaxy.fleets ?? []).filter(
+                  (f) => f.empireId === activeNation.empire.id
+                );
+                const stab = eco.stability;
+                const maintPct = Math.round((eco.fleetMaintenanceRatio ?? 1) * 100);
+                const navUsed = eco.navalUsed ?? 0;
+                const navCap = eco.navalCapacity ?? 0;
+                const healthColor = (h?: FiscalHealth): React.CSSProperties | undefined =>
+                  h === 'Surplus'
+                    ? { borderColor: '#34d399', color: '#6ee7b7' }
+                    : h === 'Balanced'
+                    ? { borderColor: '#38bdf8', color: '#7dd3fc' }
+                    : h === 'Strained'
+                    ? { borderColor: '#fbbf24', color: '#fde68a' }
+                    : h === 'Deficit'
+                    ? { borderColor: '#f87171', color: '#fca5a5', background: 'rgba(248, 113, 113, 0.14)' }
+                    : undefined;
+
+                const formatCosts = (b: ResourceBundle) =>
+                  ALL_RESOURCES.map((r) => ({
+                    label: RESOURCE_META[r].short,
+                    color: RESOURCE_META[r].color,
+                    value: b[r],
+                  })).filter((x) => Math.abs(x.value) >= 0.05);
+
+                const upkeepRows = eco.upkeep
+                  ? [
+                      { label: 'Fleets', bundle: eco.upkeep.fleets },
+                      { label: 'Trade Convoys', bundle: eco.upkeep.trade },
+                      { label: 'Stations', bundle: eco.upkeep.stations },
+                      { label: 'Administration', bundle: eco.upkeep.administration },
+                      { label: 'Vassal Tribute', bundle: eco.upkeep.tribute },
+                    ].filter((row) => formatCosts(row.bundle).length > 0)
+                  : [];
+
                 return (
-                  <div className="section-card" style={{ gap: 6 }}>
-                    <div className="section-title">
-                      <span>National Economy & Logistics</span>
-                      <div style={{ display: 'flex', gap: 4 }}>
+                  <div className="section-card" style={{ gap: 7 }}>
+                    <div className="section-title" style={{ flexWrap: 'wrap' }}>
+                      <span>National Economy, Upkeep & Logistics</span>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {eco.fiscalHealth && (
+                          <span className="chip" style={healthColor(eco.fiscalHealth)}>
+                            {eco.fiscalHealth}
+                          </span>
+                        )}
                         <span
                           className="chip"
                           style={{
@@ -607,8 +648,15 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                         >
                           Stability {stab}%
                         </span>
-                        <span className="chip">Supply {munPct}%</span>
-                        <span className="chip">{empRoutes.length} routes</span>
+                        {navCap > 0 && (
+                          <span
+                            className="chip"
+                            style={{ color: navUsed > navCap ? '#fca5a5' : undefined }}
+                          >
+                            Naval {navUsed}/{navCap}
+                          </span>
+                        )}
+                        <span className="chip">Maint {maintPct}%</span>
                       </div>
                     </div>
                     <div
@@ -620,7 +668,6 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     >
                       {ALL_RESOURCES.map((res) => {
                         const metaRes = RESOURCE_META[res];
-                        const eco = activeNation.empire.economy!;
                         const net = eco.net[res];
                         const tr = eco.tradeNet[res];
                         return (
@@ -636,7 +683,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                               style={{
                                 fontSize: 12,
                                 fontFamily: 'var(--font-mono)',
-                                color: net >= 0 ? '#e6eefc' : '#fca5a5',
+                                color: net < -0.5 ? '#f87171' : net < 2 ? '#fde68a' : '#e6eefc',
                               }}
                             >
                               {net >= 0 ? `+${net.toFixed(1)}` : net.toFixed(1)}
@@ -652,10 +699,96 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       })}
                     </div>
 
+                    {upkeepRows.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Itemized State Upkeep & Costs
+                        </div>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
+                            gap: 5,
+                          }}
+                        >
+                          {upkeepRows.map((row) => (
+                            <div key={row.label} className="rel-card" style={{ padding: '5px 7px', gap: 3 }}>
+                              <div style={{ fontSize: 10, fontWeight: 700, color: '#dbeafe' }}>
+                                {row.label}
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                                {formatCosts(row.bundle).map((it) => (
+                                  <span
+                                    key={it.label}
+                                    className="rel-factor-chip"
+                                    style={{ color: it.value > 0 ? '#fca5a5' : '#86efac' }}
+                                  >
+                                    <span style={{ color: it.color }}>{it.label}</span>{' '}
+                                    {it.value > 0
+                                      ? `-${it.value.toFixed(1)}`
+                                      : `+${Math.abs(it.value).toFixed(1)}`}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {empFleets.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Active Military Fleets ({empFleets.length})
+                        </div>
+                        {empFleets.map((fl) => {
+                          const anchor = galaxy.systems.find((s) => s.id === fl.systemId);
+                          return (
+                            <div
+                              key={fl.id}
+                              className="event-row"
+                              style={{ padding: '4px 7px', fontSize: 11, alignItems: 'center' }}
+                              onClick={() => {
+                                onFocusSystem(fl.systemId);
+                                onClose();
+                              }}
+                            >
+                              <span
+                                className="color-dot"
+                                style={{
+                                  background:
+                                    fl.status === 'Engaged' ? '#f87171' : activeNation.empire.color,
+                                }}
+                              />
+                              <span style={{ fontWeight: 600, color: '#fff' }}>{fl.name}</span>
+                              <span style={{ flex: 1, fontSize: 10, color: 'var(--text-secondary)' }}>
+                                {fl.shipCount} ships ({fl.ships.battleships}BB/{fl.ships.cruisers}CA/
+                                {fl.ships.destroyers}DD/{fl.ships.corvettes}CT) · {anchor?.name ?? ''}
+                              </span>
+                              <span className="chip" style={{ fontSize: 9 }}>
+                                {fl.status}
+                              </span>
+                              <span
+                                style={{
+                                  fontFamily: 'var(--font-mono)',
+                                  fontSize: 10,
+                                  color: 'var(--accent)',
+                                  minWidth: 42,
+                                  textAlign: 'right',
+                                }}
+                              >
+                                {fl.power}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {empRoutes.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
                         <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                          Top Hyperlane Trade Corridors
+                          Top Hyperlane Trade Convoys ({empRoutes.length})
                         </div>
                         {empRoutes.slice(0, 4).map((tr) => {
                           const fromSys = galaxy.systems.find((s) => s.id === tr.fromSystemId);
