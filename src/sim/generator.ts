@@ -23,7 +23,11 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
   const hierarchy = buildHierarchy(grav.particles, grav.radius, config);
 
   // 3. Star systems, planets, nebulae, hyperlanes
-  const { systems, hyperlanes, nebulae } = generateSystemsAndLanes(hierarchy, config.seed);
+  const { systems, hyperlanes, nebulae } = generateSystemsAndLanes(
+    hierarchy,
+    config.seed,
+    config.hyperlaneDensity ?? 0.45
+  );
 
   // 4. Procedural history simulation
   const history = simulateHistory(systems, hyperlanes, config);
@@ -42,6 +46,7 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
     nebulae,
     species: history.species,
     empires: history.empires,
+    federations: history.federations,
     events: history.events,
     snapshots: history.snapshots,
     currentYear: history.currentYear,

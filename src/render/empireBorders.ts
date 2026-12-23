@@ -687,6 +687,7 @@ export function resolveSpaceClickTarget(params: {
   mapMode: MapMode | 'custom';
   layers: LayerVisibility;
   empireBorders: EmpireBorderGeometry[];
+  unionBorders?: EmpireBorderGeometry[];
   quadrants: Quadrant[];
   superSectors: SuperSector[];
   sectors: Sector[];
@@ -699,12 +700,45 @@ export function resolveSpaceClickTarget(params: {
     mapMode,
     layers,
     empireBorders,
+    unionBorders,
     quadrants,
     superSectors,
     sectors,
     subSectors,
     currentSelection,
   } = params;
+
+  const parseBlocTarget = (blocKey: string): SelectionTarget => {
+    if (blocKey.startsWith('fed:')) return { type: 'federation', id: blocKey.slice(4) };
+    if (blocKey.startsWith('ov:')) return { type: 'empire', id: blocKey.slice(3) };
+    if (blocKey.startsWith('ind:')) return { type: 'empire', id: blocKey.slice(4) };
+    return { type: 'empire', id: blocKey };
+  };
+
+  const hitTestUnion = (): SelectionTarget => {
+    const borders = unionBorders ?? [];
+    for (const border of borders) {
+      if (!border.coEmpireIds || border.coEmpireIds.length < 2) continue;
+      if (pointInEvenOddLoops(worldPoint, border.loops)) {
+        const targets = border.coEmpireIds.map(parseBlocTarget).filter((t): t is NonNullable<SelectionTarget> => !!t);
+        if (targets.length === 0) continue;
+        if (currentSelection && (currentSelection.type === 'federation' || currentSelection.type === 'empire')) {
+          const curIdx = targets.findIndex(
+            (t) => t.type === currentSelection.type && t.id === currentSelection.id
+          );
+          if (curIdx >= 0) return targets[(curIdx + 1) % targets.length];
+        }
+        return targets[0];
+      }
+    }
+    for (const border of borders) {
+      if (border.coEmpireIds && border.coEmpireIds.length >= 2) continue;
+      if (pointInEvenOddLoops(worldPoint, border.loops)) {
+        return parseBlocTarget(border.empireId);
+      }
+    }
+    return null;
+  };
 
   const hitTestEmpire = (): SelectionTarget => {
     // 1. Check shared cross-hatched zones first so clicking contested space selects/cycles co-owners
@@ -764,6 +798,9 @@ export function resolveSpaceClickTarget(params: {
     return null;
   };
 
+  if (mapMode === 'unions') {
+    return hitTestUnion();
+  }
   if (mapMode === 'political') {
     return hitTestEmpire();
   }

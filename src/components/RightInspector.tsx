@@ -1,14 +1,79 @@
 import React from 'react';
-import { Crown, Dice5, ExternalLink, Globe2, Orbit, Shield, Sparkles } from 'lucide-react';
+import {
+  Crown,
+  Dice5,
+  ExternalLink,
+  Flag,
+  Globe2,
+  Handshake,
+  Landmark,
+  Orbit,
+  Shield,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { getPlanetHarvesters, isUninhabitablePlanet } from '../sim/economy';
 import { getSystemEmpireHoldings, getSystemEmpires } from '../sim/ownership';
+import { GOVERNMENT_CATALOG } from '../sim/politics';
 import { SPECTRAL_META } from '../sim/systems';
 import type {
+  DiplomaticRelation,
+  DiplomaticStance,
   Empire,
+  Federation,
   GalaxyData,
+  RelationFactors,
   SelectionTarget,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+
+function opinionColor(score: number): string {
+  if (score >= 45) return '#4ade80';
+  if (score >= 15) return '#86efac';
+  if (score <= -45) return '#f87171';
+  if (score <= -15) return '#fbbf24';
+  return '#cbd5e1';
+}
+
+function formatSigned(val: number): string {
+  const rounded = Math.round(val);
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
+
+function stanceChipStyle(stance: DiplomaticStance): React.CSSProperties | undefined {
+  switch (stance) {
+    case 'Federation Ally':
+      return { borderColor: '#38bdf8', color: '#7dd3fc', background: 'rgba(56, 189, 248, 0.14)' };
+    case 'Overlord':
+    case 'Vassal':
+      return { borderColor: '#c084fc', color: '#e9d5ff', background: 'rgba(192, 132, 252, 0.14)' };
+    case 'Allied':
+    case 'Friendly':
+      return { borderColor: '#34d399', color: '#6ee7b7', background: 'rgba(52, 211, 153, 0.14)' };
+    case 'Cordial':
+      return { borderColor: '#60a5fa', color: '#bfdbfe' };
+    case 'Rival':
+    case 'Hostile':
+      return { borderColor: '#f87171', color: '#fca5a5', background: 'rgba(248, 113, 113, 0.14)' };
+    case 'Tense':
+      return { borderColor: '#fbbf24', color: '#fde68a', background: 'rgba(251, 191, 36, 0.12)' };
+    default:
+      return undefined;
+  }
+}
+
+function getFactorChips(factors: RelationFactors): { label: string; value: number }[] {
+  const entries: { label: string; value: number }[] = [
+    { label: 'Border', value: factors.borderTension },
+    { label: 'Ideology', value: factors.ideology },
+    { label: 'Fear', value: factors.expansionThreat },
+    { label: 'Trade', value: factors.trade },
+    { label: 'Trust', value: factors.trust },
+    { label: 'War', value: factors.warGrievances },
+    { label: 'Union', value: factors.unionBond },
+  ];
+  return entries.filter((e) => Math.abs(Math.round(e.value)) >= 1);
+}
 
 interface RightInspectorProps {
   galaxy: GalaxyData;
@@ -33,9 +98,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onChangeEmpireColor,
   onRerollEmblem,
 }) => {
+  const federations: Federation[] = galaxy.federations ?? [];
+
   // Default: Galactic Overview
   if (!selection) {
     const activeEmpires = galaxy.empires.filter((e) => e.status === 'Active');
+    const vassalCount = activeEmpires.filter((e) => Boolean(e.overlordId)).length;
     const habPlanets = galaxy.systems.reduce(
       (sum, s) => sum + s.planets.filter((p) => p.habitability >= 50).length,
       0
@@ -80,12 +148,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <div className="stat-value">{galaxy.systems.length}</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Habitable Worlds</div>
-                <div className="stat-value">{habPlanets}</div>
+                <div className="stat-label">Hyperlanes</div>
+                <div className="stat-value">{galaxy.hyperlanes.length}</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Sapient Species</div>
-                <div className="stat-value">{galaxy.species.length}</div>
+                <div className="stat-label">Habitable Worlds</div>
+                <div className="stat-value">{habPlanets}</div>
               </div>
               <div className="stat-box">
                 <div className="stat-label">Galactic Pop.</div>
@@ -94,9 +162,42 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
           </div>
 
+          {federations.length > 0 && (
+            <div className="section-card">
+              <div className="section-title">
+                <span>Federations & Power Blocs ({federations.length})</span>
+                <Handshake size={13} color="#38bdf8" />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {federations.map((fed) => (
+                  <div
+                    key={fed.id}
+                    className="event-row"
+                    style={{ alignItems: 'center' }}
+                    onClick={() => onSelect({ type: 'federation', id: fed.id })}
+                  >
+                    <span
+                      className="color-dot"
+                      style={{ background: fed.color, width: 11, height: 11, flexShrink: 0 }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, color: '#fff' }}>{fed.name}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        {fed.type} · {fed.memberEmpireIds.length} members · Cohesion {Math.round(fed.cohesion)}%
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="section-card">
             <div className="section-title">
-              <span>Spacefaring Empires ({activeEmpires.length} Active)</span>
+              <span>
+                Spacefaring Empires ({activeEmpires.length} Active
+                {vassalCount > 0 ? `, ${vassalCount} Vassals` : ''})
+              </span>
             </div>
             {galaxy.empires.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
@@ -109,6 +210,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     getSystemEmpires(s).includes(emp.id)
                   ).length;
                   const sp = galaxy.species.find((s) => s.id === emp.speciesId);
+                  const fed = emp.federationId
+                    ? federations.find((f) => f.id === emp.federationId)
+                    : null;
+                  const overlord = emp.overlordId
+                    ? galaxy.empires.find((e) => e.id === emp.overlordId)
+                    : null;
                   return (
                     <div
                       key={emp.id}
@@ -117,10 +224,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       onClick={() => onSelect({ type: 'empire', id: emp.id })}
                     >
                       <NationEmblem empire={emp} species={sp} size={24} />
-                      <div style={{ flex: 1 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, color: '#fff' }}>{emp.name}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {emp.status} · {sysCount} systems · Tech {emp.techLevel}
+                          {emp.governmentSubType ?? emp.government} · {sysCount} sys · Tech {emp.techLevel}
+                          {overlord ? ` · ${emp.subjectType ?? 'Vassal'} of ${overlord.name}` : ''}
+                          {fed ? ` · ${fed.name}` : ''}
                         </div>
                       </div>
                     </div>
@@ -131,7 +240,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-            Click any Quadrant, Sector, Sub-Sector, or Star System on the map to inspect & edit.
+            Click any Federation, Empire, Sector, or Star System on the map to inspect & edit.
           </div>
         </div>
       </aside>
@@ -368,6 +477,184 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     );
   }
 
+  // === FEDERATION INSPECTOR ===
+  if (selection.type === 'federation') {
+    const fed = federations.find((f) => f.id === selection.id);
+    if (!fed) return null;
+    const memberEmpires = fed.memberEmpireIds
+      .map((id) => galaxy.empires.find((e) => e.id === id))
+      .filter((e): e is Empire => Boolean(e));
+    const memberSet = new Set(fed.memberEmpireIds);
+    // Include vassals of federation members in bloc totals
+    const blocEmpireIds = new Set(fed.memberEmpireIds);
+    for (const e of galaxy.empires) {
+      if (e.overlordId && memberSet.has(e.overlordId)) {
+        blocEmpireIds.add(e.id);
+      }
+    }
+    const blocSystems = galaxy.systems.filter((s) =>
+      getSystemEmpires(s).some((eid) => blocEmpireIds.has(eid))
+    );
+    const totalFleet = memberEmpires.reduce((sum, e) => sum + e.fleetPower, 0);
+    const totalPop = blocSystems.reduce(
+      (sum, s) =>
+        sum +
+        s.planets.reduce(
+          (ps, p) => (p.colonyEmpireId && blocEmpireIds.has(p.colonyEmpireId) ? ps + p.populationBillions : ps),
+          0
+        ),
+      0
+    );
+    const fedEvents = galaxy.events
+      .filter(
+        (ev) =>
+          (ev.empireId && memberSet.has(ev.empireId)) ||
+          (ev.secondaryEmpireId && memberSet.has(ev.secondaryEmpireId))
+      )
+      .filter(
+        (ev) =>
+          ev.category === 'diplomacy' ||
+          ev.category === 'war' ||
+          ev.title.toLowerCase().includes('federation') ||
+          ev.description.includes(fed.name)
+      )
+      .slice(-14)
+      .reverse();
+
+    const cohesionColor =
+      fed.cohesion >= 70 ? '#4ade80' : fed.cohesion >= 45 ? '#fbbf24' : '#f87171';
+
+    return (
+      <aside className="sidebar-right">
+        <div className="sidebar-body">
+          <div className="section-card">
+            <div className="section-title">
+              <span>Galactic Federation</span>
+              <span className="chip" style={{ borderColor: fed.color, color: '#fff' }}>
+                {fed.type}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 8,
+                  background: `${fed.color}28`,
+                  border: `1.5px solid ${fed.color}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Handshake size={20} color={fed.color} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <input
+                  className="input"
+                  style={{ fontSize: 14, fontWeight: 700 }}
+                  value={fed.name}
+                  onChange={(e) => onRenameEntity(selection, e.target.value)}
+                />
+                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                  Founded Yr {fed.foundedYear} · {memberEmpires.length} Member States
+                </div>
+              </div>
+            </div>
+
+            <div className="stat-grid">
+              <div className="stat-box">
+                <div className="stat-label">Cohesion</div>
+                <div className="stat-value" style={{ color: cohesionColor }}>
+                  {Math.round(fed.cohesion)}%
+                </div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Bloc Systems</div>
+                <div className="stat-value">{blocSystems.length}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Combined Fleet</div>
+                <div className="stat-value">{totalFleet}</div>
+              </div>
+              <div className="stat-box">
+                <div className="stat-label">Bloc Pop.</div>
+                <div className="stat-value">{totalPop.toFixed(1)}B</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">
+              <span>Member Nations ({memberEmpires.length})</span>
+              <Users size={13} color={fed.color} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {memberEmpires.map((m) => {
+                const sp = galaxy.species.find((s) => s.id === m.speciesId);
+                const mSys = galaxy.systems.filter((s) => getSystemEmpires(s).includes(m.id)).length;
+                const isLeader = m.id === fed.leaderEmpireId;
+                const vassalCount = m.vassalIds?.length ?? 0;
+                return (
+                  <div
+                    key={m.id}
+                    className="event-row"
+                    style={{ alignItems: 'center' }}
+                    onClick={() => onSelect({ type: 'empire', id: m.id })}
+                  >
+                    <NationEmblem empire={m} species={sp} size={26} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, color: '#fff' }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {m.name}
+                        </span>
+                        {isLeader && (
+                          <span className="chip" style={{ fontSize: 9, borderColor: '#fbbf24', color: '#fde68a' }}>
+                            President
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        {m.authority ? `${m.authority} · ` : ''}
+                        {m.governmentSubType ?? m.government} · {mSys} sys
+                        {vassalCount > 0 ? ` · ${vassalCount} vassal${vassalCount > 1 ? 's' : ''}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="section-card">
+            <div className="section-title">Federation Charter & Lore</div>
+            <textarea
+              className="textarea"
+              rows={4}
+              value={fed.lore}
+              onChange={(e) => onUpdateLore(selection, e.target.value)}
+            />
+          </div>
+
+          {fedEvents.length > 0 && (
+            <div className="section-card">
+              <div className="section-title">Bloc Chronicle ({fedEvents.length})</div>
+              {fedEvents.map((ev) => (
+                <div key={ev.id} style={{ fontSize: 11, borderLeft: `2px solid ${fed.color}`, paddingLeft: 7 }}>
+                  <div style={{ color: fed.color, fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+                    Year {ev.year} · {ev.title}
+                  </div>
+                  <div style={{ color: 'var(--text-secondary)' }}>{ev.description}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
   // === EMPIRE INSPECTOR ===
   if (selection.type === 'empire') {
     const emp: Empire | undefined = galaxy.empires.find((e) => e.id === selection.id);
@@ -376,6 +663,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const ownedSystems = galaxy.systems.filter((s) => getSystemEmpires(s).includes(emp.id));
     const sharedSystemsCount = ownedSystems.filter((s) => getSystemEmpires(s).length >= 2).length;
     const capSys = galaxy.systems.find((s) => s.id === emp.capitalSystemId);
+    const govDef = emp.governmentSubType ? GOVERNMENT_CATALOG[emp.governmentSubType] : undefined;
+    const fed = emp.federationId ? federations.find((f) => f.id === emp.federationId) : null;
+    const overlord = emp.overlordId ? galaxy.empires.find((e) => e.id === emp.overlordId) : null;
+    const vassals = (emp.vassalIds ?? [])
+      .map((vid) => galaxy.empires.find((e) => e.id === vid))
+      .filter((e): e is Empire => e !== undefined && e.status !== 'Extinct');
+    const relationsList: DiplomaticRelation[] = Object.values(emp.relations ?? {})
+      .filter((rel) => {
+        const target = galaxy.empires.find((e) => e.id === rel.targetEmpireId);
+        return target && target.status !== 'Extinct';
+      })
+      .sort((a, b) => b.opinion - a.opinion);
     const empEvents = galaxy.events
       .filter((ev) => ev.empireId === emp.id || ev.secondaryEmpireId === emp.id)
       .slice(-15)
@@ -414,19 +713,51 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </button>
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
-                  {emp.government} · Yr {emp.foundedYear}
+                  {emp.authority ? `${emp.authority} · ` : ''}
+                  {emp.governmentSubType ?? emp.government} · Yr {emp.foundedYear}
                   {emp.doctrine ? ` · ${emp.doctrine}` : ''}
                   {sharedSystemsCount > 0 ? ` · ${sharedSystemsCount} shared` : ''}
                 </div>
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {emp.authority && (
+                <span
+                  className="chip"
+                  style={{ borderColor: 'rgba(125, 211, 252, 0.45)', color: '#bae6fd' }}
+                >
+                  <Landmark size={10} style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                  {emp.authority}
+                </span>
+              )}
               {emp.ethics.map((et) => (
                 <span key={et} className="chip">
                   {et}
                 </span>
               ))}
             </div>
+
+            {govDef && (
+              <div
+                style={{
+                  fontSize: 11,
+                  color: 'var(--text-secondary)',
+                  background: 'rgba(8, 13, 26, 0.55)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 6,
+                  padding: '6px 8px',
+                  lineHeight: 1.38,
+                }}
+              >
+                <div style={{ fontWeight: 600, color: '#e2ecff', marginBottom: 2 }}>
+                  {govDef.shortTitle}
+                </div>
+                <div>{govDef.description}</div>
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
+                  Internal Structure: <span style={{ color: '#93c5fd' }}>{govDef.internalDivisionStyle}</span>
+                </div>
+              </div>
+            )}
 
             <div className="stat-grid">
               <div className="stat-box">
@@ -463,27 +794,194 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          {/* Unions, Overlord & Vassals */}
+          {(fed || overlord || vassals.length > 0) && (
+            <div className="section-card">
+              <div className="section-title">
+                <span>Unions & Subject Hierarchy</span>
+                <Handshake size={13} color="#38bdf8" />
+              </div>
+
+              {fed && (
+                <button
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'space-between', borderColor: `${fed.color}88`, width: '100%' }}
+                  onClick={() => onSelect({ type: 'federation', id: fed.id })}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span className="color-dot" style={{ background: fed.color, flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <strong>{fed.name}</strong> ({fed.type})
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', flexShrink: 0 }}>
+                    {fed.leaderEmpireId === emp.id ? 'Leader' : `${Math.round(fed.cohesion)}%`}
+                  </span>
+                </button>
+              )}
+
+              {overlord && (
+                <div className="rel-card" style={{ borderColor: 'rgba(192, 132, 252, 0.45)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <button
+                      className="btn btn-sm"
+                      style={{ flex: 1, justifyContent: 'flex-start', padding: '3px 6px' }}
+                      onClick={() => onSelect({ type: 'empire', id: overlord.id })}
+                    >
+                      <Flag size={11} color="#c084fc" />
+                      <span>
+                        {emp.subjectType ?? 'Vassal'} of <strong>{overlord.name}</strong>
+                      </span>
+                    </button>
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: opinionColor(emp.loyalty ?? 0),
+                      }}
+                      title="Subject Loyalty toward Overlord (-100 to +100)"
+                    >
+                      Loyalty {formatSigned(emp.loyalty ?? 0)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {vassals.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    Subject Vassals ({vassals.length})
+                  </div>
+                  {vassals.map((v) => {
+                    const vSp = galaxy.species.find((s) => s.id === v.speciesId);
+                    return (
+                      <button
+                        key={v.id}
+                        className="btn btn-sm"
+                        style={{ justifyContent: 'space-between' }}
+                        onClick={() => onSelect({ type: 'empire', id: v.id })}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                          <NationEmblem empire={v} species={vSp} size={18} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {v.name}
+                          </span>
+                          <span style={{ fontSize: 10, color: '#d8b4fe' }}>
+                            ({v.subjectType ?? 'Vassal'})
+                          </span>
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontFamily: 'var(--font-mono)',
+                            color: opinionColor(v.loyalty ?? 0),
+                          }}
+                        >
+                          {formatSigned(v.loyalty ?? 0)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bilateral Diplomatic Relations (-100 to +100) */}
           <div className="section-card">
             <div className="section-title">
-              <span>Diplomacy</span>
+              <span>Diplomacy & Relations ({relationsList.length})</span>
               <Shield size={13} />
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-              <strong>Allies:</strong>{' '}
-              {emp.allies.length === 0
-                ? 'None'
-                : emp.allies
-                    .map((id) => galaxy.empires.find((e) => e.id === id)?.name ?? id)
-                    .join(', ')}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-              <strong>Rivals:</strong>{' '}
-              {emp.rivals.length === 0
-                ? 'None'
-                : emp.rivals
-                    .map((id) => galaxy.empires.find((e) => e.id === id)?.name ?? id)
-                    .join(', ')}
-            </div>
+
+            {relationsList.length === 0 ? (
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                No active diplomatic contacts yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {relationsList.map((rel) => {
+                  const other = galaxy.empires.find((e) => e.id === rel.targetEmpireId);
+                  if (!other) return null;
+                  const otherSp = galaxy.species.find((s) => s.id === other.speciesId);
+                  const chips = getFactorChips(rel.factors);
+                  return (
+                    <div key={rel.targetEmpireId} className="rel-card">
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                        }}
+                      >
+                        <button
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            color: '#fff',
+                            fontWeight: 600,
+                            fontSize: 11,
+                            cursor: 'pointer',
+                            minWidth: 0,
+                            textAlign: 'left',
+                          }}
+                          onClick={() => onSelect({ type: 'empire', id: other.id })}
+                        >
+                          <NationEmblem empire={other} species={otherSp} size={18} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {other.name}
+                          </span>
+                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                          <span className="chip" style={{ fontSize: 9, ...stanceChipStyle(rel.stance) }}>
+                            {rel.stance}
+                          </span>
+                          <span
+                            style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: opinionColor(rel.opinion),
+                              minWidth: 30,
+                              textAlign: 'right',
+                            }}
+                          >
+                            {formatSigned(rel.opinion)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {rel.borderContacts > 0 && (
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                          Shared frontier: {rel.borderContacts}{' '}
+                          {rel.borderContacts === 1 ? 'hyperlane/system' : 'hyperlanes/systems'}
+                        </div>
+                      )}
+
+                      {chips.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          {chips.map((c) => (
+                            <span
+                              key={c.label}
+                              className="rel-factor-chip"
+                              style={{ color: c.value > 0 ? '#86efac' : '#fca5a5' }}
+                            >
+                              {c.label} {formatSigned(c.value)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="section-card">

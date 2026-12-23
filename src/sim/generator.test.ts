@@ -13,6 +13,8 @@ import { GALACTIC_CORE_CLEARANCE } from './gravity';
 import { pointInPolygon } from './hierarchy';
 import { advanceHistory } from './history';
 import { computePrimarySystemOwner, getSystemBorderShares, getSystemEmpires, isSharedSystem } from './ownership';
+import { AUTHORITIES_BY_SUBTYPE, GOVERNMENT_CATALOG, assignGovernmentFromEthics } from './politics';
+import { PRNG } from './prng';
 import { classifyStellarisPlanet } from './systems';
 
 describe('Aether Sci-Fi Galaxy Generator', () => {
@@ -905,5 +907,213 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       currentSelection: null,
     });
     expect(spaceHit).toBeNull();
+  });
+
+  it('scales hyperlane connectivity smoothly with hyperlaneDensity while preserving 100% reachability', () => {
+    const checkConnected = (g: ReturnType<typeof generateGalaxy>) => {
+      const adj = new Map<string, string[]>();
+      for (const s of g.systems) adj.set(s.id, []);
+      for (const l of g.hyperlanes) {
+        adj.get(l.from)?.push(l.to);
+        adj.get(l.to)?.push(l.from);
+      }
+      const visited = new Set<string>([g.systems[0].id]);
+      const queue = [g.systems[0].id];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const nb of adj.get(cur) ?? []) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            queue.push(nb);
+          }
+        }
+      }
+      return visited.size === g.systems.length;
+    };
+
+    const choke = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'LANES-77',
+      historyYears: 200,
+      hyperlaneDensity: 0.0,
+    });
+    const sparse = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'LANES-77',
+      historyYears: 200,
+      hyperlaneDensity: 0.2,
+    });
+    const dense = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'LANES-77',
+      historyYears: 200,
+      hyperlaneDensity: 0.95,
+    });
+
+    expect(checkConnected(choke)).toBe(true);
+    expect(checkConnected(sparse)).toBe(true);
+    expect(checkConnected(dense)).toBe(true);
+
+    // 0.0 density is a pure minimum spanning tree (exact N - 1 chokepoint lanes)
+    expect(choke.hyperlanes.length).toBe(choke.systems.length - 1);
+    expect(sparse.hyperlanes.length).toBeGreaterThan(choke.hyperlanes.length);
+    expect(dense.hyperlanes.length).toBeGreaterThan(sparse.hyperlanes.length * 1.4);
+  });
+
+  it('assigns ethics-aligned 6x3 government authorities & sub-types to every civilization', () => {
+    // Catalog structure: 6 authorities x 3 sub-types = 18 distinct governments
+    const authorities = Object.keys(AUTHORITIES_BY_SUBTYPE);
+    expect(authorities).toHaveLength(6);
+    for (const auth of authorities) {
+      expect(AUTHORITIES_BY_SUBTYPE[auth as keyof typeof AUTHORITIES_BY_SUBTYPE]).toHaveLength(3);
+    }
+    expect(Object.keys(GOVERNMENT_CATALOG)).toHaveLength(18);
+
+    // Ethics alignment checks across deterministic rolls
+    const rng = new PRNG('GOV-ALIGN-TEST');
+    for (let i = 0; i < 30; i++) {
+      const authGov = assignGovernmentFromEthics(rng, ['Authoritarian', 'Militarist'], {
+        archetype: 'Reptilian',
+        traits: [],
+      });
+      expect(authGov.authority).not.toBe('Democratic');
+
+      const egalGov = assignGovernmentFromEthics(rng, ['Egalitarian', 'Xenophile'], {
+        archetype: 'Humanoid',
+        traits: [],
+      });
+      expect(egalGov.authority).not.toBe('Dictatorial');
+      expect(egalGov.authority).not.toBe('Imperial');
+    }
+
+    const machineRolls = Array.from({ length: 12 }, (_, i) =>
+      assignGovernmentFromEthics(new PRNG(`MACHINE-${i}`), ['Materialist', 'Authoritarian'], {
+        archetype: 'Machine',
+        traits: ['Cybernetic'],
+      })
+    );
+    expect(machineRolls.some((g) => g.authority === 'Gestalt' && g.subType === 'Machine Intelligence')).toBe(true);
+
+    const hiveRolls = Array.from({ length: 12 }, (_, i) =>
+      assignGovernmentFromEthics(new PRNG(`HIVE-${i}`), ['Militarist', 'Xenophobe'], {
+        archetype: 'Insectoid',
+        traits: ['Hive-Minded'],
+      })
+    );
+    expect(hiveRolls.some((g) => g.authority === 'Gestalt' && g.subType === 'Neural Hive Mind')).toBe(true);
+
+    // Generated empires carry valid authority + governmentSubType
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'GOVS-333',
+      historyYears: 2000,
+      lifeProbability: 0.85,
+    });
+    expect(g.empires.length).toBeGreaterThan(0);
+    for (const emp of g.empires) {
+      expect(emp.authority).toBeDefined();
+      expect(emp.governmentSubType).toBeDefined();
+      expect(GOVERNMENT_CATALOG[emp.governmentSubType!].authority).toBe(emp.authority);
+    }
+  });
+
+  it('simulates -100..+100 bilateral relations with border tension, vassals, federations, and Unions map mode selection', () => {
+    const g = generateGalaxy({
+      ...DEFAULT_GALAXY_CONFIG,
+      seed: 'DIPLO-UNIONS-2026',
+      historyYears: 3000,
+      lifeProbability: 0.9,
+      aggressionFactor: 0.45,
+      consolidationFactor: 0.55,
+      powerImbalance: 0.65,
+    });
+
+    const active = g.empires.filter((e) => e.status === 'Active');
+    expect(active.length).toBeGreaterThanOrEqual(2);
+
+    let checkedRelations = 0;
+    let foundBorderTension = false;
+    for (const emp of active) {
+      for (const rel of Object.values(emp.relations ?? {})) {
+        checkedRelations++;
+        expect(rel.opinion).toBeGreaterThanOrEqual(-100);
+        expect(rel.opinion).toBeLessThanOrEqual(100);
+        expect(rel.stance).toBeTruthy();
+        if (rel.borderContacts > 0 && rel.factors.borderTension < 0) {
+          foundBorderTension = true;
+        }
+      }
+      // Overlord <-> Vassal referential consistency
+      if (emp.overlordId) {
+        const ov = g.empires.find((e) => e.id === emp.overlordId);
+        expect(ov).toBeDefined();
+        expect(ov!.vassalIds ?? []).toContain(emp.id);
+        expect(emp.subjectType).toBeTruthy();
+        expect(emp.loyalty).toBeGreaterThanOrEqual(-100);
+        expect(emp.loyalty).toBeLessThanOrEqual(100);
+      }
+    }
+    expect(checkedRelations).toBeGreaterThan(0);
+    expect(foundBorderTension).toBe(true);
+
+    // Federation referential consistency
+    for (const fed of g.federations) {
+      expect(fed.memberEmpireIds.length).toBeGreaterThanOrEqual(2);
+      expect(fed.cohesion).toBeGreaterThanOrEqual(0);
+      expect(fed.cohesion).toBeLessThanOrEqual(100);
+      for (const mid of fed.memberEmpireIds) {
+        const mem = g.empires.find((e) => e.id === mid);
+        expect(mem?.federationId).toBe(fed.id);
+      }
+    }
+
+    // Unions map mode space click resolution: fed: -> federation, ov: -> overlord empire
+    const empA = active[0];
+    const empB = active[1];
+    const unionBorders = computeEmpireBorders(
+      g.systems,
+      (s) => {
+        if (!s.empireId) return null;
+        if (s.empireId === empA.id) return 'fed:fed-test-1';
+        if (s.empireId === empB.id) return `ov:${empB.id}`;
+        return `ind:${s.empireId}`;
+      },
+      (s) => s.isCapital
+    );
+
+    const fedBorder = unionBorders.find((b) => b.empireId === 'fed:fed-test-1' && b.labelPlacement);
+    const ovBorder = unionBorders.find((b) => b.empireId === `ov:${empB.id}` && b.labelPlacement);
+    expect(fedBorder).toBeDefined();
+    expect(ovBorder).toBeDefined();
+
+    const fedHit = resolveSpaceClickTarget({
+      worldPoint: { x: fedBorder!.labelPlacement!.x, y: fedBorder!.labelPlacement!.y },
+      normZoom: 0.4,
+      mapMode: 'unions',
+      layers: MAP_MODE_LAYERS.unions,
+      empireBorders: [],
+      unionBorders,
+      quadrants: g.quadrants,
+      superSectors: g.superSectors,
+      sectors: g.sectors,
+      subSectors: g.subSectors,
+      currentSelection: null,
+    });
+    expect(fedHit).toEqual({ type: 'federation', id: 'fed-test-1' });
+
+    const ovHit = resolveSpaceClickTarget({
+      worldPoint: { x: ovBorder!.labelPlacement!.x, y: ovBorder!.labelPlacement!.y },
+      normZoom: 0.4,
+      mapMode: 'unions',
+      layers: MAP_MODE_LAYERS.unions,
+      empireBorders: [],
+      unionBorders,
+      quadrants: g.quadrants,
+      superSectors: g.superSectors,
+      sectors: g.sectors,
+      subSectors: g.subSectors,
+      currentSelection: null,
+    });
+    expect(ovHit).toEqual({ type: 'empire', id: empB.id });
   });
 });

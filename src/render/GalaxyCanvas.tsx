@@ -265,6 +265,129 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       );
     }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear]);
 
+    // Memoize Unions Map Mode bloc borders (Federations + Overlord/Vassal spheres + subdued independents)
+    const unionData = useMemo(() => {
+      const snap = getSnapshotForYear(galaxy, displayYear);
+      const isLive = displayYear >= galaxy.currentYear;
+      const empById = new Map(galaxy.empires.map((e) => [e.id, e]));
+      const activeFeds = isLive ? galaxy.federations ?? [] : snap?.federations ?? [];
+      const fedById = new Map(activeFeds.map((f) => [f.id, f]));
+
+      const getEmpFed = (eid: string): string | null =>
+        isLive ? empById.get(eid)?.federationId ?? null : snap?.empireFederations?.[eid] ?? null;
+      const getEmpOverlord = (eid: string): string | null =>
+        isLive ? empById.get(eid)?.overlordId ?? null : snap?.empireOverlords?.[eid] ?? null;
+
+      // Count vassals per overlord so overlords with subjects form distinct Overlord Spheres
+      const vassalCountByOverlord = new Map<string, number>();
+      for (const e of galaxy.empires) {
+        const ovId = getEmpOverlord(e.id);
+        if (ovId) {
+          vassalCountByOverlord.set(ovId, (vassalCountByOverlord.get(ovId) ?? 0) + 1);
+        }
+      }
+
+      const resolveBlocKey = (eid: string): string => {
+        const ovId = getEmpOverlord(eid);
+        const topId = ovId ?? eid;
+        const fedId = getEmpFed(topId) ?? getEmpFed(eid);
+        if (fedId && fedById.has(fedId)) return `fed:${fedId}`;
+        if (ovId) return `ov:${ovId}`;
+        if ((vassalCountByOverlord.get(eid) ?? 0) > 0) return `ov:${eid}`;
+        return `ind:${eid}`;
+      };
+
+      const metaMap = new Map<
+        string,
+        {
+          kind: 'federation' | 'overlord' | 'independent';
+          id: string;
+          name: string;
+          subtitle?: string;
+          color: string;
+          emblemEmpireId: string;
+          isAligned: boolean;
+        }
+      >();
+
+      for (const fed of activeFeds) {
+        metaMap.set(`fed:${fed.id}`, {
+          kind: 'federation',
+          id: fed.id,
+          name: fed.name,
+          subtitle: `${fed.type} · ${fed.memberEmpireIds.length} Members`,
+          color: fed.color,
+          emblemEmpireId: fed.leaderEmpireId,
+          isAligned: true,
+        });
+      }
+      for (const e of galaxy.empires) {
+        const vCount = vassalCountByOverlord.get(e.id) ?? 0;
+        if (vCount > 0 && !getEmpFed(e.id)) {
+          metaMap.set(`ov:${e.id}`, {
+            kind: 'overlord',
+            id: e.id,
+            name: e.name,
+            subtitle: `Overlord Sphere · ${vCount} ${vCount === 1 ? 'Vassal' : 'Vassals'}`,
+            color: e.color,
+            emblemEmpireId: e.id,
+            isAligned: true,
+          });
+        }
+        metaMap.set(`ind:${e.id}`, {
+          kind: 'independent',
+          id: e.id,
+          name: e.name,
+          subtitle: 'Independent',
+          color: '#64748b',
+          emblemEmpireId: e.id,
+          isAligned: false,
+        });
+      }
+
+      const borders = computeEmpireBorders(
+        galaxy.systems,
+        (sys) => {
+          const owner = isLive ? sys.empireId : snap?.systemOwners[sys.id] ?? null;
+          return owner ? resolveBlocKey(owner) : null;
+        },
+        (sys, blocKey) => {
+          const meta = metaMap.get(blocKey);
+          if (!meta) return false;
+          const capId = isLive
+            ? empById.get(meta.emblemEmpireId)?.capitalSystemId
+            : snap?.empireCapitals[meta.emblemEmpireId];
+          return capId === sys.id;
+        },
+        (sys) => {
+          const rawShares = isLive
+            ? getSystemBorderShares(sys)
+            : (() => {
+                const co = snap?.systemCoOwners?.[sys.id];
+                if (co && co.length >= 2) {
+                  return co.map((id, i) => ({
+                    empireId: id,
+                    share: i === 0 ? 0.55 : 0.45 / (co.length - 1),
+                  }));
+                }
+                const single = snap?.systemOwners[sys.id];
+                return single ? [{ empireId: single, share: 1 }] : [];
+              })();
+          // Merge co-owners that belong to the SAME union bloc into one share!
+          const merged = new Map<string, number>();
+          for (const sh of rawShares) {
+            const bk = resolveBlocKey(sh.empireId);
+            merged.set(bk, (merged.get(bk) ?? 0) + sh.share);
+          }
+          return Array.from(merged.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([empireId, share]) => ({ empireId, share }));
+        }
+      );
+
+      return { borders, metaMap };
+    }, [galaxy.systems, galaxy.empires, galaxy.federations, galaxy.snapshots, galaxy.currentYear, displayYear]);
+
     // Rich multi-layer parallax skybox (deep cosmic dust, tinted stars, beacon glints, distant galaxies)
     const skyboxRef = useRef<{
       stars: { x: number; y: number; r: number; a: number; tint: string; depth: number; glint: boolean }[];
@@ -839,8 +962,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
-      // 4. Stellaris-Style Continuous Organic Empire Borders + Cross-Hatched Shared System Zones
-      if (layers.empires && empireBorders.length > 0) {
+      // 4. Stellaris-Style Continuous Organic Empire Borders (or Unified Federation/Overlord Blocs in Unions Mode)
+      const isUnionsMode = mapMode === 'unions';
+      const activeBorders = isUnionsMode ? unionData.borders : empireBorders;
+
+      if (layers.empires && activeBorders.length > 0) {
         const traceProjectedLoops = (pLoops: ProjectedPoint[][]) => {
           ctx.beginPath();
           for (const pLoop of pLoops) {
@@ -852,9 +978,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
         };
 
-        for (const border of empireBorders) {
-          const emp = empireMap.get(border.empireId);
-          if (!emp) continue;
+        const resolveBorderColor = (key: string): string | null => {
+          if (isUnionsMode) return unionData.metaMap.get(key)?.color ?? null;
+          return empireMap.get(key)?.color ?? null;
+        };
+
+        const isKeySelected = (key: string): boolean => {
+          if (!selection) return false;
+          if (isUnionsMode) {
+            const meta = unionData.metaMap.get(key);
+            if (!meta) return false;
+            if (meta.kind === 'federation') {
+              return (
+                (selection.type === 'federation' && selection.id === meta.id) ||
+                (selection.type === 'empire' &&
+                  empireMap.get(selection.id)?.federationId === meta.id)
+              );
+            }
+            return selection.type === 'empire' && selection.id === meta.id;
+          }
+          return selection.type === 'empire' && selection.id === key;
+        };
+
+        for (const border of activeBorders) {
+          const primaryColor = resolveBorderColor(border.empireId);
+          if (!primaryColor) continue;
 
           const projectedLoops: ProjectedPoint[][] = [];
           for (const loop of border.loops) {
@@ -864,16 +1012,16 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           if (projectedLoops.length === 0) continue;
 
           const isSharedZone = !!border.coEmpireIds && border.coEmpireIds.length >= 2;
-          const isSelectedEmpire =
-            selection?.type === 'empire' &&
-            (isSharedZone
-              ? border.coEmpireIds!.includes(selection.id)
-              : selection.id === border.empireId);
+          const isSelectedBloc = isSharedZone
+            ? border.coEmpireIds!.some((k) => isKeySelected(k))
+            : isKeySelected(border.empireId);
+          const isSubduedIndep =
+            isUnionsMode && !isSharedZone && !unionData.metaMap.get(border.empireId)?.isAligned;
 
           if (isSharedZone) {
-            // === CROSS-HATCHED MULTI-NATION TERRITORY ZONE ===
+            // === CROSS-HATCHED MULTI-NATION / MULTI-BLOC TERRITORY ZONE ===
             const coColors = border
-              .coEmpireIds!.map((id) => empireMap.get(id)?.color)
+              .coEmpireIds!.map((id) => resolveBorderColor(id))
               .filter((c): c is string => !!c);
             if (coColors.length === 0) continue;
 
@@ -899,11 +1047,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             traceProjectedLoops(projectedLoops);
             ctx.clip('evenodd');
 
-            // Subtle dark-tinted backing so cross-hatched colors pop cleanly
-            ctx.fillStyle = isSelectedEmpire ? 'rgba(18, 28, 52, 0.44)' : 'rgba(10, 15, 30, 0.34)';
+            ctx.fillStyle = isSelectedBloc ? 'rgba(18, 28, 52, 0.44)' : 'rgba(10, 15, 30, 0.34)';
             ctx.fillRect(minX - 2, minY - 2, boxW + 4, boxH + 4);
 
-            // Crisp cross-hatched diagonal bands in each co-owner nation's color!
             const hatchStep = Math.max(8, Math.min(14, 10.5 * Math.sqrt(Math.max(0.4, normZoom * 1.4))));
             const lineW = Math.max(2.1, hatchStep * 0.27);
             const angleCount = coColors.length;
@@ -917,7 +1063,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ctx.save();
               ctx.translate(boxCx, boxCy);
               ctx.rotate(angle);
-              ctx.strokeStyle = isSelectedEmpire ? `${col}cc` : `${col}96`;
+              ctx.strokeStyle = isSelectedBloc ? `${col}cc` : `${col}96`;
               ctx.lineWidth = lineW;
               ctx.beginPath();
               for (let x = -diag; x <= diag; x += hatchStep) {
@@ -929,10 +1075,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             });
             ctx.restore();
 
-            // Alternating multi-nation dashed frontier border
             traceProjectedLoops(projectedLoops);
             ctx.strokeStyle = 'rgba(4, 7, 17, 0.65)';
-            ctx.lineWidth = isSelectedEmpire ? 4.4 : 3.2;
+            ctx.lineWidth = isSelectedBloc ? 4.4 : 3.2;
             ctx.lineJoin = 'round';
             ctx.stroke();
 
@@ -942,29 +1087,64 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               traceProjectedLoops(projectedLoops);
               ctx.setLineDash([dashLen, gapLen]);
               ctx.lineDashOffset = -idx * dashLen;
-              ctx.strokeStyle = isSelectedEmpire ? '#f8fafc' : `${col}e0`;
-              ctx.lineWidth = isSelectedEmpire ? 2.2 : 1.7;
+              ctx.strokeStyle = isSelectedBloc ? '#f8fafc' : `${col}e0`;
+              ctx.lineWidth = isSelectedBloc ? 2.2 : 1.7;
               ctx.stroke();
             });
             ctx.setLineDash([]);
             ctx.lineDashOffset = 0;
           } else {
-            // === SINGLE-NATION CONTINUOUS ORGANIC TERRITORY ===
+            // === SINGLE-NATION OR UNIFIED POWER-BLOC TERRITORY ===
             traceProjectedLoops(projectedLoops);
-            ctx.fillStyle = isSelectedEmpire ? `${emp.color}38` : `${emp.color}24`;
+            ctx.fillStyle = isSelectedBloc
+              ? `${primaryColor}3c`
+              : isSubduedIndep
+              ? `${primaryColor}14`
+              : isUnionsMode
+              ? `${primaryColor}2e`
+              : `${primaryColor}24`;
             ctx.fill('evenodd');
 
-            // Soft outer border glow
-            ctx.strokeStyle = isSelectedEmpire ? `${emp.color}70` : `${emp.color}2a`;
-            ctx.lineWidth = isSelectedEmpire ? 7.5 : 4.2;
+            ctx.strokeStyle = isSelectedBloc
+              ? `${primaryColor}78`
+              : isSubduedIndep
+              ? `${primaryColor}1c`
+              : `${primaryColor}32`;
+            ctx.lineWidth = isSelectedBloc ? 7.5 : isUnionsMode && !isSubduedIndep ? 5.2 : 4.2;
             ctx.lineJoin = 'round';
             ctx.stroke();
 
-            // Crisp continuous Stellaris frontier line
-            ctx.strokeStyle = isSelectedEmpire ? '#f8fafc' : `${emp.color}cc`;
-            ctx.lineWidth = isSelectedEmpire ? 2.4 : 1.65;
+            ctx.strokeStyle = isSelectedBloc
+              ? '#f8fafc'
+              : isSubduedIndep
+              ? `${primaryColor}66`
+              : `${primaryColor}d4`;
+            ctx.lineWidth = isSelectedBloc ? 2.4 : isUnionsMode && !isSubduedIndep ? 2.1 : 1.65;
             ctx.stroke();
           }
+        }
+
+        // In Unions mode, draw subtle dashed internal borders so member states & vassals remain discernible inside blocs
+        if (isUnionsMode && empireBorders.length > 0) {
+          ctx.save();
+          ctx.setLineDash([4, 5]);
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+          ctx.lineWidth = 0.85;
+          for (const mb of empireBorders) {
+            for (const loop of mb.loops) {
+              if (loop.length < 3) continue;
+              const pLoop = loop.map((pt) => proj(pt.x, pt.y, 0));
+              ctx.beginPath();
+              ctx.moveTo(pLoop[0].sx, pLoop[0].sy);
+              for (let i = 1; i < pLoop.length; i++) {
+                ctx.lineTo(pLoop[i].sx, pLoop[i].sy);
+              }
+              ctx.closePath();
+              ctx.stroke();
+            }
+          }
+          ctx.setLineDash([]);
+          ctx.restore();
         }
       }
 
@@ -1270,16 +1450,44 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
       }
 
-      // 10. Stellaris-Style Auto-Fitted Nation Emblems & Names + Hierarchy Region Labels
+      // 10. Stellaris-Style Auto-Fitted Nation / Union Emblems & Names + Hierarchy Region Labels
       if (layers.regionLabels) {
-        // 10a. Nation Emblems & Auto-Fitted Names centered inside each empire's borders
-        if (layers.empires && empireBorders.length > 0) {
-          for (const border of empireBorders) {
+        // 10a. Emblems & Auto-Fitted Names centered inside each empire or union bloc's borders
+        if (layers.empires && activeBorders.length > 0) {
+          for (const border of activeBorders) {
             if (border.coEmpireIds && border.coEmpireIds.length >= 2) continue;
             const lpData = border.labelPlacement;
             if (!lpData) continue;
-            const emp = empireMap.get(border.empireId);
-            if (!emp) continue;
+
+            let displayName = '';
+            let subtitle: string | undefined;
+            let accentColor = '#94a3b8';
+            let emblemEmp = empireMap.get(border.empireId);
+            let isSelectedLabel = false;
+            let dimmed = false;
+
+            if (isUnionsMode) {
+              const uMeta = unionData.metaMap.get(border.empireId);
+              if (!uMeta) continue;
+              displayName = uMeta.name;
+              subtitle = uMeta.isAligned ? uMeta.subtitle : undefined;
+              accentColor = uMeta.color;
+              emblemEmp = empireMap.get(uMeta.emblemEmpireId);
+              isSelectedLabel =
+                (uMeta.kind === 'federation' &&
+                  selection?.type === 'federation' &&
+                  selection.id === uMeta.id) ||
+                (uMeta.kind !== 'federation' &&
+                  selection?.type === 'empire' &&
+                  selection.id === uMeta.id);
+              dimmed = !uMeta.isAligned;
+            } else {
+              if (!emblemEmp) continue;
+              displayName = emblemEmp.name;
+              accentColor = emblemEmp.color;
+              isSelectedLabel = selection?.type === 'empire' && selection.id === emblemEmp.id;
+            }
+            if (!emblemEmp) continue;
 
             const centerP = proj(lpData.x, lpData.y, 0);
             const availW = lpData.innerWidth * centerP.scale;
@@ -1288,14 +1496,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
             if (availW < 24 && availR < 10) continue;
 
-            // Proportional emblem diameter driven by inscribed border radius & vertical room
             const emblemSize = Math.max(
               9,
               Math.min(68, Math.min(availR * 0.86, availH * 0.48, availW * 0.34))
             );
 
-            // Auto-fit clean Title Case name tightly within the interior width & height of the border
-            const displayName = emp.name;
             ctx.font = '600 100px Inter, system-ui, sans-serif';
             const singleW100 = Math.max(1, ctx.measureText(displayName).width);
             const maxFontByH = Math.min(availH * 0.24, availR * 0.42, emblemSize * 0.46, 28);
@@ -1304,7 +1509,6 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             let lines: string[] = [displayName];
             let fontSize = Math.min(maxFontByH, singleFontSize);
 
-            // Wrap onto 2 balanced lines when that yields noticeably better fit inside the border
             const words = displayName.split(/\s+/);
             if (words.length >= 2 && singleFontSize < maxFontByH * 0.82 && availH > availW * 0.36) {
               const mid = Math.ceil(words.length / 2);
@@ -1321,22 +1525,25 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             }
 
             if (fontSize < 4.8 && emblemSize < 11) continue;
-            const labelAlpha = Math.max(0.35, Math.min(0.96, (fontSize - 3.5) / 5.5));
+            const baseAlpha = Math.max(0.35, Math.min(0.96, (fontSize - 3.5) / 5.5));
+            const labelAlpha = dimmed ? baseAlpha * 0.58 : baseAlpha;
             const clampedFont = Math.max(5.5, fontSize);
             const lineH = clampedFont * 1.16;
-            const textBlockH = lines.length * lineH;
+            const showSub = !!subtitle && clampedFont >= 9;
+            const subFont = Math.max(7.5, clampedFont * 0.58);
+            const textBlockH = lines.length * lineH + (showSub ? subFont * 1.25 : 0);
             const gap = Math.max(2, emblemSize * 0.14);
             const totalH = emblemSize + gap + textBlockH;
 
             const emblemCy = centerP.sy - totalH * 0.5 + emblemSize * 0.5;
             const firstLineY = emblemCy + emblemSize * 0.5 + gap + lineH * 0.5;
 
-            const sp = speciesMap.get(emp.speciesId) ?? null;
-            const emblem = resolveEmpireEmblem(emp, sp);
+            const sp = speciesMap.get(emblemEmp.speciesId) ?? null;
+            const emblem = resolveEmpireEmblem(emblemEmp, sp);
             drawEmpireEmblemOnCanvas(
               ctx,
               emblem,
-              emp.color,
+              accentColor,
               centerP.sx,
               emblemCy,
               emblemSize,
@@ -1353,15 +1560,25 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.lineWidth = Math.max(2.2, clampedFont * 0.24);
             ctx.shadowColor = 'rgba(2, 5, 14, 0.95)';
             ctx.shadowBlur = Math.max(4, clampedFont * 0.45);
-            ctx.fillStyle =
-              selection?.type === 'empire' && selection.id === emp.id
-                ? '#ffffff'
-                : 'rgba(242, 246, 255, 0.95)';
+            ctx.fillStyle = isSelectedLabel
+              ? '#ffffff'
+              : dimmed
+              ? 'rgba(203, 213, 225, 0.85)'
+              : 'rgba(242, 246, 255, 0.95)';
 
             for (let li = 0; li < lines.length; li++) {
               const ly = firstLineY + li * lineH;
               ctx.strokeText(lines[li], centerP.sx, ly);
               ctx.fillText(lines[li], centerP.sx, ly);
+            }
+
+            if (showSub && subtitle) {
+              const subY = firstLineY + lines.length * lineH + subFont * 0.12;
+              ctx.font = `600 ${subFont.toFixed(1)}px Inter, system-ui, sans-serif`;
+              ctx.lineWidth = Math.max(1.8, subFont * 0.24);
+              ctx.fillStyle = `${accentColor}ee`;
+              ctx.strokeText(subtitle, centerP.sx, subY);
+              ctx.fillText(subtitle, centerP.sx, subY);
             }
             ctx.restore();
           }
@@ -1411,6 +1628,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       galaxy,
       displayYear,
       layers,
+      mapMode,
       selection,
       camera,
       size,
@@ -1418,6 +1636,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       laneStartId,
       formationFrameIndex,
       empireBorders,
+      unionData,
     ]);
 
     // Mouse / Wheel Handlers
@@ -1589,6 +1808,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         mapMode,
         layers,
         empireBorders,
+        unionBorders: unionData.borders,
         quadrants: galaxy.quadrants,
         superSectors: galaxy.superSectors,
         sectors: galaxy.sectors,
@@ -1830,6 +2050,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               onClick={() => onSelectMapMode('political')}
             >
               Political
+            </button>
+            <button
+              className={`btn btn-sm ${mapMode === 'unions' ? 'btn-active' : ''}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+              onClick={() => onSelectMapMode('unions')}
+            >
+              Unions
             </button>
             <button
               className={`btn btn-sm ${mapMode === 'hierarchy' ? 'btn-active' : ''}`}

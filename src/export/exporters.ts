@@ -54,6 +54,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       ...DEFAULT_GALAXY_CONFIG,
       ...parsed.config,
     },
+    federations: Array.isArray(parsed.federations) ? parsed.federations : [],
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     formationFrames: Array.isArray(parsed.formationFrames) ? parsed.formationFrames : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
