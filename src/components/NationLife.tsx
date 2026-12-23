@@ -107,6 +107,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
               {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}
             </strong>
             {ruler.house && <span> of House {ruler.house}</span>}{' '}
+            {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
             <span className="war-years">{reign(ruler, displayYear)}</span>
             <div className="life-chips">
               {ruler.traits.map((t) => (

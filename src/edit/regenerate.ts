@@ -123,7 +123,8 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
       historyYears: g.currentYear,
       // Locked nations count toward the number asked for
       nationTarget: g.config.nationTarget ? Math.max(1, g.config.nationTarget - kept.empires.length) : 0,
-    }
+    },
+    { superSectors: g.superSectors, sectors: g.sectors, subSectors: g.subSectors }
   );
   const systems = new Map(open.map((s) => [s.id, s]));
   // Lanes among locked stars keep their class; the rest are local again until the new history widens them

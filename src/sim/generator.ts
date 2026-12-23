@@ -61,7 +61,7 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
   );
 
   // 4. Procedural history simulation
-  const history = simulateHistory(systems, hyperlanes, config);
+  const history = simulateHistory(systems, hyperlanes, config, hierarchy);
 
   return {
     name,

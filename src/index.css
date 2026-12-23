@@ -2198,20 +2198,31 @@ button.chip.is-on {
 /* Administration of a nation */
 .office-ladder {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
+  flex-direction: column;
+  gap: 3px;
   list-style: none;
   font-size: 12px;
 }
 
-.office-ladder li:not(:last-child)::after {
-  content: '›';
-  margin-left: 6px;
-  color: var(--text-muted);
-}
-
 .office-ladder li.is-unused {
   opacity: 0.5;
+}
+
+.office-law {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.office-ties {
+  padding: 2px 0 5px 20px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.office-open .life-chips {
+  display: flex;
+  margin-top: 3px;
 }
 
 .office-list {

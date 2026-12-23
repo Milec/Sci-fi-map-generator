@@ -36,6 +36,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Administration (`src/sim/administration.ts`)**
   - Each of the 18 governments divides its territory by its own rule: sectors and sub-sectors, equal populations, fleet bases, holy sites, trade junctions, bands or rays around the capital, branches of the lane network, species, or industries.
   - Every division, system, and world has an officeholder. An empire has dukes, counts, barons, and governors; a junta has marshals and colonels; a machine mind has numbered clusters. Small nations skip the upper posts.
+  - Every kind of office has its own law of succession: inheritance, choice within the family, election, appointment, examination, ordination, purchase, seniority, seizure, acclamation, or replacement.
+  - Holders of the largest divisions have a character, a loyalty score, and ties of kinship, friendship, or rivalry (`src/sim/officials.ts`). These decide who rebels and who joins them, who replaces a fallen ruler, who changes sides in a war, who is dismissed, and how much a nation produces.
   - The **Divisions** map view, the nation and system panels, the tables, and printed sheets show them. They follow the borders as they stand; only names typed by the user are stored.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
   - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:

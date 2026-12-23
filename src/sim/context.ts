@@ -19,6 +19,8 @@ import type {
   TradeRoute,
   WarRecord,
 } from '../types/galaxy';
+import type { MapShape } from './administration';
+import type { Province } from './officials';
 import { ordinalName, Phrasebook } from './narrative';
 import type { PRNG } from './prng';
 
@@ -63,6 +65,10 @@ export interface HistoryContext {
   usedWarNames: Set<string>;
   faiths: Faith[];
   crises: GalacticCrisis[];
+  /** Lanes, regions, and names given by the user, which decide how nations are divided */
+  map: MapShape;
+  /** The largest divisions of each nation, as they stood when the last epoch closed */
+  provinces: Map<string, Province[]>;
 }
 
 /** Actions that touch several parts of the simulation at once, provided by the epoch loop. */
@@ -74,7 +80,7 @@ export interface EpochActions {
   collapse(emp: Empire, year: number): void;
   syncSystem(sys: StarSystem): void;
   /** Splits provinces away from `emp`; returns the new nation, or null if none could form */
-  secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War'): Empire | null;
+  secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War', lead?: Province): Empire | null;
   markBattle(systemId: string): void;
 }
 

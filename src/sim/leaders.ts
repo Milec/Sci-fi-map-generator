@@ -2,6 +2,7 @@ import type { Empire, Ruler, RulerExit, RulerTrait, Species } from '../types/gal
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { ordinalWord, plural, shortNationName } from './narrative';
+import { findCandidate, findUsurper, landName, promote } from './officials';
 import { generateSyllableName } from './prng';
 
 const TITLES: Record<string, string[]> = {
@@ -110,7 +111,15 @@ function lifespan(sp: Species | undefined): number {
   return 95;
 }
 
-function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: string | null): Ruler {
+/** Someone known before they came to power, usually as the holder of a high office. */
+export interface Appointee {
+  /** Empty for minds that have no names of their own */
+  name: string;
+  trait?: RulerTrait;
+  office: string;
+}
+
+export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: string | null, person?: Appointee): Ruler {
   const { rng } = ctx;
   const kind = successionOf(emp);
   const life = lifespan(ctx.species.find((s) => s.id === emp.speciesId));
@@ -123,7 +132,7 @@ function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: string 
       ? rng.int(12, Math.round(life * 0.45))
       : rng.int(8, 22);
 
-  const first = rng.pickWeighted(traitWeights(emp));
+  const first = person?.trait ?? rng.pickWeighted(traitWeights(emp));
   const traits: RulerTrait[] = [first];
   if (rng.chance(0.45)) {
     const second = rng.pickWeighted(traitWeights(emp).filter((t) => t.value !== first && t.value !== OPPOSED[first]));
@@ -131,29 +140,31 @@ function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: string 
   }
 
   const rulers = (emp.rulers ??= []);
-  const given = generateSyllableName(rng);
+  const [knownGiven, ...knownHouse] = person?.name.split(' ') ?? [];
+  const given = knownGiven || generateSyllableName(rng);
   let name = given;
   if (kind === 'hereditary') {
     // Royal houses reuse names, so regnal numbers count within the realm
     const regnal = rulers.filter((r) => r.house === house).map((r) => r.name.split(' ')[0]);
-    const base = regnal.length > 0 && rng.chance(0.45) ? rng.pick(regnal) : given;
+    const base = !person && regnal.length > 0 && rng.chance(0.45) ? rng.pick(regnal) : given;
     const count = rulers.filter((r) => r.name.split(' ')[0] === base).length;
     name = count > 0 ? `${base} ${roman(count + 1)}` : base;
   } else if (kind === 'gestalt') {
     name = `${shortNationName(emp.name)} ${ordinalWord(rulers.length + 1)}`;
   } else {
-    name = `${given} ${generateSyllableName(rng)}`;
+    name = person?.name || `${given} ${generateSyllableName(rng)}`;
   }
 
   const ruler: Ruler = {
     id: `${emp.id}-r${rulers.length}`,
     name,
     title: rng.pick(TITLES[emp.governmentSubType ?? ''] ?? ['Leader']),
-    house: kind === 'hereditary' ? house ?? generateSyllableName(rng) : null,
+    house: kind === 'hereditary' ? house ?? (knownHouse.join(' ') || generateSyllableName(rng)) : null,
     traits,
     accededYear: year,
     endedYear: null,
     exit: null,
+    ...(person?.office && { formerOffice: person.office }),
     naturalEnd: year + tenure,
     systemsAtStart: ctx.empireSystems.get(emp.id)?.size ?? 1,
     systemsAtEnd: null,
@@ -196,7 +207,8 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
       const when = rng.int(Math.max(old.accededYear, year - 24), year);
       const murdered = rng.chance(0.35);
       endReign(ctx, emp, when, murdered ? 'Assassinated' : 'Overthrown');
-      const next = enthrone(ctx, emp, when, null);
+      const usurper = findUsurper(ctx, emp);
+      const next = enthrone(ctx, emp, when, null, usurper ? promote(emp, usurper, when) : undefined);
       addUnrest(emp, -14);
       let change = '';
       const ethic = emp.ethics.find((e): e is keyof typeof FLIP => e in FLIP);
@@ -209,7 +221,13 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
         year,
         'dynasty',
         murdered ? `Assassination of ${old.title} ${old.name}` : `The Fall of ${old.title} ${old.name}`,
-        ctx.phrases.pick('coup', [
+        usurper
+          ? ctx.phrases.pick('usurper', [
+              `${next.name} marched on the capital of ${emp.name} from ${landName(usurper.division)} in Year ${when}, and found the gates open. ${old.name} ${murdered ? 'was dead by morning' : 'left by the back'}. ${next.name} took the title of ${next.title}.${change}`,
+              `As ${usurper.division.holder.title}, ${next.name} had run ${landName(usurper.division)} better than ${old.name} ran ${emp.name}. In Year ${when} the army ${murdered ? 'settled the comparison with a knife' : 'agreed'}, and ${next.name} became ${next.title}.${change}`,
+              `The garrisons of ${landName(usurper.division)} stopped taking orders from ${old.title} ${old.name}, and then the rest did. By the end of Year ${when}, ${old.name} was ${murdered ? 'dead' : 'in exile'} and ${next.name} was ${next.title} of ${emp.name}.${change}`,
+            ])
+          : ctx.phrases.pick('coup', [
           `Crowds and mutinous garrisons ended the rule of ${old.name} over ${emp.name} in Year ${when}. ${next.title} ${next.name} took power.${change}`,
           `${old.name} had promised ${emp.name} calm and delivered none. By the end of Year ${when}, ${next.name} was ${next.title}.${change}`,
           `After ${when - old.accededYear < 2 ? 'barely a year' : `${when - old.accededYear} years`} in power, ${old.name} lost the capital of ${emp.name}, then the fleet, then everything. ${next.title} ${next.name} followed.${change}`,
@@ -236,6 +254,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           const rebel = size >= 12 && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
             ? actions.secede(emp, 0.35, 'Civil War')
             : null;
+          const rival = rebel && currentRuler(rebel);
           pushEvent(
             ctx,
             year,
@@ -243,7 +262,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             `Succession Crisis in ${emp.name}`,
             `${old.title} ${rulerName(old)} died in Year ${when} without an heir anyone could agree on. ` +
               (rebel
-                ? `${next.house ? `House ${next.house}` : next.name} held the capital, but the outer provinces crowned their own candidate and marched away as ${rebel.name}.`
+                ? `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and marched away with part of the nation as ${rebel.name}.`
                 : next.house
                 ? `House ${old.house ?? 'of the old line'} lost the throne to House ${next.house}, and ${next.title} ${next.name} spent the first years of the reign rooting out the losing side.`
                 : `${next.title} ${next.name} came out on top after a season of arrests.`),
@@ -254,7 +273,12 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           continue;
         }
       }
-      const next = enthrone(ctx, emp, when, old.house);
+      // Princes of an electoral empire choose one of their own; elsewhere it helps to have run something
+      const elective = emp.governmentSubType === 'Electoral Empire';
+      const chosen = kind === 'gestalt' || (kind === 'hereditary' && !elective) ? null : findCandidate(ctx, emp, elective ? 0.8 : 0.55);
+      const next = chosen
+        ? enthrone(ctx, emp, when, null, promote(emp, chosen, when))
+        : enthrone(ctx, emp, when, old.house);
       if (epithet === 'the Great' || epithet === 'the Conqueror') {
         pushEvent(
           ctx,
