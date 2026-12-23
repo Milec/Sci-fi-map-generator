@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { count, pressable } from './format';
 import {
   ChevronDown,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Layers,
   MapPin,
   Move,
+  RotateCcw,
   Route,
   Star,
   Trash2,
@@ -19,11 +21,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { partitionEmpires } from '../sim/chronicle';
+import { nationLimit } from '../sim/history';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
 import { StylePanel } from './StylePanel';
 import { MarkerList, NamesCard, RegenerateCard, type Remake } from './EditorPanels';
 import type { NameOptions } from '../edit/names';
+import { DEFAULT_GALAXY_CONFIG } from '../types/galaxy';
 import type {
   EditorTool,
   GalaxyConfig,
@@ -45,6 +49,7 @@ interface LeftSidebarProps {
   onConfigChange: (next: GalaxyConfig) => void;
   onGenerate: (cfg: GalaxyConfig) => void;
   onToggleLayer: (key: keyof LayerVisibility) => void;
+  onResetLayers: () => void;
   onStyleChange: (style: MapStyleSettings) => void;
   onSelectTool: (tool: EditorTool) => void;
   onSelectPaintEmpire: (empireId: string | null) => void;
@@ -90,6 +95,7 @@ const CONTROL_HELP: Record<string, string> = {
   sectors: 'Number of Tier-3 Sectors clustered inside each Super Sector.',
   subSectors: 'Number of Tier-4 Sub-Sectors clustered inside each Sector.',
   systemsPerSub: 'Average number of star systems per Sub-Sector. Raises total star count across the galaxy.',
+  nationTarget: 'How many nations should be alive when generation ends. History still decides who they are and how large they grow. Set to Automatic, it decides the number too.',
   historyYears: 'Years simulated after the first starflight, which is Year 0. The billions of years before it are covered by the Deep Time page of the Chronicle.',
   lifeProbability: 'Share of habitable worlds where life arose, and how many went on to evolve thinking species.',
   aggressionFactor: 'Scales border tension, war frequency, secession crises, and pre-FTL nuclear catastrophes.',
@@ -109,6 +115,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onConfigChange,
   onGenerate,
   onToggleLayer,
+  onResetLayers,
   onStyleChange,
   onSelectTool,
   onSelectPaintEmpire,
@@ -160,6 +167,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     config.subSectorsPerSector *
     config.systemsPerSubSector;
 
+  // The seed says which galaxy this is, not how it is made, so a reset leaves it alone
+  const defaults: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, seed: config.seed };
+  const isDefault = (Object.keys(defaults) as (keyof GalaxyConfig)[]).every(
+    (key) => (config[key] ?? defaults[key]) === defaults[key]
+  );
+  const nationTarget = config.nationTarget ?? 0;
+  const mostNations = Math.min(30, nationLimit(estimatedSystems));
+
   const densityVal = config.hyperlaneDensity ?? 0.45;
   const densityTag =
     densityVal <= 0.15
@@ -174,27 +189,35 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   return (
     <aside className="sidebar-left">
-      <div className="sidebar-tabs">
+      <div className="sidebar-tabs" role="tablist">
         <button
           className={`sidebar-tab gm-only ${tab === 'generate' ? 'active' : ''}`}
+          role="tab"
+          aria-selected={tab === 'generate'}
           onClick={() => setTab('generate')}
         >
-          <Sliders size={13} /> Gen
+          <Sliders size={13} /> Create
         </button>
         <button
           className={`sidebar-tab ${tab === 'layers' ? 'active' : ''}`}
+          role="tab"
+          aria-selected={tab === 'layers'}
           onClick={() => setTab('layers')}
         >
           <Layers size={13} /> Layers
         </button>
         <button
           className={`sidebar-tab gm-only ${tab === 'editor' ? 'active' : ''}`}
+          role="tab"
+          aria-selected={tab === 'editor'}
           onClick={() => setTab('editor')}
         >
           <Paintbrush size={13} /> Edit
         </button>
         <button
           className={`sidebar-tab ${tab === 'atlas' ? 'active' : ''}`}
+          role="tab"
+          aria-selected={tab === 'atlas'}
           onClick={() => setTab('atlas')}
         >
           <Compass size={13} /> Atlas
@@ -207,6 +230,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <div className="section-card">
               <div className="section-title">
                 <span>Seed & Morphology</span>
+                <button
+                  className="btn btn-sm"
+                  disabled={isDefault}
+                  title="Put every setting on this tab back to its default. The seed stays."
+                  onClick={() => onConfigChange(defaults)}
+                >
+                  <RotateCcw size={12} /> Reset to defaults
+                </button>
               </div>
               <div className="field-row">
                 <div className="field-label">
@@ -218,6 +249,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 {renderInfoBox('seed')}
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
+                    aria-label="Galaxy Seed"
                     className="input input-mono"
                     style={{ flex: 1 }}
                     value={config.seed}
@@ -246,6 +278,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('preset')}
                 <select
+                  aria-label="Galaxy Preset"
                   className="select"
                   value={config.preset}
                   onChange={(e) =>
@@ -273,6 +306,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('coreMass')}
                 <input
+                  aria-label="Core Mass (SMBH)"
                   type="range"
                   className="range-slider"
                   min={0.4}
@@ -295,6 +329,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('darkMatterHalo')}
                 <input
+                  aria-label="Dark Matter Halo"
                   type="range"
                   className="range-slider"
                   min={0.2}
@@ -317,6 +352,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('armCount')}
                 <input
+                  aria-label="Spiral Arms"
                   type="range"
                   className="range-slider"
                   min={2}
@@ -339,6 +375,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('armStrength')}
                 <input
+                  aria-label="Density Wave Gravity"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -361,6 +398,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('clumpingGravity')}
                 <input
+                  aria-label="Local Clumping Gravity"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -385,6 +423,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('hyperlaneDensity')}
                 <input
+                  aria-label="Hyperlane Density"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -404,7 +443,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <span className="field-val">~{estimatedSystems} stars</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                4 Quadrants (fixed cardinal)
+                Every galaxy has 4 quadrants
               </div>
               <div className="field-row">
                 <div className="field-label">
@@ -416,6 +455,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('superSectors')}
                 <input
+                  aria-label="Super Sectors / Quadrant"
                   type="range"
                   className="range-slider"
                   min={2}
@@ -440,6 +480,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('sectors')}
                 <input
+                  aria-label="Sectors / Super Sector"
                   type="range"
                   className="range-slider"
                   min={2}
@@ -464,6 +505,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('subSectors')}
                 <input
+                  aria-label="Sub-Sectors / Sector"
                   type="range"
                   className="range-slider"
                   min={2}
@@ -488,6 +530,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('systemsPerSub')}
                 <input
+                  aria-label="Avg Systems / Sub-Sector"
                   type="range"
                   className="range-slider"
                   min={2}
@@ -509,6 +552,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
+                    <span>Number of Nations</span>
+                    {renderInfoBtn('nationTarget', 'Number of Nations')}
+                  </span>
+                  <span className="field-val">{nationTarget || 'Automatic'}</span>
+                </div>
+                {renderInfoBox('nationTarget')}
+                <input
+                  aria-label="Number of Nations"
+                  aria-valuetext={nationTarget ? String(nationTarget) : 'Automatic'}
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={30}
+                  step={1}
+                  value={nationTarget}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, nationTarget: Number(e.target.value) })
+                  }
+                />
+                {nationTarget > mostNations && (
+                  <div className="text-warn" style={{ fontSize: 11 }}>
+                    A galaxy of this size has room for about {mostNations}. Add more stars to fit {nationTarget}.
+                  </div>
+                )}
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
                     <span>History Span (Years)</span>
                     {renderInfoBtn('historyYears', 'History Span (Years)')}
                   </span>
@@ -516,6 +587,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('historyYears')}
                 <input
+                  aria-label="History Span (Years)"
                   type="range"
                   className="range-slider"
                   min={500}
@@ -537,6 +609,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('lifeProbability')}
                 <input
+                  aria-label="Abundance of Life"
                   type="range"
                   className="range-slider"
                   min={0.15}
@@ -558,6 +631,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('aggressionFactor')}
                 <input
+                  aria-label="Galactic Conflict / Schisms"
                   type="range"
                   className="range-slider"
                   min={0.1}
@@ -581,6 +655,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('consolidationFactor')}
                 <input
+                  aria-label="Empire Consolidation"
                   type="range"
                   className="range-slider"
                   min={0.0}
@@ -604,6 +679,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('powerImbalance')}
                 <input
+                  aria-label="Power Imbalance"
                   type="range"
                   className="range-slider"
                   min={0.0}
@@ -625,6 +701,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
                 {renderInfoBox('crisisFactor')}
                 <input
+                  aria-label="Galactic Crises"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -638,7 +715,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             </div>
 
-            <button className="btn btn-primary" style={{ height: 36 }} onClick={() => onGenerate(config)}>
+            <button className="btn btn-primary" style={{ height: 36, flexShrink: 0 }} onClick={() => onGenerate(config)}>
               <Sparkles size={14} /> Simulate & Generate Galaxy
             </button>
           </>
@@ -648,7 +725,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <>
             <StylePanel settings={galaxy.style} onChange={onStyleChange} />
             <div className="section-card">
-              <div className="section-title">Hierarchy Boundaries</div>
+              <div className="section-title">
+                <span>Hierarchy Boundaries</span>
+                <button
+                  className="btn btn-sm"
+                  title="Show the layers that this map view starts with"
+                  onClick={onResetLayers}
+                >
+                  <RotateCcw size={12} /> Reset layers
+                </button>
+              </div>
               <label className="toggle-row">
                 <span>4 Quadrants</span>
                 <input
@@ -821,6 +907,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <label className="style-row">
                   <span>Brush: {brushSize === 0 ? '1 star' : brushSize < 120 ? 'small' : brushSize < 260 ? 'medium' : 'large'}</span>
                   <input
+                    aria-label="Brush size"
                     className="range-slider"
                     type="range"
                     min={0}
@@ -911,7 +998,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               const quadSS = galaxy.superSectors.filter((ss) => ss.quadrantId === quad.id);
               return (
                 <div key={quad.id} className="tree-node">
-                  <div
+                  <div {...pressable}
                     className={`tree-row ${
                       selection?.type === 'quadrant' && selection.id === quad.id ? 'selected' : ''
                     }`}
@@ -927,8 +1014,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     </span>
                     <span className="color-dot" style={{ background: quad.color }} />
                     <strong style={{ flex: 1 }}>{quad.name}</strong>
-                    <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>
-                      {quadSS.length} SS
+                    <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                      {count(quadSS.length, 'super sector')}
                     </span>
                   </div>
 
@@ -939,7 +1026,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         const ssSectors = galaxy.sectors.filter((sec) => sec.superSectorId === ss.id);
                         return (
                           <div key={ss.id} className="tree-node">
-                            <div
+                            <div {...pressable}
                               className={`tree-row ${
                                 selection?.type === 'superSector' && selection.id === ss.id
                                   ? 'selected'
@@ -967,7 +1054,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                   );
                                   return (
                                     <div key={sec.id} className="tree-node">
-                                      <div
+                                      <div {...pressable}
                                         className={`tree-row ${
                                           selection?.type === 'sector' && selection.id === sec.id
                                             ? 'selected'
@@ -1001,7 +1088,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                             );
                                             return (
                                               <div key={sub.id} className="tree-node">
-                                                <div
+                                                <div {...pressable}
                                                   className={`tree-row ${
                                                     selection?.type === 'subSector' &&
                                                     selection.id === sub.id
@@ -1031,7 +1118,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                                   <span
                                                     style={{
                                                       color: 'var(--text-muted)',
-                                                      fontSize: 10,
+                                                      fontSize: 11,
                                                     }}
                                                   >
                                                     {subSystems.length}
@@ -1041,7 +1128,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                                 {subOpen && (
                                                   <div className="tree-children">
                                                     {subSystems.map((sys) => (
-                                                      <div
+                                                      <div {...pressable}
                                                         key={sys.id}
                                                         className={`tree-row ${
                                                           selection?.type === 'system' &&
@@ -1059,7 +1146,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                                         <span
                                                           style={{
                                                             color: 'var(--accent)',
-                                                            fontSize: 10,
+                                                            fontSize: 11,
                                                           }}
                                                         >
                                                           ★

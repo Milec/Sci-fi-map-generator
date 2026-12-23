@@ -1,4 +1,5 @@
 import React from 'react';
+import { count, formatPeople, holdingText, pressable } from './format';
 import {
   Crown,
   Dice5,
@@ -38,6 +39,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { AdministrationPanel, ChainOfCommand } from './AdministrationPanel';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -177,8 +179,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   // Default: Galactic Overview
   if (!selection) {
     const { living, fallen } = partitionEmpires(galaxy);
-    const activeEmpires = living.filter((e) => e.status === 'Active');
-    const vassalCount = activeEmpires.filter((e) => Boolean(e.overlordId)).length;
+    const livingBySize = living
+      .map((emp) => ({ emp, sysCount: galaxy.systems.filter((s) => getSystemEmpires(s).includes(emp.id)).length }))
+      .sort((a, b) => b.sysCount - a.sysCount);
+    const vassalCount = living.filter((e) => Boolean(e.overlordId)).length;
     const habPlanets = galaxy.systems.reduce(
       (sum, s) => sum + s.planets.filter((p) => p.habitability >= 50).length,
       0
@@ -232,7 +236,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div className="stat-box">
                 <div className="stat-label">Galactic Pop.</div>
-                <div className="stat-value">{totalPop.toFixed(1)}B</div>
+                <div className="stat-value">{formatPeople(totalPop)}</div>
               </div>
             </div>
           </div>
@@ -249,7 +253,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {cores.map((c) => (
-                  <div
+                  <div {...pressable}
                     key={c.id}
                     className="event-row"
                     style={{ alignItems: 'center' }}
@@ -269,7 +273,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       <div style={{ fontWeight: 600, color: '#fff' }}>
                         {c.isPrimary ? galaxy.name : c.galaxyName}
                       </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                         {c.name} · {c.massMillionsSolar.toFixed(1)}M M☉ SMBH
                       </div>
                     </div>
@@ -287,7 +291,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {federations.map((fed) => (
-                  <div
+                  <div {...pressable}
                     key={fed.id}
                     className="event-row"
                     style={{ alignItems: 'center' }}
@@ -299,7 +303,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600, color: '#fff' }}>{fed.name}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                         {fed.type} · {fed.memberEmpireIds.length} members · Cohesion {Math.round(fed.cohesion)}%
                       </div>
                     </div>
@@ -312,7 +316,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">
               <span>
-                Spacefaring Empires ({activeEmpires.length} Active
+                Spacefaring Empires ({living.length} Living
                 {vassalCount > 0 ? `, ${vassalCount} Vassals` : ''})
               </span>
             </div>
@@ -322,10 +326,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {living.map((emp) => {
-                  const sysCount = galaxy.systems.filter((s) =>
-                    getSystemEmpires(s).includes(emp.id)
-                  ).length;
+                {livingBySize.map(({ emp, sysCount }) => {
                   const sp = galaxy.species.find((s) => s.id === emp.speciesId);
                   const fed = emp.federationId
                     ? federations.find((f) => f.id === emp.federationId)
@@ -334,7 +335,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     ? galaxy.empires.find((e) => e.id === emp.overlordId)
                     : null;
                   return (
-                    <div
+                    <div {...pressable}
                       key={emp.id}
                       className="event-row"
                       style={{ alignItems: 'center' }}
@@ -343,8 +344,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       <NationEmblem empire={emp} species={sp} size={24} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, color: '#fff' }}>{emp.name}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {emp.governmentSubType ?? emp.government} · {sysCount} sys · Tech {emp.techLevel}
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          {emp.governmentSubType ?? emp.government} · {count(sysCount, 'system')} · Tech {emp.techLevel}
                           {overlord ? ` · ${emp.subjectType ?? 'Vassal'} of ${overlord.name}` : ''}
                           {fed ? ` · ${fed.name}` : ''}
                         </div>
@@ -366,7 +367,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   .map((emp) => describeFallen(galaxy, emp))
                   .sort((a, b) => b.endYear - a.endYear)
                   .map(({ empire: emp, epitaph, endYear }) => (
-                    <div
+                    <div {...pressable}
                       key={emp.id}
                       className="event-row is-fallen"
                       onClick={() => onSelect({ type: 'empire', id: emp.id })}
@@ -380,7 +381,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       </span>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, color: '#fff' }}>{emp.name}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           Yr {emp.foundedYear}–{endYear}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -394,7 +395,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           )}
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-            Click any Black Hole, Federation, Empire, Sector, or Star System on the map to inspect & edit.
+            Select a star, nation, or sector on the map to see its details and edit it.
           </div>
         </div>
       </aside>
@@ -430,6 +431,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <span>{core.isPrimary ? 'Galaxy Name' : 'Progenitor Galaxy Name'}</span>
               </label>
               <input
+                aria-label="Galaxy name"
                 className="input"
                 value={core.isPrimary ? galaxy.name : core.galaxyName}
                 onChange={(e) => {
@@ -447,6 +449,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <span>Black Hole Designation</span>
               </label>
               <input
+                aria-label="Name"
                 className="input"
                 value={core.name}
                 onChange={(e) => onRenameEntity({ type: 'core', id: core.id }, e.target.value)}
@@ -492,7 +495,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="section-title">
                 <span>Colliding Companion Nucleus</span>
               </div>
-              <div
+              <div {...pressable}
                 className="event-row"
                 style={{ alignItems: 'center' }}
                 onClick={() => onSelect({ type: 'core', id: companion.id })}
@@ -509,7 +512,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <div style={{ fontWeight: 600, color: '#fff' }}>
                     {companion.isPrimary ? galaxy.name : companion.galaxyName}
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {companion.name} · {companion.massMillionsSolar.toFixed(1)}M M☉
                   </div>
                 </div>
@@ -522,6 +525,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>Galactic Core Lore</span>
             </div>
             <textarea
+              aria-label="Description"
               className="textarea"
               rows={4}
               value={core.lore}
@@ -576,6 +580,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </span>
             </div>
             <input
+              aria-label="Name"
               className="input"
               style={{ fontSize: 15, fontWeight: 700 }}
               value={sys.name}
@@ -600,6 +605,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 {isShared ? 'Primary Controller (Shared System)' : 'Controlling Empire'}
               </span>
               <select
+                aria-label="Controlling nation"
                 className="select"
                 value={sys.empireId ?? ''}
                 onChange={(e) => onChangeSystemEmpire(sys.id, e.target.value || null)}
@@ -615,7 +621,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             {holdings.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {isShared && (
-                  <div style={{ fontSize: 10, color: '#fef08a', fontWeight: 600 }}>
+                  <div style={{ fontSize: 11, color: '#fef08a', fontWeight: 600 }}>
                     Shared by {holdings.length} Nations (edit per planet/station in System View)
                   </div>
                 )}
@@ -634,8 +640,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <NationEmblem empire={he} species={hsp} size={18} />
                         <span>{he.name}</span>
                       </span>
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        {h.planetCount}w · {h.stationCount}s
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {holdingText(h.planetCount, h.stationCount)}
                       </span>
                     </button>
                   );
@@ -661,6 +667,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             onAddMarker={onAddMarker}
             onDelete={(s) => onDeleteItem({ type: 'system', id: s.id })}
           />
+
+          <ChainOfCommand galaxy={galaxy} system={sys} onGoTo={(id) => onSelect({ type: 'system', id })} />
 
           <div className="section-card">
             <div className="section-title">Galactic Coordinates (5-Tier)</div>
@@ -723,7 +731,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 ? galaxy.empires.find((e) => e.id === activeOwnerId)
                 : null;
               return (
-                <div
+                <div {...pressable}
                   key={p.id}
                   className="event-row"
                   style={{ flexDirection: 'column', gap: 2 }}
@@ -740,11 +748,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       )}
                       {p.name} {p.isHomeworld ? '★' : ''}
                     </strong>
-                    <span style={{ fontSize: 10, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
+                    <span style={{ fontSize: 11, color: p.habitability >= 55 ? '#34d399' : '#94a3b8' }}>
                       {biomeLabel(p.biome)} · {uninhab ? 'Uninhab.' : `${p.habitability}% Hab`}
                     </span>
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {uninhab ? (
                       <>
                         {harvesters.length > 0
@@ -755,7 +763,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       <>
                         {pEmp ? `${pEmp.name} · ` : ''}
                         {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
-                        {p.populationBillions > 0 ? `Pop ${p.populationBillions}B` : `${p.moons.length} moons`}
+                        {p.populationBillions > 0 ? `Pop ${formatPeople(p.populationBillions)}` : `${p.moons.length} moons`}
                       </>
                     )}
                   </div>
@@ -767,6 +775,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card gm-only">
             <div className="section-title">System Notes & Lore</div>
             <textarea
+              aria-label="Description"
               className="textarea"
               rows={3}
               placeholder="Write custom lore or GM notes for this star system..."
@@ -780,7 +789,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="section-title">Local Chronicle ({sysEvents.length})</div>
               {sysEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: '2px solid var(--accent)', paddingLeft: 7 }}>
-                  <div style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+                  <div style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
                     Year {ev.year} · {ev.title}
                   </div>
                   <div style={{ color: 'var(--text-secondary)' }}>{ev.description}</div>
@@ -826,12 +835,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               {emp && <NationEmblem empire={emp} species={sp} size={36} />}
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <input
+                  aria-label="Name"
                   className="input"
                   style={{ fontSize: 13, fontWeight: 700 }}
                   value={fl.name}
                   onChange={(e) => onRenameEntity(selection, e.target.value)}
                 />
-                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                   {formatRoleLabel(fl.role)} · Naval Usage {fl.navalUsage}
                 </div>
               </div>
@@ -847,7 +857,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <span className="color-dot" style={{ background: emp.color }} />
                   <span>{emp.name}</span>
                 </span>
-                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Inspect Nation</span>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Inspect Nation</span>
               </button>
             )}
 
@@ -913,7 +923,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </span>
               ))}
             </div>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.38 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.38 }}>
               Active patrols, mobilization, and combat engagements draw continuous Alloys, Energy, and
               Munitions from the empire&apos;s national budget.
             </div>
@@ -936,7 +946,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     {idx === 0 ? 'Anchor: ' : idx === routeSystems.length - 1 ? 'Target: ' : `Waypoint ${idx}: `}
                     <strong>{rs.name}</strong>
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{rs.spectralClass}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{rs.spectralClass}</span>
                 </button>
               ))}
             </div>
@@ -985,7 +995,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>{tf.name}</div>
-                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                   {tf.isInterEmpire ? 'Inter-Empire Trade Corridor' : 'Domestic Supply Line'} · {tf.hops}{' '}
                   {tf.hops === 1 ? 'hyperlane hop' : 'hyperlane hops'}
                 </div>
@@ -1028,7 +1038,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <span className="color-dot" style={{ background: fromEmp.color }} />
                     <span>Exporter: {fromEmp.name}</span>
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {tf.isInterEmpire ? '55% cost' : '100% cost'}
                   </span>
                 </button>
@@ -1043,7 +1053,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <span className="color-dot" style={{ background: toEmp.color }} />
                     <span>Importer: {toEmp.name}</span>
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>45% cost</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>45% cost</span>
                 </button>
               )}
             </div>
@@ -1066,7 +1076,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     {idx === 0 ? 'Origin: ' : idx === pathSystems.length - 1 ? 'Dest: ' : `Transit ${idx}: `}
                     <strong>{ps.name}</strong>
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{ps.spectralClass}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{ps.spectralClass}</span>
                 </button>
               ))}
             </div>
@@ -1151,12 +1161,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <input
+                  aria-label="Name"
                   className="input"
                   style={{ fontSize: 14, fontWeight: 700 }}
                   value={fed.name}
                   onChange={(e) => onRenameEntity(selection, e.target.value)}
                 />
-                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                   Founded Yr {fed.foundedYear} · {memberEmpires.length} Member States
                 </div>
               </div>
@@ -1179,7 +1190,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </div>
               <div className="stat-box">
                 <div className="stat-label">Bloc Pop.</div>
-                <div className="stat-value">{totalPop.toFixed(1)}B</div>
+                <div className="stat-value">{formatPeople(totalPop)}</div>
               </div>
             </div>
           </div>
@@ -1196,7 +1207,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 const isLeader = m.id === fed.leaderEmpireId;
                 const vassalCount = m.vassalIds?.length ?? 0;
                 return (
-                  <div
+                  <div {...pressable}
                     key={m.id}
                     className="event-row"
                     style={{ alignItems: 'center' }}
@@ -1209,14 +1220,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           {m.name}
                         </span>
                         {isLeader && (
-                          <span className="chip" style={{ fontSize: 9, borderColor: '#fbbf24', color: '#fde68a' }}>
+                          <span className="chip" style={{ fontSize: 10, borderColor: '#fbbf24', color: '#fde68a' }}>
                             President
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                         {m.authority ? `${m.authority} · ` : ''}
-                        {m.governmentSubType ?? m.government} · {mSys} sys
+                        {m.governmentSubType ?? m.government} · {count(mSys, 'system')}
                         {vassalCount > 0 ? ` · ${vassalCount} vassal${vassalCount > 1 ? 's' : ''}` : ''}
                       </div>
                     </div>
@@ -1229,6 +1240,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">Federation Charter & Lore</div>
             <textarea
+              aria-label="Description"
               className="textarea"
               rows={4}
               value={fed.lore}
@@ -1241,7 +1253,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="section-title">Bloc Chronicle ({fedEvents.length})</div>
               {fedEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: `2px solid ${fed.color}`, paddingLeft: 7 }}>
-                  <div style={{ color: fed.color, fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+                  <div style={{ color: fed.color, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
                     Year {ev.year} · {ev.title}
                   </div>
                   <div style={{ color: 'var(--text-secondary)' }}>{ev.description}</div>
@@ -1294,12 +1306,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
                 <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   <input
+                    aria-label="Nation color"
                     type="color"
                     value={emp.color}
                     onChange={(e) => onChangeEmpireColor(emp.id, e.target.value)}
                     style={{ width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer' }}
                   />
                   <input
+                    aria-label="Name"
                     className="input"
                     style={{ flex: 1, fontSize: 13, fontWeight: 700 }}
                     value={emp.name}
@@ -1313,7 +1327,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <Dice5 size={13} />
                   </button>
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                   {emp.authority ? `${emp.authority} · ` : ''}
                   {emp.governmentSubType ?? emp.government} · Yr {emp.foundedYear}
                   {emp.doctrine ? ` · ${emp.doctrine}` : ''}
@@ -1354,8 +1368,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   {govDef.shortTitle}
                 </div>
                 <div>{govDef.description}</div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>
-                  Internal Structure: <span style={{ color: '#93c5fd' }}>{govDef.internalDivisionStyle}</span>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                  Divided into: <span style={{ color: '#93c5fd' }}>{govDef.internalDivisionStyle}</span>
                 </div>
               </div>
             )}
@@ -1396,6 +1410,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
+          {!isFallen && (
+            <AdministrationPanel key={emp.id} galaxy={galaxy} empire={emp} edit={edit} onGoTo={(id) => onSelect({ type: 'system', id })} />
+          )}
 
           {/* National Budget, Real Upkeep & Naval Capacity */}
           {emp.economy && (() => {
@@ -1420,21 +1437,21 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <div className="section-title">
                   <span>National Budget & Upkeep</span>
                   {eco.fiscalHealth && (
-                    <span className="chip" style={{ fontSize: 9, ...fiscalHealthStyle(eco.fiscalHealth) }}>
+                    <span className="chip" style={{ fontSize: 10, ...fiscalHealthStyle(eco.fiscalHealth) }}>
                       {eco.fiscalHealth}
                     </span>
                   )}
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  <span className="chip" style={{ fontSize: 10 }}>
+                  <span className="chip" style={{ fontSize: 11 }}>
                     Stability {eco.stability}%
                   </span>
                   {navCap > 0 && (
                     <span
                       className="chip"
                       style={{
-                        fontSize: 10,
+                        fontSize: 11,
                         borderColor: overCap ? '#f87171' : undefined,
                         color: overCap ? '#fca5a5' : undefined,
                       }}
@@ -1445,7 +1462,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <span
                     className="chip"
                     style={{
-                      fontSize: 10,
+                      fontSize: 11,
                       color: maintPct >= 92 ? '#86efac' : maintPct >= 78 ? '#fde68a' : '#fca5a5',
                     }}
                   >
@@ -1465,7 +1482,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     const netVal = eco.net[res];
                     return (
                       <div key={res} className="stat-box" style={{ padding: '4px 6px' }}>
-                        <div style={{ fontSize: 9, color: metaRes.color, fontWeight: 700 }}>
+                        <div style={{ fontSize: 10, color: metaRes.color, fontWeight: 700 }}>
                           {metaRes.short}
                         </div>
                         <div
@@ -1478,7 +1495,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         >
                           {netVal >= 0 ? `+${netVal.toFixed(1)}` : netVal.toFixed(1)}
                         </div>
-                        <div style={{ fontSize: 9, color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                           +{eco.production[res].toFixed(0)} / -{eco.consumption[res].toFixed(0)}
                         </div>
                       </div>
@@ -1488,12 +1505,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
                 {upkeepRows.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                       State Upkeep Breakdown
                     </div>
                     {upkeepRows.map((row) => (
                       <div key={row.label} className="rel-card" style={{ padding: '4px 7px', gap: 3 }}>
-                        <div style={{ fontSize: 10, fontWeight: 600, color: '#dbeafe' }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: '#dbeafe' }}>
                           {row.label}
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
@@ -1563,7 +1580,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <span
                           style={{
                             fontFamily: 'var(--font-mono)',
-                            fontSize: 10,
+                            fontSize: 11,
                             color: 'var(--accent)',
                             flexShrink: 0,
                           }}
@@ -1577,7 +1594,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
                 {empConvoys.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                       Top Active Trade Convoys
                     </div>
                     {empConvoys.map((tf) => {
@@ -1602,7 +1619,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                               {tf.name}
                             </span>
                           </span>
-                          <span style={{ fontSize: 10, color: rm.color, flexShrink: 0 }}>
+                          <span style={{ fontSize: 11, color: rm.color, flexShrink: 0 }}>
                             {tf.cargoAmount.toFixed(1)} {rm.short}
                           </span>
                         </button>
@@ -1634,7 +1651,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       <strong>{fed.name}</strong> ({fed.type})
                     </span>
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)', flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
                     {fed.leaderEmpireId === emp.id ? 'Leader' : `${Math.round(fed.cohesion)}%`}
                   </span>
                 </button>
@@ -1670,7 +1687,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
               {vassals.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                     Subject Vassals ({vassals.length})
                   </div>
                   {vassals.map((v) => {
@@ -1687,13 +1704,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {v.name}
                           </span>
-                          <span style={{ fontSize: 10, color: '#d8b4fe' }}>
+                          <span style={{ fontSize: 11, color: '#d8b4fe' }}>
                             ({v.subjectType ?? 'Vassal'})
                           </span>
                         </span>
                         <span
                           style={{
-                            fontSize: 10,
+                            fontSize: 11,
                             fontFamily: 'var(--font-mono)',
                             color: opinionColor(v.loyalty ?? 0),
                           }}
@@ -1759,7 +1776,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           </span>
                         </button>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                          <span className="chip" style={{ fontSize: 9, ...stanceChipStyle(rel.stance) }}>
+                          <span className="chip" style={{ fontSize: 10, ...stanceChipStyle(rel.stance) }}>
                             {rel.stance}
                           </span>
                           <span
@@ -1778,7 +1795,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       </div>
 
                       {rel.borderContacts > 0 && (
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           Shared frontier: {rel.borderContacts}{' '}
                           {rel.borderContacts === 1 ? 'hyperlane/system' : 'hyperlanes/systems'}
                         </div>
@@ -1807,6 +1824,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">Empire Lore</div>
             <textarea
+              aria-label="Description"
               className="textarea"
               rows={3}
               value={emp.lore}
@@ -1819,7 +1837,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="section-title">Empire Chronicle ({empEvents.length})</div>
               {empEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: `2px solid ${emp.color}`, paddingLeft: 7 }}>
-                  <div style={{ color: emp.color, fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+                  <div style={{ color: emp.color, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
                     Year {ev.year} · {ev.title}
                   </div>
                   <div style={{ color: 'var(--text-secondary)' }}>{ev.description}</div>
@@ -1895,12 +1913,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <span className="chip">{containedSystems} Systems</span>
           </div>
           <input
+            aria-label="Name"
             className="input"
             style={{ fontSize: 15, fontWeight: 700 }}
             value={regionName}
             onChange={(e) => onRenameEntity(selection, e.target.value)}
           />
           <textarea
+            aria-label="Description"
             className="textarea"
             rows={3}
             value={regionLore}

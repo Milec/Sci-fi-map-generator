@@ -83,12 +83,19 @@ function keepNations(g: GalaxyData) {
     })),
   };
 
+  const offices = Object.fromEntries(
+    Object.entries(g.offices ?? {}).flatMap(([key, name]) => {
+      const [empireId, ...rest] = key.split('/');
+      return ids.has(empireId) ? [[[empireId.startsWith('kept-') ? empireId : `kept-${empireId}`, ...rest].join('/'), name]] : [];
+    })
+  );
+
   const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.events]
     .map((x) => x.id)
     .filter((id) => !id.startsWith('kept-'));
   const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
   const text = JSON.stringify(bundle).replace(/"([\w:-]+)"/g, (whole, id) => (swap.has(id) ? `"${swap.get(id)}"` : whole));
-  return JSON.parse(text) as typeof bundle;
+  return { ...(JSON.parse(text) as typeof bundle), offices };
 }
 
 /**
@@ -110,7 +117,13 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
   const h = simulateHistory(
     open,
     roads,
-    { ...g.config, seed, historyYears: g.currentYear }
+    {
+      ...g.config,
+      seed,
+      historyYears: g.currentYear,
+      // Locked nations count toward the number asked for
+      nationTarget: g.config.nationTarget ? Math.max(1, g.config.nationTarget - kept.empires.length) : 0,
+    }
   );
   const systems = new Map(open.map((s) => [s.id, s]));
   // Lanes among locked stars keep their class; the rest are local again until the new history widens them
@@ -135,6 +148,8 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
 
   return recomputeLiveEconomy({
     ...g,
+    // New nations take over the ids of the old ones, and must not inherit names given to those
+    offices: kept.offices,
     systems: g.systems.map((s) => land.get(s.id) ?? systems.get(s.id)!),
     species: [...h.species, ...kept.species],
     empires: [...h.empires, ...kept.empires],

@@ -31,6 +31,7 @@ export interface GalaxyConfig {
   consolidationFactor: number; // 0.0 (fragmented) - 1.0 (hegemonic consolidation)
   powerImbalance: number; // 0.0 (equal peers) - 1.0 (extreme superpower vs minor gap)
   crisisFactor: number; // 0.0 (none) - 1.0 (frequent plagues, machine revolts & swarms)
+  nationTarget: number; // Nations alive when generation ends; 0 lets history decide
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -54,6 +55,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   consolidationFactor: 0.65,
   powerImbalance: 0.7,
   crisisFactor: 0.5,
+  nationTarget: 0,
 };
 
 export interface GalacticCore {
@@ -1025,6 +1027,8 @@ export interface GalaxyData {
   playerCopy?: boolean;
   style?: MapStyleSettings;
   markers?: MapMarker[];
+  /** Names the user gave to divisions of nations and to those who run them, by office */
+  offices?: Record<string, { name?: string; holder?: string }>;
   travel?: TravelSettings;
   currentYear: number;
   cores: GalacticCore[];
@@ -1099,7 +1103,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

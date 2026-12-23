@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { count, pressable } from './format';
 import { BookOpen, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
 import { formatYear } from '../sim/narrative';
@@ -68,7 +69,7 @@ const EventRow: React.FC<{ event: HistoryEvent; onJump: (ev: HistoryEvent) => vo
 }) => {
   const st = CATEGORY_STYLE[ev.category];
   return (
-    <div className="event-row" onClick={() => onJump(ev)}>
+    <div {...pressable} className="event-row" onClick={() => onJump(ev)}>
       <span className="event-year">Yr {ev.year}</span>
       <span className="event-tag" style={{ background: st.bg, color: st.fg }}>
         {st.label}
@@ -204,7 +205,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
   return (
     <div className="chronicle-drawer">
       <div className="chronicle-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="drawer-title">
           <BookOpen size={15} color="var(--accent)" />
           <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Chronicle</strong>
           <div className="view-tabs">
@@ -221,7 +222,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div className="drawer-tools">
           {view === 'log' && (
             <select
               className="input"
@@ -237,7 +238,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
               ))}
             </select>
           )}
-          {view === 'log' && <span className="chip">{filtered.length} records</span>}
+          {view === 'log' && <span className="chip">{count(filtered.length, 'record')}</span>}
           {(view === 'wars' || view === 'log') && <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
               size={12}
@@ -246,15 +247,15 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
             <input
               className="input"
               style={{ paddingLeft: 24, height: 24, width: 150, fontSize: 11 }}
-              placeholder={view === 'wars' ? 'Search wars...' : 'Search chronicle...'}
+              placeholder={view === 'wars' ? 'Search wars' : 'Search the record'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>}
-          <button className="btn btn-sm btn-icon" onClick={onClose} title="Close Chronicle">
-            <X size={13} />
-          </button>
         </div>
+        <button className="btn btn-icon drawer-close" onClick={onClose} aria-label="Close Chronicle">
+          <X size={15} />
+        </button>
       </div>
 
       {view === 'deep' && galaxy.deepTime && (

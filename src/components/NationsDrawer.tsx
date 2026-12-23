@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { count, formatPeople, pressable } from './format';
 import {
   Crown,
   Dice5,
@@ -30,6 +31,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { AdministrationPanel } from './AdministrationPanel';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -90,6 +92,7 @@ interface NationsDrawerProps {
   onRenameEmpire: (empireId: string, name: string) => void;
   onChangeEmpireColor: (empireId: string, color: string) => void;
   onRerollEmblem: (empireId: string) => void;
+  edit: (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
   onClose: () => void;
 }
 
@@ -122,13 +125,14 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   onRenameEmpire,
   onChangeEmpireColor,
   onRerollEmblem,
+  edit,
   onClose,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Living' | 'Fallen'>('All');
   const [sortBy, setSortBy] = useState<SortKey>('population');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialEmpireId ?? galaxy.empires[0]?.id ?? null
+    initialEmpireId ?? null
   );
 
   const nations: EnrichedNation[] = useMemo(() => {
@@ -296,7 +300,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   return (
     <div className="nations-drawer">
       <div className="chronicle-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="drawer-title">
           <Flag size={15} color="var(--accent)" />
           <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Nations</strong>
           <span className="chip" style={{ whiteSpace: 'nowrap' }}>
@@ -304,11 +308,12 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div className="drawer-tools">
           {(['All', 'Living', 'Fallen'] as const).map((st) => (
             <button
               key={st}
               className={`btn btn-sm ${statusFilter === st ? 'btn-active' : ''}`}
+              aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
             >
               {st}
@@ -318,6 +323,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           {statusFilter !== 'Fallen' && <select
             className="select"
             style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+            aria-label="Sort nations"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
           >
@@ -335,16 +341,16 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
             <input
               className="input"
               style={{ paddingLeft: 24, height: 24, width: 125, fontSize: 11 }}
-              placeholder="Search nations..."
+              placeholder="Search nations"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
 
-          <button className="btn btn-sm btn-icon" onClick={onClose} title="Close Nations">
-            <X size={13} />
-          </button>
         </div>
+        <button className="btn btn-icon drawer-close" onClick={onClose} aria-label="Close Nations">
+          <X size={15} />
+        </button>
       </div>
 
       <div className="nations-body">
@@ -364,7 +370,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               return (
                 <React.Fragment key={n.empire.id}>
                 {startsFallen && <div className="list-divider">Fallen Empires</div>}
-                <div
+                <div {...pressable}
                   className={`nation-row ${isSel ? 'selected' : ''} ${isFallen ? 'is-fallen' : ''}`}
                   onClick={() => setSelectedId(n.empire.id)}
                 >
@@ -383,18 +389,18 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     >
                       {n.empire.name}
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                       {isFallen
                         ? `Yr ${n.empire.foundedYear}–${n.empire.collapsedYear ?? '?'}`
                         : `${n.powerRank} · ${n.galaxySharePct}% · Yr ${n.empire.foundedYear}`}
                     </div>
                   </div>
-                  {!isFallen && <div style={{ textAlign: 'right', fontSize: 10, whiteSpace: 'nowrap' }}>
+                  {!isFallen && <div style={{ textAlign: 'right', fontSize: 11, whiteSpace: 'nowrap' }}>
                     <div style={{ color: 'var(--accent)', fontWeight: 700 }}>
-                      {n.populationBillions.toFixed(1)}B
+                      {formatPeople(n.populationBillions)}
                     </div>
                     <div style={{ color: 'var(--text-muted)' }}>
-                      {n.systemCount} sys{n.sharedSystemCount > 0 ? ` (${n.sharedSystemCount} sh)` : ''}
+                      {count(n.systemCount, 'system')}
                     </div>
                   </div>}
                 </div>
@@ -418,11 +424,13 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <input
                       type="color"
+                      aria-label="Nation color"
                       value={activeNation.empire.color}
                       onChange={(e) => onChangeEmpireColor(activeNation.empire.id, e.target.value)}
                       style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer' }}
                     />
                     <input
+                      aria-label="Nation name"
                       className="input"
                       style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 700 }}
                       value={activeNation.empire.name}
@@ -559,8 +567,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <strong style={{ color: '#e2ecff' }}>{activeGovDef.shortTitle}:</strong>{' '}
                     {activeGovDef.description}
                   </span>
-                  <span style={{ fontSize: 10, color: '#93c5fd', whiteSpace: 'nowrap' }}>
-                    Divisions: {activeGovDef.internalDivisionStyle}
+                  <span style={{ fontSize: 11, color: '#93c5fd', whiteSpace: 'nowrap' }}>
+                    {activeGovDef.internalDivisionStyle}
                   </span>
                 </div>
               )}
@@ -572,7 +580,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   <div className="stat-value" style={{ color: 'var(--accent)' }}>
                     {activeNation.ageYears} yrs
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     Founded Yr {activeNation.empire.foundedYear} · {eraLabel(activeNation.empire.foundedYear)}
                   </div>
                 </div>
@@ -583,7 +591,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <Crown size={12} color="#fbbf24" />
                     <span>{activeNation.capitalSystemName}</span>
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     World: {activeNation.homeworldName}
                   </div>
                 </div>
@@ -592,9 +600,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   <div className="stat-label">Population</div>
                   <div className="stat-value" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Users size={12} color="#34d399" />
-                    <span>{activeNation.populationBillions.toFixed(2)}B</span>
+                    <span>{formatPeople(activeNation.populationBillions)}</span>
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {activeNation.colonizedWorlds} worlds · {activeNation.systemCount} systems
                   </div>
                 </div>
@@ -604,7 +612,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                   <div className="stat-value">
                     Fleet {activeNation.empire.fleetPower} · Tier {activeNation.empire.techLevel}
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {activeNation.stationsCount} orbital installations
                   </div>
                 </div>
@@ -616,6 +624,20 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 empire={activeNation.empire}
                 displayYear={displayYear}
               />
+
+              {!fallenRecord && (
+                <AdministrationPanel
+                  key={`admin-${activeNation.empire.id}`}
+                  galaxy={galaxy}
+                  empire={activeNation.empire}
+                  displayYear={displayYear}
+                  edit={edit}
+                  onGoTo={(sid) => {
+                    onFocusSystem(sid);
+                    onClose();
+                  }}
+                />
+              )}
 
               {/* Capital Quick Actions */}
               {activeNation.empire.capitalSystemId && (
@@ -741,7 +763,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                             >
                               {net >= 0 ? `+${net.toFixed(1)}` : net.toFixed(1)}
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               P {eco.production[res].toFixed(0)} · C {eco.consumption[res].toFixed(0)}
                               {Math.abs(tr) >= 0.5
                                 ? ` · T ${tr > 0 ? `+${tr.toFixed(0)}` : tr.toFixed(0)}`
@@ -754,7 +776,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
 
                     {upkeepRows.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                           Itemized State Upkeep & Costs
                         </div>
                         <div
@@ -766,7 +788,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                         >
                           {upkeepRows.map((row) => (
                             <div key={row.label} className="rel-card" style={{ padding: '5px 7px', gap: 3 }}>
-                              <div style={{ fontSize: 10, fontWeight: 700, color: '#dbeafe' }}>
+                              <div style={{ fontSize: 11, fontWeight: 700, color: '#dbeafe' }}>
                                 {row.label}
                               </div>
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
@@ -791,13 +813,13 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
 
                     {empFleets.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                           Active Military Fleets ({empFleets.length})
                         </div>
                         {empFleets.map((fl) => {
                           const anchor = galaxy.systems.find((s) => s.id === fl.systemId);
                           return (
-                            <div
+                            <div {...pressable}
                               key={fl.id}
                               className="event-row"
                               style={{ padding: '4px 7px', fontSize: 11, alignItems: 'center' }}
@@ -814,17 +836,17 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                                 }}
                               />
                               <span style={{ fontWeight: 600, color: '#fff' }}>{fl.name}</span>
-                              <span style={{ flex: 1, fontSize: 10, color: 'var(--text-secondary)' }}>
+                              <span style={{ flex: 1, fontSize: 11, color: 'var(--text-secondary)' }}>
                                 {fl.shipCount} ships ({fl.ships.battleships}BB/{fl.ships.cruisers}CA/
                                 {fl.ships.destroyers}DD/{fl.ships.corvettes}CT) · {anchor?.name ?? ''}
                               </span>
-                              <span className="chip" style={{ fontSize: 9 }}>
+                              <span className="chip" style={{ fontSize: 10 }}>
                                 {fl.status}
                               </span>
                               <span
                                 style={{
                                   fontFamily: 'var(--font-mono)',
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   color: 'var(--accent)',
                                   minWidth: 42,
                                   textAlign: 'right',
@@ -840,7 +862,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
 
                     {empRoutes.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                           Top Hyperlane Trade Convoys ({empRoutes.length})
                         </div>
                         {empRoutes.slice(0, 4).map((tr) => {
@@ -850,7 +872,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                           const resMeta = RESOURCE_META[tr.resource];
                           const hops = Math.max(1, (tr.path?.length ?? 2) - 1);
                           return (
-                            <div
+                            <div {...pressable}
                               key={tr.id}
                               className="event-row"
                               style={{ padding: '4px 7px', fontSize: 11, alignItems: 'center' }}
@@ -867,7 +889,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                                 ({hops} {hops === 1 ? 'hop' : 'hops'})
                               </span>
                               {tr.isInterEmpire && (
-                                <span className="chip" style={{ fontSize: 9 }}>
+                                <span className="chip" style={{ fontSize: 10 }}>
                                   Inter-Empire
                                 </span>
                               )}
@@ -1022,7 +1044,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                               </span>
                             </button>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                              <span className="chip" style={{ fontSize: 9, ...stanceChipStyle(rel.stance) }}>
+                              <span className="chip" style={{ fontSize: 10, ...stanceChipStyle(rel.stance) }}>
                                 {rel.stance}
                               </span>
                               <span
@@ -1038,7 +1060,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                             </div>
                           </div>
                           {rel.borderContacts > 0 && (
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               {rel.borderContacts} border {rel.borderContacts === 1 ? 'crossing' : 'crossings'}
                             </div>
                           )}
@@ -1069,7 +1091,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <span>Nation Chronicle ({activeEvents.length})</span>
                   </div>
                   {activeEvents.slice(0, 12).map((ev) => (
-                    <div
+                    <div {...pressable}
                       key={ev.id}
                       className="event-row"
                       onClick={() => {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPeople, holdingText } from './format';
 import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
@@ -11,6 +12,7 @@ import {
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel } from '../sim/narrative';
+import { holderText, localOffice } from '../sim/administration';
 import { PopulationPanel } from './PopulationPanel';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
@@ -82,7 +84,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
       <div className="modal-window" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Orbit size={18} color={meta.color} />
+            <Orbit size={18} color={meta.color} style={{ flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span>{sys.name} System</span>
@@ -126,13 +128,13 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           background: `${he.color}22`,
                           border: `1px solid ${he.color}77`,
                           color: '#f8fafc',
-                          fontSize: 10,
+                          fontSize: 11,
                         }}
                       >
                         <NationEmblem empire={he} species={hsp} size={14} />
                         <strong>{he.name}</strong>
                         <span style={{ color: 'var(--text-secondary)' }}>
-                          ({h.planetCount}w/{h.stationCount}s)
+                          ({holdingText(h.planetCount, h.stationCount)})
                         </span>
                       </span>
                     );
@@ -145,7 +147,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
             <button className="btn" onClick={onPrint}>
               Printable sheet
             </button>
-            <button className="btn btn-icon" onClick={onClose} title="Close System View">
+            <button className="btn btn-icon" onClick={onClose} aria-label="Close system view">
               <X size={16} />
             </button>
           </div>
@@ -180,6 +182,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     </span>
                   </div>
                   <input
+                    aria-label="World name"
                     className="input"
                     style={{ fontSize: 15, fontWeight: 700 }}
                     value={selectedPlanet.name}
@@ -219,13 +222,13 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                             <strong style={{ color: '#fde68a' }}>
                               Uninhabitable Body — Orbital Harvesting
                             </strong>
-                            <span style={{ fontSize: 10, color: activeHarvesters.length > 0 ? '#4ade80' : '#fbbf24' }}>
+                            <span style={{ fontSize: 11, color: activeHarvesters.length > 0 ? '#4ade80' : '#fbbf24' }}>
                               {activeHarvesters.length > 0
                                 ? `${activeHarvesters.length} Active Station${activeHarvesters.length > 1 ? 's' : ''}`
                                 : 'Station Required'}
                             </span>
                           </div>
-                          <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                             Deposits: <strong style={{ color: '#f97316' }}>{selectedPlanet.economy.capacity.ore.toFixed(1)} Ore</strong> ·{' '}
                             <strong style={{ color: '#facc15' }}>{selectedPlanet.economy.capacity.energy.toFixed(1)} Energy</strong>
                             {activeHarvesters.length === 0
@@ -234,6 +237,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           </div>
                           <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
                             <select
+                              aria-label="Nation that builds"
                               className="select"
                               style={{ flex: 1, minWidth: 110, height: 24, fontSize: 11, padding: '0 6px' }}
                               value={ownerId}
@@ -281,6 +285,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           />
                         )}
                         <select
+                          aria-label="Nation that holds this world"
                           className="select"
                           style={{ flex: 1 }}
                           value={selectedPlanet.colonyEmpireId ?? ''}
@@ -298,6 +303,15 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {selectedPlanetEmp && !selectedPlanetEmp.crisisId && (() => {
+                    const o = localOffice(galaxy, selectedPlanetEmp, sys, selectedPlanet);
+                    return (
+                      <div style={{ fontSize: 12 }} title={o.duty}>
+                        <span className="life-dim">Run by</span> {holderText(o.holder)}
+                      </div>
+                    );
+                  })()}
 
                   <div className="stat-grid">
                     <div className="stat-box">
@@ -332,7 +346,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       <div className="stat-label">Population</div>
                       <div className="stat-value">
                         {selectedPlanet.populationBillions > 0
-                          ? `${selectedPlanet.populationBillions}B`
+                          ? formatPeople(selectedPlanet.populationBillions)
                           : 'Uninhabited'}
                       </div>
                     </div>
@@ -402,7 +416,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   <div className="section-card" style={{ gap: 6 }}>
                     <div className="section-title">
                       <span>Planetary Economy</span>
-                      <span style={{ fontSize: 10, color: '#4ade80' }}>
+                      <span style={{ fontSize: 11, color: '#4ade80' }}>
                         Food Cap: {selectedPlanet.economy.foodSustainedPop.toFixed(1)}B
                       </span>
                     </div>
@@ -415,7 +429,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       }}
                     >
                       <thead>
-                        <tr style={{ color: 'var(--text-muted)', textAlign: 'right', fontSize: 10 }}>
+                        <tr style={{ color: 'var(--text-muted)', textAlign: 'right', fontSize: 11 }}>
                           <th style={{ textAlign: 'left', paddingBottom: 4 }}>Resource</th>
                           <th style={{ paddingBottom: 4 }}>Cap</th>
                           <th style={{ paddingBottom: 4 }}>Prod</th>
@@ -476,7 +490,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       if (sysRoutes.length === 0) return null;
                       return (
                         <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                          <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                             Active Hyperlane Shipments ({sysRoutes.length})
                           </div>
                           {sysRoutes.slice(0, 5).map((tr) => {
@@ -544,6 +558,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 <div className="section-card gm-only">
                   <div className="section-title">World Notes</div>
                   <textarea
+                    aria-label="World notes"
                     className="textarea"
                     rows={3}
                     placeholder="Record custom worldbuilding lore for this planet..."
@@ -611,7 +626,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         <span className="chip">{st.type}</span>
                       </div>
                       {targetPl && (
-                        <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                           Orbiting <strong>{targetPl.name}</strong> ({biomeLabel(targetPl.biome)}) ·{' '}
                           <span style={{ color: '#f97316' }}>
                             +{targetPl.economy.production.ore.toFixed(1)} Ore
@@ -623,6 +638,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         </div>
                       )}
                       <select
+                        aria-label="Nation that holds this station"
                         className="select"
                         style={{ height: 24, fontSize: 11, padding: '0 6px' }}
                         value={st.empireId ?? ''}

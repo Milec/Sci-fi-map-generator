@@ -1,3 +1,4 @@
+import { administrationOf, holderText, type Division } from '../sim/administration';
 import { partitionEmpires } from '../sim/chronicle';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
@@ -54,6 +55,23 @@ export function buildTable(g: GalaxyData, id: string): Table {
             fallen.has(e.id) ? 0 : Math.round(e.economy?.stability ?? 0), e.foundedYear,
           ],
         })),
+      };
+    }
+    case 'divisions': {
+      const place = new Map(g.systems.map((s) => [s.id, s.name]));
+      const list = (e: string, ds: Division[], within: string): Row[] =>
+        ds.flatMap((d) => [
+          {
+            key: d.id,
+            target: { type: 'system', id: d.seatId } as SelectionTarget,
+            cells: [d.name, d.tier.unit, holderText(d.holder), e, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
+          },
+          ...list(e, d.children, d.name),
+        ]);
+      return {
+        id, label: 'Divisions',
+        columns: ['Name', 'Kind', 'Held by', 'Nation', 'Part of', 'Seat', 'Systems', 'Settled worlds', 'People (B)'],
+        rows: g.empires.flatMap((e) => list(e.name, administrationOf(g, e.id)?.divisions ?? [], '')),
       };
     }
     case 'worlds':
@@ -156,7 +174,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

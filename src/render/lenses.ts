@@ -1,3 +1,4 @@
+import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { getSystemEmpires } from '../sim/ownership';
 import type { GalaxyData, MapLens, StarSystem } from '../types/galaxy';
 import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders';
@@ -14,7 +15,8 @@ export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and lawless space' },
 ];
 
-export const isLens = (mode: string): mode is MapLens => LENSES.some((l) => l.id === mode);
+/** Drawn like a data view, but offered beside the political map because it shows territory. */
+export const isLens = (mode: string): mode is MapLens => mode === 'divisions' || LENSES.some((l) => l.id === mode);
 
 export interface LegendEntry {
   key: string;
@@ -29,6 +31,8 @@ export interface LensMap {
   legend: LegendEntry[];
   colors: Map<string, string>;
   keyBySystem: Map<string, string>;
+  /** Borders of the next divisions down, drawn once the map is close enough to read them */
+  inner?: EmpireBorderGeometry[];
   /** True when regions are named groups rather than steps on a scale */
   named: boolean;
 }
@@ -127,8 +131,76 @@ export function evenSteps(values: number[]): number[] {
 
 const DANGER_WORDS = ['Calm', 'Uneasy', 'Risky', 'Dangerous', 'Deadly'];
 
+/** Shades of one color, so that a nation still reads as one nation. */
+function shade(hex: string, step: number): string {
+  const [to, amount] = [[0, 0], [255, 0.3], [0, 0.35], [255, 0.55], [0, 0.55], [255, 0.15]][step % 6];
+  const n = parseInt(hex.slice(1), 16);
+  return `#${[n >> 16, (n >> 8) & 255, n & 255]
+    .map((c) => Math.round(c + (to - c) * amount).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+const bordersOf = (galaxy: GalaxyData, keyBySystem: Map<string, string>) =>
+  computeEmpireBorders(
+    galaxy.systems,
+    (s) => keyBySystem.get(s.id) ?? null,
+    () => false,
+    (s) => {
+      const k = keyBySystem.get(s.id);
+      return k ? [{ empireId: k, share: 1 }] : [];
+    }
+  );
+
+function buildDivisions(galaxy: GalaxyData): LensMap {
+  const keyBySystem = new Map<string, string>();
+  const innerKeys = new Map<string, string>();
+  const legend: LegendEntry[] = [];
+  const ownerOf = new Map(galaxy.systems.map((s) => [s.id, s.empireId]));
+  const neighbors = new Map<string, string[]>();
+  for (const l of galaxy.hyperlanes) {
+    neighbors.set(l.from, [...(neighbors.get(l.from) ?? []), l.to]);
+    neighbors.set(l.to, [...(neighbors.get(l.to) ?? []), l.from]);
+  }
+  const shadeOf = new Map<string, number>();
+  for (const e of galaxy.empires) {
+    // A shared system is drawn with the nation that holds most of it
+    const mine = (id: string) => ownerOf.get(id) === e.id;
+    if (![...ownerOf.values()].includes(e.id)) continue;
+    const divisions = administrationOf(galaxy, e.id)?.divisions ?? [];
+    if (divisions.length === 0) {
+      // Too small to divide, or not a state at all
+      for (const s of galaxy.systems) if (mine(s.id)) keyBySystem.set(s.id, e.id);
+      legend.push({ key: e.id, label: e.name, color: e.color, systems: 0 });
+      continue;
+    }
+    for (const d of divisions) {
+      for (const id of d.systemIds) if (mine(id)) keyBySystem.set(id, d.id);
+      for (const c of d.children) for (const id of c.systemIds) if (mine(id)) innerKeys.set(id, c.id);
+    }
+    for (const d of divisions) {
+      const taken = new Set(d.systemIds.flatMap((id) => (neighbors.get(id) ?? []).map((n) => shadeOf.get(keyBySystem.get(n) ?? ''))));
+      let step = 0;
+      while (taken.has(step) && step < 5) step++;
+      shadeOf.set(d.id, step);
+      legend.push({ key: d.id, label: d.name, color: shade(e.color, step), systems: 0 });
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const k of keyBySystem.values()) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const entries = legend.map((l) => ({ ...l, systems: counts.get(l.key) ?? 0 })).filter((l) => l.systems > 0);
+  return {
+    borders: bordersOf(galaxy, keyBySystem),
+    inner: bordersOf(galaxy, innerKeys),
+    legend: entries,
+    colors: new Map(entries.map((l) => [l.key, l.color])),
+    keyBySystem,
+    named: true,
+  };
+}
+
 /** On a light page the scale runs the other way, so that "more" is always the stronger mark. */
 export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): LensMap {
+  if (lens === 'divisions') return buildDivisions(galaxy);
   const keyBySystem = new Map<string, string>();
   let legend: Omit<LegendEntry, 'systems'>[];
   const named = lens === 'species' || lens === 'faith';
@@ -191,17 +263,8 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
   const counts = new Map<string, number>();
   for (const k of keyBySystem.values()) counts.set(k, (counts.get(k) ?? 0) + 1);
   const entries = legend.map((l) => ({ ...l, systems: counts.get(l.key) ?? 0 })).filter((l) => l.systems > 0);
-  const borders = computeEmpireBorders(
-    galaxy.systems,
-    (s) => keyBySystem.get(s.id) ?? null,
-    () => false,
-    (s) => {
-      const k = keyBySystem.get(s.id);
-      return k ? [{ empireId: k, share: 1 }] : [];
-    }
-  );
   return {
-    borders,
+    borders: bordersOf(galaxy, keyBySystem),
     legend: entries,
     colors: new Map(entries.map((l) => [l.key, l.color])),
     keyBySystem,
@@ -211,6 +274,10 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
 
 /** One line describing a system in the terms of the current view, for its tooltip. */
 export function lensReadout(galaxy: GalaxyData, lens: MapLens, map: LensMap, sys: StarSystem): string {
+  if (lens === 'divisions') {
+    const chain = sys.empireId ? chainOfCommand(galaxy, sys.empireId, sys) : [];
+    return chain.map((c, i) => (i === chain.length - 1 ? holderText(c.holder) : `${c.place} (${holderText(c.holder)})`)).join(' › ') || 'No administration';
+  }
   const key = map.keyBySystem.get(sys.id);
   const title = LENSES.find((l) => l.id === lens)!.label;
   if (!key) return getSystemEmpires(sys).length ? `${title}: none` : `${title}: uninhabited`;

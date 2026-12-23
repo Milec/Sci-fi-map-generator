@@ -12,8 +12,7 @@ export const LANE_LOOK: Record<LaneTier, { width: number; alpha: number }> = {
   3: { width: 1.4, alpha: 0.8 },
   4: { width: 2.6, alpha: 1 },
 };
-const NARROW = '"Oswald", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif';
-export const boxFont = (look: MapStyle) => (look.sky ? NARROW : look.font);
+const boxFont = (look: MapStyle) => look.font;
 
 function trace(ctx: CanvasRenderingContext2D, loops: Vec2[][], to: Project) {
   ctx.beginPath();
@@ -39,7 +38,7 @@ export function drawRegionBase(ctx: CanvasRenderingContext2D, g: GalaxyData, map
       ctx.fillStyle = fade(BANDS[band].fill, band === 0 ? 0.88 : Math.min(0.95, 0.64 * (look.sky ? 1 : 1.15)));
       ctx.fill('evenodd');
       ctx.strokeStyle = fade(BANDS[band].line, 0.85);
-      ctx.lineWidth = 1.5 * look.border;
+      ctx.lineWidth = 0.9 * look.border;
       ctx.stroke();
     }
     for (const r of map.realms) {
@@ -47,7 +46,7 @@ export function drawRegionBase(ctx: CanvasRenderingContext2D, g: GalaxyData, map
       ctx.fillStyle = fade(REALM.fill, 0.72);
       ctx.fill('evenodd');
       ctx.strokeStyle = fade(REALM.line, 0.95);
-      ctx.lineWidth = 1.6 * look.border;
+      ctx.lineWidth = 1.1 * look.border;
       ctx.stroke();
     }
   }
@@ -94,7 +93,7 @@ export function drawRegionTop(
   layers: LayerVisibility,
   look: MapStyle,
   to: Project,
-  view: { w: number; h: number; zoom: number; flat: boolean; topInset: number; selectedId: string | null; hoveredId: string | null }
+  view: { w: number; h: number; zoom: number; flat: boolean; topInset: number; showKey: boolean; selectedId: string | null; hoveredId: string | null }
 ) {
   const { w, h, zoom } = view;
   const light = isLight(look);
@@ -128,6 +127,7 @@ export function drawRegionTop(
 
   const top = map.routes.filter((r) => r.number !== null);
   if (layers.regionLabels) {
+    if (view.showKey) {
     // Key to the numbered routes and the lane classes
     const row = small ? 14 : 18;
     const size = small ? 9.5 : 12;
@@ -176,6 +176,7 @@ export function drawRegionTop(
         cy += row;
       }
     });
+    }
     const { ly } = gridOf(g);
     if (!small) {
       const text = `1 SQUARE EQUALS ${ly.toLocaleString('en-US')} LIGHT-YEARS`;
@@ -252,7 +253,7 @@ export function drawRegionTop(
       for (const x of [...first, ...shown.filter((s) => !first.includes(s))]) {
         if (named >= limit) break;
         const big = x.weight > 17;
-        ctx.font = `${big ? 700 : 500} ${big ? font * 1.12 : font}px ${look.font}`;
+        ctx.font = `${big ? 600 : 500} ${big ? font * 1.12 : font}px ${look.font}`;
         const text = look.uppercase || big ? x.sys.name.toUpperCase() : x.sys.name;
         const tw = ctx.measureText(text).width;
         const gap = size(x) + 3;
@@ -269,7 +270,7 @@ export function drawRegionTop(
         named++;
         ctx.textAlign = 'left';
         ctx.strokeStyle = fade(light ? look.labelHalo : '#0b1020', 0.75);
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2;
         ctx.strokeText(text, spot[0], spot[1]);
         ctx.fillStyle = light ? look.labelColor : '#ffffff';
         ctx.fillText(text, spot[0], spot[1]);

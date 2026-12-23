@@ -30,6 +30,7 @@ const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: numbe
   consolidationFactor: [0, 1],
   powerImbalance: [0, 1],
   crisisFactor: [0, 1],
+  nationTarget: [0, 30, true],
 };
 
 export function fingerprint(g: GalaxyData): string {
@@ -49,7 +50,8 @@ export function shareHash(g: GalaxyData): string | null {
   const q = new URLSearchParams({ seed: g.config.seed });
   if (g.config.preset !== DEFAULT_GALAXY_CONFIG.preset) q.set('preset', g.config.preset);
   for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
-    if (g.config[key] !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
+    // Maps saved before a setting existed have no value for it
+    if ((g.config[key] ?? DEFAULT_GALAXY_CONFIG[key]) !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
   }
   if (g.style && g.style.preset !== 'deep-space') q.set('style', g.style.preset);
   q.set('check', fingerprint(g));
