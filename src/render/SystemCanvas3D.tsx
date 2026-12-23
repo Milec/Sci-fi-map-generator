@@ -1,4 +1,4 @@
-import { Pause, Play } from 'lucide-react';
+import { Globe2, Pause, Play } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
@@ -42,6 +42,8 @@ interface SystemCanvas3DProps {
   selectedPlanetId: string | null;
   showNationHalos: boolean;
   onSelectPlanet: (planetId: string) => void;
+  /** Goes down to the surface of the selected world */
+  onLand: () => void;
 }
 
 interface Cam3D {
@@ -121,6 +123,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
   selectedPlanetId,
   showNationHalos,
   onSelectPlanet,
+  onLand,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -618,8 +621,11 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
     if (best) onSelectPlanet(best.planetId);
   };
 
+  const inward = useRef(0);
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
+    // Zooming in past the closest view goes down to the selected world
+    inward.current = e.deltaY < 0 && camRef.current.zoom >= 2.6 ? inward.current + 1 : 0;
+    if (inward.current > 4) return onLand();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     setCam((prev) => ({
       ...prev,
@@ -756,6 +762,12 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           <span>Drag to rotate · Select a planet to inspect it</span>
         </div>
       </div>
+
+      {selectedPlanetId && (
+        <button className="btn btn-primary land-button" onClick={onLand}>
+          <Globe2 size={14} /> Map of {system.planets.find((p) => p.id === selectedPlanetId)?.name}
+        </button>
+      )}
 
       {/* Floating 3D / Orbit Motion / Zoom Controls */}
       <div className="canvas-zoom-controls" style={{ top: 8, right: 8 }}>

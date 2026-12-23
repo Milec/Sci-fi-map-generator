@@ -70,6 +70,15 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
   - *Color by* species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
   - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
+- **Story mode (`src/sim/story.ts`, `src/components/StoryPlayer.tsx`)**
+  - Flies the map through the turning points of the whole galaxy or of one nation, with a caption for each. Play, pause, step with the arrow keys, or open the codex page behind a scene.
+- **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
+  - A page for every nation, ruler, war, species, faith, era, crisis, wild region, federation, region, and star system. Names in the text link to their pages.
+- **Planet surfaces (`src/sim/surface.ts`, `src/render/surfacePaint.ts`, `src/components/SurfaceView.tsx`)**
+  - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. View terrain, temperature, or elevation, rename places, and save the map as an image.
+  - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
+- **Background simulation (`src/state/sim.worker.ts`)**
+  - Galaxies are built in a web worker with progress and a cancel button, so the page stays responsive.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
   - Double-click any star system (or click *Open System Orbital View*) to inspect & edit individual planets, moons, stations, per-body nation ownership, and orbital harvesters in 3D.
 - **Reactive Live Editor & Export (`src/App.tsx`, `src/export/exporters.ts`)**

@@ -16,6 +16,7 @@ import { holderText, localOffice } from '../sim/administration';
 import { PopulationPanel } from './PopulationPanel';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { SurfaceMap, SurfacePanel, useSurface } from './SurfaceView';
 
 interface SystemModalProps {
   onPrint: () => void;
@@ -52,14 +53,39 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   onBuildHarvester,
 }) => {
   const sys = galaxy.systems.find((s) => s.id === systemId);
+  // The world where most people live is the one most visitors come for
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(
-    sys?.planets[0]?.id ?? null
+    () => [...(sys?.planets ?? [])].sort((a, b) => b.populationBillions - a.populationBillions)[0]?.id ?? null
   );
   const [harvesterOwnerId, setHarvesterOwnerId] = useState<string>(
     sys?.empireId ?? galaxy.empires[0]?.id ?? ''
   );
 
+  /** Whether the view has gone down from orbit to the surface */
+  const [landed, setLanded] = useState(false);
+  const [place, setPlace] = useState<string | null>(null);
+  const world = sys?.planets.find((p) => p.id === selectedPlanetId) ?? sys?.planets[0];
+  const surface = useSurface(world, landed);
+
   if (!sys) return null;
+
+  const land = () => {
+    setPlace(null);
+    setLanded(true);
+  };
+  const renamePlace = (placeId: string, name: string) =>
+    edit(
+      'rename a place',
+      (g) => ({
+        ...g,
+        systems: g.systems.map((s) =>
+          s.id === sys.id
+            ? { ...s, planets: s.planets.map((p) => (p.id === world?.id ? { ...p, placeNames: { ...p.placeNames, [placeId]: name } } : p)) }
+            : s
+        ),
+      }),
+      `place-${world?.id}-${placeId}`
+    );
 
   const meta = SPECTRAL_META[sys.spectralClass];
   const holdings = getSystemEmpireHoldings(sys);
@@ -155,16 +181,26 @@ export const SystemModal: React.FC<SystemModalProps> = ({
 
         <div className="modal-body">
           {/* Left: Interactive 3D Orbital Orrery */}
-          <SystemCanvas3D
-            galaxy={galaxy}
-            system={sys}
-            selectedPlanetId={selectedPlanet?.id ?? null}
-            showNationHalos={showNationHalos}
-            onSelectPlanet={setSelectedPlanetId}
-          />
+          {landed && world ? (
+            surface ? (
+              <SurfaceMap planet={world} surface={surface} picked={place} onPick={setPlace} onLeave={() => setLanded(false)} />
+            ) : (
+              <div className="system-canvas-wrap surface-loading">Surveying {world.name}…</div>
+            )
+          ) : (
+            <SystemCanvas3D
+              galaxy={galaxy}
+              system={sys}
+              selectedPlanetId={selectedPlanet?.id ?? null}
+              showNationHalos={showNationHalos}
+              onSelectPlanet={setSelectedPlanetId}
+              onLand={land}
+            />
+          )}
 
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
+            {landed && surface && <SurfacePanel surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} />}
             {selectedPlanet && (
               <>
                 <div className="section-card">
