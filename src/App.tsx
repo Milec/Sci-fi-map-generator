@@ -35,6 +35,7 @@ import { editReducer, startHistory } from './state/editHistory';
 import { saveMap, switchWorkingCopy } from './state/mapStore';
 import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
+import { isLens } from './render/lenses';
 import { GalaxyCanvas, type GalaxyCanvasHandle } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { generateGalaxy, getSnapshotForYear } from './sim/generator';
@@ -257,13 +258,20 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, [galaxy, selection]);
 
   const handleToggleLayer = (key: keyof LayerVisibility) => {
-    setMapMode('custom');
+    // A data view keeps its colors whichever layers are on
+    if (!isLens(mapMode)) setMapMode('custom');
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handleSelectMapMode = (mode: MapMode) => {
     setMapMode(mode);
-    setLayers({ ...MAP_MODE_LAYERS[mode] });
+    setLayers({ ...MAP_MODE_LAYERS[isLens(mode) ? 'political' : mode], ...(isLens(mode) && {
+        // Anything that tints or covers the map would make its colors misleading
+        militaryFleets: false,
+        tradeFleets: false,
+        nebulae: false,
+        galacticDust: false,
+      }) });
   };
 
   const handleSelectAndFocus = (target: SelectionTarget) => {
@@ -898,6 +906,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setTool(nextTool);
               if (nextTool !== 'select') setMobileSheet('map');
             }}
+            onStyleChange={(style) => edit('Change map style', (g) => ({ ...g, style }), 'style')}
             onSelectPaintEmpire={setPaintEmpireId}
             onCreateCustomEmpire={handleCreateCustomEmpire}
             onSelectAndFocus={handleSelectAndFocus}
@@ -1211,7 +1220,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
             if (url) downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
           }}
-          onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear)}
+          onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear, mapMode)}
           onExportJSON={() => exportGalaxyJSON(galaxy)}
           onClose={() => setShowMaps(false)}
         />

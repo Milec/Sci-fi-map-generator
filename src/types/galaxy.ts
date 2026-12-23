@@ -994,11 +994,31 @@ export interface GalaxyData {
   crises?: GalacticCrisis[];
   /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
   edited?: boolean;
+  style?: MapStyleSettings;
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];
   formationFrames: FormationFrame[];
   gravityField: GravityFieldSample[];
+}
+
+export type MapStyleId = 'deep-space' | 'naval' | 'parchment' | 'hologram' | 'print';
+
+export interface MapStyleSettings {
+  preset: MapStyleId;
+  /** Values that override the preset */
+  custom?: {
+    background?: string;
+    backgroundEdge?: string;
+    ink?: string;
+    font?: string;
+    labelColor?: string;
+    labelHalo?: string;
+    labelScale?: number;
+    fill?: number;
+    border?: number;
+    emblems?: boolean;
+  };
 }
 
 export interface LayerVisibility {
@@ -1021,9 +1041,11 @@ export interface LayerVisibility {
   battles: boolean;
 }
 
-export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space';
+export type MapLens = 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
-export const MAP_MODE_LAYERS: Record<MapMode, LayerVisibility> = {
+export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | MapLens;
+
+export const MAP_MODE_LAYERS: Record<Exclude<MapMode, MapLens>, LayerVisibility> = {
   political: {
     galacticDust: true,
     nebulae: true,

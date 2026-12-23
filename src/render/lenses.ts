@@ -1,0 +1,221 @@
+import { getSystemEmpires } from '../sim/ownership';
+import type { GalaxyData, MapLens, StarSystem } from '../types/galaxy';
+import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders';
+
+/** Data views: the map coloured by what the simulation knows about each system. */
+
+export const LENSES: { id: MapLens; label: string; describes: string }[] = [
+  { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
+  { id: 'faith', label: 'Faiths', describes: 'Creed followed by most people in each system' },
+  { id: 'population', label: 'Population', describes: 'People living in each system' },
+  { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
+  { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
+  { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
+  { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and lawless space' },
+];
+
+export const isLens = (mode: string): mode is MapLens => LENSES.some((l) => l.id === mode);
+
+export interface LegendEntry {
+  key: string;
+  label: string;
+  color: string;
+  systems: number;
+}
+
+export interface LensMap {
+  /** Regions of systems sharing a colour, keyed by legend key */
+  borders: EmpireBorderGeometry[];
+  legend: LegendEntry[];
+  colors: Map<string, string>;
+  keyBySystem: Map<string, string>;
+  /** True when regions are named groups rather than steps on a scale */
+  named: boolean;
+}
+
+const CATEGORICAL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const OTHER = '#94a3b8';
+/** Dark to light, so that "more" stands out against dark space */
+const SCALE = ['#1757ac', '#2370cd', '#519ced', '#84b9f3', '#cce3fd'];
+const DANGER_SCALE = ['#7a3a12', '#b04c14', '#e76624', '#f59a6b', '#fccfb5'];
+
+const people = (b: number) => (b >= 1000 ? `${(b / 1000).toFixed(1)}T` : b >= 10 ? `${Math.round(b)}B` : `${Number(b.toFixed(1))}B`);
+
+function tally(sys: StarSystem, of: (p: StarSystem['planets'][number], add: (key: string, n: number) => void) => void) {
+  const counts = new Map<string, number>();
+  for (const p of sys.planets) {
+    if (p.populationBillions > 0) of(p, (k, n) => counts.set(k, (counts.get(k) ?? 0) + n));
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+}
+
+/** 0 for a quiet, governed system; around 10 for the worst places in the galaxy. */
+export function dangerOf(galaxy: GalaxyData): (sys: StarSystem) => number {
+  const battles = new Map<string, number>();
+  for (const s of galaxy.snapshots) {
+    const age = galaxy.currentYear - s.year;
+    if (age > 300) continue;
+    for (const id of s.battleSystemIds) battles.set(id, (battles.get(id) ?? 0) + 1 - age / 400);
+  }
+  const crises = (galaxy.crises ?? []).filter((c) => c.endYear === null);
+  const atWar = new Set<string>();
+  for (const w of galaxy.wars ?? []) {
+    if (w.endYear === null) for (const id of [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds]) atWar.add(id);
+  }
+  return (sys) => {
+    let d = Math.min(4, (battles.get(sys.id) ?? 0) * 1.6);
+    if (crises.some((c) => c.systemIds.includes(sys.id))) d += 3;
+    if (sys.empireId && crises.some((c) => c.empireId === sys.empireId)) d += 5;
+    if (sys.empireId && atWar.has(sys.empireId)) d += 1;
+    if (sys.spectralClass === 'BlackHole' || sys.spectralClass === 'Neutron') d += 2;
+    if (!sys.empireId) d += 1.5;
+    return d;
+  };
+}
+
+interface Scale {
+  value: (sys: StarSystem) => number | null;
+  format: (n: number) => string;
+  colors: string[];
+  /** Fixed lower bounds of steps 2 to 5; otherwise each step holds a similar number of systems */
+  steps?: number[];
+}
+
+function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
+  const tech = new Map(galaxy.empires.map((e) => [e.id, e.techLevel]));
+  switch (lens) {
+    case 'population':
+      return {
+        value: (s) => s.planets.reduce((n, p) => n + p.populationBillions, 0) || null,
+        format: people,
+        colors: SCALE,
+      };
+    case 'wealth':
+      return {
+        value: (s) => {
+          const lived = s.planets.filter((p) => p.society && p.populationBillions > 0);
+          const total = lived.reduce((n, p) => n + p.populationBillions, 0);
+          return total ? lived.reduce((n, p) => n + p.society!.prosperity * p.populationBillions, 0) / total : null;
+        },
+        format: (n) => `${Math.round(n * 100)}%`,
+        colors: SCALE,
+        steps: [0.3, 0.5, 0.65, 0.8],
+      };
+    case 'technology':
+      return {
+        value: (s) => (s.empireId ? tech.get(s.empireId) ?? null : null),
+        format: (n) => `Level ${Math.round(n)}`,
+        colors: SCALE,
+      };
+    case 'resources':
+      return {
+        value: (s) => s.planets.reduce((n, p) => n + p.economy.capacity.food + p.economy.capacity.ore + p.economy.capacity.energy, 0),
+        format: (n) => String(Math.round(n)),
+        colors: SCALE,
+      };
+    default:
+      return { value: dangerOf(galaxy), format: (n) => n.toFixed(1), colors: DANGER_SCALE, steps: [1, 2.5, 4, 6] };
+  }
+}
+
+/** Boundaries splitting the values into five steps of similar size, without repeated boundaries. */
+export function evenSteps(values: number[]): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const cuts = [0.2, 0.4, 0.6, 0.8].map((q) => sorted[Math.floor(q * sorted.length)]);
+  return cuts.filter((c, i) => c > sorted[0] && (i === 0 || c > cuts[i - 1]));
+}
+
+const DANGER_WORDS = ['Calm', 'Uneasy', 'Risky', 'Dangerous', 'Deadly'];
+
+/** On a light page the scale runs the other way, so that "more" is always the stronger mark. */
+export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): LensMap {
+  const keyBySystem = new Map<string, string>();
+  let legend: Omit<LegendEntry, 'systems'>[];
+  const named = lens === 'species' || lens === 'faith';
+
+  if (named) {
+    const counts = new Map<string, number>();
+    for (const s of galaxy.systems) {
+      const key = tally(s, (p, add) => {
+        if (lens === 'faith') return p.faithId && add(p.faithId, p.populationBillions);
+        for (const [id, share] of Object.entries(p.demographics ?? {})) add(id, share * p.populationBillions);
+      });
+      if (!key) continue;
+      keyBySystem.set(s.id, key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    // Colours follow list order among the shown groups, so they stay put while sizes shift
+    const shown = new Set([...counts].sort((a, b) => b[1] - a[1]).slice(0, CATEGORICAL.length).map(([id]) => id));
+    const list: { id: string; name: string }[] = lens === 'faith' ? galaxy.faiths ?? [] : galaxy.species;
+    legend = list
+      .filter((x) => shown.has(x.id))
+      .map((x, i) => ({ key: x.id, label: x.name, color: CATEGORICAL[i] }));
+    const known = new Set(legend.map((l) => l.key));
+    let others = false;
+    for (const [sid, key] of keyBySystem) {
+      if (known.has(key)) continue;
+      keyBySystem.set(sid, 'other');
+      others = true;
+    }
+    if (others) legend.push({ key: 'other', label: 'Others', color: OTHER });
+  } else {
+    const scale = scaleFor(galaxy, lens);
+    const values = new Map<string, number>();
+    for (const s of galaxy.systems) {
+      const v = scale.value(s);
+      if (v !== null) values.set(s.id, v);
+    }
+    // Two boundaries that read the same would make a legend nobody can follow
+    const steps = (scale.steps ?? evenSteps([...values.values()])).filter(
+      (c, i, all) => i === 0 || scale.format(c) !== scale.format(all[i - 1])
+    );
+    const colors = onLight ? [...scale.colors].reverse() : scale.colors;
+    for (const [sid, v] of values) keyBySystem.set(sid, `step-${steps.filter((c) => v >= c).length}`);
+    const f = scale.format;
+    legend = Array.from({ length: steps.length + 1 }, (_, i) => ({
+      key: `step-${i}`,
+      color: colors[Math.round((i / Math.max(1, steps.length)) * (colors.length - 1))],
+      label:
+        lens === 'danger'
+          ? DANGER_WORDS[i]
+          : steps.length === 0
+            ? 'All'
+            : i === 0
+              ? `Under ${f(steps[0])}`
+              : i === steps.length
+                ? `${f(steps[i - 1])} or more`
+                : `${f(steps[i - 1])} to ${f(steps[i])}`,
+    }));
+  }
+
+  const counts = new Map<string, number>();
+  for (const k of keyBySystem.values()) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const entries = legend.map((l) => ({ ...l, systems: counts.get(l.key) ?? 0 })).filter((l) => l.systems > 0);
+  const borders = computeEmpireBorders(
+    galaxy.systems,
+    (s) => keyBySystem.get(s.id) ?? null,
+    () => false,
+    (s) => {
+      const k = keyBySystem.get(s.id);
+      return k ? [{ empireId: k, share: 1 }] : [];
+    }
+  );
+  return {
+    borders,
+    legend: entries,
+    colors: new Map(entries.map((l) => [l.key, l.color])),
+    keyBySystem,
+    named,
+  };
+}
+
+/** One line describing a system in the terms of the current view, for its tooltip. */
+export function lensReadout(galaxy: GalaxyData, lens: MapLens, map: LensMap, sys: StarSystem): string {
+  const key = map.keyBySystem.get(sys.id);
+  const title = LENSES.find((l) => l.id === lens)!.label;
+  if (!key) return getSystemEmpires(sys).length ? `${title}: none` : `${title}: uninhabited`;
+  if (map.named) return `${title}: ${map.legend.find((l) => l.key === key)?.label ?? 'Unknown'}`;
+  const scale = scaleFor(galaxy, lens);
+  const label = map.legend.find((l) => l.key === key)?.label;
+  return lens === 'danger' ? `Danger: ${label}` : `${title}: ${scale.format(scale.value(sys) ?? 0)}`;
+}

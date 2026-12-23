@@ -9,6 +9,8 @@ import { SPECTRAL_META } from '../sim/systems';
 import { drawEmpireEmblemOnCanvas, resolveEmpireEmblem } from './emblem';
 import { computeEmpireBorders, resolveSpaceClickTarget } from './empireBorders';
 import { layoutLabels, type LabelInput } from './labelLayout';
+import { buildLens, isLens, lensReadout, LENSES } from './lenses';
+import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
 import type {
   EditorTool,
   Empire,
@@ -39,6 +41,7 @@ interface GalaxyCanvasProps {
   tool: EditorTool;
   paintEmpireId: string | null;
   formationFrameIndex: number | null;
+  /** The map mode, or the last one used if layers were customised since */
   onSelectMapMode: (mode: MapMode) => void;
   onSelect: (target: SelectionTarget) => void;
   onOpenSystem: (systemId: string) => void;
@@ -53,6 +56,7 @@ interface HoverInfo {
   title: string;
   subtitle: string;
   extra?: string;
+  detail?: string;
   hint?: string;
 }
 
@@ -410,6 +414,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       return { borders, metaMap };
     }, [galaxy.systems, galaxy.empires, galaxy.federations, galaxy.snapshots, galaxy.currentYear, displayYear]);
 
+    const lens = isLens(mapMode) ? mapMode : null;
+    const style = useMemo(() => resolveStyle(galaxy.style), [galaxy.style]);
+    const onLight = isLight(style);
+    const lensMap = useMemo(() => (lens ? buildLens(galaxy, lens, onLight) : null), [galaxy, lens, onLight]);
+
     // Rich multi-layer parallax skybox (deep cosmic dust, tinted stars, beacon glints, distant galaxies)
     const skyboxRef = useRef<{
       stars: { x: number; y: number; r: number; a: number; tint: string; depth: number; glint: boolean }[];
@@ -729,6 +738,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // Normalized zoom (~0.35 at full galaxy overview regardless of galaxy radius)
       const normZoom = camera.zoom * (galaxy.radius / 1000);
       const sky = skyboxRef.current!;
+      // The formation replay is always shown against open space
+      const look = formationFrameIndex === null ? style : DEEP_SPACE;
 
       const renderScene = (animTime: number) => {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -752,14 +763,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         H * 0.5,
         Math.hypot(W, H) * 0.68
       );
-      backdropGrad.addColorStop(0, '#090e20');
-      backdropGrad.addColorStop(0.45, '#050814');
-      backdropGrad.addColorStop(1, '#02040a');
+      backdropGrad.addColorStop(0, look.background);
+      if (look.sky && look.background === DEEP_SPACE.background) backdropGrad.addColorStop(0.45, '#050814');
+      backdropGrad.addColorStop(1, look.backgroundEdge);
       ctx.fillStyle = backdropGrad;
       ctx.fillRect(0, 0, W, H);
+      if (look.texture !== 'none') drawTexture(ctx, look, W, H);
 
       // Subtle distant cosmic dust & deep-space nebulosity clouds (slow parallax)
-      for (const cl of sky.clouds) {
+      for (const cl of look.sky ? sky.clouds : []) {
         const cx =
           ((cl.x * W - camera.x * 0.012 * cl.depth + camera.yaw * 75 * cl.depth) % (W + 400) +
             (W + 400)) %
@@ -788,7 +800,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // Tiny distant background galaxies
-      for (const dg of sky.distantGalaxies) {
+      for (const dg of look.sky ? sky.distantGalaxies : []) {
         const gx = ((dg.x * W - camera.x * 0.008 + camera.yaw * 52) % W + W) % W;
         const gy = ((dg.y * H - camera.y * 0.008 + camera.pitch * 36) % H + H) % H;
         ctx.save();
@@ -807,7 +819,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // Multi-depth parallax background starfield with delicate spectral tints & soft glints
-      for (const st of sky.stars) {
+      for (const st of look.sky ? sky.stars : []) {
         const px =
           ((st.x * W - camera.x * 0.022 * st.depth + camera.yaw * 135 * st.depth) % W + W) % W;
         const py =
@@ -883,7 +895,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       const isMultiCore = activeRenderCores.length >= 2;
 
       // Outer merged galactic disk glow when colliding galaxies share an extended halo
-      if (isMultiCore) {
+      if (isMultiCore && look.sky) {
         const originP = proj(0, 0, 0);
         const outerDiskRx = galaxy.radius * 1.12 * originP.scale;
         ctx.save();
@@ -902,7 +914,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // Per-core equatorial disk luminescence, swirling bulge wisps & incandescent halo
-      for (let cIdx = 0; cIdx < activeRenderCores.length; cIdx++) {
+      for (let cIdx = 0; look.sky && cIdx < activeRenderCores.length; cIdx++) {
         const coreSpec = activeRenderCores[cIdx];
         const cP = proj(coreSpec.x, coreSpec.y, coreSpec.z);
         const cZoneR = Math.max(20, coreSpec.clearanceRadius * cP.scale);
@@ -977,7 +989,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // 3D micro-starlight dust specks swirling inside each luminous galactic core bulge
-      for (let dIdx = 0; dIdx < sky.coreDust.length; dIdx++) {
+      for (let dIdx = 0; look.sky && dIdx < sky.coreDust.length; dIdx++) {
         const cd = sky.coreDust[dIdx];
         const host = activeRenderCores[dIdx % activeRenderCores.length];
         const rScale = host.clearanceRadius / GALACTIC_CORE_CLEARANCE;
@@ -998,7 +1010,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // Helper to paint all supermassive black hole nuclei & ethereal luminous bulges
       const drawGalacticNuclei = (recordHits: boolean) => {
         // Subtle luminous gravitational tidal bridge between colliding cores
-        if (activeRenderCores.length >= 2) {
+        if (activeRenderCores.length >= 2 && look.sky) {
           const pA = proj(activeRenderCores[0].x, activeRenderCores[0].y, activeRenderCores[0].z);
           const pB = proj(activeRenderCores[1].x, activeRenderCores[1].y, activeRenderCores[1].z);
           const bridgeGrad = ctx.createLinearGradient(pA.sx, pA.sy, pB.sx, pB.sy);
@@ -1023,6 +1035,31 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const isSelectedCore =
             recordHits && selection?.type === 'core' && selection.id === coreSpec.id;
           const isHoveredCore = recordHits && hoveredCoreId === coreSpec.id;
+
+          if (!look.sky) {
+            // On a chart the core is a drawn symbol: a ringed dot with eight rays
+            const r = Math.max(6, Math.min(16, nucleusR * 0.4));
+            ctx.strokeStyle = isSelectedCore || isHoveredCore ? look.capitalColor : fade(look.ink, 0.85);
+            ctx.fillStyle = ctx.strokeStyle;
+            ctx.lineWidth = isSelectedCore ? 2 : 1.2;
+            ctx.beginPath();
+            for (let i = 0; i < 8; i++) {
+              const a = (i * Math.PI) / 4;
+              const far = i % 2 ? r * 1.7 : r * 2.4;
+              ctx.moveTo(cP.sx + Math.cos(a) * r * 1.2, cP.sy + Math.sin(a) * r * 1.2);
+              ctx.lineTo(cP.sx + Math.cos(a) * far, cP.sy + Math.sin(a) * far);
+            }
+            ctx.moveTo(cP.sx + r, cP.sy);
+            ctx.arc(cP.sx, cP.sy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cP.sx, cP.sy, r * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            if (recordHits && coreSpec.id) {
+              nextCoreHitTargets.push({ id: coreSpec.id, sx: cP.sx, sy: cP.sy, r: r * 1.6 });
+            }
+            continue;
+          }
 
           // Soft luminous spherical bulge bloom (un-squashed so the 3D core bulge has real height!)
           const sphereGrad = ctx.createRadialGradient(
@@ -1151,7 +1188,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // Subtle concentric galactic plane rings when in 3D tilted view
       if (camera.pitch > 0.15) {
-        ctx.strokeStyle = 'rgba(110, 148, 224, 0.04)';
+        ctx.strokeStyle = fade(look.ink, look.sky ? 0.04 : 0.22);
         ctx.lineWidth = 1;
         for (const frac of [0.5, 1.0]) {
           ctx.beginPath();
@@ -1282,7 +1319,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // 2b. Gravity-Simulated Galactic Dust Clouds & Spiral/Tidal Filaments
       const dustSprites = dustSpritesRef.current;
-      if (layers.galacticDust && dustSprites && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
+      if (look.sky && layers.galacticDust && dustSprites && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
         const cosY = Math.cos(camera.yaw);
         const sinY = Math.sin(camera.yaw);
         const lumBoost = layers.empires ? 0.78 : 1.08;
@@ -1362,8 +1399,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const r = neb.radius * np.scale;
           if (r < 2) continue;
           const g = ctx.createRadialGradient(np.sx, np.sy, r * 0.1, np.sx, np.sy, r);
-          g.addColorStop(0, `${neb.color}20`);
-          g.addColorStop(0.55, `${neb.color}0c`);
+          const thick = look.sky ? 1 : 1.6;
+          g.addColorStop(0, fade(neb.color, 0.125 * thick));
+          g.addColorStop(0.55, fade(neb.color, 0.047 * thick));
           g.addColorStop(1, `${neb.color}00`);
           ctx.fillStyle = g;
           ctx.beginPath();
@@ -1374,7 +1412,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // 4. Stellaris-Style Continuous Organic Empire Borders (or Unified Federation/Overlord Blocs in Unions Mode)
       const isUnionsMode = mapMode === 'unions';
-      const activeBorders = isUnionsMode ? unionData.borders : empireBorders;
+      const activeBorders = lensMap ? lensMap.borders : isUnionsMode ? unionData.borders : empireBorders;
 
       if (layers.empires && activeBorders.length > 0) {
         const traceProjectedLoops = (pLoops: ProjectedPoint[][]) => {
@@ -1389,6 +1427,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         };
 
         const resolveBorderColor = (key: string): string | null => {
+          if (lensMap) return lensMap.colors.get(key) ?? null;
           if (isUnionsMode) return unionData.metaMap.get(key)?.color ?? null;
           return empireMap.get(key)?.color ?? null;
         };
@@ -1457,7 +1496,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             traceProjectedLoops(projectedLoops);
             ctx.clip('evenodd');
 
-            ctx.fillStyle = isSelectedBloc ? 'rgba(18, 28, 52, 0.44)' : 'rgba(10, 15, 30, 0.34)';
+            ctx.fillStyle = fade(look.background, isSelectedBloc ? 0.44 : 0.34);
             ctx.fillRect(minX - 2, minY - 2, boxW + 4, boxH + 4);
 
             const hatchStep = Math.max(8, Math.min(14, 10.5 * Math.sqrt(Math.max(0.4, normZoom * 1.4))));
@@ -1489,8 +1528,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.restore();
 
             traceProjectedLoops(projectedLoops);
-            ctx.strokeStyle = 'rgba(4, 7, 17, 0.65)';
-            ctx.lineWidth = isSelectedBloc ? 4.4 : 3.2;
+            ctx.strokeStyle = fade(look.labelHalo, 0.65);
+            ctx.lineWidth = look.border * (isSelectedBloc ? 4.4 : 3.2);
             ctx.lineJoin = 'round';
             ctx.stroke();
 
@@ -1500,8 +1539,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               traceProjectedLoops(projectedLoops);
               ctx.setLineDash([dashLen, gapLen]);
               ctx.lineDashOffset = -idx * dashLen;
-              ctx.strokeStyle = isSelectedBloc ? '#f8fafc' : `${col}e0`;
-              ctx.lineWidth = isSelectedBloc ? 2.2 : 1.7;
+              ctx.strokeStyle = isSelectedBloc ? look.labelColor : `${col}e0`;
+              ctx.lineWidth = look.border * (isSelectedBloc ? 2.2 : 1.7);
               ctx.stroke();
             });
             ctx.setLineDash([]);
@@ -1509,13 +1548,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           } else {
             // === SINGLE-NATION OR UNIFIED POWER-BLOC TERRITORY ===
             traceProjectedLoops(projectedLoops);
-            ctx.fillStyle = isSelectedBloc
-              ? `${primaryColor}3c`
-              : isSubduedIndep
-              ? `${primaryColor}14`
-              : isUnionsMode
-              ? `${primaryColor}2e`
-              : `${primaryColor}24`;
+            ctx.fillStyle = fade(
+              primaryColor,
+              look.fill * (lensMap ? 0.42 : isSelectedBloc ? 0.235 : isSubduedIndep ? 0.08 : isUnionsMode ? 0.18 : 0.14)
+            );
             ctx.fill('evenodd');
 
             ctx.strokeStyle = isSelectedBloc
@@ -1523,25 +1559,27 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : isSubduedIndep
               ? `${primaryColor}1c`
               : `${primaryColor}32`;
-            ctx.lineWidth = isSelectedBloc ? 7.5 : isUnionsMode && !isSubduedIndep ? 5.2 : 4.2;
+            ctx.lineWidth = look.border * (isSelectedBloc ? 7.5 : isUnionsMode && !isSubduedIndep ? 5.2 : 4.2);
             ctx.lineJoin = 'round';
             ctx.stroke();
 
+            ctx.setLineDash(look.borderDash);
             ctx.strokeStyle = isSelectedBloc
-              ? '#f8fafc'
+              ? look.labelColor
               : isSubduedIndep
               ? `${primaryColor}66`
               : `${primaryColor}d4`;
-            ctx.lineWidth = isSelectedBloc ? 2.4 : isUnionsMode && !isSubduedIndep ? 2.1 : 1.65;
+            ctx.lineWidth = look.border * (isSelectedBloc ? 2.4 : isUnionsMode && !isSubduedIndep ? 2.1 : 1.65);
             ctx.stroke();
+            ctx.setLineDash([]);
           }
         }
 
         // In Unions mode, draw subtle dashed internal borders so member states & vassals remain discernible inside blocs
-        if (isUnionsMode && empireBorders.length > 0) {
+        if ((isUnionsMode || lensMap) && empireBorders.length > 0) {
           ctx.save();
           ctx.setLineDash([4, 5]);
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+          ctx.strokeStyle = fade(look.labelColor, lensMap ? 0.5 : 0.22);
           ctx.lineWidth = 0.85;
           for (const mb of empireBorders) {
             for (const loop of mb.loops) {
@@ -1564,7 +1602,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // 5. Strict Zoom-LOD Hierarchy Borders (synchronized with normZoom!)
       if (layers.subSectors && normZoom >= 1.05) {
         const alpha = Math.min(0.42, (normZoom - 1.05) * 0.6 + 0.16);
-        ctx.strokeStyle = `rgba(148, 179, 232, ${alpha})`;
+        ctx.strokeStyle = fade(look.ink, alpha);
         ctx.lineWidth = 0.9;
         ctx.setLineDash([4, 5]);
         for (const sub of galaxy.subSectors) {
@@ -1576,7 +1614,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       if (layers.sectors && normZoom >= 0.52 && normZoom < 1.65) {
         const alpha = normZoom < 1.15 ? 0.42 : 0.22;
-        ctx.strokeStyle = `rgba(125, 175, 255, ${alpha})`;
+        ctx.strokeStyle = fade(look.ink, alpha);
         ctx.lineWidth = 1.1;
         for (const sec of galaxy.sectors) {
           traceSmoothProjectedPolygon(ctx, sec.polygon, camera, W, H);
@@ -1586,7 +1624,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       if (layers.superSectors && normZoom < 1.1) {
         const alpha = normZoom < 0.62 ? 0.42 : 0.2;
-        ctx.strokeStyle = `rgba(147, 197, 253, ${alpha})`;
+        ctx.strokeStyle = fade(look.ink, alpha);
         ctx.lineWidth = 1.35;
         for (const ss of galaxy.superSectors) {
           traceSmoothProjectedPolygon(ctx, ss.polygon, camera, W, H);
@@ -1680,13 +1718,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const ob = getSystemOwner(b.sys);
           const sharedEmp = oa && oa === ob ? empireMap.get(oa) : null;
 
-          if (sharedEmp && layers.empires) {
-            ctx.strokeStyle = `${sharedEmp.color}46`;
+          if (sharedEmp && layers.empires && !lensMap) {
+            ctx.strokeStyle = fade(sharedEmp.color, 0.27 * look.laneOpacity);
             ctx.lineWidth = lane.isMajor ? 1.15 : 0.8;
           } else {
-            ctx.strokeStyle = lane.isMajor
-              ? 'rgba(130, 176, 245, 0.18)'
-              : 'rgba(110, 145, 205, 0.1)';
+            ctx.strokeStyle = fade(look.ink, (lane.isMajor ? 0.18 : 0.09) * look.laneOpacity);
             ctx.lineWidth = lane.isMajor ? 0.9 : 0.6;
           }
 
@@ -1890,9 +1926,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
           // Subtle tactical 3D elevation stem connecting elevated stars to galactic equatorial plane
           if (showStems && Math.abs(p3.sy - pPlane.sy) > 5) {
-            ctx.strokeStyle = ownerEmp
-              ? `${ownerEmp.color}28`
-              : 'rgba(148, 179, 232, 0.11)';
+            ctx.strokeStyle = ownerEmp && !lensMap ? `${ownerEmp.color}28` : fade(look.ink, 0.11);
             ctx.lineWidth = 0.7;
             ctx.beginPath();
             ctx.moveTo(pPlane.sx, pPlane.sy);
@@ -1901,6 +1935,22 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           }
 
           // Subtle soft spectral glow halo
+          if (look.starColor) {
+            // Drawn styles use a plain mark, with a ring around capitals
+            ctx.fillStyle = look.starColor;
+            ctx.strokeStyle = look.starColor;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(p3.sx, p3.sy, r * 0.85, 0, Math.PI * 2);
+            if (sys.spectralClass === 'BlackHole') ctx.stroke();
+            else ctx.fill();
+            if (isCapital) {
+              ctx.strokeStyle = look.capitalColor;
+              ctx.beginPath();
+              ctx.arc(p3.sx, p3.sy, r + 2.5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          } else {
           const glowR = r * 3.0;
           const glow = ctx.createRadialGradient(p3.sx, p3.sy, r * 0.15, p3.sx, p3.sy, glowR);
           glow.addColorStop(0, `${meta.glow}78`);
@@ -1931,6 +1981,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             ctx.beginPath();
             ctx.arc(p3.sx, p3.sy, r * 0.55, 0, Math.PI * 2);
             ctx.fill();
+          }
+
           }
 
           // Segmented multi-color ring on shared / contested multi-nation star systems
@@ -1971,10 +2023,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             layers.starLabels &&
             (normZoom >= 1.2 || (isCapital && normZoom >= 0.58) || isSelected)
           ) {
-            ctx.font = `${isCapital ? '600 ' : ''}11px Inter, sans-serif`;
+            ctx.font = `${isCapital ? '600 ' : ''}${(11 * look.labelScale).toFixed(1)}px ${look.font}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
-            ctx.fillStyle = isCapital ? '#fef08a' : '#dbeafe';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = fade(look.labelHalo, 0.7);
+            ctx.strokeText(sys.name, p3.sx, p3.sy + r + 5);
+            ctx.fillStyle = isCapital ? look.capitalColor : look.labelColor;
             ctx.fillText(sys.name, p3.sx, p3.sy + r + 5);
           }
         }
@@ -2214,16 +2270,23 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         if (layers.empires && activeBorders.length > 0) {
           const labelMeta = new Map<
             string,
-            { subtitle?: string; accentColor: string; emblemEmp: Empire; selected: boolean; dimmed: boolean }
+            { subtitle?: string; accentColor: string; emblemEmp?: Empire; selected: boolean; dimmed: boolean }
           >();
           const labelInputs: LabelInput[] = [];
-          for (const border of activeBorders) {
+          // Named groups are labelled themselves; on a scale, the nations are what readers look for
+          const labelled = lensMap && !lensMap.named ? empireBorders : activeBorders;
+          for (const border of labelled) {
             if (border.coEmpireIds && border.coEmpireIds.length >= 2) continue;
             const lpData = border.labelPlacement;
             if (!lpData) continue;
 
             let name: string;
-            if (isUnionsMode) {
+            if (lensMap?.named) {
+              const entry = lensMap.legend.find((l) => l.key === border.empireId);
+              if (!entry || entry.key === 'other') continue;
+              name = entry.label;
+              labelMeta.set(border.empireId, { accentColor: entry.color, selected: false, dimmed: false });
+            } else if (isUnionsMode) {
               const uMeta = unionData.metaMap.get(border.empireId);
               const emblemEmp = uMeta && empireMap.get(uMeta.emblemEmpireId);
               if (!uMeta || !emblemEmp) continue;
@@ -2252,7 +2315,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             const centerP = proj(lpData.x, lpData.y, 0);
             labelInputs.push({
               id: border.empireId,
-              name,
+              name: look.uppercase ? name.toUpperCase() : name,
               systemCount: border.systemCount,
               x: centerP.sx,
               y: centerP.sy,
@@ -2262,13 +2325,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             });
           }
 
-          ctx.font = '600 100px Inter, system-ui, sans-serif';
+          ctx.font = `600 100px ${look.font}`;
           const placedLabels = layoutLabels(labelInputs, {
             // Sized from the camera zoom alone, so perspective never upsets the ranking
-            unitFont: camera.zoom * galaxy.radius * 0.13,
+            unitFont: camera.zoom * galaxy.radius * 0.13 * look.labelScale,
             unitSystems: galaxy.systems.length,
             minFont: 11,
-            maxFont: 34,
+            maxFont: 34 * look.labelScale,
             viewWidth: W,
             measure: (t) => ctx.measureText(t).width / 100,
           });
@@ -2296,7 +2359,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ctx.restore();
             }
 
-            if (pl.emblemY !== null) {
+            if (pl.emblemY !== null && emblemEmp && look.emblems) {
               drawEmpireEmblemOnCanvas(
                 ctx,
                 resolveEmpireEmblem(emblemEmp, speciesMap.get(emblemEmp.speciesId) ?? null),
@@ -2310,15 +2373,15 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
             ctx.save();
             ctx.globalAlpha = labelAlpha;
-            ctx.font = `600 ${pl.fontSize.toFixed(1)}px Inter, system-ui, sans-serif`;
+            ctx.font = `600 ${pl.fontSize.toFixed(1)}px ${look.font}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineJoin = 'round';
-            ctx.strokeStyle = 'rgba(3, 6, 15, 0.92)';
+            ctx.strokeStyle = fade(look.labelHalo, 0.92);
             ctx.lineWidth = Math.max(3, pl.fontSize * 0.24);
-            ctx.shadowColor = 'rgba(2, 5, 14, 0.95)';
+            ctx.shadowColor = fade(look.labelHalo, 0.95);
             ctx.shadowBlur = Math.max(4, pl.fontSize * 0.45);
-            ctx.fillStyle = selected ? '#ffffff' : 'rgba(242, 246, 255, 0.95)';
+            ctx.fillStyle = selected && look.sky ? '#ffffff' : fade(look.labelColor, 0.95);
             pl.lines.forEach((line, li) => {
               const ly = pl.firstLineY + li * pl.lineHeight;
               ctx.strokeText(line, pl.x, ly);
@@ -2328,7 +2391,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             if (subtitle && pl.fontSize >= 13) {
               const subFont = Math.max(10, pl.fontSize * 0.58);
               const subY = pl.firstLineY + (pl.lines.length - 0.5) * pl.lineHeight + subFont * 0.75;
-              ctx.font = `600 ${subFont.toFixed(1)}px Inter, system-ui, sans-serif`;
+              ctx.font = `600 ${subFont.toFixed(1)}px ${look.font}`;
               ctx.lineWidth = Math.max(2.4, subFont * 0.24);
               ctx.fillStyle = `${accentColor}ee`;
               ctx.strokeText(subtitle, pl.x, subY);
@@ -2343,7 +2406,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.textBaseline = 'middle';
 
         if (layers.quadrants && normZoom < 0.72) {
-          ctx.font = '700 13px Inter, sans-serif';
+          ctx.font = `700 13px ${look.font}`;
           for (const q of galaxy.quadrants) {
             const qp = proj(q.centroid.x, q.centroid.y, 0);
             ctx.fillStyle = `${q.color}cc`;
@@ -2352,8 +2415,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
 
         if (layers.superSectors && normZoom >= 0.42 && normZoom < 1.15) {
-          ctx.font = '600 11px Inter, sans-serif';
-          ctx.fillStyle = 'rgba(191, 219, 254, 0.72)';
+          ctx.font = `600 11px ${look.font}`;
+          ctx.fillStyle = fade(look.labelColor, 0.72);
           for (const ss of galaxy.superSectors) {
             const ssp = proj(ss.centroid.x, ss.centroid.y, 0);
             ctx.fillText(ss.name, ssp.sx, ssp.sy);
@@ -2361,8 +2424,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
 
         if (layers.sectors && normZoom >= 0.75 && normZoom < 1.8) {
-          ctx.font = '600 11px Inter, sans-serif';
-          ctx.fillStyle = 'rgba(148, 197, 255, 0.72)';
+          ctx.font = `600 11px ${look.font}`;
+          ctx.fillStyle = fade(look.labelColor, 0.66);
           for (const sec of galaxy.sectors) {
             const sp = proj(sec.centroid.x, sec.centroid.y, 0);
             ctx.fillText(sec.name, sp.sx, sp.sy);
@@ -2370,8 +2433,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }
 
         if (layers.subSectors && normZoom >= 1.35) {
-          ctx.font = '500 10px Inter, sans-serif';
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+          ctx.font = `500 10px ${look.font}`;
+          ctx.fillStyle = fade(look.labelColor, 0.55);
           for (const sub of galaxy.subSectors) {
             const sp = proj(sub.centroid.x, sub.centroid.y, 0);
             ctx.fillText(sub.name, sp.sx, sp.sy);
@@ -2419,6 +2482,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       formationFrameIndex,
       empireBorders,
       unionData,
+      lensMap,
+      style,
       activeFleets,
       activeTradeFleets,
       galaxyCores,
@@ -2575,6 +2640,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : holderNames.length === 1
               ? `Controlled by ${holderNames[0]}`
               : 'Unclaimed Frontier',
+          detail: lens && lensMap ? lensReadout(galaxy, lens, lensMap, sys) : undefined,
           hint: 'Double-click to open System View',
         });
         return;
@@ -2962,6 +3028,19 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             >
               Space
             </button>
+            <select
+              className={`select hud-select ${lens ? 'is-on' : ''}`}
+              aria-label="Color the map by"
+              value={lens ?? ''}
+              onChange={(e) => onSelectMapMode((e.target.value || 'political') as MapMode)}
+            >
+              <option value="">Color by…</option>
+              {LENSES.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
             <span style={{ color: 'var(--border-strong)' }}>|</span>
             <button
               className={`btn btn-sm ${isFleetsPaused ? 'btn-active' : ''}`}
@@ -3111,6 +3190,25 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           </div>
         )}
 
+        {lens && lensMap && formationFrameIndex === null && (
+          <div className="lens-legend">
+            <strong>{LENSES.find((l) => l.id === lens)!.describes}</strong>
+            {lensMap.legend.length === 0 && <span className="life-dim">Nothing to show in this galaxy yet.</span>}
+            <ul>
+              {lensMap.legend.map((l) => (
+                <li key={l.key}>
+                  <span className="color-dot" style={{ background: l.color }} />
+                  <span>{l.label}</span>
+                  <span className="life-dim">{l.systems}</span>
+                </li>
+              ))}
+            </ul>
+            <span className="life-dim">
+              Star systems in each group{displayYear < galaxy.currentYear ? `. Shows Year ${galaxy.currentYear}, not the replay` : ''}
+            </span>
+          </div>
+        )}
+
         {/* Hover Tooltip */}
         {hoverInfo && (
           <div
@@ -3125,6 +3223,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             {hoverInfo.extra && (
               <div style={{ color: '#4cc9f0', marginTop: 2, fontSize: 10 }}>{hoverInfo.extra}</div>
             )}
+            {hoverInfo.detail && <div style={{ marginTop: 2, fontSize: 11 }}>{hoverInfo.detail}</div>}
             {hoverInfo.hint && (
               <div style={{ color: '#62779b', marginTop: 3, fontSize: 10 }}>{hoverInfo.hint}</div>
             )}

@@ -1,10 +1,12 @@
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
+import { buildLens, isLens } from '../render/lenses';
+import { isLight, resolveStyle } from '../render/mapStyle';
 import { getSnapshotForYear } from '../sim/generator';
 import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
-import { DEFAULT_GALAXY_CONFIG, type GalaxyData, type LayerVisibility, type Vec2 } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type GalaxyData, type LayerVisibility, type MapMode, type Vec2 } from '../types/galaxy';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -98,8 +100,11 @@ function polyToPoints(poly: Vec2[]): string {
 export function buildGalaxySVG(
   galaxy: GalaxyData,
   layers: LayerVisibility,
-  displayYear: number
+  displayYear: number,
+  mapMode: MapMode | 'custom' = 'political'
 ): string {
+  const look = resolveStyle(galaxy.style);
+  const lens = isLens(mapMode) ? buildLens(galaxy, mapMode, isLight(look)) : null;
   const pad = 120;
   const r = galaxy.radius + pad;
   const snap = getSnapshotForYear(galaxy, displayYear);
@@ -112,7 +117,7 @@ export function buildGalaxySVG(
 
   const lines: string[] = [];
   lines.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" style="background:#040711;font-family:Inter,sans-serif">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" font-family="${escapeXml(look.font)}">`
   );
   lines.push(
     `<defs>
@@ -124,11 +129,28 @@ export function buildGalaxySVG(
       </radialGradient>
     </defs>`
   );
+  // Drawn rather than set as a CSS background, which most vector editors ignore
+  lines.push(`<rect x="${-r}" y="${-r}" width="${r * 2}" height="${r * 2}" fill="${look.sky ? look.backgroundEdge : look.background}" />`);
+  if (look.texture === 'grid') {
+    const step = (r * 2) / 24;
+    const d = Array.from({ length: 25 }, (_, i) => {
+      const at = (-r + i * step).toFixed(1);
+      return `M ${at} ${-r} V ${r} M ${-r} ${at} H ${r}`;
+    }).join(' ');
+    lines.push(`<path d="${d}" stroke="${look.ink}" stroke-opacity="0.16" stroke-width="1.5" fill="none" />`);
+  }
   const svgCores =
     galaxy.cores && galaxy.cores.length > 0
       ? galaxy.cores
       : [{ x: 0, y: 0, radiusScale: 1 }];
   for (const core of svgCores) {
+    if (!look.sky) {
+      lines.push(
+        `<circle cx="${core.x.toFixed(1)}" cy="${core.y.toFixed(1)}" r="26" fill="none" stroke="${look.ink}" stroke-width="3" />`,
+        `<circle cx="${core.x.toFixed(1)}" cy="${core.y.toFixed(1)}" r="10" fill="${look.ink}" />`
+      );
+      continue;
+    }
     lines.push(
       `<circle cx="${core.x.toFixed(1)}" cy="${core.y.toFixed(1)}" r="${(
         galaxy.radius *
@@ -139,7 +161,7 @@ export function buildGalaxySVG(
   }
 
   // Gravity-simulated galactic dust clouds
-  if (layers.galacticDust && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
+  if (look.sky && layers.galacticDust && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
     const dustToneHex = ['#ffe0ae', '#9cc6ff', '#8894ec', '#ec8ac4', '#060a18'];
     lines.push('<g id="galactic-dust">');
     for (let i = 0; i < galaxy.dustClouds.length; i += 2) {
@@ -168,7 +190,51 @@ export function buildGalaxySVG(
   }
 
   // Continuous organic empire territories, cross-hatched shared zones, and auto-fitted emblems + names
-  if (layers.empires) {
+  if (layers.empires && lens) {
+    lines.push('<g id="data-view">');
+    const labels: LabelInput[] = [];
+    for (const b of lens.borders) {
+      const entry = lens.legend.find((l) => l.key === b.empireId);
+      if (!entry) continue;
+      const d = b.loops
+        .filter((loop) => loop.length >= 3)
+        .map((loop) => `M ${loop.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} Z`)
+        .join(' ');
+      if (!d) continue;
+      lines.push(
+        `  <path d="${d}" fill="${entry.color}" fill-opacity="${Math.min(1, 0.42 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${entry.color}" stroke-width="${(3 * look.border).toFixed(1)}" />`
+      );
+      const lp = b.labelPlacement;
+      if (lens.named && lp && entry.key !== 'other') {
+        labels.push({ id: entry.key, name: entry.label, systemCount: b.systemCount, x: lp.x, y: lp.y, radius: lp.inscribedRadius, width: lp.innerWidth });
+      }
+    }
+    lines.push('</g>');
+    lines.push('<g id="legend">');
+    lens.legend.forEach((l, i) => {
+      const y = r - 40 - (lens.legend.length - i) * 46;
+      lines.push(
+        `  <rect x="${-r + 40}" y="${y - 24}" width="30" height="30" rx="5" fill="${l.color}" />`,
+        `  <text x="${-r + 84}" y="${y}" fill="${look.labelColor}" font-size="28">${escapeXml(l.label)}</text>`
+      );
+    });
+    lines.push('</g>');
+    if (layers.regionLabels) {
+      for (const pl of layoutLabels(labels, {
+        unitFont: galaxy.radius * 0.07 * look.labelScale,
+        unitSystems: galaxy.systems.length,
+        minFont: 24 * look.labelScale,
+        maxFont: 84 * look.labelScale,
+        measure: (t) => t.length * 0.6,
+      })) {
+        pl.lines.forEach((ln, i) =>
+          lines.push(
+            `  <text text-anchor="middle" dominant-baseline="middle" x="${pl.x.toFixed(1)}" y="${(pl.firstLineY + i * pl.lineHeight).toFixed(1)}" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${escapeXml(ln)}</text>`
+          )
+        );
+      }
+    }
+  } else if (layers.empires) {
     const borders = computeEmpireBorders(
       galaxy.systems,
       (sys) => getOwner(sys.id, sys.empireId),
@@ -217,7 +283,7 @@ export function buildGalaxySVG(
         const c1 = coColors[1] ?? coColors[0];
         lines.push(
           `  <defs><pattern id="${patId}" width="24" height="24" patternUnits="userSpaceOnUse">
-            <rect width="24" height="24" fill="#0a0f1e" fill-opacity="0.35" />
+            <rect width="24" height="24" fill="${look.background}" fill-opacity="0.35" />
             <path d="M -6 6 L 6 -6 M 0 24 L 24 0 M 18 30 L 30 18" stroke="${c0}" stroke-opacity="0.72" stroke-width="5" />
             <path d="M -6 18 L 6 30 M 0 0 L 24 24 M 18 -6 L 30 6" stroke="${c1}" stroke-opacity="0.72" stroke-width="5" />
           </pattern></defs>`
@@ -231,13 +297,13 @@ export function buildGalaxySVG(
       const clipId = `clip-${border.empireId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
       lines.push(`  <defs><clipPath id="${clipId}"><path d="${d}" clip-rule="evenodd" /></clipPath></defs>`);
       lines.push(
-        `  <path d="${d}" fill="${emp.color}" fill-opacity="0.16" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="3.2" stroke-linejoin="round" />`
+        `  <path d="${d}" fill="${emp.color}" fill-opacity="${Math.min(1, 0.16 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="${(3.2 * look.border).toFixed(1)}"${look.borderDash.length ? ` stroke-dasharray="${look.borderDash.map((n) => n * 2.2).join(' ')}"` : ''} stroke-linejoin="round" />`
       );
       if (border.labelPlacement) {
         const lp = border.labelPlacement;
         labelInputs.push({
           id: emp.id,
-          name: emp.name,
+          name: look.uppercase ? emp.name.toUpperCase() : emp.name,
           systemCount: border.systemCount,
           x: lp.x,
           y: lp.y,
@@ -248,10 +314,10 @@ export function buildGalaxySVG(
     }
     if (layers.regionLabels) {
       const placed = layoutLabels(labelInputs, {
-        unitFont: galaxy.radius * 0.07,
+        unitFont: galaxy.radius * 0.07 * look.labelScale,
         unitSystems: galaxy.systems.length,
-        minFont: 24,
-        maxFont: 84,
+        minFont: 24 * look.labelScale,
+        maxFont: 84 * look.labelScale,
         // No canvas to measure with here; 0.6 em is a safe average for bold sans-serif
         measure: (t) => t.length * 0.6,
       });
@@ -264,7 +330,7 @@ export function buildGalaxySVG(
             `  <line x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}" x2="${pl.leader.x.toFixed(1)}" y2="${pl.leader.y.toFixed(1)}" stroke="${emp.color}" stroke-width="3" />`
           );
         }
-        if (pl.emblemY !== null) {
+        if (pl.emblemY !== null && look.emblems) {
           const sp = galaxy.species.find((s) => s.id === emp.speciesId);
           const embClip = `svg-emb-${emp.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
           const half = pl.emblemSize * 0.5;
@@ -279,7 +345,7 @@ export function buildGalaxySVG(
           )
           .join(' ');
         lines.push(
-          `  <text text-anchor="middle" dominant-baseline="middle" fill="#f8fafc" fill-opacity="0.94" stroke="#040711" stroke-width="${Math.max(3, pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${tspans}</text>`
+          `  <text text-anchor="middle" dominant-baseline="middle" fill="${look.labelColor}" fill-opacity="0.94" stroke="${look.labelHalo}" stroke-width="${Math.max(3, pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${tspans}</text>`
         );
       }
     }
@@ -339,7 +405,7 @@ export function buildGalaxySVG(
       lines.push(
         `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(
           1
-        )}" stroke="#82b0f5" stroke-opacity="${lane.isMajor ? '0.4' : '0.22'}" stroke-width="${
+        )}" stroke="${look.ink}" stroke-opacity="${Math.min(1, (lane.isMajor ? 0.4 : 0.22) * (look.sky ? 1 : 1.5)).toFixed(2)}" stroke-width="${
           lane.isMajor ? '1.8' : '1.1'
         }" />`
       );
@@ -357,7 +423,7 @@ export function buildGalaxySVG(
       lines.push(
         `  <circle cx="${sys.x.toFixed(1)}" cy="${sys.y.toFixed(1)}" r="${sys.radius.toFixed(
           1
-        )}" fill="${meta.color}" />`
+        )}" fill="${look.starColor ?? meta.color}" />`
       );
       const coOwners = isLive ? getSystemEmpires(sys) : snap?.systemCoOwners?.[sys.id] ?? [];
       if (coOwners.length >= 2 && layers.empires) {
@@ -381,18 +447,18 @@ export function buildGalaxySVG(
   // Labels
   if (layers.regionLabels) {
     lines.push('<g id="labels" text-anchor="middle">');
-    for (const q of galaxy.quadrants) {
+    for (const q of layers.quadrants ? galaxy.quadrants : []) {
       lines.push(
         `  <text x="${q.centroid.x.toFixed(1)}" y="${q.centroid.y.toFixed(1)}" fill="${
           q.color
         }" font-size="36" font-weight="700" opacity="0.85">${escapeXml(q.name.toUpperCase())}</text>`
       );
     }
-    for (const ss of galaxy.superSectors) {
+    for (const ss of layers.superSectors ? galaxy.superSectors : []) {
       lines.push(
         `  <text x="${ss.centroid.x.toFixed(1)}" y="${(ss.centroid.y + 26).toFixed(
           1
-        )}" fill="#bfdbfe" font-size="18" font-weight="600" opacity="0.72">${escapeXml(
+        )}" fill="${look.labelColor}" font-size="18" font-weight="600" opacity="0.72">${escapeXml(
           ss.name
         )}</text>`
       );
@@ -407,9 +473,10 @@ export function buildGalaxySVG(
 export function exportGalaxySVG(
   galaxy: GalaxyData,
   layers: LayerVisibility,
-  displayYear: number
+  displayYear: number,
+  mapMode: MapMode | 'custom'
 ) {
-  const svg = buildGalaxySVG(galaxy, layers, displayYear);
+  const svg = buildGalaxySVG(galaxy, layers, displayYear, mapMode);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   triggerDownload(blob, `${slug}-yr${displayYear}.svg`);

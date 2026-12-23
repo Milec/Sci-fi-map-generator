@@ -16,12 +16,14 @@ import {
 import { partitionEmpires } from '../sim/chronicle';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
+import { StylePanel } from './StylePanel';
 import type {
   EditorTool,
   GalaxyConfig,
   GalaxyData,
   GalaxyPreset,
   LayerVisibility,
+  MapStyleSettings,
   SelectionTarget,
 } from '../types/galaxy';
 
@@ -35,6 +37,7 @@ interface LeftSidebarProps {
   onConfigChange: (next: GalaxyConfig) => void;
   onGenerate: (cfg: GalaxyConfig) => void;
   onToggleLayer: (key: keyof LayerVisibility) => void;
+  onStyleChange: (style: MapStyleSettings) => void;
   onSelectTool: (tool: EditorTool) => void;
   onSelectPaintEmpire: (empireId: string | null) => void;
   onCreateCustomEmpire: () => void;
@@ -82,6 +85,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onConfigChange,
   onGenerate,
   onToggleLayer,
+  onStyleChange,
   onSelectTool,
   onSelectPaintEmpire,
   onCreateCustomEmpire,
@@ -612,6 +616,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
         {tab === 'layers' && (
           <>
+            <StylePanel settings={galaxy.style} onChange={onStyleChange} />
             <div className="section-card">
               <div className="section-title">Hierarchy Boundaries</div>
               <label className="toggle-row">
