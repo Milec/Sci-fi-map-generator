@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ALL_RESOURCES, RESOURCE_META } from '../sim/economy';
 import { buildEras, buildWars, describeFallen, partitionEmpires } from '../sim/chronicle';
+import { formatYear } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { GOVERNMENT_CATALOG } from '../sim/politics';
 import type {
@@ -28,6 +29,7 @@ import type {
   ResourceBundle,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { NationLife } from './NationLife';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -73,6 +75,7 @@ function getFactorChips(factors: RelationFactors): { label: string; value: numbe
     { label: 'Trust', value: factors.trust },
     { label: 'War', value: factors.warGrievances },
     { label: 'Union', value: factors.unionBond },
+    { label: 'Culture', value: factors.culture ?? 0 },
   ];
   return entries.filter((e) => Math.abs(Math.round(e.value)) >= 1);
 }
@@ -607,6 +610,13 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 </div>
               </div>}
 
+              <NationLife
+                key={activeNation.empire.id}
+                galaxy={galaxy}
+                empire={activeNation.empire}
+                displayYear={displayYear}
+              />
+
               {/* Capital Quick Actions */}
               {activeNation.empire.capitalSystemId && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -878,9 +888,14 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 </div>
                 {activeSpecies && (
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    <strong>{activeSpecies.name}</strong> ({activeSpecies.archetype}) · Sapient Yr{' '}
-                    {activeSpecies.emergedYear} · FTL Yr {activeSpecies.ftlYear ?? '—'} · Traits:{' '}
-                    {activeSpecies.traits.join(', ')}
+                    <strong>{activeSpecies.name}</strong> ({activeSpecies.archetype}) · Traits: {activeSpecies.traits.join(', ')}
+                    <div>
+                      {activeSpecies.parentSpeciesId
+                        ? `Diverged from the ${galaxy.species.find((s) => s.id === activeSpecies.parentSpeciesId)?.name ?? 'parent species'} in ${formatYear(activeSpecies.emergedYear)}`
+                        : `Sapient ${formatYear(activeSpecies.emergedYear)}`}
+                      {activeSpecies.milestones && ` · first farms ${formatYear(activeSpecies.milestones.agriculture)}`}
+                      {!activeSpecies.parentSpeciesId && activeSpecies.ftlYear !== null && ` · starflight ${formatYear(activeSpecies.ftlYear)}`}
+                    </div>
                   </div>
                 )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>

@@ -671,9 +671,10 @@ export function App() {
     }));
   };
 
-  const handleJumpToEvent = (ev: HistoryEvent) => {
+  const handleJumpToEvent = (ev: Pick<HistoryEvent, 'year' | 'systemId' | 'empireId'>) => {
     setIsPlayingHistory(false);
-    setDisplayYear(ev.year);
+    // The map has nothing to show before the first starflight
+    setDisplayYear(Math.max(0, ev.year));
     if (ev.systemId) {
       handleSelectAndFocus({ type: 'system', id: ev.systemId });
     } else if (ev.empireId) {
@@ -977,7 +978,7 @@ export function App() {
 
               <button
                 className="btn btn-sm btn-icon"
-                title="Jump to Year 0 (Formation)"
+                title="Jump to Year 0 (First Starflight)"
                 onClick={() => {
                   setIsPlayingHistory(false);
                   setIsLiveSimulating(false);

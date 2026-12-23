@@ -359,6 +359,19 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     </div>
                   )}
 
+                  {selectedPlanet.colonyEmpireId && selectedPlanet.demographics && (
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      People:{' '}
+                      {Object.entries(selectedPlanet.demographics)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([id, share]) => `${galaxy.species.find((s) => s.id === id)?.name ?? 'Unknown'} ${Math.round(share * 100)}%`)
+                        .join(', ')}
+                      {selectedPlanet.faithId && (
+                        <> · Creed: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
+                      )}
+                    </div>
+                  )}
+
                   {selectedPlanet.nativeSpeciesId && (
                     <div style={{ fontSize: 11, color: '#bae6fd' }}>
                       Native Species:{' '}

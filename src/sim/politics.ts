@@ -12,6 +12,7 @@ import type {
   StarSystem,
   SubjectType,
 } from '../types/galaxy';
+import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
 
@@ -551,6 +552,18 @@ export function deriveStance(
   return 'Neutral';
 }
 
+/** What a shared creed, shared ancestry, and a likeable ruler are worth between two nations. */
+function culturalBond(viewer: Empire, target: Empire): number {
+  let bond = viewer.speciesId === target.speciesId ? 5 : 0;
+  if (viewer.stateFaithId && target.stateFaithId) {
+    const devout = viewer.ethics.includes('Spiritualist') || rulerHas(viewer, 'Zealot');
+    bond += viewer.stateFaithId === target.stateFaithId ? (devout ? 14 : 9) : devout ? -12 : -3;
+  }
+  if (rulerHas(target, 'Merchant') || rulerHas(target, 'Peacemaker')) bond += 5;
+  if (rulerHas(target, 'Tyrant')) bond -= 5;
+  return bond;
+}
+
 export interface DiplomacyEvalInput {
   empires: Empire[];
   federations: Federation[];
@@ -738,6 +751,7 @@ export function evaluateAllDiplomacy(input: DiplomacyEvalInput): Map<string, num
           trust: Math.round(trustVal),
           warGrievances: Math.round(rawGrievance),
           unionBond,
+          culture: culturalBond(viewer, target),
         };
 
         const opinion = clamp(
@@ -747,10 +761,16 @@ export function evaluateAllDiplomacy(input: DiplomacyEvalInput): Map<string, num
             factors.trade +
             factors.trust +
             factors.warGrievances +
-            factors.unionBond,
+            factors.unionBond +
+            (factors.culture ?? 0),
           -100,
           100
         );
+
+        if (viewer.crisisId || target.crisisId) {
+          // Nothing can be negotiated with a crisis
+          return { targetEmpireId: target.id, opinion: -100, stance: 'Rival', borderContacts: contacts, factors };
+        }
 
         return {
           targetEmpireId: target.id,

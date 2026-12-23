@@ -1,0 +1,109 @@
+import type {
+  BattleRecord,
+  DeepTime,
+  Empire,
+  Faith,
+  Federation,
+  GalacticCrisis,
+  GalaxyConfig,
+  HistoryCategory,
+  HistoryEvent,
+  HistorySnapshot,
+  MilitaryFleet,
+  Planet,
+  Species,
+  StarSystem,
+  TradeFleet,
+  TradeRoute,
+  WarRecord,
+} from '../types/galaxy';
+import { ordinalName, Phrasebook } from './narrative';
+import type { PRNG } from './prng';
+
+/** Everything the epoch loop reads and changes, shared by the modules that make up an epoch. */
+export interface HistoryContext {
+  rng: PRNG;
+  config: GalaxyConfig;
+  systems: StarSystem[];
+  adj: Map<string, string[]>;
+  systemById: Map<string, StarSystem>;
+  species: Species[];
+  empires: Empire[];
+  federations: Federation[];
+  empireById: Map<string, Empire>;
+  empireSystems: Map<string, Set<string>>;
+  contactedPairs: Set<string>;
+  habitablePlanets: { planet: Planet; system: StarSystem }[];
+  events: HistoryEvent[];
+  snapshots: HistorySnapshot[];
+  eventCounter: number;
+  /** Titles already used, so a repeated battle or famine is numbered rather than duplicated */
+  usedTitles: Set<string>;
+  phrases: Phrasebook;
+  colorCursor: number;
+  fedColorCursor: number;
+  usedFedNames: Set<string>;
+  maxNativeEmpires: number;
+  prevTradeVolume: Map<string, number>;
+  latestTradeRoutes: TradeRoute[];
+  fleets: MilitaryFleet[];
+  latestTradeFleets: TradeFleet[];
+  warGrievances: Map<string, number>;
+  trustMap: Map<string, number>;
+  recentConquests: Map<string, number>;
+  deepTime: DeepTime | undefined;
+  wars: WarRecord[];
+  usedWarNames: Set<string>;
+  faiths: Faith[];
+  crises: GalacticCrisis[];
+}
+
+/** Actions that touch several parts of the simulation at once, provided by the epoch loop. */
+export interface EpochActions {
+  combatPowerOf(e: Empire): number;
+  areInSameBloc(a: Empire, b: Empire): boolean;
+  bindVassal(overlord: Empire, vassal: Empire): void;
+  releaseVassal(vassal: Empire): void;
+  collapse(emp: Empire, year: number): void;
+  syncSystem(sys: StarSystem): void;
+  /** Splits provinces away from `emp`; returns the new nation, or null if none could form */
+  secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War'): Empire | null;
+  markBattle(systemId: string): void;
+}
+
+export function pairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+export function pushEvent(
+  ctx: HistoryContext,
+  year: number,
+  category: HistoryCategory,
+  title: string,
+  description: string,
+  extra?: {
+    systemId?: string;
+    empireId?: string;
+    secondaryEmpireId?: string;
+    quadrantId?: string;
+    battle?: BattleRecord;
+    warId?: string;
+  }
+) {
+  ctx.events.push({
+    id: `evt-${ctx.eventCounter++}`,
+    year,
+    category,
+    title: ordinalName(title, ctx.usedTitles),
+    description,
+    ...extra,
+  });
+}
+
+/** 45 is enough to bring down any government, and no more is ever counted. */
+export function addUnrest(emp: Empire, amount: number) {
+  emp.unrest = Math.max(0, Math.min(45, Math.round(((emp.unrest ?? 0) + amount) * 10) / 10));
+}
+
+/** Nations proper: neither fallen, stagnant, nor a crisis wearing a border. */
+export const isNation = (e: Empire) => e.status === 'Active' && !e.crisisId;

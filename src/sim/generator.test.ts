@@ -112,7 +112,8 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
     });
 
     expect(g.events.length).toBeGreaterThan(10);
-    expect(g.events[0].category).toBe('formation');
+    expect(g.deepTime!.events[0].title).toBe('Galactic Coalescence');
+    expect(g.events[0].category).toBe('ftl');
     expect(g.events[0].year).toBe(0);
     expect(g.species.length).toBeGreaterThan(0);
     expect(g.empires.length).toBeGreaterThan(0);
@@ -1156,7 +1157,10 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
       const sumPower = empFleets.reduce((s, f) => s + f.power, 0);
       expect(emp.fleetPower).toBe(sumPower);
       expect(emp.fleetPower).toBeGreaterThan(0);
-      expect(emp.fleetPower).toBeLessThan(150000); // Bounded by real industrial capacity, not runaway inflation
+      // Bounded by real industrial capacity, not runaway inflation: strength per berth, before technology
+      const techMult = 1 + Math.max(0, emp.techLevel - 1) * 0.1;
+      const berths = Math.max(emp.economy!.navalCapacity!, 40);
+      expect(emp.fleetPower / techMult / berths).toBeLessThan(35);
 
       for (const fl of empFleets) {
         expect(fl.shipCount).toBeGreaterThan(0);

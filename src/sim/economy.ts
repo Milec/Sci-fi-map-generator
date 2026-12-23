@@ -17,6 +17,7 @@ import type {
   TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
+import { techEffects, type TechEffects } from './technology';
 import {
   buildTradeFleetsFromRoutes,
   computeEmpireNavalCapacity,
@@ -346,6 +347,12 @@ export function simulateEconomyTick(
   const empireById = new Map(empires.map((e) => [e.id, e]));
   const systemById = new Map(systems.map((s) => [s.id, s]));
   const colonies: ColonyNode[] = [];
+  const effectCache = new Map<string, TechEffects>();
+  const effectsOf = (emp: Empire): TechEffects => {
+    let fx = effectCache.get(emp.id);
+    if (!fx) effectCache.set(emp.id, (fx = techEffects(emp)));
+    return fx;
+  };
 
   for (const sys of systems) {
     for (const p of sys.planets) {
@@ -361,6 +368,16 @@ export function simulateEconomyTick(
       const tech = emp ? emp.techLevel : 1;
 
       p.economy.capacity = computePlanetCapacity(p, tech);
+      if (emp?.technologies?.length) {
+        const fx = effectsOf(emp);
+        const cap = p.economy.capacity;
+        cap.food = round2(cap.food * (1 + fx.food));
+        cap.ore = round2(cap.ore * (1 + fx.ore));
+        cap.energy = round2(cap.energy * (1 + fx.energy));
+        cap.alloys = round2(cap.alloys * (1 + fx.industry));
+        cap.consumerGoods = round2(cap.consumerGoods * (1 + fx.industry));
+        cap.munitions = round2(cap.munitions * (1 + fx.industry));
+      }
       p.economy.production = emptyBundle();
       p.economy.consumption = emptyBundle();
       p.economy.tradeNet = emptyBundle();
@@ -1023,7 +1040,7 @@ export function simulateEconomyTick(
       10,
       Math.min(
         100,
-        Math.round(foodRatio * 42 + cgRatio * 34 + energyRatio * 24 - deficitPenalty)
+        Math.round(foodRatio * 42 + cgRatio * 34 + energyRatio * 24 - deficitPenalty - (emp.unrest ?? 0) + effectsOf(emp).stability)
       )
     );
 

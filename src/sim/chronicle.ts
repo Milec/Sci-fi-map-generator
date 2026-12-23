@@ -1,14 +1,15 @@
-import type { Empire, GalaxyData, HistoryEvent, HistorySnapshot } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, HistorySnapshot, WarGoal, WarRecord } from '../types/galaxy';
 import { getSystemEmpires } from './ownership';
-import { ordinalName, shortNationName } from './narrative';
+import { deathToll, isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS } from './narrative';
 import { hashString } from './prng';
 
 /*
- * Everything here is derived from the event log and snapshots, never stored. Older saves get
- * wars and eras too, and nothing can fall out of step with the simulation or the map editor.
+ * Eras and epitaphs are derived from the event log and snapshots, never stored. Wars come from
+ * the simulation's own records; for saves made before it kept any, they are pieced together
+ * from the battles in the event log.
  */
 
-type ChronicleSource = Pick<GalaxyData, 'empires' | 'events' | 'snapshots' | 'currentYear'>;
+type ChronicleSource = Pick<GalaxyData, 'empires' | 'events' | 'snapshots' | 'currentYear' | 'wars' | 'crises'>;
 
 // ---------------------------------------------------------------- wars
 
@@ -35,6 +36,11 @@ export interface GalacticWar {
   decisive: boolean;
   /** A single inconclusive clash */
   minor: boolean;
+  /** The fields below are only known for wars the simulation recorded */
+  goal?: WarGoal;
+  aggressorAllyIds: string[];
+  defenderAllyIds: string[];
+  truceUntil?: number;
 }
 
 const isAnnexation = (ev: HistoryEvent) =>
@@ -61,11 +67,6 @@ function placeOf(ev: HistoryEvent): string | null {
   return ev.title.match(/(?:Battle|War|Offensive|Siege) of (.+)$/)?.[1] ?? null;
 }
 
-const WAR_EPITHETS = [
-  'Crimson', 'Shattered', 'Iron', 'Starfire', 'Ashen', 'Hollow', 'Burning', 'Black Sun', 'Silent',
-  'Broken Crown', 'Thousand Ships', 'Long Night', 'Red Lantern', 'Winter', 'Glass', 'Orphan',
-];
-
 /** Name for a rivalry, fixed by its opening battle so it never changes as history continues. */
 function baseWarName(first: HistoryEvent, a: string, d: string, used: Set<string>): string {
   if (isIndependence(first)) return `${a} War of Independence`;
@@ -83,12 +84,60 @@ function baseWarName(first: HistoryEvent, a: string, d: string, used: Set<string
 }
 
 export function buildWars(src: ChronicleSource, uptoYear = src.currentYear): GalacticWar[] {
+  const recorded = (src.wars ?? [])
+    .filter((w) => w.startYear <= uptoYear)
+    .map((w) => describeRecordedWar(src, w, uptoYear));
+  return [...inferWars(src, uptoYear), ...recorded];
+}
+
+function describeRecordedWar(src: ChronicleSource, w: WarRecord, uptoYear: number): GalacticWar {
+  const short = (id: string) => shortNationName(src.empires.find((e) => e.id === id)?.name ?? 'Unknown');
+  const events = src.events.filter((e) => e.warId === w.id && e.year <= uptoYear);
+  const aggressors = new Set([w.aggressorId, ...w.aggressorAllyIds]);
+  const fights = events.filter(isBattle);
+  const won = fights.filter((e) => aggressors.has(e.empireId!));
+  const lost = fights.filter((e) => !aggressors.has(e.empireId!));
+  const taken = (list: HistoryEvent[]) => list.reduce((n, e) => n + systemsTakenIn(e), 0);
+  // Seen from an earlier year, a war that later ended is still being fought
+  const ongoing = w.endYear === null || w.endYear > uptoYear;
+  const net = taken(won) - taken(lost);
+  const lead = Math.abs(net);
+  return {
+    id: w.id,
+    name: w.name,
+    startYear: w.startYear,
+    endYear: ongoing ? uptoYear : w.endYear!,
+    ongoing,
+    aggressorId: w.aggressorId,
+    defenderId: w.defenderId,
+    events,
+    battles: fights.length,
+    aggressorWins: won.length,
+    defenderWins: lost.length,
+    aggressorSystemsTaken: taken(won),
+    defenderSystemsTaken: taken(lost),
+    outcome: !ongoing
+      ? w.terms!
+      : lead === 0
+      ? 'Neither side holds the advantage'
+      : `${possessive(short(net > 0 ? w.aggressorId : w.defenderId))} side is ahead by ${lead} ${lead === 1 ? 'system' : 'systems'}`,
+    decisive: !ongoing && (w.result === 'Aggressor victory' || w.result === 'Defender victory'),
+    minor: !ongoing && fights.length <= 1 && (w.result === 'White peace' || w.result === 'Armistice'),
+    goal: w.goal,
+    aggressorAllyIds: w.aggressorAllyIds,
+    defenderAllyIds: w.defenderAllyIds,
+    truceUntil: ongoing ? undefined : w.truceUntil ?? undefined,
+  };
+}
+
+/** Pieces wars together from battles that belong to no recorded war. */
+function inferWars(src: ChronicleSource, uptoYear: number): GalacticWar[] {
   const nameOf = new Map(src.empires.map((e) => [e.id, e.name]));
   const short = (id: string) => shortNationName(nameOf.get(id) ?? 'Unknown');
 
   const byPair = new Map<string, HistoryEvent[][]>();
   for (const ev of src.events) {
-    if (ev.year > uptoYear || !ev.empireId || !ev.secondaryEmpireId) continue;
+    if (ev.warId || ev.year > uptoYear || !ev.empireId || !ev.secondaryEmpireId) continue;
     if (ev.category !== 'war' && !isAnnexation(ev)) continue;
     const key = [ev.empireId, ev.secondaryEmpireId].sort().join('|');
     const runs = byPair.get(key) ?? [];
@@ -166,6 +215,8 @@ export function buildWars(src: ChronicleSource, uptoYear = src.currentYear): Gal
       outcome,
       decisive,
       minor: fights.length <= 1 && !decisive,
+      aggressorAllyIds: [],
+      defenderAllyIds: [],
     };
   });
 }
@@ -224,7 +275,6 @@ export interface GalacticEra {
   wars: GalacticWar[];
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 function joinNames(names: string[]): string {
@@ -246,7 +296,7 @@ export function buildEras(
   const events = src.events.filter((e) => e.year <= uptoYear);
   const timeline = buildTerritoryTimeline(src, uptoYear);
   const firstFtl = events.find((e) => e.category === 'ftl')?.year;
-  const firstWar = events.find((e) => e.category === 'war')?.year;
+  const firstWar = events.find(isBattle)?.year;
 
   const starts: number[] = [0];
   if (firstFtl !== undefined && firstFtl > 0) starts.push(firstFtl);
@@ -267,7 +317,8 @@ export function buildEras(
           e.year === point.year &&
           (opening!.counts.get(e.empireId!) ?? 0) >= opening!.claimed * 0.1
       );
-      if (newLeader || newOrder || collapse) {
+      const crisis = (src.crises ?? []).some((c) => c.kind !== 'Plague' && c.startYear === point.year);
+      if (newLeader || newOrder || collapse || crisis) {
         starts.push(point.year);
         start = point.year;
         opening = point;
@@ -283,19 +334,20 @@ export function buildEras(
     const evs = events.filter((e) => within(e.year));
     const open = [...timeline].reverse().find((t) => t.year <= startYear);
     const close = [...timeline].reverse().find((t) => t.year <= endYear);
-    const born = src.empires.filter((e) => within(e.foundedYear));
-    const fallen = src.empires.filter((e) => e.collapsedYear !== null && within(e.collapsedYear));
+    const nations = src.empires.filter((e) => !e.crisisId);
+    const born = nations.filter((e) => within(e.foundedYear));
+    const fallen = nations.filter((e) => e.collapsedYear !== null && within(e.collapsedYear));
     const eraWars = wars
       .filter((w) => !w.minor && within(w.startYear))
       .sort((a, b) => b.battles - a.battles);
-    const battles = evs.filter((e) => e.category === 'war' && !isIndependence(e)).length;
+    const battles = evs.filter(isBattle).length;
     const feds = evs.filter((e) => e.title.includes('Federation Founded'));
     const span = Math.max(25, endYear - startYear);
 
     const parts: string[] = [];
     let titles: string[];
 
-    if (firstFtl === undefined || endYear <= firstFtl) {
+    if (firstFtl === undefined || startYear < firstFtl) {
       titles = ['The Silent Dawn'];
       const minds = evs.filter((e) => e.title.startsWith('Sapience Dawns')).length;
       const lost = evs.filter((e) => e.title.includes('The Great Silence')).length;
@@ -313,7 +365,10 @@ export function buildEras(
       const rise = share - (open?.leaderShare ?? 0);
 
       titles = [];
-      if (battles === 0 && i === 1) titles.push('The Age of Discovery');
+      const crises = (src.crises ?? []).filter((c) => within(c.startYear));
+      const invasion = crises.find((c) => c.kind !== 'Plague');
+      if (invasion) titles.push(`The War Against ${invasion.name.replace(/^The/, 'the')}`);
+      if (battles === 0 && i <= 1) titles.push('The Age of Discovery');
       if (leader && share >= 0.75) titles.push(`The ${short(leader)} Imperium`);
       if (leader && share >= 0.5) titles.push(`The ${short(leader)} Hegemony`);
       if (fallen.length >= 3) titles.push('The Age of Falling Crowns');
@@ -331,6 +386,21 @@ export function buildEras(
             ? `${joinNames(named)} joined the ranks of the starfaring nations.`
             : `${born.length} new nations took to the stars, among them ${joinNames(named)}.`
         );
+      }
+      if (invasion) {
+        const ended = invasion.endYear !== null && invasion.endYear <= uptoYear;
+        parts.push(
+          invasion.kind === 'Swarm'
+            ? `${invasion.name} came out of the dark between galaxies, and rivals who had fought for centuries stood in one line against it.`
+            : `The synthetic servants of the great powers became ${invasion.name}, and the nations that had built them fought together to survive.`,
+          ended
+            ? `Victory in Year ${invasion.endYear} had cost ${deathToll(invasion.deathsBillions)} lives.`
+            : 'That war is not yet over.'
+        );
+      }
+      const plague = crises.find((c) => c.kind === 'Plague' && c.deathsBillions >= 20);
+      if (plague && plague.endYear !== null && plague.endYear <= uptoYear) {
+        parts.push(`${plague.name} killed ${Math.round(plague.deathsBillions)} billion people.`);
       }
       if (battles > 0) {
         const biggest = eraWars[0];
@@ -395,7 +465,11 @@ function pickHighlights(evs: HistoryEvent[]): HistoryEvent[] {
     if (isSubjugation(e)) return 6;
     if (e.title.includes('Federation Founded')) return 6;
     if (e.category === 'formation') return 5;
-    if (e.category === 'war') return Math.min(5, systemsTakenIn(e) * 0.7);
+    if (e.title === 'The First Starflight') return 9;
+    if (e.category === 'crisis') return / (Arrives|Awakens)$|^Defeat of /.test(e.title) ? 9 : 2;
+    if (e.title.startsWith('Passing of') || / Divides$/.test(e.title)) return 5;
+    if (e.title.startsWith('Vault of the')) return 5;
+    if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
     if (e.title.includes('The Great Silence')) return 4;
     if (e.category === 'ftl') return 3;
     if (e.title.startsWith('Sapience Dawns')) return 2;
@@ -474,9 +548,12 @@ export function describeFallen(src: ChronicleSource, empire: Empire): FallenReco
   const annexation = [...involved].reverse().find((e) => isAnnexation(e) && e.empireId === empire.id);
   const lastLoss = [...involved]
     .reverse()
-    .find((e) => e.category === 'war' && e.secondaryEmpireId === empire.id);
-  const conquerorId = annexation?.secondaryEmpireId ?? lastLoss?.empireId ?? null;
+    .find((e) => isBattle(e) && e.secondaryEmpireId === empire.id);
+  const overrun = involved.find((e) => / Is Lost to /.test(e.title) && e.empireId === empire.id);
+  const conquerorId =
+    annexation?.secondaryEmpireId ?? overrun?.secondaryEmpireId ?? lastLoss?.empireId ?? null;
   const conqueror = src.empires.find((e) => e.id === conquerorId);
+  const crisis = src.crises?.find((c) => c.id === empire.crisisId);
   const endYear = empire.collapsedYear ?? annexation?.year ?? lastHeldYear;
   const span = Math.max(0, endYear - empire.foundedYear);
   const name = shortNationName(empire.name);
@@ -504,7 +581,9 @@ export function describeFallen(src: ChronicleSource, empire: Empire): FallenReco
     peakSystems,
     peakYear,
     conquerorId,
-    lastEvent: annexation ?? involved[involved.length - 1] ?? null,
-    epitaph: `${life} ${reach}${end}`,
+    lastEvent: annexation ?? overrun ?? involved[involved.length - 1] ?? null,
+    epitaph: crisis
+      ? `${crisis.name} was never a nation. For ${plural(span, 'year')} it held up to ${plural(peakSystems, 'system')}, and ${deathToll(crisis.deathsBillions)} people died before it was destroyed in Year ${endYear}.`
+      : `${life} ${reach}${end}`,
   };
 }

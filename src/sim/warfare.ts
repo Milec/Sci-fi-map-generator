@@ -1,0 +1,311 @@
+import type { Empire, WarGoal, WarRecord, WarResult } from '../types/galaxy';
+import type { EpochActions, HistoryContext } from './context';
+import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { currentRuler, rulerHas } from './leaders';
+import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS } from './narrative';
+
+export const isOpen = (w: WarRecord) => w.endYear === null;
+export const aggressorSide = (w: WarRecord) => [w.aggressorId, ...w.aggressorAllyIds];
+export const defenderSide = (w: WarRecord) => [w.defenderId, ...w.defenderAllyIds];
+
+/** The open war in which these two nations stand on opposite sides, if there is one. */
+export function warBetween(ctx: HistoryContext, a: string, b: string): WarRecord | undefined {
+  return ctx.wars.find((w) => {
+    if (!isOpen(w)) return false;
+    const agg = aggressorSide(w);
+    const def = defenderSide(w);
+    return (agg.includes(a) && def.includes(b)) || (agg.includes(b) && def.includes(a));
+  });
+}
+
+export const openWarsOf = (ctx: HistoryContext, id: string) =>
+  ctx.wars.filter((w) => isOpen(w) && (aggressorSide(w).includes(id) || defenderSide(w).includes(id)));
+
+/** A peace treaty binds everyone who fought, and only against the people they fought. */
+export function truceUntil(ctx: HistoryContext, a: string, b: string): number {
+  let until = -1;
+  for (const w of ctx.wars) {
+    if (w.truceUntil === null || w.truceUntil <= until) continue;
+    const agg = aggressorSide(w);
+    const def = defenderSide(w);
+    if ((agg.includes(a) && def.includes(b)) || (agg.includes(b) && def.includes(a))) until = w.truceUntil;
+  }
+  return until;
+}
+
+export function alliedStrength(ctx: HistoryContext, war: WarRecord, side: 'aggressor' | 'defender', except: string, actions: EpochActions): number {
+  const ids = side === 'aggressor' ? aggressorSide(war) : defenderSide(war);
+  return ids.reduce((sum, id) => {
+    const e = ctx.empireById.get(id);
+    return e && e.id !== except && isNation(e) ? sum + actions.combatPowerOf(e) * 0.22 : sum;
+  }, 0);
+}
+
+function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
+  const size = (e: Empire) => ctx.empireSystems.get(e.id)?.size ?? 0;
+  const threat = Math.abs(a.relations?.[d.id]?.factors.expansionThreat ?? 0);
+  const faithsClash = !!a.stateFaithId && !!d.stateFaithId && a.stateFaithId !== d.stateFaithId;
+  const zeal = rulerHas(a, 'Zealot') || a.ethics.includes('Spiritualist');
+  const canSubjugate = !a.overlordId && !d.overlordId && size(d) >= 2 && size(d) <= 18 && size(a) >= size(d) * 1.4;
+  return ctx.rng.pickWeighted<WarGoal>([
+    { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 },
+    { value: 'Subjugation', weight: canSubjugate ? (a.authority === 'Imperial' || a.authority === 'Megacorp' ? 3 : 1.6) : 0 },
+    { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
+    { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) : 0 },
+    { value: 'Containment', weight: threat >= 14 && size(d) > size(a) ? 3 : 0 },
+  ]);
+}
+
+function warName(ctx: HistoryContext, goal: WarGoal, a: Empire, d: Empire, place: string): string {
+  const [as, ds] = [shortNationName(a.name), shortNationName(d.name)];
+  if (goal === 'Independence') return `${as} War of Independence`;
+  if (goal === 'Reunification') return `${ds} Secession War`;
+  const prior = ctx.wars.find(
+    (w) =>
+      ((w.aggressorId === a.id && w.defenderId === d.id) || (w.aggressorId === d.id && w.defenderId === a.id)) &&
+      w.goal !== 'Independence' && w.goal !== 'Reunification'
+  );
+  // Old enemies fight the second war of the same name, not a new one
+  if (prior) return prior.baseName;
+  const { rng } = ctx;
+  if (goal === 'Holy War' && rng.chance(0.6)) return `${place} Crusade`;
+  if (goal === 'Containment' && rng.chance(0.5)) return `War of the ${ds} Coalition`;
+  return rng.pick([`${rng.pick(WAR_EPITHETS)} War`, `${place} War`, `${as}–${ds} War`]);
+}
+
+const CAUSE: Record<WarGoal, (a: string, d: string) => string | string[]> = {
+  Conquest: (a, d) => [
+    `The aim was plain: the border worlds of ${d}.`,
+    `A disputed survey line gave ${a} the pretext it had been looking for.`,
+    `${a} published a map that already showed the border worlds of ${d} in its own colors.`,
+    `Shipyards across ${a} had been preparing for a decade.`,
+  ],
+  Subjugation: (a, d) => `${a} demanded that ${d} accept it as overlord, and was refused.`,
+  Humiliation: (a, d) => [
+    `${a} wanted no land, only to see ${d} brought low.`,
+    `An insult to the ambassador of ${a} could, it was said, only be answered one way.`,
+  ],
+  'Holy War': (a, d) => `The priests of ${a} had declared the creed of ${d} an offence to be answered.`,
+  Containment: (_a, d) => `Every year of waiting made ${d} harder to stop.`,
+  Independence: (a, d) => `${a} would no longer be a subject of ${d}.`,
+  Reunification: (a) => `${a} did not recognize the secession, and called the campaign a police action.`,
+};
+
+/** Opens a war, calls allies in on both sides, and records why it began. */
+export function declareWar(
+  ctx: HistoryContext,
+  actions: EpochActions,
+  a: Empire,
+  d: Empire,
+  year: number,
+  forcedGoal?: WarGoal
+): WarRecord {
+  const { rng } = ctx;
+  const goal = forcedGoal ?? chooseGoal(ctx, a, d);
+  const place = ctx.systemById.get(d.capitalSystemId)?.name ?? shortNationName(d.name);
+  const baseName = warName(ctx, goal, a, d, place);
+  const war: WarRecord = {
+    id: `w-${ctx.wars.length}-${year}`,
+    name: `The ${ordinalName(baseName, ctx.usedWarNames)}`,
+    baseName,
+    goal,
+    aggressorId: a.id,
+    defenderId: d.id,
+    aggressorAllyIds: [],
+    defenderAllyIds: [],
+    startYear: year,
+    endYear: null,
+    score: 0,
+    aggressorExhaustion: 0,
+    defenderExhaustion: 0,
+    result: null,
+    terms: null,
+    truceUntil: null,
+  };
+
+  const free = (e: Empire, foe: Empire) =>
+    !actions.areInSameBloc(e, foe) && truceUntil(ctx, e.id, foe.id) <= year && !warBetween(ctx, e.id, foe.id);
+  if (goal !== 'Independence' && goal !== 'Reunification') {
+    for (const e of ctx.empires) {
+      if (!isNation(e) || e === a || e === d) continue;
+      const helpsD =
+        d.overlordId === e.id || e.overlordId === d.id ? 0.85
+        : d.federationId && d.federationId === e.federationId ? 0.75
+        : (e.relations?.[d.id]?.opinion ?? 0) >= 40 ? 0.35 : 0;
+      const helpsA =
+        e.overlordId === a.id ? 0.7
+        : a.federationId && a.federationId === e.federationId ? 0.3
+        : e.rivals.includes(d.id) && (e.relations?.[a.id]?.opinion ?? 0) >= 25 ? 0.3 : 0;
+      if (helpsD > 0 && free(e, a) && rng.chance(helpsD)) war.defenderAllyIds.push(e.id);
+      else if (helpsA > 0 && free(e, d) && rng.chance(helpsA)) war.aggressorAllyIds.push(e.id);
+    }
+    // Nobody marches against their own bloc
+    const byId = (id: string) => ctx.empireById.get(id)!;
+    war.aggressorAllyIds = war.aggressorAllyIds.filter(
+      (id) => !war.defenderAllyIds.some((x) => actions.areInSameBloc(byId(id), byId(x)))
+    );
+  }
+  ctx.wars.push(war);
+
+  for (const x of aggressorSide(war)) {
+    for (const y of defenderSide(war)) {
+      const [ex, ey] = [ctx.empireById.get(x)!, ctx.empireById.get(y)!];
+      ctx.contactedPairs.add(pairKey(x, y));
+      if (!ex.rivals.includes(y)) ex.rivals.push(y);
+      if (!ey.rivals.includes(x)) ey.rivals.push(x);
+      ex.allies = ex.allies.filter((id) => id !== y);
+      ey.allies = ey.allies.filter((id) => id !== x);
+    }
+  }
+  const pk = pairKey(a.id, d.id);
+  ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 18));
+
+  // Secessions and independence are announced by the events that cause them
+  if (goal !== 'Independence' && goal !== 'Reunification') {
+    const ruler = currentRuler(a);
+    const told = CAUSE[goal](shortNationName(a.name), shortNationName(d.name));
+    const cause = Array.isArray(told) ? ctx.phrases.pick(`cause-${goal}`, told) : told;
+    const names = (ids: string[]) => ids.slice(0, 3).map((id) => shortNationName(ctx.empireById.get(id)!.name)).join(', ');
+    const calls = [
+      war.defenderAllyIds.length ? `${names(war.defenderAllyIds)} came to the aid of ${shortNationName(d.name)}.` : '',
+      war.aggressorAllyIds.length ? `${names(war.aggressorAllyIds)} marched with ${shortNationName(a.name)}.` : '',
+    ].filter(Boolean).join(' ');
+    pushEvent(
+      ctx,
+      year,
+      'war',
+      `${war.name} Begins`,
+      `${ruler ? `${ruler.title} ${ruler.name} of ${a.name}` : a.name} declared war on ${d.name}. ${cause} ${calls}`.trim(),
+      { empireId: a.id, secondaryEmpireId: d.id, systemId: d.capitalSystemId, warId: war.id }
+    );
+  }
+  return war;
+}
+
+/** Moves the score toward the winner and wears both sides down. */
+export function recordEngagement(war: WarRecord, victorId: string, systemsTaken: number) {
+  const aggWon = aggressorSide(war).includes(victorId);
+  const swing = 10 + Math.min(6, systemsTaken) * 3;
+  war.score = Math.max(-100, Math.min(100, war.score + (aggWon ? swing : -swing)));
+  war.aggressorExhaustion = Math.min(100, war.aggressorExhaustion + (aggWon ? 6 : 13));
+  war.defenderExhaustion = Math.min(100, war.defenderExhaustion + (aggWon ? 13 : 6));
+}
+
+export function endWar(
+  ctx: HistoryContext,
+  war: WarRecord,
+  year: number,
+  result: WarResult,
+  terms: string,
+  truceYears: number
+) {
+  war.endYear = year;
+  war.result = result;
+  war.terms = terms;
+  war.truceUntil = year + truceYears;
+  for (const x of aggressorSide(war)) {
+    for (const y of defenderSide(war)) {
+      const pk = pairKey(x, y);
+      // A signed peace takes the heat out of a quarrel without ending it
+      ctx.warGrievances.set(pk, (ctx.warGrievances.get(pk) ?? 0) * 0.55);
+    }
+  }
+}
+
+/** Ends wars that have been decided, or that neither side can afford to continue. */
+export function settleWars(ctx: HistoryContext, actions: EpochActions, year: number) {
+  const { rng } = ctx;
+  for (const war of ctx.wars) {
+    if (!isOpen(war)) continue;
+    const a = ctx.empireById.get(war.aggressorId)!;
+    const d = ctx.empireById.get(war.defenderId)!;
+    const [as, ds] = [shortNationName(a.name), shortNationName(d.name)];
+
+    // One side no longer exists as an independent power
+    if (!isNation(a) || !isNation(d)) {
+      const aggStands = isNation(a);
+      endWar(ctx, war, year, aggStands ? 'Aggressor victory' : isNation(d) ? 'Defender victory' : 'White peace',
+        aggStands ? `${ds} ceased to exist` : isNation(d) ? `${as} ceased to exist` : 'Neither side survived it', 25);
+      continue;
+    }
+    if (actions.areInSameBloc(a, d)) {
+      endWar(ctx, war, year, d.overlordId === a.id ? 'Aggressor victory' : a.overlordId === d.id ? 'Defender victory' : 'White peace',
+        d.overlordId === a.id ? `${ds} became a ${d.subjectType} of ${as}` : a.overlordId === d.id ? `${as} became a ${a.subjectType} of ${ds}` : 'The two joined the same alliance', 75);
+      continue;
+    }
+
+    war.aggressorExhaustion = Math.min(100, war.aggressorExhaustion + (rulerHas(a, 'Peacemaker') ? 22 : 11));
+    war.defenderExhaustion = Math.min(100, war.defenderExhaustion + (rulerHas(d, 'Peacemaker') ? 15 : 8));
+    addUnrest(a, war.aggressorExhaustion / 11);
+    addUnrest(d, war.defenderExhaustion / 13);
+
+    const lasted = year - war.startYear;
+    const worn = Math.max(war.aggressorExhaustion, war.defenderExhaustion) >= 85;
+    const decided = Math.abs(war.score) >= 70;
+    if (lasted < 25 || !(worn || decided || lasted >= 150)) continue;
+
+    const won = war.score >= 24 ? a : war.score <= -24 ? d : null;
+    const lost = won === a ? d : a;
+    let terms: string;
+    if (!won) {
+      terms = 'Borders were confirmed as they stood';
+      endWar(ctx, war, year, 'White peace', terms, rng.int(3, 5) * 25);
+    } else {
+      const [w, l] = [shortNationName(won.name), shortNationName(lost.name)];
+      const size = (e: Empire) => ctx.empireSystems.get(e.id)?.size ?? 0;
+      const mayBind = !won.overlordId && !lost.overlordId && size(won) >= size(lost) * 1.25;
+      if (won === a && war.goal === 'Subjugation' && mayBind) {
+        actions.bindVassal(won, lost);
+        terms = `${l} became a ${lost.subjectType} of ${w}`;
+      } else if (won === d && war.goal === 'Independence' && mayBind) {
+        actions.bindVassal(won, lost);
+        terms = `${l} returned to vassalage under ${w}`;
+      } else if (won === a && war.goal === 'Independence') {
+        terms = `${l} recognized the independence of ${w}`;
+      } else if (won === d && war.goal === 'Reunification') {
+        terms = `${l} recognized ${w} as a sovereign nation`;
+      } else if (won === a && war.goal === 'Holy War' && won.stateFaithId) {
+        const faith = ctx.faiths.find((f) => f.id === won.stateFaithId);
+        lost.stateFaithId = won.stateFaithId;
+        addUnrest(lost, 8);
+        terms = `${l} was made to adopt ${faith?.name ?? 'the faith of the victor'}`;
+      } else if (won === a && war.goal === 'Containment') {
+        lost.ambition = Math.max(0.6, Number(((lost.ambition ?? 1) * 0.88).toFixed(2)));
+        ctx.recentConquests.delete(lost.id);
+        terms = `${l} accepted limits on its fleets and borders`;
+      } else if (won === a && war.goal === 'Humiliation') {
+        addUnrest(lost, 12);
+        terms = `${l} apologized before the galaxy and paid reparations to ${w}`;
+      } else if (won === d) {
+        terms = `${l} paid reparations and gave up its claims on ${w}`;
+      } else {
+        const winners = aggressorSide(war);
+        const net = ctx.events
+          .filter((e) => e.warId === war.id && isBattle(e))
+          .reduce((n, e) => n + (e.battle?.systemsTaken ?? 0) * (winners.includes(e.empireId!) ? 1 : -1), 0);
+        terms = net > 0 ? `${l} ceded ${plural(net, 'system')} to ${w}` + (winners.length > 1 ? ' and its allies' : '') : `${l} conceded defeat and accepted ${possessive(w)} terms`;
+      }
+      addUnrest(lost, 8);
+      addUnrest(won, -6);
+      endWar(ctx, war, year, won === a ? 'Aggressor victory' : 'Defender victory', terms, rng.int(3, 6) * 25);
+    }
+    const place = ctx.systemById.get(lost.capitalSystemId)?.name ?? 'the border';
+    pushEvent(
+      ctx,
+      year,
+      'diplomacy',
+      `Treaty of ${place}`,
+      `${war.name} ended after ${lasted} years. ${terms}. ${ctx.phrases.pick('treaty', [
+        `The signatories promised peace until Year ${war.truceUntil}.`,
+        `Both sides swore to keep the truce until Year ${war.truceUntil}, and both began rebuilding their fleets.`,
+        `No shot was to be fired across the line before Year ${war.truceUntil}.`,
+      ])}`,
+      {
+        empireId: (won ?? a).id,
+        secondaryEmpireId: (won ? lost : d).id,
+        systemId: lost.capitalSystemId,
+        warId: war.id,
+      }
+    );
+  }
+}

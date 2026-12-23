@@ -30,6 +30,7 @@ export interface GalaxyConfig {
   aggressionFactor: number; // 0.1 - 1.0 multiplier for wars & schisms
   consolidationFactor: number; // 0.0 (fragmented) - 1.0 (hegemonic consolidation)
   powerImbalance: number; // 0.0 (equal peers) - 1.0 (extreme superpower vs minor gap)
+  crisisFactor: number; // 0.0 (none) - 1.0 (frequent plagues, machine revolts & swarms)
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -52,6 +53,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   aggressionFactor: 0.5,
   consolidationFactor: 0.65,
   powerImbalance: 0.7,
+  crisisFactor: 0.5,
 };
 
 export interface GalacticCore {
@@ -252,6 +254,12 @@ export interface Planet {
   anomaly?: string;
   notes: string;
   economy: PlanetEconomy;
+  /** Share of the population belonging to each speciesId (sums to 1); absent on empty worlds */
+  demographics?: Record<string, number>;
+  /** Majority faith or ideology on this world */
+  faithId?: string | null;
+  /** Year the present colony was founded, used for species drift */
+  settledYear?: number;
 }
 
 export type SpaceStationType =
@@ -383,8 +391,176 @@ export interface Species {
   homeSystemId: string;
   traits: SpeciesTrait[];
   ethics: Ethic[];
+  /** Year of sapience. Negative years count back from the first starflight (Year 0) */
   emergedYear: number;
   ftlYear: number | null;
+  /** Dates of each step toward starflight; absent in saves made before the deep-time prologue */
+  milestones?: SpeciesMilestones;
+  /** Set on species that diverged from another species on an isolated colony */
+  parentSpeciesId?: string;
+}
+
+export interface SpeciesMilestones {
+  microbes: number;
+  complexLife: number;
+  sapience: number;
+  agriculture: number;
+  industry: number;
+  atomic: number;
+  /** Earliest year the species could build a star drive; null if none is in sight */
+  starflight: number | null;
+}
+
+export interface DeepTimeEvent {
+  id: string;
+  /** Always negative: years before the first starflight */
+  year: number;
+  title: string;
+  description: string;
+  systemId?: string;
+}
+
+/** Everything that happened before the first starflight, on a scale of billions of years. */
+export interface DeepTime {
+  precursor: {
+    name: string;
+    originSystemId: string;
+    fellYear: number;
+    /** What destroyed them, and what may return */
+    fate: CrisisKind;
+    ruinSystemIds: string[];
+  };
+  livingWorlds: number;
+  complexWorlds: number;
+  sapientWorlds: number;
+  events: DeepTimeEvent[];
+}
+
+export type RulerTrait =
+  | 'Conqueror'
+  | 'Peacemaker'
+  | 'Reformer'
+  | 'Tyrant'
+  | 'Scholar'
+  | 'Builder'
+  | 'Zealot'
+  | 'Merchant'
+  | 'Strategist'
+  | 'Inept';
+
+export type RulerExit =
+  | 'Died in office'
+  | 'Term ended'
+  | 'Overthrown'
+  | 'Assassinated'
+  | 'Fell with the state'
+  | 'Superseded';
+
+export interface Ruler {
+  id: string;
+  name: string;
+  title: string;
+  /** Ruling dynasty; null where office is not inherited */
+  house: string | null;
+  traits: RulerTrait[];
+  accededYear: number;
+  /** Null while in office */
+  endedYear: number | null;
+  exit: RulerExit | null;
+  /** Year the reign ends unless something ends it sooner */
+  naturalEnd: number;
+  systemsAtStart: number;
+  systemsAtEnd: number | null;
+}
+
+export type WarGoal =
+  | 'Conquest'
+  | 'Subjugation'
+  | 'Humiliation'
+  | 'Holy War'
+  | 'Containment'
+  | 'Independence'
+  | 'Reunification';
+
+export type WarResult = 'Aggressor victory' | 'Defender victory' | 'White peace' | 'Armistice';
+
+export interface WarRecord {
+  id: string;
+  name: string;
+  /** Name without its number, shared by every war between the same two nations */
+  baseName: string;
+  goal: WarGoal;
+  aggressorId: string;
+  defenderId: string;
+  aggressorAllyIds: string[];
+  defenderAllyIds: string[];
+  startYear: number;
+  /** Null while fighting continues */
+  endYear: number | null;
+  /** -100 (defender winning) .. +100 (aggressor winning) */
+  score: number;
+  aggressorExhaustion: number;
+  defenderExhaustion: number;
+  result: WarResult | null;
+  terms: string | null;
+  /** Neither side may reopen the war before this year */
+  truceUntil: number | null;
+}
+
+export interface Faith {
+  id: string;
+  name: string;
+  kind: 'Religion' | 'Ideology';
+  tenet: string;
+  color: string;
+  founderEmpireId: string;
+  originSystemId: string;
+  foundedYear: number;
+  /** Set on sects that broke away from an older faith */
+  parentFaithId?: string;
+}
+
+export type TechnologyId =
+  | 'hydroponics'
+  | 'deepCoreMining'
+  | 'fusionGrids'
+  | 'shieldLattices'
+  | 'geneTailoring'
+  | 'quantumCouriers'
+  | 'nanoforges'
+  | 'phasedLances'
+  | 'syntheticMinds'
+  | 'arcologies'
+  | 'psionicChoirs'
+  | 'stellarLifting'
+  | 'jumpGates'
+  | 'livingHulls'
+  | 'mindUpload'
+  | 'realityAnchors';
+
+export interface AdoptedTechnology {
+  id: TechnologyId;
+  year: number;
+}
+
+export type CrisisKind = 'Plague' | 'Machine Revolt' | 'Swarm';
+
+export interface GalacticCrisis {
+  id: string;
+  kind: CrisisKind;
+  name: string;
+  startYear: number;
+  endYear: number | null;
+  originSystemId: string;
+  /** Nation-like entity that holds territory for the crisis (absent for plagues) */
+  empireId?: string;
+  /** Fighting strength of a machine revolt or swarm */
+  strength: number;
+  /** Systems currently infected by a plague */
+  systemIds: string[];
+  deathsBillions: number;
+  /** True when this is the force that ended the precursors */
+  returned: boolean;
 }
 
 export type EmpireStatus = 'Active' | 'Fallen' | 'Extinct';
@@ -501,6 +677,8 @@ export interface RelationFactors {
   warGrievances: number;
   /** Shared federation membership or overlord-vassal loyalty modifier */
   unionBond: number;
+  /** Common or clashing faith and shared ancestry; absent in older saves */
+  culture?: number;
 }
 
 export interface DiplomaticRelation {
@@ -553,6 +731,14 @@ export interface Empire {
   /** Highest galactic share milestone logged (0, 35, 55, 75) */
   hegemonyMilestone?: number;
   techLevel: number;
+  /** Every ruler in order; the last has endedYear null while the nation stands */
+  rulers?: Ruler[];
+  technologies?: AdoptedTechnology[];
+  stateFaithId?: string | null;
+  /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
+  unrest?: number;
+  /** Set when this is a crisis holding territory rather than a nation */
+  crisisId?: string;
   fleetPower: number;
   allies: string[];
   rivals: string[];
@@ -671,7 +857,11 @@ export type HistoryCategory =
   | 'war'
   | 'catastrophe'
   | 'wonder'
-  | 'schism';
+  | 'schism'
+  | 'dynasty'
+  | 'culture'
+  | 'technology'
+  | 'crisis';
 
 export interface BattleRecord {
   /** Nation that opened the engagement (HistoryEvent.empireId is always the victor) */
@@ -694,6 +884,8 @@ export interface HistoryEvent {
   quadrantId?: string;
   /** Present on battles; absent in saves made before battles were tracked */
   battle?: BattleRecord;
+  /** War this event belongs to; absent in saves made before wars were tracked */
+  warId?: string;
 }
 
 export interface FederationSnapshot {
@@ -750,6 +942,11 @@ export interface GalaxyData {
   federations: Federation[];
   events: HistoryEvent[];
   snapshots: HistorySnapshot[];
+  /** The fields below are absent in saves made before the simulation tracked them */
+  deepTime?: DeepTime;
+  wars?: WarRecord[];
+  faiths?: Faith[];
+  crises?: GalacticCrisis[];
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];

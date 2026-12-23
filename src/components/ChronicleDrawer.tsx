@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
+import { formatYear } from '../sim/narrative';
 import type { GalaxyData, HistoryCategory, HistoryEvent } from '../types/galaxy';
 
 interface ChronicleDrawerProps {
   galaxy: GalaxyData;
   displayYear: number;
-  onJumpToEvent: (event: HistoryEvent) => void;
+  onJumpToEvent: (event: Pick<HistoryEvent, 'year' | 'systemId' | 'empireId'>) => void;
   onClose: () => void;
 }
 
@@ -20,11 +21,14 @@ const CATEGORY_STYLE: Record<HistoryCategory, { bg: string; fg: string; label: s
   catastrophe: { bg: 'rgba(245, 158, 11, 0.22)', fg: '#fcd34d', label: 'Catastrophe' },
   wonder: { bg: 'rgba(234, 179, 8, 0.22)', fg: '#fef08a', label: 'Wonder' },
   schism: { bg: 'rgba(236, 72, 153, 0.22)', fg: '#f9a8d4', label: 'Schism' },
+  dynasty: { bg: 'rgba(251, 146, 60, 0.2)', fg: '#fdba74', label: 'Rulers' },
+  culture: { bg: 'rgba(168, 85, 247, 0.2)', fg: '#d8b4fe', label: 'Culture' },
+  technology: { bg: 'rgba(34, 211, 238, 0.18)', fg: '#67e8f9', label: 'Technology' },
+  crisis: { bg: 'rgba(225, 29, 72, 0.32)', fg: '#fecdd3', label: 'Crisis' },
 };
 
 const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'all',
-  'life',
   'ftl',
   'colonization',
   'diplomacy',
@@ -32,11 +36,16 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'schism',
   'wonder',
   'catastrophe',
+  'dynasty',
+  'culture',
+  'technology',
+  'crisis',
 ];
 
-type ChronicleView = 'eras' | 'wars' | 'log';
+type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';
 
 const VIEW_LABEL: Record<ChronicleView, string> = {
+  deep: 'Deep Time',
   eras: 'Major Eras',
   wars: 'Wars',
   log: 'Full Record',
@@ -91,7 +100,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
     return wars
       .filter((w) => {
         if (!q) return true;
-        const names = [w.aggressorId, w.defenderId].map((id) => empireById.get(id)?.name ?? '');
+        const names = [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds].map((id) => empireById.get(id)?.name ?? '');
         return [w.name, ...names, ...w.events.map((e) => e.title)].some((t) =>
           t.toLowerCase().includes(q)
         );
@@ -117,12 +126,18 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
 
   const renderWar = (w: GalacticWar) => {
     const isOpen = openWarId === w.id;
-    const side = (id: string, wins: number) => {
+    const side = (id: string, wins: number, allyIds: string[]) => {
       const emp = empireById.get(id);
       return (
         <span className="war-side">
           <span className="color-dot" style={{ background: emp?.color ?? '#64748b' }} />
-          {emp?.name ?? 'Unknown'} ({wins} won)
+          {emp?.name ?? 'Unknown'}
+          {allyIds.length > 0 && (
+            <span title={allyIds.map((a) => empireById.get(a)?.name).join(', ')}>
+              +{allyIds.length} {allyIds.length === 1 ? 'ally' : 'allies'}
+            </span>
+          )}{' '}
+          ({wins} won)
         </span>
       );
     };
@@ -139,17 +154,19 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
             <span className="war-title">
               <strong>{w.name}</strong>
               <span className="war-years">{warYears(w)}</span>
+              {w.goal && <span className="chip">{w.goal}</span>}
             </span>
             <span className="war-sides">
-              {side(w.aggressorId, w.aggressorWins)}
+              {side(w.aggressorId, w.aggressorWins, w.aggressorAllyIds)}
               <span>against</span>
-              {side(w.defenderId, w.defenderWins)}
+              {side(w.defenderId, w.defenderWins, w.defenderAllyIds)}
             </span>
           </span>
           <span className="war-outcome">
             {w.outcome}
             <span className="war-years">
               {w.battles} {w.battles === 1 ? 'battle' : 'battles'}
+              {w.truceUntil && w.truceUntil > displayYear ? ` · truce to ${w.truceUntil}` : ''}
             </span>
           </span>
         </button>
@@ -186,7 +203,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
           <BookOpen size={15} color="var(--accent)" />
           <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Chronicle</strong>
           <div className="view-tabs">
-            {(Object.keys(VIEW_LABEL) as ChronicleView[]).map((v) => (
+            {(Object.keys(VIEW_LABEL) as ChronicleView[]).filter((v) => v !== 'deep' || galaxy.deepTime).map((v) => (
               <button
                 key={v}
                 className={`btn btn-sm ${view === v ? 'btn-active' : ''}`}
@@ -200,17 +217,23 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {view === 'log' && FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt}
-              className={`btn btn-sm ${filter === opt ? 'btn-active' : ''}`}
-              onClick={() => setFilter(opt)}
+          {view === 'log' && (
+            <select
+              className="input"
+              style={{ width: 'auto', height: 24, padding: '0 6px', fontSize: 11 }}
+              aria-label="Filter records by kind"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as typeof filter)}
             >
-              {opt === 'all' ? 'All' : CATEGORY_STYLE[opt].label}
-            </button>
-          ))}
+              {FILTER_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt === 'all' ? 'All kinds' : CATEGORY_STYLE[opt].label}
+                </option>
+              ))}
+            </select>
+          )}
           {view === 'log' && <span className="chip">{filtered.length} records</span>}
-          {view !== 'eras' && <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          {(view === 'wars' || view === 'log') && <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
               size={12}
               style={{ position: 'absolute', left: 7, color: 'var(--text-muted)' }}
@@ -228,6 +251,34 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
           </button>
         </div>
       </div>
+
+      {view === 'deep' && galaxy.deepTime && (
+        <div className="chronicle-list era-page">
+          <p className="deep-intro">
+            Before the first starflight, which every calendar counts as Year 0. Of {galaxy.systems.length} star
+            systems, life arose on {galaxy.deepTime.livingWorlds} worlds, grew complex on{' '}
+            {galaxy.deepTime.complexWorlds}, and learned to think on {galaxy.deepTime.sapientWorlds}.
+          </p>
+          {galaxy.deepTime.events.map((ev) => (
+            <div key={ev.id} className="deep-row">
+              <div className="era-years deep-years">
+                {formatYear(ev.year, true)}
+                <span>before Year 0</span>
+              </div>
+              <div className="era-body">
+                {ev.systemId ? (
+                  <button type="button" className="deep-title" onClick={() => onJumpToEvent(ev)}>
+                    {ev.title}
+                  </button>
+                ) : (
+                  <strong className="deep-title">{ev.title}</strong>
+                )}
+                <p>{ev.description}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {view === 'eras' && (
         <div className="chronicle-list era-page">

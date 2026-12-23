@@ -34,6 +34,7 @@ import type {
   SelectionTarget,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { NationLife } from './NationLife';
 
 function opinionColor(score: number): string {
   if (score >= 45) return '#4ade80';
@@ -1348,6 +1349,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </button>
             )}
           </div>
+
+          <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
 
           {/* National Budget, Real Upkeep & Naval Capacity */}
           {emp.economy && (() => {

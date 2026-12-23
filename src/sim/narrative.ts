@@ -52,7 +52,9 @@ export function ordinalWord(n: number): string {
  */
 export function ordinalName(base: string, used: Set<string>): string {
   let name = base;
-  for (let n = 2; used.has(name); n++) name = `${ordinalWord(n)} ${base}`;
+  // "The Orix Swarm" repeats as "The Second Orix Swarm"
+  const [, the, rest] = base.match(/^(The )?(.*)$/)!;
+  for (let n = 2; used.has(name); n++) name = `${the ?? ''}${ordinalWord(n)} ${rest}`;
   used.add(name);
   return name;
 }
@@ -88,6 +90,39 @@ export class Phrasebook {
   }
 }
 
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export const possessive = (name: string) => `${name}${name.endsWith('s') ? "'" : "'s"}`;
+
+/** "about 32 billion people", without ever claiming that nobody died. */
+export const deathToll = (billions: number) =>
+  billions >= 1 ? `${Math.round(billions)} billion` : 'hundreds of millions of';
+
+export const WAR_EPITHETS = [
+  'Crimson', 'Shattered', 'Iron', 'Starfire', 'Ashen', 'Hollow', 'Burning', 'Black Sun', 'Silent',
+  'Broken Crown', 'Thousand Ships', 'Long Night', 'Red Lantern', 'Winter', 'Glass', 'Orphan',
+];
+
+/** A fight, as opposed to the declaration that began the war. Older saves only logged fights. */
+export const isBattle = (e: HistoryEvent) =>
+  e.category === 'war' && (!!e.battle || !e.warId) && !e.title.includes('War of Independence');
+
+/**
+ * Writes a date on either side of the first starflight: "Year 1250", or for deep time
+ * "3.1 billion years before Year 0". `short` fits a narrow column.
+ */
+export function formatYear(year: number, short = false): string {
+  if (year >= 0) return `${short ? 'Yr' : 'Year'} ${year}`;
+  const n = -year;
+  const span =
+    n >= 1e9
+      ? `${(n / 1e9).toFixed(1)} billion`
+      : n >= 1e6
+      ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million`
+      : n.toLocaleString('en-US');
+  return short ? `${span} yrs` : `${span} years before Year 0`;
+}
+
 export type BattleResult = 'sweep' | 'annex' | 'foothold' | 'repulse';
 
 export interface BattleFacts {
@@ -116,11 +151,11 @@ function battleContext(book: Phrasebook, f: BattleFacts, events: readonly Histor
   const l = shortNationName(f.loser.name);
   const past = events.filter(
     (e) =>
-      e.category === 'war' &&
+      isBattle(e) &&
       ((e.empireId === f.victor.id && e.secondaryEmpireId === f.loser.id) ||
         (e.empireId === f.loser.id && e.secondaryEmpireId === f.victor.id))
   );
-  const lastHere = [...events].reverse().find((e) => e.category === 'war' && e.systemId === f.systemId);
+  const lastHere = [...events].reverse().find((e) => isBattle(e) && e.systemId === f.systemId);
   const last = past[past.length - 1];
 
   if (f.tookCapital) {

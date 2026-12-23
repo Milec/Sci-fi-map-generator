@@ -44,15 +44,21 @@ describe('event wording', () => {
 });
 
 describe('wars', () => {
-  it('places every war event in exactly one uniquely named war between the same two nations', () => {
+  it('places every war event in exactly one uniquely named war, between opposite sides', () => {
     const warEvents = galaxy.events.filter((e) => e.category === 'war');
     const grouped = wars.flatMap((w) => w.events).filter((e) => e.category === 'war');
     expect(grouped.map((e) => e.id).sort()).toEqual(warEvents.map((e) => e.id).sort());
     expect(new Set(wars.map((w) => w.name)).size).toBe(wars.length);
-    expect(wars.length).toBeLessThan(warEvents.length / 3);
+    expect(wars.length).toBeLessThan(warEvents.length / 2);
     for (const w of wars) {
-      const sides = [w.aggressorId, w.defenderId].sort();
-      for (const e of w.events) expect([e.empireId, e.secondaryEmpireId].sort()).toEqual(sides);
+      const aggressors = [w.aggressorId, ...w.aggressorAllyIds];
+      const defenders = [w.defenderId, ...w.defenderAllyIds];
+      for (const e of w.events) {
+        const [x, y] = [e.empireId!, e.secondaryEmpireId!];
+        expect(
+          (aggressors.includes(x) && defenders.includes(y)) || (aggressors.includes(y) && defenders.includes(x))
+        ).toBe(true);
+      }
       expect(w.aggressorWins + w.defenderWins).toBe(w.battles);
     }
   });
