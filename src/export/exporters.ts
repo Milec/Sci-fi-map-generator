@@ -1,6 +1,7 @@
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
+import { svgFontStyle } from '../render/font';
 import { tierIn } from '../sim/roads';
 import { drawRegionBase, drawRegionTop } from '../render/drawRegions';
 import { buildRegions } from '../render/regions';
@@ -164,7 +165,7 @@ export function buildGalaxySVG(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" font-family="${escapeXml(look.font)}">`
   );
   lines.push(
-    `<defs>
+    `<defs>${svgFontStyle(look.font)}
       <radialGradient id="galactic-core-glow" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#fffcf0" stop-opacity="0.88" />
         <stop offset="14%" stop-color="#ffe8bc" stop-opacity="0.45" />
@@ -246,7 +247,7 @@ export function buildGalaxySVG(
         .join(' ');
       if (!d) continue;
       lines.push(
-        `  <path d="${d}" fill="${entry.color}" fill-opacity="${Math.min(1, 0.42 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${entry.color}" stroke-width="${(3 * look.border).toFixed(1)}" />`
+        `  <path d="${d}" fill="${entry.color}" fill-opacity="${Math.min(1, 0.42 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${entry.color}" stroke-width="${(1.8 * look.border).toFixed(1)}" />`
       );
       const lp = b.labelPlacement;
       if (lens.named && lp && entry.key !== 'other') {
@@ -273,7 +274,7 @@ export function buildGalaxySVG(
       })) {
         pl.lines.forEach((ln, i) =>
           lines.push(
-            `  <text text-anchor="middle" dominant-baseline="middle" x="${pl.x.toFixed(1)}" y="${(pl.firstLineY + i * pl.lineHeight).toFixed(1)}" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${escapeXml(ln)}</text>`
+            `  <text text-anchor="middle" dominant-baseline="middle" x="${pl.x.toFixed(1)}" y="${(pl.firstLineY + i * pl.lineHeight).toFixed(1)}" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(pl.fontSize * 0.11).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="500">${escapeXml(ln)}</text>`
           )
         );
       }
@@ -325,7 +326,7 @@ export function buildGalaxySVG(
       const clipId = `clip-${border.empireId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
       lines.push(`  <defs><clipPath id="${clipId}"><path d="${d}" clip-rule="evenodd" /></clipPath></defs>`);
       lines.push(
-        `  <path d="${d}" fill="${emp.color}" fill-opacity="${Math.min(1, 0.16 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="${(3.2 * look.border).toFixed(1)}"${look.borderDash.length ? ` stroke-dasharray="${look.borderDash.map((n) => n * 2.2).join(' ')}"` : ''} stroke-linejoin="round" />`
+        `  <path d="${d}" fill="${emp.color}" fill-opacity="${Math.min(1, 0.16 * look.fill).toFixed(2)}" fill-rule="evenodd" stroke="${emp.color}" stroke-opacity="0.85" stroke-width="${(1.9 * look.border).toFixed(1)}"${look.borderDash.length ? ` stroke-dasharray="${look.borderDash.map((n) => n * 2.2).join(' ')}"` : ''} stroke-linejoin="round" />`
       );
       if (border.labelPlacement) {
         const lp = border.labelPlacement;
@@ -373,7 +374,7 @@ export function buildGalaxySVG(
           )
           .join(' ');
         lines.push(
-          `  <text text-anchor="middle" dominant-baseline="middle" fill="${look.labelColor}" fill-opacity="0.94" stroke="${look.labelHalo}" stroke-width="${Math.max(3, pl.fontSize * 0.16).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="600">${tspans}</text>`
+          `  <text text-anchor="middle" dominant-baseline="middle" fill="${look.labelColor}" fill-opacity="0.94" stroke="${look.labelHalo}" stroke-width="${Math.max(2, pl.fontSize * 0.11).toFixed(1)}" paint-order="stroke" font-size="${pl.fontSize.toFixed(1)}" font-weight="500">${tspans}</text>`
         );
       }
     }

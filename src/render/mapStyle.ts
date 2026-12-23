@@ -25,13 +25,14 @@ export interface MapStyle {
   starColor: string | null;
 }
 
-const SANS = 'Inter, system-ui, sans-serif';
+const SANS = '"Exo 2", system-ui, sans-serif';
 export const FONTS: { label: string; stack: string }[] = [
-  { label: 'Inter', stack: SANS },
+  { label: 'Exo 2', stack: SANS },
   { label: 'Georgia', stack: 'Georgia, "Times New Roman", serif' },
   { label: 'Palatino', stack: '"Palatino Linotype", Palatino, "Book Antiqua", serif' },
   { label: 'Courier', stack: '"Courier New", Courier, monospace' },
   { label: 'JetBrains Mono', stack: '"JetBrains Mono", ui-monospace, monospace' },
+  { label: 'Inter', stack: 'Inter, system-ui, sans-serif' },
   { label: 'Trebuchet', stack: '"Trebuchet MS", "Lucida Sans", sans-serif' },
 ];
 

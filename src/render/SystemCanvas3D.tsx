@@ -506,13 +506,13 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 drawRingHalf(true);
 
                 // Planet Name Label (+ owner indicator pip in shared systems)
-                ctx.font = `${isSel ? '700 ' : '500 '}10px Inter, sans-serif`;
+                ctx.font = `${isSel ? '700 ' : '500 '}10px "Exo 2", sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
                 ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
                 ctx.fillText(p.name, projP.sx, projP.sy + pr + 6);
                 if (systemIsShared && colEmp) {
-                  ctx.font = '600 9px Inter, sans-serif';
+                  ctx.font = '600 9px "Exo 2", sans-serif';
                   ctx.fillStyle = colEmp.color;
                   ctx.fillText(colEmp.name.split(' ')[0], projP.sx, projP.sy + pr + 18);
                 }
@@ -581,7 +581,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 ctx.strokeRect(-4, -4, 8, 8);
                 ctx.restore();
 
-                ctx.font = '600 8.5px Inter, sans-serif';
+                ctx.font = '600 8.5px "Exo 2", sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
                 ctx.fillStyle = stEmp ? stEmp.color : '#fde68a';

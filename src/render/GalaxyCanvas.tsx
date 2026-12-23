@@ -1660,7 +1660,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             const hatchStep = Math.max(8, Math.min(14, 10.5 * Math.sqrt(Math.max(0.4, normZoom * 1.4))));
             // Lighter hatching in the overview keeps small contested zones from becoming solid knots
             const overview = normZoom < OVERVIEW_ZOOM;
-            const lineW = overview ? 1.3 : Math.max(2.1, hatchStep * 0.27);
+            const lineW = overview ? 0.8 : Math.max(1.3, hatchStep * 0.16);
             const hatchAlpha = isSelectedBloc ? 'cc' : overview ? '78' : '96';
             const angleCount = coColors.length;
             coColors.forEach((col, idx) => {
@@ -1687,7 +1687,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
             traceProjectedLoops(projectedLoops);
             ctx.strokeStyle = fade(look.labelHalo, 0.65);
-            ctx.lineWidth = look.border * (isSelectedBloc ? 4.4 : 3.2);
+            ctx.lineWidth = look.border * (isSelectedBloc ? 2.8 : 1.9);
             ctx.lineJoin = 'round';
             ctx.stroke();
 
@@ -1698,7 +1698,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               ctx.setLineDash([dashLen, gapLen]);
               ctx.lineDashOffset = -idx * dashLen;
               ctx.strokeStyle = isSelectedBloc ? look.labelColor : `${col}e0`;
-              ctx.lineWidth = look.border * (isSelectedBloc ? 2.2 : 1.7);
+              ctx.lineWidth = look.border * (isSelectedBloc ? 1.5 : 1);
               ctx.stroke();
             });
             ctx.setLineDash([]);
@@ -1717,7 +1717,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : isSubduedIndep
               ? `${primaryColor}1c`
               : `${primaryColor}32`;
-            ctx.lineWidth = look.border * (isSelectedBloc ? 7.5 : isUnionsMode && !isSubduedIndep ? 5.2 : 4.2);
+            ctx.lineWidth = look.border * (isSelectedBloc ? 4.6 : isUnionsMode && !isSubduedIndep ? 3.2 : 2.6);
             ctx.lineJoin = 'round';
             ctx.stroke();
 
@@ -1727,7 +1727,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               : isSubduedIndep
               ? `${primaryColor}66`
               : `${primaryColor}d4`;
-            ctx.lineWidth = look.border * (isSelectedBloc ? 2.4 : isUnionsMode && !isSubduedIndep ? 2.1 : 1.65);
+            ctx.lineWidth = look.border * (isSelectedBloc ? 1.6 : isUnionsMode && !isSubduedIndep ? 1.2 : 0.9);
             ctx.stroke();
             ctx.setLineDash([]);
           }
@@ -2499,7 +2499,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             });
           }
 
-          ctx.font = `600 100px ${look.font}`;
+          ctx.font = `500 100px ${look.font}`;
           const placedLabels = layoutLabels(labelInputs, {
             // Sized from the camera zoom alone, so perspective never upsets the ranking
             unitFont: camera.zoom * galaxy.radius * 0.13 * look.labelScale,
@@ -2547,14 +2547,14 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
             ctx.save();
             ctx.globalAlpha = labelAlpha;
-            ctx.font = `600 ${pl.fontSize.toFixed(1)}px ${look.font}`;
+            ctx.font = `500 ${pl.fontSize.toFixed(1)}px ${look.font}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineJoin = 'round';
             ctx.strokeStyle = fade(look.labelHalo, 0.92);
-            ctx.lineWidth = Math.max(3, pl.fontSize * 0.24);
+            ctx.lineWidth = Math.max(2, pl.fontSize * 0.13);
             ctx.shadowColor = fade(look.labelHalo, 0.95);
-            ctx.shadowBlur = Math.max(4, pl.fontSize * 0.45);
+            ctx.shadowBlur = Math.max(4, pl.fontSize * 0.35);
             ctx.fillStyle = selected && look.sky ? '#ffffff' : fade(look.labelColor, 0.95);
             pl.lines.forEach((line, li) => {
               const ly = pl.firstLineY + li * pl.lineHeight;
@@ -2565,8 +2565,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             if (subtitle && pl.fontSize >= 13) {
               const subFont = Math.max(10, pl.fontSize * 0.58);
               const subY = pl.firstLineY + (pl.lines.length - 0.5) * pl.lineHeight + subFont * 0.75;
-              ctx.font = `600 ${subFont.toFixed(1)}px ${look.font}`;
-              ctx.lineWidth = Math.max(2.4, subFont * 0.24);
+              ctx.font = `500 ${subFont.toFixed(1)}px ${look.font}`;
+              ctx.lineWidth = Math.max(2, subFont * 0.14);
               ctx.fillStyle = `${accentColor}ee`;
               ctx.strokeText(subtitle, pl.x, subY);
               ctx.fillText(subtitle, pl.x, subY);
