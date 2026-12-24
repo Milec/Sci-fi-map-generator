@@ -125,7 +125,7 @@ const latOf = (y: number) => 90 - ((y + 0.5) / SURFACE_H) * 180;
 const lonOf = (x: number) => ((x + 0.5) / SURFACE_W) * 360 - 180;
 
 /** Smooth 3D noise in about -1..1, repeatable from a seed. */
-function makeNoise(rng: PRNG) {
+export function makeNoise(rng: PRNG) {
   const p = new Uint8Array(512);
   const order = rng.shuffle(Array.from({ length: 256 }, (_, i) => i));
   for (let i = 0; i < 512; i++) p[i] = order[i & 255];
@@ -206,13 +206,17 @@ let cached: { key: string; surface: Surface } | null = null;
 
 /** The surface of a world. The last one is remembered, since a view asks for it often. */
 export function surfaceOf(planet: Planet): Surface {
-  const key = JSON.stringify([
-    planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
-    planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
-  ]);
+  const key = surfaceKey(planet);
   if (cached?.key !== key) cached = { key, surface: buildSurface(planet) };
   return cached.surface;
 }
+
+/** Everything about a planet that shows on its surface. */
+export const surfaceKey = (planet: Planet): string =>
+  JSON.stringify([
+    planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
+    planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
+  ]);
 
 export function buildSurface(planet: Planet): Surface {
   const profile = PROFILE[planet.biome] ?? PROFILE.Barren;

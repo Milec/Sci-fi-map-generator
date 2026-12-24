@@ -125,10 +125,10 @@ function paintBuilt(surface: Surface, biome: PlanetBiome) {
   return made;
 }
 
-export function paintSurface(surface: Surface, layer: SurfaceLayer, biome: PlanetBiome): SurfaceTexture {
+/** The color of each cell of the height map, and how bright the light from the north-west makes it. */
+export function colorCells(surface: Surface, layer: SurfaceLayer): { paint: Uint8ClampedArray; light: Float32Array } {
   const { height, terrain, heat } = surface;
   const [cold, warm] = heatRange(surface);
-  // Color of each cell, and how the light falls on it from the north-west
   const paint = new Uint8ClampedArray(W * H * 3);
   const light = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
@@ -151,6 +151,12 @@ export function paintSurface(surface: Surface, layer: SurfaceLayer, biome: Plane
       light[i] = 1 + Math.max(-0.38, Math.min(0.3, slope * depth)) * (layer === 'terrain' || layer === 'lights' ? 1 : 0.5);
     }
   }
+  return { paint, light };
+}
+
+export function paintSurface(surface: Surface, layer: SurfaceLayer, biome: PlanetBiome): SurfaceTexture {
+  const { height } = surface;
+  const { paint, light } = colorCells(surface, layer);
 
   // Painted finer than the height map: coasts follow the height between cells, and the edges of
   // forests and deserts wander, so that no squares show up close

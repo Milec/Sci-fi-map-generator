@@ -74,6 +74,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Flies the map through the turning points of the whole galaxy or of one nation, with a caption for each. Play, pause, step with the arrow keys, or open the codex page behind a scene.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - A page for every nation, ruler, war, species, faith, era, crisis, wild region, federation, region, and star system. Names in the text link to their pages.
+- **Planets from orbit (`src/render/planetLook.ts`, `src/state/planet.worker.ts`)**
+  - Each planet in the orbital view is a turning ball with its real surface, clouds, air, rings, and city lights, lit by its star. Zooming in follows the selected planet. Surfaces are worked out in the background, and a simpler look shows until they are ready.
 - **Planet surfaces (`src/sim/surface.ts`, `src/render/surfacePaint.ts`, `src/components/SurfaceView.tsx`)**
   - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
