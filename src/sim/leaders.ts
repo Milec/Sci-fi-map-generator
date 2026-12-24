@@ -196,6 +196,14 @@ export function endReign(ctx: HistoryContext, emp: Empire, year: number, exit: R
 const FLIP = { Authoritarian: 'Egalitarian', Egalitarian: 'Authoritarian', Militarist: 'Pacifist', Pacifist: 'Militarist' } as const;
 
 /** Runs every succession, coup, and revolution that falls within the epoch ending in `year`. */
+/** Nations founded during this epoch get their first ruler at once, in case history ends here. */
+export function seatFounders(ctx: HistoryContext, year: number) {
+  for (const emp of ctx.empires) {
+    emp.technologies ??= [];
+    if (!emp.crisisId && emp.status !== 'Extinct' && !currentRuler(emp)) enthrone(ctx, emp, Math.max(emp.foundedYear, year - 25), null);
+  }
+}
+
 export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: number) {
   const { rng } = ctx;
   for (const emp of [...ctx.empires]) {

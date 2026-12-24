@@ -25,6 +25,7 @@ flowchart TD
         DIPLO["Bilateral Relations (-100..+100) — (src/sim/politics.ts)"]
         ADMIN["Territorial Divisions & Offices — (src/sim/administration.ts)"]
         FACTIONS["Factions: Followers, Grievances & Power — (src/sim/factions.ts)"]
+        WORLDS["Worlds: Features, Phenomena & Local Powers — (src/sim/worlds.ts, src/sim/features.ts)"]
         OFFICIALS["Officials: Loyalty, Ties & Ambition — (src/sim/officials.ts)"]
         UNIONS["Vassals, Overlords & Federations — (src/sim/history.ts)"]
     end
@@ -126,6 +127,9 @@ flowchart TD
 
     %% Territory, officials & wild space
     FACTIONS -->|"Members' loyalty"| OFFICIALS
+    WORLDS -->|"Unions, cults & unrest"| FACTIONS
+    WORLDS -->|"Yields"| PROD
+    WORLDS -->|"Looks & landmarks"| SURFACE
     GOV -->|"Rule for dividing land & succession laws"| ADMIN
     LANES -->|"Junctions & branches shape divisions"| ADMIN
     ADMIN -->|"Holders of the largest divisions"| OFFICIALS
@@ -348,6 +352,7 @@ flowchart LR
 | **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`breakthroughs.ts`](src/sim/breakthroughs.ts), [`ages.ts`](src/sim/ages.ts), [`crises.ts`](src/sim/crises.ts) | History state for the current step, `crisisFactor` | Rulers, wars and treaties, population mixes, faiths, technologies, galaxy-wide threats → `chronicle.ts`, `NationLife.tsx` |
 | **Administration** | [`src/sim/administration.ts`](src/sim/administration.ts) | Government sub-type, borders, lanes, populations, faiths, fleet bases | Divisions, officeholders at every level, succession laws → `officials.ts`, `history.ts`, `lenses.ts`, `AdministrationPanel.tsx`, `SystemModal.tsx`, `SystemSheet.tsx`, `tables.ts`, `exporters.ts` |
 | **Factions** | [`src/sim/factions.ts`](src/sim/factions.ts) | Living conditions, faiths, wars, rulers, values, officials | Support, approval, party in power, lost stability, strikes, bans, coups, civil wars → `officials.ts`, `leaders.ts`, `economy.ts`, `FactionsPanel.tsx`, `lenses.ts` |
+| **World Character** | [`src/sim/worlds.ts`](src/sim/worlds.ts), [`src/sim/features.ts`](src/sim/features.ts), [`src/render/worldMarks.ts`](src/render/worldMarks.ts) | Biome, people, conquest, crises, faiths, moons | Features, phenomena, scars, local powers, mysteries, wildlife, moon uses, reputations and timelines → `economy.ts`, `population.ts`, `factions.ts`, `history.ts`, `surface.ts` |
 | **Officials** | [`src/sim/officials.ts`](src/sim/officials.ts) | Largest divisions, rulers, faiths, open wars | Loyalty, ties, governance, rebellions, usurpers, defections → `history.ts`, `leaders.ts`, `AdministrationPanel.tsx` |
 | **Wild Space** | [`src/sim/wilds.ts`](src/sim/wilds.ts) | `wildSpace`, nebulae, star types, expeditions, failed frontiers | Wild regions by year, raids, rewards → `history.ts`, `routing.ts`, `lenses.ts`, `drawWilds.ts`, `story.ts`, `codex.ts`, `WildPanel.tsx`, `tables.ts` |
 | **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `story.ts`, `codex.ts`, `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |

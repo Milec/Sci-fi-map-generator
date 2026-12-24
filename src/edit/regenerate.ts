@@ -4,6 +4,7 @@ import { simulateHistory } from '../sim/history';
 import type { OnProgress } from '../sim/progress';
 import { getSystemEmpires } from '../sim/ownership';
 import { PRNG } from '../sim/prng';
+import { featuresFor, wildCharacter } from '../sim/worlds';
 import { generateStarAndPlanets, SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, HistorySnapshot, Hyperlane, Planet, StarSystem } from '../types/galaxy';
 import { WORLD_PROFILES } from './operations';
@@ -13,7 +14,7 @@ const MIN_FREE_SYSTEMS = 12;
 
 /** The world as it was before anyone lived there. */
 function untouched(p: Planet): Planet {
-  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, ...rest } = p;
+  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, character, ...rest } = p;
   // Cities and dead worlds are the marks of a history that no longer happened
   const biome = p.biome === 'Ecumenopolis' || p.biome === 'Tomb' ? 'Continental' : p.biome;
   const world: Planet = {
@@ -21,7 +22,8 @@ function untouched(p: Planet): Planet {
     ...(biome !== p.biome && { biome, ...WORLD_PROFILES[biome], size: p.size }),
     biosphere: 'None', techAge: 'None', nativeSpeciesId: null, colonyEmpireId: null,
     populationBillions: 0, isHomeworld: false,
-    moons: p.moons.map((m) => ({ ...m, hasBase: false })),
+    moons: p.moons.map((m) => ({ ...m, hasBase: false, use: undefined, useSince: undefined, useName: undefined })),
+    ...(character && { character: featuresFor(wildCharacter(character), biome) }),
   };
   return { ...world, economy: createInitialPlanetEconomy(world) };
 }

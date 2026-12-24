@@ -21,6 +21,7 @@ import type {
 } from '../types/galaxy';
 import { bestTiers, indexLanes, laneBetween, type LaneIndex, tierOf } from './roads';
 import { techEffects, type TechEffects } from './technology';
+import { worldEffects } from './features';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import {
   buildTradeFleetsFromRoutes,
@@ -335,6 +336,11 @@ function reconstructPath(
   return path;
 }
 
+/** What a world without any special feature yields of food, ore, and energy. */
+const PLAIN = 0.9;
+/** Share of a planet's energy and ore that each settled moon uses. */
+const MOON_SUPPLY = 0.1;
+
 /**
  * Runs one full hyperlane-routed galactic economy & trade simulation tick:
  * 1. Updates planetary capacities for current biome & tech level.
@@ -405,6 +411,13 @@ export function simulateEconomyTick(
         cap.consumerGoods = round2(cap.consumerGoods * (1 + fx.industry));
         cap.munitions = round2(cap.munitions * (1 + fx.industry));
       }
+      const own = worldEffects(p);
+      const land = p.economy.capacity;
+      // Most worlds have something in their favor, so a plain one yields a little less
+      land.food = round2(land.food * (PLAIN + own.food));
+      land.ore = round2(land.ore * (PLAIN + own.ore));
+      land.energy = round2(land.energy * (PLAIN + own.energy));
+      for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) land[good] = round2(land[good] * (1 + own.industry));
       if (emp?.governance || emp?.raided) {
         const kept = (emp.governance ?? 1) * (1 - (emp.raided ?? 0));
         const cap = p.economy.capacity;
@@ -480,7 +493,10 @@ export function simulateEconomyTick(
 
     planet.economy.consumption.food = round2(pop * 1.0);
     planet.economy.consumption.consumerGoods = round2(pop * 0.64);
-    planet.economy.consumption.energy = round2(pop * 0.54);
+    // Settled moons live on what their planet sends up, and so do the ports and mines on them
+    const moons = Math.min(2, planet.moons.filter((m) => m.use).length) * MOON_SUPPLY;
+    planet.economy.consumption.energy = round2(pop * 0.54 + cap.energy * moons);
+    planet.economy.consumption.ore = round2(cap.ore * moons);
   }
 
   const tradeRoutes: TradeRoute[] = [];

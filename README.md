@@ -47,6 +47,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Every division, system, and world has an officeholder. An empire has dukes, counts, barons, and governors; a junta has marshals and colonels; a machine mind has numbered clusters. Small nations skip the upper posts.
   - Every kind of office has its own law of succession: inheritance, choice within the family, election, appointment, examination, ordination, purchase, seniority, seizure, acclamation, or replacement.
   - **Factions (`src/sim/factions.ts`)**: up to five or six per nation, of eight kinds, from war hawks to autonomists. Worlds and officials back whichever suits them, one is in power, and each judges the government on specific grievances. Discontent costs stability and leads to strikes, concessions, bans, coups and civil wars. Hive and machine minds have none.
+  - **Worlds with character (`src/sim/worlds.ts`, `src/sim/features.ts`)**: 65 features, from singing crystals to world-trees, change what a planet yields and how it looks. Seventeen phenomena, such as supervolcanoes and ice ages, come and go and leave scars. Unions, crime families, cults, and other local powers feed the national factions. Mysteries are studied over generations and end in one of several ways, wildlife is tamed, worshipped, or lost, and moons gain mines, prisons, monasteries, and hidden bases. Each world keeps a timeline and earns a reputation.
   - Holders of the largest divisions have a character, a loyalty score, and ties of kinship, friendship, or rivalry (`src/sim/officials.ts`). These decide who rebels and who joins them, who replaces a fallen ruler, who changes sides in a war, who is dismissed, and how much a nation produces.
   - The **Divisions** map view, the nation and system panels, the tables, and printed sheets show them. They follow the borders as they stand; only names typed by the user are stored.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
@@ -90,6 +91,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Planets from orbit (`src/render/planetLook.ts`, `src/state/planet.worker.ts`)**
   - Each planet in the orbital view is a turning ball with its real surface, clouds, air, rings, and city lights, lit by its star. Zooming in follows the selected planet. Surfaces are worked out in the background, and a simpler look shows until they are ready.
 - **Planet surfaces (`src/sim/surface.ts`, `src/render/surfacePaint.ts`, `src/components/SurfaceView.tsx`)**
+  - Moons have maps of their own, and features, disasters, and local powers show on the surface: violet forests, frozen seas, glowing craters, rings, and elevators.
   - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
@@ -176,6 +178,8 @@ src/
 │   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
 │   ├── administration.ts # Territorial divisions, offices & succession laws for each government
 │   ├── factions.ts       # Parties & movements: followers, grievances, strikes, purges, plots & civil wars
+│   ├── features.ts       # Catalog of world features, phenomena, local powers, mysteries, wildlife & moon uses
+│   ├── worlds.ts         # The life of each world: disasters, powers, discoveries, reputations & moons
 │   ├── officials.ts      # Loyalty, ties, rebellions, coups & defections of top officials
 │   ├── wilds.ts          # Wild regions, expeditions, raids & lost frontiers
 │   ├── roads.ts          # Lane classes, traffic & named trade routes
@@ -225,6 +229,7 @@ src/
 │   ├── StoryPlayer.tsx   # Story mode controls & captions
 │   ├── Codex.tsx         # Codex search & pages
 │   ├── SurfaceView.tsx   # Planet map with its views & places
+│   ├── WorldPanel.tsx    # A world's features, powers, mystery, wildlife & history
 │   ├── BusyVeil.tsx      # Progress & cancel while a galaxy is built
 │   ├── StylePanel.tsx    # Map style, fonts, colors & borders
 │   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping

@@ -1,4 +1,5 @@
 import type { Planet, PlanetBiome } from '../types/galaxy';
+import { appearanceOf, elevatorLon, type Appearance, type Mark, type MarkLook, type RGB } from './features';
 import { generateSyllableName, PRNG } from './prng';
 
 /**
@@ -45,7 +46,7 @@ export type Terrain = keyof typeof TERRAINS;
 export const TERRAIN_KEYS = Object.keys(TERRAINS) as Terrain[];
 const T = Object.fromEntries(TERRAIN_KEYS.map((k, i) => [k, i])) as Record<Terrain, number>;
 
-export type PlaceKind = 'capital' | 'city' | 'continent' | 'island' | 'ocean' | 'sea' | 'region' | 'mountain' | 'storm' | 'ruin' | SiteKind;
+export type PlaceKind = 'capital' | 'city' | 'continent' | 'island' | 'ocean' | 'sea' | 'region' | 'mountain' | 'storm' | 'ruin' | SiteKind | Mark['kind'];
 export type SiteKind = 'spaceport' | 'mine' | 'power' | 'lab' | 'base';
 
 export interface Place {
@@ -64,6 +65,10 @@ export interface Place {
   reach?: number;
   /** Larger places are labelled first */
   weight: number;
+  /** For wonders and the like: what is painted there, and in what color */
+  look?: MarkLook;
+  hue?: RGB;
+  at?: Mark['at'];
 }
 
 export interface Surface {
@@ -84,6 +89,8 @@ export interface Surface {
   /** Share of the surface that each terrain covers, largest first */
   cover: { terrain: Terrain; share: number }[];
   climate: string;
+  /** Colors, lights, and other marks of its own character */
+  appearance: Appearance;
 }
 
 type Family = 'living' | 'toxic' | 'molten' | 'rock' | 'frozen' | 'cloud';
@@ -216,6 +223,7 @@ export const surfaceKey = (planet: Planet): string =>
   JSON.stringify([
     planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
     planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
+    planet.character && [planet.character.features, planet.character.phenomenon?.kind, planet.character.scars, planet.character.powers?.filter((w) => w.strength >= 30).map((w) => [w.name, w.chief, Math.round(w.strength / 12)]), planet.character.mystery, planet.character.life, planet.character.base],
   ]);
 
 export function buildSurface(planet: Planet): Surface {
@@ -223,8 +231,9 @@ export function buildSurface(planet: Planet): Surface {
   const noise = makeNoise(new PRNG(`${planet.id}|land`));
   const names = new PRNG(`${planet.id}|names`);
   const cos = Float32Array.from({ length: SURFACE_H }, (_, y) => Math.cos((latOf(y) * Math.PI) / 180));
+  const appearance = appearanceOf(planet);
   const surface =
-    profile.family === 'cloud' ? cloudTops(planet, noise, names) : solidGround(planet, profile, noise, names, cos);
+    profile.family === 'cloud' ? cloudTops(planet, noise, names, appearance) : solidGround(planet, profile, noise, names, cos, appearance);
 
   const area = new Float64Array(TERRAIN_KEYS.length);
   let whole = 0;
@@ -237,10 +246,10 @@ export function buildSurface(planet: Planet): Surface {
     .filter((c) => c.share >= 0.005)
     .sort((a, b) => b.share - a.share);
   const places = surface.places.map((p) => ({ ...p, name: planet.placeNames?.[p.id]?.trim() || p.name }));
-  return { ...surface, places, cover, climate: describeClimate(planet, surface.heat, cover) };
+  return { ...surface, places, cover, appearance, climate: describeClimate(planet, surface.heat, cover, appearance) };
 }
 
-function describeClimate(planet: Planet, heat: Float32Array, cover: Surface['cover']): string {
+function describeClimate(planet: Planet, heat: Float32Array, cover: Surface['cover'], look: Appearance): string {
   const row = (y: number) => {
     let sum = 0;
     for (let x = 0; x < SURFACE_W; x++) sum += heat[y * SURFACE_W + x];
@@ -248,17 +257,26 @@ function describeClimate(planet: Planet, heat: Float32Array, cover: Surface['cov
   };
   const equator = row(SURFACE_H / 2);
   const pole = Math.round((row(4) + row(SURFACE_H - 5)) / 2);
-  const mean = planet.temperatureK - 273;
+  const mean = planet.temperatureK - 273 - look.chill;
   const feel = mean < -60 ? 'Bitterly cold' : mean < -10 ? 'Cold' : mean < 8 ? 'Cool' : mean < 26 ? 'Mild' : mean < 60 ? 'Hot' : 'Scorching';
   const main = cover.slice(0, 3).map((c) => TERRAINS[c.terrain].label.toLowerCase());
   const what = main.length > 2 ? `${main[0]}, ${main[1]}, and ${main[2]}` : main.join(' and ');
+  if (look.locked) {
+    // The grid is too long to pass to Math.max as arguments
+    let [hottest, coldest] = [-Infinity, Infinity];
+    for (const t of heat) {
+      hottest = Math.max(hottest, t);
+      coldest = Math.min(coldest, t);
+    }
+    return `One side always faces the star. ${Math.round(hottest)} °C at the hottest and ${Math.round(coldest)} °C in the dark, with mostly ${what}.`;
+  }
   return `${feel}, about ${equator} °C at the equator and ${pole} °C at the poles. Mostly ${what}.`;
 }
 
-type Ground = Omit<Surface, 'cover' | 'climate'>;
+type Ground = Omit<Surface, 'cover' | 'climate' | 'appearance'>;
 const EMPTY = { roads: [], development: 0, farming: 0 };
 
-function cloudTops(planet: Planet, noise: ReturnType<typeof makeNoise>, rng: PRNG): Ground {
+function cloudTops(planet: Planet, noise: ReturnType<typeof makeNoise>, rng: PRNG, look: Appearance): Ground {
   const cool = planet.biome === 'IceGiant';
   const height = new Float32Array(N);
   const terrain = new Uint8Array(N);
@@ -294,10 +312,11 @@ function cloudTops(planet: Planet, noise: ReturnType<typeof makeNoise>, rng: PRN
     name: `${i === 0 ? 'Great ' : ''}${generateSyllableName(rng)} Storm`,
     note: `A storm ${Math.round(s.r * 2 * 1.7 * (planet.size / 30) * 11) * 100} km across`,
   }));
+  places.push(...placeMarks(planet, look.marks, places, height, terrain, null, () => false));
   return { height, terrain, heat, rivers: [], places, ...EMPTY };
 }
 
-function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof makeNoise>, rng: PRNG, cos: Float32Array): Ground {
+function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof makeNoise>, rng: PRNG, cos: Float32Array, look: Appearance): Ground {
   const { family } = profile;
   const height = new Float32Array(N);
   const damp = new Float32Array(N);
@@ -319,9 +338,10 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
     }
   }
   if (family === 'rock' || family === 'frozen') strikeCraters(height, rng, family === 'rock' ? 70 : 24);
+  const shaped = shapeLand(planet, look.marks, height, noise);
 
   // The sea fills the lowest ground until it covers the share that the planet's data gives
-  const liquid = living || family === 'frozen' ? planet.hydrospherePct / 100 : family === 'molten' ? 0.38 : family === 'toxic' ? 0.22 : 0;
+  const liquid = living || family === 'frozen' ? Math.min(0.94, (planet.hydrospherePct / 100) * look.water) : family === 'molten' ? 0.38 : family === 'toxic' ? 0.22 : 0;
   const order = Float32Array.from(height).sort();
   let sea = -Infinity;
   if (liquid > 0) {
@@ -358,7 +378,9 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
   for (let i = 0; i < N; i++) {
     const la = (latOf(Math.floor(i / SURFACE_W)) * Math.PI) / 180;
     const h = height[i];
-    heat[i] = mean + (14 - 46 * Math.sin(la) ** 2) * air - Math.max(0, h) * 24 + damp[i] * 4;
+    // On a world that does not turn, warmth depends on how high the star stands, not on latitude
+    const facing = look.locked ? Math.cos(la) * Math.cos((lonOf(i % SURFACE_W) * Math.PI) / 180) : 0;
+    heat[i] = mean + (look.locked ? facing * 74 : (14 - 46 * Math.sin(la) ** 2) * air) - Math.max(0, h) * 24 + damp[i] * 4 - look.chill;
     if (heat[i] < -265) heat[i] = -265;
     if (family === 'toxic') terrain[i] = isSea(i) ? T.acid : h > 0.4 ? T.crag : T.haze;
     else if (family === 'molten') terrain[i] = isSea(i) ? T.lava : h > 0.4 ? T.cinder : T.basalt;
@@ -371,8 +393,8 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
       continue;
     }
     const deg = Math.abs((la * 180) / Math.PI);
-    const belts = Math.cos((deg * Math.PI) / 30) * 0.2 * Math.max(0, 1 - deg / 90);
-    const w = 0.5 + profile.wet + belts + damp[i] * 0.42 - Math.min(0.3, shore[i] / 130);
+    const belts = look.locked ? 0.42 - Math.abs(facing) * 1.1 : Math.cos((deg * Math.PI) / 30) * 0.2 * Math.max(0, 1 - deg / 90);
+    const w = 0.5 + profile.wet + look.wet + belts + damp[i] * 0.42 - Math.min(0.3, shore[i] / 130);
     wetness[i] = w;
     terrain[i] =
       t < -16 ? T.ice
@@ -392,9 +414,10 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
   const places = namePlaces({ planet, family, height, terrain, shore, isSea, cos, liquid, rng });
   const settled = settle({ planet, height, terrain, shore, isSea, wetness, heat: (i) => local(heat[i]), rivers });
   const sites = buildSites(planet, settled, height, terrain, shore, isSea);
+  const marks = placeMarks(planet, look.marks, [...settled, ...sites], height, terrain, shore, isSea, shaped);
   return {
     height, terrain, heat, rivers,
-    places: [...settled, ...sites, ...places],
+    places: [...settled, ...sites, ...marks, ...places],
     roads: settled.length > 1 && planet.techAge !== 'Stone' ? layRoads(settled, height, terrain, isSea, cos) : [],
     development: settled.length > 0 ? developmentOf(planet) : 0,
     farming: planet.society?.jobs.farming ?? 0.2,
@@ -620,6 +643,81 @@ function developmentOf(planet: Planet): number {
 
 const cellAt = (p: { lat: number; lon: number }) =>
   clamp(Math.floor(((90 - p.lat) / 180) * SURFACE_H), 0, SURFACE_H - 1) * SURFACE_W + clamp(Math.floor(((p.lon + 180) / 360) * SURFACE_W), 0, SURFACE_W - 1);
+
+/** Gives the land the great shapes that some worlds have, and tells where they are. */
+function shapeLand(planet: Planet, marks: Mark[], height: Float32Array, noise: ReturnType<typeof makeNoise>): Map<string, { lat: number; lon: number }> {
+  const at = new Map<string, { lat: number; lon: number }>();
+  for (const m of marks) {
+    if (!m.shape) continue;
+    const rng = new PRNG(`${planet.id}|${m.id}`);
+    const mid = { lat: m.shape === 'ridge' ? 0 : rng.range(-34, 34), lon: rng.range(-160, 160) };
+    const lean = rng.range(-0.35, 0.35);
+    at.set(m.id, mid);
+    for (let y = 0; y < SURFACE_H; y++) {
+      const lat = latOf(y);
+      const cos = Math.cos((lat * Math.PI) / 180);
+      for (let x = 0; x < SURFACE_W; x++) {
+        const i = y * SURFACE_W + x;
+        const lon = lonOf(x);
+        const east = ((lon - mid.lon + 540) % 360) - 180;
+        if (m.shape === 'ridge') {
+          const lo = (lon * Math.PI) / 180;
+          const wander = noise(Math.cos(lo) * 2 + 7, Math.sin(lo) * 2, 3, 3) * 7;
+          height[i] += 1.15 * Math.exp(-(((lat - wander) / 4.2) ** 2));
+        } else if (m.shape === 'canyon') {
+          if (Math.abs(east) > 48) continue;
+          const off = lat - mid.lat - east * lean - noise(east * 0.06, 5, 1, 4) * 9;
+          const wide = 3.4 * (1 - (east / 48) ** 2) + 0.4;
+          if (Math.abs(off) < wide * 1.5) height[i] += Math.abs(off) < wide ? -0.95 * (1 - (off / wide) ** 4) : 0.12;
+        } else {
+          const d = Math.hypot(east * cos, lat - mid.lat) / (m.shape === 'bowl' ? 29 : m.shape === 'crater' ? 5.5 : 9);
+          if (d >= 1.35) continue;
+          if (m.shape === 'peak') height[i] = Math.max(height[i], height[i] * Math.min(1, d) + 1.5 * Math.max(0, 1 - d) ** 0.7);
+          else height[i] += (d < 1 ? d ** 4 * 0.75 - 0.5 : 0.25 * (1 - (d - 1) / 0.35)) * (m.shape === 'bowl' ? 1.2 : 0.85);
+        }
+      }
+    }
+  }
+  return at;
+}
+
+/** Finds a place for whatever is remarkable about a world, clear of its cities. */
+function placeMarks(planet: Planet, marks: Mark[], taken: Place[], height: Float32Array, terrain: Uint8Array, shore: Int16Array | null, isSea: (i: number) => boolean, shaped?: Map<string, { lat: number; lon: number }>): Place[] {
+  const used = taken.filter((p) => p.reach !== undefined);
+  const cities = used.filter((p) => p.kind === 'city' || p.kind === 'capital');
+  return marks.map((m, order): Place => {
+    const rng = new PRNG(`${planet.id}|${m.id}`);
+    let at = m.id === 'wonder-skyElevator' ? { lat: 0, lon: elevatorLon(planet.id) } : shaped?.get(m.id);
+    if (!at && m.kind === 'stronghold' && cities.length) {
+      // Local powers sit at the edge of a large city
+      const city = cities[rng.int(0, Math.min(2, cities.length - 1))];
+      for (let k = 0; k < 14 && !at; k++) {
+        const turn = rng.range(0, Math.PI * 2), far = (city.reach ?? 1) * 0.85 + m.reach * 0.6;
+        const lat = city.lat + Math.sin(turn) * far, lon = city.lon + (Math.cos(turn) * far) / Math.cos((city.lat * Math.PI) / 180);
+        if (Math.abs(lat) < 80 && !isSea(cellAt({ lat, lon })) && used.every((u) => u === city || degreesApart(u, { lat, lon }) > (u.reach ?? 0) + m.reach)) at = { lat, lon: ((lon + 540) % 360) - 180 };
+      }
+    }
+    if (!at) {
+      let most = -Infinity;
+      for (let k = 0; k < 420; k++) {
+        const lat = m.at === 'pole' ? rng.pick([1, -1]) * rng.range(66, 76) : (Math.asin(rng.range(-0.86, 0.86)) * 180) / Math.PI;
+        const lon = rng.range(-179, 179);
+        const i = cellAt({ lat, lon });
+        const wet = isSea(i);
+        const room = Math.min(40, ...used.map((u) => degreesApart(u, { lat, lon }) - (u.reach ?? 0) - m.reach));
+        const deep = shore ? Math.min(m.reach * 1.33, shore[i]) / (m.reach * 1.33) : 1;
+        const s =
+          Math.min(0, room) * 0.6 + rng.next() * 0.5 + deep * 1.4 +
+          (m.at === 'sea' ? (wet ? 4 : 0) : m.at === 'any' || m.at === 'pole' ? 2 : wet ? -4 : 0) +
+          (m.at === 'high' ? height[i] * 2 : 0) + (terrain[i] === T.ice && m.at === 'land' ? -1 : 0);
+        if (s > most) [most, at] = [s, { lat, lon }];
+      }
+    }
+    const made: Place = { id: m.id, kind: m.kind, name: m.name, note: m.note, reach: m.look ? m.reach : m.shape === 'bowl' ? 12 : m.reach, weight: m.weight - order * 0.1, look: m.look, hue: m.hue, at: m.at, ...at! };
+    if (m.look) used.push(made);
+    return made;
+  });
+}
 
 /** Ports, pits, and power fields that a star-faring people builds outside its cities. */
 function buildSites(planet: Planet, cities: Place[], height: Float32Array, terrain: Uint8Array, shore: Int16Array, isSea: (i: number) => boolean): Place[] {

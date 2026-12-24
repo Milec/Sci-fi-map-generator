@@ -71,6 +71,8 @@ export interface HistoryContext {
   wild: Map<string, WildRegion>;
   /** Its own source of chance, so that a galaxy without wild space is unaffected by any of this */
   wildRng: PRNG;
+  /** Chance for what happens on single worlds */
+  worldRng: PRNG;
   /** Lanes, regions, and names given by the user, which decide how nations are divided */
   map: MapShape;
   /** The largest divisions of each nation, as they stood when the last epoch closed */

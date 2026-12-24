@@ -15,7 +15,11 @@ export function playerView(g: GalaxyData): GalaxyData {
     markers: g.markers?.filter((m) => !m.secret && !hidden.some((s) => s.id === m.systemId)),
     systems: g.systems
       .filter((s) => !s.secret)
-      .map((s) => ({ ...s, lore: '', locked: undefined, planets: s.planets.map((p) => (p.notes ? { ...p, notes: '' } : p)) })),
+      .map((s) => ({ ...s, lore: '', locked: undefined, planets: s.planets.map((p) => ({
+        ...p, notes: '',
+        // Players may hear of ships landing on a moon, but not what is there
+        moons: p.moons.map((m) => (m.use === 'hidden' ? { ...m, use: undefined, useName: undefined, useSince: undefined, hasBase: false, placeNames: undefined } : m)),
+      })) })),
     empires: g.empires.map((e) => (e.locked ? { ...e, locked: undefined } : e)),
   };
   if (!hidden.length) return open;

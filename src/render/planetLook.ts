@@ -1,3 +1,4 @@
+import { appearanceOf, elevatorLon } from '../sim/features';
 import { PRNG } from '../sim/prng';
 import { buildSurface, makeNoise, SURFACE_H, SURFACE_W } from '../sim/surface';
 import type { Moon, Planet } from '../types/galaxy';
@@ -11,8 +12,8 @@ export interface LookLevel {
   height: number;
   /** Red, green, and blue in the low bytes */
   pixels: Uint32Array<ArrayBuffer>;
-  /** City lights and lava, seen on the night side */
-  glow: Uint8Array<ArrayBuffer>;
+  /** City lights and lava, seen on the night side; packed like the pixels */
+  glow: Uint32Array<ArrayBuffer>;
   clouds: Uint8Array<ArrayBuffer>;
 }
 export interface PlanetLook {
@@ -28,20 +29,22 @@ const SMALLEST = 60;
 
 function halve(l: LookLevel): LookLevel {
   const width = l.width / 2, height = l.height / 2;
-  const out: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint8Array(width * height), clouds: new Uint8Array(width * height) };
+  const out: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint32Array(width * height), clouds: new Uint8Array(width * height) };
   for (let y = 0, i = 0; y < height; y++) {
     for (let x = 0; x < width; x++, i++) {
       const a = y * 2 * l.width + x * 2;
-      let r = 2, g = 2, b = 2, glow = 0, cloud = 0;
+      let r = 2, g = 2, b = 2, gr = 0, gg = 0, gb = 0, cloud = 0;
       for (const j of [a, a + 1, a + l.width, a + l.width + 1]) {
         r += l.pixels[j] & 255;
         g += (l.pixels[j] >> 8) & 255;
         b += (l.pixels[j] >> 16) & 255;
-        glow += l.glow[j];
+        gr += l.glow[j] & 255;
+        gg += (l.glow[j] >> 8) & 255;
+        gb += (l.glow[j] >> 16) & 255;
         cloud += l.clouds[j];
       }
       out.pixels[i] = (r >> 2) | ((g >> 2) << 8) | ((b >> 2) << 16);
-      out.glow[i] = glow >> 2;
+      out.glow[i] = (gr >> 2) | ((gg >> 2) << 8) | ((gb >> 2) << 16);
       out.clouds[i] = cloud >> 2;
     }
   }
@@ -78,20 +81,24 @@ export function lookOf(planet: Planet): PlanetLook {
   const { paint, light } = colorCells(surface, 'terrain');
   const built = paintSettlements(surface, planet.biome);
   const [width, height] = [SURFACE_W, SURFACE_H];
-  const full: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint8Array(width * height), clouds: new Uint8Array(width * height) };
+  const full: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint32Array(width * height), clouds: new Uint8Array(width * height) };
   const c = [0, 0, 0];
   for (let i = 0; i < width * height; i++) {
     for (let n = 0; n < 3; n++) c[n] = Math.min(255, paint[i * 3 + n] * light[i]);
     // Streets are much finer than this, so each cell takes their average
     const corner = Math.floor(i / width) * DETAIL * PAINT_W + (i % width) * DETAIL;
     const sum = [0, 0, 0];
-    let cover = 0, glow = 0;
+    const lights = [0, 0, 0];
+    let cover = 0;
     for (let y = 0; y < DETAIL; y++) {
       for (let x = 0; x < DETAIL; x++) {
         const j = corner + y * PAINT_W + x;
         const a = built.rgba[j * 4 + 3];
         cover += a;
-        glow += built.glow[j];
+        if (built.glow[j]) {
+          const tone = built.tones[built.tone[j]];
+          for (let n = 0; n < 3; n++) lights[n] += tone[n] * built.glow[j];
+        }
         for (let n = 0; n < 3; n++) sum[n] += built.rgba[j * 4 + n] * a;
       }
     }
@@ -100,15 +107,16 @@ export function lookOf(planet: Planet): PlanetLook {
       for (let n = 0; n < 3; n++) c[n] = c[n] * (1 - share) + (sum[n] / cover) * share;
     }
     full.pixels[i] = c[0] | (c[1] << 8) | (c[2] << 16);
-    full.glow[i] = Math.min(255, (glow / DETAIL ** 2) * 1.5);
+    const [lr, lg, lb] = lights.map((v) => Math.min(255, (v / 255 / DETAIL ** 2) * 1.5));
+    full.glow[i] = lr | (lg << 8) | (lb << 16);
   }
   if (planet.biome === 'Molten' || planet.biome === 'Shattered') {
-    for (let i = 0; i < full.glow.length; i++) if (surface.height[i] < 0) full.glow[i] = 100;
+    for (let i = 0; i < full.glow.length; i++) if (surface.height[i] < 0) full.glow[i] = 100 | (76 << 8) | (36 << 16);
   }
 
   const thick = planet.atmosphere === 'None' || planet.atmosphere === 'Trace' || planet.atmosphere === 'HydrogenHelium' ? 0
     : planet.atmosphere === 'Toxic' ? 0.62
-    : 0.16 + planet.hydrospherePct * 0.0038 + (planet.atmosphere === 'Dense' ? 0.14 : 0);
+    : 0.16 + planet.hydrospherePct * 0.0038 + (planet.atmosphere === 'Dense' ? 0.14 : 0) + (surface.appearance.misty ? 0.24 : 0);
   if (thick > 0) {
     const noise = makeNoise(new PRNG(`${planet.id}|clouds`));
     overBall(width, height, (i, x, y, z) => {
@@ -118,7 +126,10 @@ export function lookOf(planet: Planet): PlanetLook {
       full.clouds[i] = c * c * (3 - 2 * c) * 225;
     });
   }
-  return { levels: withLevels(full), cloudColor: planet.atmosphere === 'Toxic' ? [214, 212, 134] : [255, 255, 255], air: airOf(planet) };
+  const { haze } = surface.appearance;
+  const tinted = (color: Color, by: number): Color => (haze ? [0, 1, 2].map((n) => color[n] + (haze[n] - color[n]) * Math.min(1, haze[3] * by)) as Color : color);
+  const air = airOf(planet);
+  return { levels: withLevels(full), cloudColor: tinted(planet.atmosphere === 'Toxic' ? [214, 212, 134] : [255, 255, 255], 1.7), air: air && tinted(air, 2.4) };
 }
 
 const parse = (hex: string): Color => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -127,7 +138,7 @@ const parse = (hex: string): Color => [parseInt(hex.slice(1, 3), 16), parseInt(h
 function mottled(seed: string, low: Color, high: Color, stretch: number, air: Color | null): PlanetLook {
   const noise = makeNoise(new PRNG(seed));
   const [width, height] = [120, 60];
-  const full: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint8Array(width * height), clouds: new Uint8Array(width * height) };
+  const full: LookLevel = { width, height, pixels: new Uint32Array(width * height), glow: new Uint32Array(width * height), clouds: new Uint8Array(width * height) };
   overBall(width, height, (i, x, y, z) => {
     const t = Math.max(0, Math.min(1, 0.5 + noise(x * 2, y * 2, z * 2 * stretch, 4) * 1.1));
     const c = low.map((v, n) => v + (high[n] - v) * t);
@@ -245,10 +256,10 @@ export function drawBall(ctx: CanvasRenderingContext2D, look: PlanetLook, v: Bal
     const day = Math.max(0, Math.min(1, (sun + 0.14) * 1.12));
     const lit = 0.09 + day * 1.02;
     const rim = look.air ? (1 - fz) ** 3 * (0.12 + day) * 0.75 : 0;
-    const shine = glow[at] * Math.max(0, 1 - day * 3) * (1 - cloud * 0.7);
-    data[k] = r * lit + ar * rim + shine;
-    data[k + 1] = g * lit + ag * rim + shine * 0.76;
-    data[k + 2] = b * lit + ab * rim + shine * 0.36;
+    const dark = glow[at] ? Math.max(0, 1 - day * 3) * (1 - cloud * 0.7) : 0;
+    data[k] = r * lit + ar * rim + (glow[at] & 255) * dark;
+    data[k + 1] = g * lit + ag * rim + ((glow[at] >> 8) & 255) * dark;
+    data[k + 2] = b * lit + ab * rim + ((glow[at] >> 16) & 255) * dark;
     data[k + 3] = Math.min(1, edge) * 255;
   }
   canvas.getContext('2d')!.putImageData(image, 0, 0);
@@ -298,4 +309,97 @@ export function drawRings(ctx: CanvasRenderingContext2D, planet: Planet, v: Ball
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** What hangs around a planet besides its moons: old rings, cables, mirrors, and rubble. The far half goes behind it. */
+export function drawOrbiters(ctx: CanvasRenderingContext2D, planet: Planet, v: BallView, near: boolean) {
+  const { orbit } = appearanceOf(planet);
+  if (!orbit.length) return;
+  const rng = new PRNG(`${planet.id}|orbiters`);
+  const flat = Math.sin(v.tilt);
+  const from = near ? 0 : Math.PI;
+  /** A point above the equator, and whether it is on the side asked for */
+  const at = (turn: number, far: number) => {
+    const a = turn * Math.PI * 2;
+    return { x: Math.sin(a) * far * v.radius, y: Math.cos(a) * far * v.radius * flat, here: Math.cos(a) >= 0 === near };
+  };
+  ctx.save();
+  ctx.translate(v.x, v.y);
+  ctx.rotate(v.lean);
+  for (const kind of orbit) {
+    if (kind === 'ring') {
+      const far = 1.34 * v.radius;
+      ctx.lineCap = 'butt';
+      for (const [wide, color] of [[0.085, '#2c313d'], [0.05, '#8c95a8'], [0.018, '#dfe7f5']] as const) {
+        ctx.lineWidth = Math.max(0.7, wide * v.radius);
+        ctx.strokeStyle = color;
+        // Some of the segments fell long ago
+        for (let k = 0; k < 24; k++) {
+          if (k % 11 === 4) continue;
+          const a = ((((0.25 - k / 24 + v.turn * 0.4) % 1) + 1) % 1) * Math.PI * 2;
+          const [lo, hi] = [Math.max(from, a), Math.min(from + Math.PI, a + 0.25)];
+          if (hi <= lo) continue;
+          ctx.beginPath();
+          // Seen from below, the near half is the upper one
+          ctx.ellipse(0, 0, far, far * Math.abs(flat), 0, flat < 0 ? -hi : lo, flat < 0 ? -lo : hi);
+          ctx.stroke();
+        }
+      }
+      for (let k = 0; k < 24; k += 2) {
+        const p = at(k / 24 - v.turn * 0.4, 1.34);
+        if (!p.here || k % 11 === 4) continue;
+        ctx.fillStyle = '#7fe3ff';
+        ctx.fillRect(p.x - 0.6, p.y - 0.6, Math.max(1, v.radius * 0.022), Math.max(1, v.radius * 0.022));
+      }
+    } else if (kind === 'elevator') {
+      const turn = 0.5 + elevatorLon(planet.id) / 360 - v.turn;
+      const foot = at(turn, 0.985), top = at(turn, 1.72);
+      if (!foot.here) continue;
+      ctx.strokeStyle = 'rgba(214, 236, 255, 0.85)';
+      ctx.lineWidth = Math.max(0.7, v.radius * 0.014);
+      ctx.beginPath();
+      ctx.moveTo(foot.x, foot.y);
+      ctx.lineTo(top.x, top.y);
+      ctx.stroke();
+      ctx.fillStyle = '#eef6ff';
+      ctx.beginPath();
+      ctx.arc(top.x, top.y, Math.max(1.2, v.radius * 0.045), 0, Math.PI * 2);
+      ctx.arc((foot.x + top.x) / 2, (foot.y + top.y) / 2, Math.max(0.8, v.radius * 0.022), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'mirrors') {
+      for (let k = 0; k < 6; k++) {
+        const p = at(k / 6 - v.turn * 0.7, 1.46);
+        if (!p.here) continue;
+        const s = Math.max(1.6, v.radius * 0.085);
+        ctx.fillStyle = k % 3 === 0 ? '#fff7d6' : '#cfe4f2';
+        ctx.beginPath();
+        for (let c = 0; c < 6; c++) ctx.lineTo(p.x + Math.cos(c * 1.047) * s, p.y + Math.sin(c * 1.047) * s * 0.6);
+        ctx.fill();
+      }
+    } else {
+      // Pieces of a moon, strung out along the path that it used to follow
+      for (let k = 0; k < 54; k++) {
+        const big = rng.next() ** 3;
+        const p = at(rng.next() ** 1.6 * 0.8 - v.turn * 0.6, 1.5 + rng.range(-0.09, 0.09));
+        const y = p.y + rng.range(-0.05, 0.05) * v.radius;
+        const s = Math.max(0.5, (0.012 + big * 0.075) * v.radius);
+        const tone = rng.int(120, 190);
+        if (!p.here) continue;
+        ctx.fillStyle = `rgb(${tone}, ${tone - 8}, ${tone - 18})`;
+        ctx.beginPath();
+        for (let c = 0; c < 6; c++) ctx.lineTo(p.x + Math.cos(c * 1.05 + k) * s * (0.7 + ((k * c) % 4) * 0.12), y + Math.sin(c * 1.05 + k) * s * 0.8);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/** Keeps the day side of a world that does not turn toward its star. */
+export function lockedTurn(planet: Planet, v: BallView): number {
+  if (!planet.character?.features.includes('tidalLock')) return v.turn;
+  const [ct, st] = [Math.cos(v.tilt), Math.sin(v.tilt)];
+  const [cl, sl] = [Math.cos(v.lean), Math.sin(v.lean)];
+  const x = v.sun[0] * cl + v.sun[1] * sl, y = -(v.sun[1] * cl - v.sun[0] * sl), z = v.sun[2];
+  return 0.5 - Math.atan2(x, z * ct - y * st) / (2 * Math.PI);
 }

@@ -2,6 +2,7 @@ import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, 
 import { chronicleSeries, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
+import { FEATURES, POWERS } from './features';
 import { currentRuler, rulerHas } from './leaders';
 import { plural } from './narrative';
 import { landName, personOf, type Province, provincesOf, sentence } from './officials';
@@ -102,6 +103,9 @@ function leanings(emp: Empire, p: Planet, sys: StarSystem, capital: StarSystem |
     Traders: 0.2 + has('Xenophile') * 0.8 + (emp.authority === 'Megacorp' ? 0.6 : 0) + (s?.prosperity ?? 0.5) * 0.4 + sys.stations.length * 0.05,
     Autonomists: sys.id === emp.capitalSystemId ? 0 : far * 0.7 + foreign * 1.6 + (emp.stateFaithId && p.faithId && p.faithId !== emp.stateFaithId ? 0.4 : 0),
   };
+  // Local powers speak for a side, and some places put ideas in people's heads
+  for (const w of p.character?.powers ?? []) lean[POWERS[w.kind].side] += w.strength * 0.011;
+  for (const id of p.character?.features ?? []) if (FEATURES[id]?.lean) lean[FEATURES[id].lean!] += 0.2;
   // No two towns vote alike
   for (const k of FACTION_KIND_IDS) lean[k] *= 0.55 + unit(`${p.id}:${k}`) * 0.9;
   return lean;

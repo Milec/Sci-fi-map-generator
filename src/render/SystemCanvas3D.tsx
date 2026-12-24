@@ -1,9 +1,10 @@
 import { Globe2, Pause, Play } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { quickLook, drawBall, drawRings, moonLook, type BallView } from './planetLook';
+import { drawBall, drawOrbiters, drawRings, lockedTurn, moonLook, quickLook, type BallView } from './planetLook';
 import { readyLook, wantLooks } from '../state/planetLooks';
 import { PRNG } from '../sim/prng';
 import { surfaceKey } from '../sim/surface';
+import { moonWorld } from '../sim/features';
 import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
@@ -178,10 +179,19 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
     () => system.planets.map((p) => ({ key: surfaceKey(p), quick: quickLook(p, PLANET_BIOME_PALETTE[p.biome] ?? PLANET_BIOME_PALETTE.Barren) })),
     [system.planets]
   );
+  const moonKeys = useMemo(() => {
+    const p = system.planets.find((x) => x.id === selectedPlanetId);
+    return new Map((p?.moons ?? []).map((m) => [m.id, surfaceKey(moonWorld(m, p!))]));
+  }, [system.planets, selectedPlanetId]);
+  const moonKeysRef = useRef(moonKeys);
+  moonKeysRef.current = moonKeys;
   const looksRef = useRef(looks);
   looksRef.current = looks;
   useEffect(() => {
-    wantLooks([...system.planets].sort((a, b) => Number(b.id === selectedPlanetId) - Number(a.id === selectedPlanetId) || b.populationBillions - a.populationBillions));
+    const order = [...system.planets].sort((a, b) => Number(b.id === selectedPlanetId) - Number(a.id === selectedPlanetId) || b.populationBillions - a.populationBillions);
+    // The moons of the planet in view are worth a closer look, once everything else is drawn
+    const near = system.planets.find((p) => p.id === selectedPlanetId);
+    wantLooks([...order, ...(near?.moons ?? []).map((m) => moonWorld(m, near!))]);
   }, [system.planets, selectedPlanetId]);
   useEffect(() => () => wantLooks([]), []);
 
@@ -457,6 +467,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
               turn: (t * 0.09 + p.angle + c.yaw) / (2 * Math.PI) + st.idx * 0.37,
               lean: (((st.idx * 53) % 17) / 17 - 0.5) * 0.7,
             };
+            ball.turn = lockedTurn(p, ball);
             const colEmp = p.colonyEmpireId
               ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
               : null;
@@ -476,7 +487,8 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 depth: mp.depth,
                 draw: () => {
                   const radius = Math.max(1.8, (1.9 + Math.min(1.6, m.radiusKm / 1600)) * mp.scale);
-                  drawBall(ctx, moonLook(m.biome), { x: mp.sx, y: mp.sy, radius, sun: sunFrom(starProj, mp, c.zoom), tilt, turn: mi * 0.3 + t * 0.03, lean: 0 }, dpr);
+                  const key = moonKeysRef.current.get(m.id);
+                  drawBall(ctx, (key && readyLook(key)?.look) || moonLook(m.biome), { x: mp.sx, y: mp.sy, radius, sun: sunFrom(starProj, mp, c.zoom), tilt, turn: mi * 0.3 + t * 0.03, lean: 0 }, dpr);
                 },
               });
             });
@@ -497,6 +509,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 }
 
                 if (p.hasRings) drawRings(ctx, p, ball, false);
+                drawOrbiters(ctx, p, ball, false);
 
                 // Selection reticle & Nation Colony Halo (always shown in shared multi-nation systems!)
                 if ((showNationHalos || systemIsShared) && colEmp) {
@@ -524,6 +537,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 if (ready && fade > 0) drawBall(ctx, ready.look, { ...ball, alpha: fade }, dpr);
                 if (p.biome === 'Shattered') drawDebris(ctx, p, ball);
                 if (p.hasRings) drawRings(ctx, p, ball, true);
+                drawOrbiters(ctx, p, ball, true);
 
                 // Planet Name Label (+ owner indicator pip in shared systems)
                 ctx.font = `${isSel ? '700 ' : '500 '}10px "Exo 2", sans-serif`;

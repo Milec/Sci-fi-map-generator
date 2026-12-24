@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Globe2, Map as MapIcon } from 'lucide-react';
 import { downloadDataUrl } from '../export/exporters';
 import {
-  drawFlat, drawGlobe, flatScale, globeRadius, HEAT_STOPS, heatRange, holdFlat, paintSurface, placeNote, surfacePicture,
+  drawFlat, drawGlobe, flatScale, globeRadius, HEAT_STOPS, heatRange, holdFlat, paintSurface, placeNote, surfacePicture, terrainColor,
   type DrawnPlace, type SurfaceLayer, type SurfaceView as View,
 } from '../render/surfacePaint';
-import { surfaceOf, TERRAINS, type Place, type Surface } from '../sim/surface';
+import { drawOrbiters, type BallView } from '../render/planetLook';
+import { surfaceOf, TERRAINS, type Place, type Surface, type Terrain } from '../sim/surface';
 import type { Planet } from '../types/galaxy';
 
 interface SurfaceMapProps {
@@ -19,6 +20,20 @@ interface SurfaceMapProps {
 
 const MAX_ZOOM = 8;
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Rings and cables around the globe; the far side shows only past its edge. */
+function orbiters(ctx: CanvasRenderingContext2D, planet: Planet, v: View, { width, height }: { width: number; height: number }) {
+  const radius = globeRadius(width, height, v.zoom);
+  const ball: BallView = { x: width / 2, y: height / 2, radius, sun: [-0.46, -0.4, 0.79], tilt: (v.lat * Math.PI) / 180, turn: v.lon / 360 + 0.5, lean: 0 };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.arc(ball.x, ball.y, radius, 0, Math.PI * 2, true);
+  ctx.clip('evenodd');
+  drawOrbiters(ctx, planet, ball, false);
+  ctx.restore();
+  drawOrbiters(ctx, planet, ball, true);
+}
 
 /** The surface of one world, as a globe to turn or a flat map to slide. */
 export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked, onPick, onLeave }) => {
@@ -90,6 +105,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
         drawn.current = flat
           ? drawFlat(ctx, texture, surface.places, view.current, size.width, size.height, picked)
           : drawGlobe(ctx, texture, surface.places, view.current, size.width, size.height, picked, glow);
+        if (!flat && surface.appearance.orbit.length) orbiters(ctx, planet, view.current, size);
       }
       frame = requestAnimationFrame(tick);
     };
@@ -185,7 +201,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
           <option value="terrain">Terrain</option>
           <option value="heat">Temperature</option>
           <option value="height">Elevation</option>
-          {surface.development > 0.05 && <option value="lights">Night lights</option>}
+          {(surface.development > 0.05 || surface.places.some((p) => p.look) || Object.keys(surface.appearance.shine).length > 0) && <option value="lights">Night lights</option>}
         </select>
       </div>
       <div className="canvas-zoom-controls" style={{ top: 8, right: 8 }}>
@@ -209,10 +225,17 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
 };
 
 const GROUPS: [string, Place['kind'][]][] = [
+  ['Wonders', ['wonder']],
+  ['Now happening', ['event']],
+  ['Scars', ['scar']],
+  ['Mysteries', ['mystery']],
+  ['Outposts', ['outpost']],
   ['Cities', ['capital', 'city']],
+  ['Local powers', ['stronghold']],
   ['Sites', ['spaceport', 'mine', 'power', 'lab', 'base']],
   ['Lands', ['continent', 'island', 'region', 'mountain']],
   ['Seas', ['ocean', 'sea']],
+  ['Wildlife', ['life']],
   ['Ruins', ['ruin']],
   ['Storms', ['storm']],
 ];
@@ -223,17 +246,19 @@ export const SurfacePanel: React.FC<{
   picked: string | null;
   onPick: (placeId: string | null) => void;
   onRename: (placeId: string, name: string) => void;
-}> = ({ surface, picked, onPick, onRename }) => (
+}> = ({ surface, picked, onPick, onRename }) => {
+  const tint = (t: Terrain) => `rgb(${terrainColor(surface, t).map(Math.round).join()})`;
+  return (
   <>
     <div className="section-card">
       <div className="section-title"><span>Climate</span></div>
       <p className="surface-climate">{surface.climate}</p>
       <div className="surface-cover" aria-hidden="true">
-        {surface.cover.map((c) => <span key={c.terrain} style={{ flexGrow: c.share, background: TERRAINS[c.terrain].color }} />)}
+        {surface.cover.map((c) => <span key={c.terrain} style={{ flexGrow: c.share, background: tint(c.terrain) }} />)}
       </div>
       <ul className="surface-legend">
         {surface.cover.slice(0, 8).map((c) => (
-          <li key={c.terrain}><i style={{ background: TERRAINS[c.terrain].color }} /> {TERRAINS[c.terrain].label} {Math.max(1, Math.round(c.share * 100))}%</li>
+          <li key={c.terrain}><i style={{ background: tint(c.terrain) }} /> {TERRAINS[c.terrain].label} {Math.max(1, Math.round(c.share * 100))}%</li>
         ))}
       </ul>
     </div>
@@ -247,12 +272,12 @@ export const SurfacePanel: React.FC<{
             <h4>{title}</h4>
             {list.map((p) =>
               p.id === picked ? (
-                <div key={p.id} className="surface-place surface-place-on">
+                <div key={p.id} className={`surface-place surface-place-on ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`}>
                   <input className="input" aria-label={`Name of ${p.name}`} defaultValue={p.name} onChange={(e) => onRename(p.id, e.target.value)} />
                   <span>{placeNote(p)}</span>
                 </div>
               ) : (
-                <button key={p.id} className="surface-place" onClick={() => onPick(p.id)}><strong>{p.name}</strong><span>{placeNote(p)}</span></button>
+                <button key={p.id} className={`surface-place ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`} onClick={() => onPick(p.id)}><strong>{p.name}</strong><span>{placeNote(p)}</span></button>
               )
             )}
           </section>
@@ -260,7 +285,8 @@ export const SurfacePanel: React.FC<{
       })}
     </div>
   </>
-);
+  );
+};
 
 /** Works out a surface after the screen has had a chance to say so, since it takes a moment. */
 export function useSurface(planet: Planet | undefined, wanted: boolean): Surface | null {
