@@ -1,3 +1,5 @@
+import { clash, FEATURE_IDS, FEATURES, PHENOMENA, PHENOMENON_KINDS } from '../sim/features';
+import type { PhenomenonKind, WorldCharacter, WorldFeatureId } from '../types/galaxy';
 import { LANE_TIERS, tierOf } from '../sim/roads';
 import { setLaneClass } from '../edit/operations';
 import type { LaneTier } from '../types/galaxy';
@@ -188,8 +190,8 @@ export const NationEditCard: React.FC<{
   </div>
 );
 
-export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | undefined; edit: Edit; onSelectPlanet: (id: string) => void }> = ({
-  system, planet, edit, onSelectPlanet,
+export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | undefined; edit: Edit; year: number; onSelectPlanet: (id: string) => void }> = ({
+  system, planet, edit, year, onSelectPlanet,
 }) => {
   const [kind, setKind] = useState<PlanetBiome>('Continental');
   const biomes = (Object.keys(WORLD_PROFILES) as PlanetBiome[]).map((b) => (
@@ -197,6 +199,8 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
   ));
   const change = (patch: Parameters<typeof updatePlanet>[3], key?: string) =>
     planet && edit('Edit world', (g) => updatePlanet(g, system.id, planet.id, patch), key && `${key}-${planet.id}`);
+  const own: WorldCharacter = planet?.character ?? { features: [], annals: [] };
+  const setFeatures = (to: (list: WorldFeatureId[]) => WorldFeatureId[]) => change({ character: { ...own, features: to(own.features) } });
   return (
     <div className="section-card gm-only">
       <div className="section-title">Edit worlds</div>
@@ -224,6 +228,27 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
             />
           </label>
           <Toggle label="Rings" checked={planet.hasRings} onChange={(hasRings) => change({ hasRings })} />
+          <div className="life-chips">
+            {(planet.character?.features ?? []).map((id) => (
+              <button key={id} className="chip is-on" title="Remove this feature" onClick={() => setFeatures((list) => list.filter((x) => x !== id))}>
+                {FEATURES[id].name} ×
+              </button>
+            ))}
+          </div>
+          <select className="select" aria-label="Add a feature" value="" onChange={(e) => setFeatures((list) => [...list.filter((x) => !clash(x, e.target.value as WorldFeatureId)), e.target.value as WorldFeatureId])}>
+            <option value="">Add a feature…</option>
+            {FEATURE_IDS.filter((id) => FEATURES[id].on.includes(planet.biome) && !planet.character?.features.includes(id)).map((id) => <option key={id} value={id}>{FEATURES[id].name}</option>)}
+          </select>
+          <label className="style-row">
+            <span>Phenomenon</span>
+            <select
+              className="select" aria-label="Phenomenon" value={planet.character?.phenomenon?.kind ?? ''}
+              onChange={(e) => change({ character: { ...own, phenomenon: e.target.value ? { kind: e.target.value as PhenomenonKind, since: year, until: year + 75, dead: 0 } : undefined } })}
+            >
+              <option value="">None</option>
+              {PHENOMENON_KINDS.map((k) => <option key={k} value={k}>{PHENOMENA[k].name}</option>)}
+            </select>
+          </label>
           <label className="style-row">
             <span>Anomaly</span>
             <input className="input" value={planet.anomaly ?? ''} onChange={(e) => change({ anomaly: e.target.value || undefined }, 'anomaly')} />

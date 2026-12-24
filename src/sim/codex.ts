@@ -1,5 +1,7 @@
 import { FACTION_KINDS } from './factions';
-import type { Empire, GalaxyData, HistoryEvent, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
+import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
+import { customsOf, interestOf, worldNote } from './worlds';
+import type { Empire, GalaxyData, HistoryEvent, Planet, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
@@ -11,7 +13,7 @@ import { WILD_KINDS, wildSystems } from './wilds';
 
 export const CODEX_KINDS = {
   nation: 'Nations', ruler: 'Rulers', war: 'Wars', species: 'Species', faith: 'Faiths', era: 'Eras',
-  technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', system: 'Star systems',
+  technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', world: 'Worlds', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
 
@@ -125,6 +127,9 @@ export function buildCodex(g: GalaxyData): Codex {
   }
   for (const e of eras.values()) add('era', e.id, e.title, `Year ${e.startYear}–${e.ongoing ? 'now' : e.endYear}`, -e.startYear);
   for (const r of regions.values()) add('region', r.id, r.name, r.tier, r.tier === 'Quadrant' ? 2 : r.tier === 'Super sector' ? 1 : 0);
+  // Every world has a character, but only those with people or a riddle have a story
+  const worlds = new Map(g.systems.flatMap((s) => s.planets).filter((p) => p.character && (p.populationBillions > 0 || (p.character.mystery?.step ?? 0) > 0)).map((p) => [p.id, p]));
+  for (const p of worlds.values()) add('world', p.id, p.name, worldNote(p), interestOf(p));
   for (const s of g.systems) add('system', s.id, s.name, s.empireId ? nameOf(s.empireId) : wildNow.get(s.id)?.name ?? 'Unclaimed', s.isCapital ? 100 : s.planets.length);
 
   const byKey = new Map(entries.map((e) => [e.key, e]));
@@ -166,6 +171,36 @@ export function buildCodex(g: GalaxyData): Codex {
   const keysOf = (kind: CodexKind, ids: string[]) => ids.map((id) => `${kind}:${id}`).filter((k) => byKey.has(k));
   const warsOf = (id: string) =>
     [...wars.values()].filter((w) => [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds].includes(id));
+
+  const worldPage = (p: Planet): Omit<CodexPage, 'entry'> => {
+    const c = p.character!;
+    const local = customsOf(p);
+    const home = systems.get(p.systemId)!;
+    const told = g.events.filter((e) => e.systemId === p.systemId && (e.title.includes(p.name) || e.description.includes(p.name)));
+    const bold: Fact[] = [
+      ...(c.phenomenon ? [['Happening now', `${PHENOMENA[c.phenomenon.kind].name}, since Year ${c.phenomenon.since}. ${PHENOMENA[c.phenomenon.kind].what}`] as Fact] : []),
+      ...c.features.map((id): Fact => [FEATURES[id].name.replace(/^The /, ''), `${FEATURES[id].note} (${describeEffects(FEATURES[id].fx)})`]),
+      ...(c.life ? [['Wildlife', `${upper(c.life.name)}. ${LIFE[c.life.kind].what}. ${LIFE_STATE[c.life.state]}${c.life.year !== undefined ? ` in Year ${c.life.year}` : ''}.`] as Fact] : []),
+      ...(c.mystery ? [[MYSTERIES[c.mystery.kind].name.replace(/^The /, ''), c.mystery.answer ?? MYSTERIES[c.mystery.kind].steps[Math.min(2, c.mystery.step)]] as Fact] : []),
+    ];
+    return {
+      lead: `${p.name} is ${withArticle(biomeLabel(p.biome).toLowerCase())} world in ${home.name}${p.colonyEmpireId ? `, held by ${nameOf(p.colonyEmpireId)}` : ''}.${c.renown ? ` It is known as “${c.renown.title}”. ${c.renown.why}` : ''}`,
+      systemId: p.systemId,
+      facts: [
+        ['Star system', home.name, `system:${home.id}`],
+        ...(p.colonyEmpireId ? [['Held by', nameOf(p.colonyEmpireId), `nation:${p.colonyEmpireId}`] as Fact] : []),
+        ['People', p.populationBillions > 0 ? headcount(p.populationBillions) : 'None'],
+        ...(local ? [['Custom', local.custom] as Fact, ['Known for', local.exported] as Fact] : []),
+        ...p.moons.filter((m) => m.use).map((m): Fact => [m.name, `${m.useName}, ${MOON_USES[m.use!].label.toLowerCase()}`]),
+      ],
+      sections: [
+        ...(bold.length ? [{ title: 'Character', facts: bold }] : []),
+        ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
+        ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
+        ...(told.length ? [{ title: 'In the Chronicle', events: pick(told) }] : []),
+      ],
+    };
+  };
 
   const nationPage = (e: Empire): Omit<CodexPage, 'entry'> => {
     const ruler = currentRuler(e);
@@ -317,7 +352,7 @@ export function buildCodex(g: GalaxyData): Codex {
     if (s.lore) sections.push({ title: 'Notes', paragraphs: [s.lore] });
     sections.push({
       title: 'Worlds',
-      facts: s.planets.map((p): Fact => [p.name, `${upper(biomeLabel(p.biome).toLowerCase())}${p.colonyEmpireId ? `, settled by ${nameOf(p.colonyEmpireId)}` : ''}${p.populationBillions >= 0.05 ? `, ${headcount(p.populationBillions)} people` : ''}`]),
+      facts: s.planets.map((p): Fact => [p.name, `${upper(biomeLabel(p.biome).toLowerCase())}${p.colonyEmpireId ? `, settled by ${nameOf(p.colonyEmpireId)}` : ''}${p.populationBillions >= 0.05 ? `, ${headcount(p.populationBillions)} people` : ''}${p.character?.renown ? `, “${p.character.renown.title}”` : ''}`, ...(worlds.has(p.id) ? [`world:${p.id}`] : [])] as unknown as Fact),
     });
     if (reigns.length) sections.push({ title: 'Who held it', facts: reigns.map((r): Fact => [r.to >= g.currentYear ? `Year ${r.from} on` : r.from === r.to ? `Year ${r.from}` : `Year ${r.from}–${r.to}`, nameOf(r.id)]) });
     const here = g.events.filter((e) => e.systemId === s.id);
@@ -397,6 +432,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'technology': return technologyPage(id as TechnologyId);
         case 'region': return regionPage(regions.get(id)!);
         case 'system': return systemPage(systems.get(id)!);
+        case 'world': return worldPage(worlds.get(id)!);
         case 'crisis': {
           const c = crises.get(id)!;
           return {

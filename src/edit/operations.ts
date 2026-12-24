@@ -1,3 +1,4 @@
+import { rollCharacter } from '../sim/worlds';
 import { generateNationEmblem } from '../render/emblem';
 import { pointInEvenOddLoops } from '../render/empireBorders';
 import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
@@ -376,13 +377,14 @@ export function addPlanet(g: GalaxyData, systemId: string, planetId: string, bio
       biosphere: 'None', techAge: 'None', nativeSpeciesId: null, colonyEmpireId: null,
       populationBillions: 0, isHomeworld: false, hasRings: false, moons: [], notes: '',
     } as unknown as Planet;
-    return { ...s, planets: [...s.planets, withBiome(blank, biome)] };
+    const made = withBiome(blank, biome);
+    return { ...s, planets: [...s.planets, { ...made, character: rollCharacter(made, planetId) }] };
   });
 }
 
 export function updatePlanet(
   g: GalaxyData, systemId: string, planetId: string,
-  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly'>>
+  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character'>>
 ): GalaxyData {
   return editPlanets(g, systemId, (s) => ({
     ...s,

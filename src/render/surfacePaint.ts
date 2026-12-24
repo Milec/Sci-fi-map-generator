@@ -1,4 +1,4 @@
-import { SURFACE_H as H, SURFACE_W as W, TERRAIN_KEYS, TERRAINS, type Place, type Surface } from '../sim/surface';
+import { SURFACE_H as H, SURFACE_W as W, TERRAIN_KEYS, TERRAINS, type Place, type Surface, type Terrain } from '../sim/surface';
 import type { PlanetBiome } from '../types/galaxy';
 import { DETAIL, dice, PAINT_H, PAINT_W, paintSettlements } from './settlements';
 import { formatPeople } from '../components/format';
@@ -24,8 +24,8 @@ interface TextureLevel {
   width: number;
   height: number;
   pixels: Uint32Array;
-  /** Brightness of city lights, 0 to 255 */
-  glow: Uint8Array;
+  /** Light that shows in the dark: red, green, and blue in the low bytes */
+  glow: Uint32Array;
 }
 export interface DrawnPlace {
   place: Place;
@@ -36,7 +36,6 @@ export interface DrawnPlace {
 const TEX_W = PAINT_W;
 const TEX_H = PAINT_H;
 const rgb = (hex: string) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-const COLORS = TERRAIN_KEYS.map((k) => rgb(TERRAINS[k].color));
 const WET = new Set(TERRAIN_KEYS.flatMap((k, i) => (['deep', 'sea', 'acid', 'lava'].includes(k) ? [i] : [])));
 const CLOUDS = new Map(TERRAIN_KEYS.flatMap((k, i) => (k.endsWith('and') || k.endsWith('one') || k.endsWith('Band') || k.endsWith('Zone') ? [[i, k.startsWith('cool')] as const] : [])));
 
@@ -96,16 +95,15 @@ const built = new WeakMap<Surface, { day: HTMLCanvasElement; night: HTMLCanvasEl
 function paintBuilt(surface: Surface, biome: PlanetBiome) {
   let made = built.get(surface);
   if (made) return made;
-  const { rgba, glow } = paintSettlements(surface, biome);
+  const { rgba, glow, tone, tones } = paintSettlements(surface, biome);
   const day = newCanvas(TEX_W, TEX_H);
   day.getContext('2d')!.putImageData(new ImageData(rgba, TEX_W, TEX_H), 0, 0);
   // Warm light, stored as the cover of an amber layer
   const light = new Uint8ClampedArray(TEX_W * TEX_H * 4);
   for (let i = 0; i < glow.length; i++) {
     if (!glow[i]) continue;
-    light[i * 4] = 255;
-    light[i * 4 + 1] = 190 + glow[i] * 0.2;
-    light[i * 4 + 2] = 90 + glow[i] * 0.42;
+    if (tone[i]) light.set(tones[tone[i]], i * 4);
+    else light.set([255, 190 + glow[i] * 0.2, 90 + glow[i] * 0.42], i * 4);
     light[i * 4 + 3] = glow[i];
   }
   const night = newCanvas(TEX_W, TEX_H);
@@ -125,10 +123,27 @@ function paintBuilt(surface: Surface, biome: PlanetBiome) {
   return made;
 }
 
+const PLANTS: Partial<Record<Terrain, number>> = { jungle: 0.72, forest: 0.88, taiga: 0.8, grass: 1.22, scrub: 1.35, tundra: 1.2 };
+/** The color of a kind of land on this world, whose plants, water, and air may have colors of their own. */
+export function terrainColor(surface: Pick<Surface, 'appearance'>, terrain: Terrain): number[] {
+  const { flora, sea, haze } = surface.appearance;
+  let c = rgb(TERRAINS[terrain].color);
+  const plant = PLANTS[terrain];
+  if (flora && plant) {
+    const share = terrain === 'scrub' || terrain === 'tundra' ? 0.45 : 0.9;
+    c = c.map((v, n) => v * (1 - share) + Math.min(255, flora[n] * plant) * share);
+  }
+  if (sea && (terrain === 'sea' || terrain === 'deep')) c = sea.map((v) => v * (terrain === 'sea' ? 1.12 : 0.62));
+  if (haze) c = c.map((v, n) => v * (1 - haze[3]) + haze[n] * haze[3]);
+  return c;
+}
+
 /** The color of each cell of the height map, and how bright the light from the north-west makes it. */
 export function colorCells(surface: Surface, layer: SurfaceLayer): { paint: Uint8ClampedArray; light: Float32Array } {
   const { height, terrain, heat } = surface;
   const [cold, warm] = heatRange(surface);
+  const colors = TERRAIN_KEYS.map((k) => terrainColor(surface, k));
+  const { haze } = surface.appearance;
   const paint = new Uint8ClampedArray(W * H * 3);
   const light = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
@@ -137,11 +152,12 @@ export function colorCells(surface: Surface, layer: SurfaceLayer): { paint: Uint
       const i = y * W + x;
       const t = terrain[i];
       const cool = CLOUDS.get(t);
-      let c = layer === 'heat' ? ramp(HEAT_STOPS, (heat[i] - cold) / Math.max(1, warm - cold)) : layer === 'height' ? ramp(HEIGHT_STOPS, height[i]) : COLORS[t];
+      let c = layer === 'heat' ? ramp(HEAT_STOPS, (heat[i] - cold) / Math.max(1, warm - cold)) : layer === 'height' ? ramp(HEIGHT_STOPS, height[i]) : colors[t];
       if (layer === 'terrain' && cool !== undefined) {
         // Cloud belts fade into each other
         const [dark, bright] = cool ? [TERRAINS.coolBand, TERRAINS.coolZone] : [TERRAINS.band, TERRAINS.zone];
         c = ramp([[-0.7, dark.color], [0.7, bright.color]], height[i]);
+        if (haze) c = c.map((v, n) => v * (1 - haze[3]) + haze[n] * haze[3]);
       }
       paint.set(c, i * 3);
       const west = height[y * W + (x + W - 1) % W];
@@ -197,7 +213,8 @@ export function paintSurface(surface: Surface, layer: SurfaceLayer, biome: Plane
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(small, 0, 0, TEX_W, TEX_H);
   ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.strokeStyle = layer === 'terrain' ? '#2a72a3' : 'rgba(20, 50, 90, 0.55)';
+  const water = surface.appearance.sea;
+  ctx.strokeStyle = layer === 'terrain' ? (water ? `rgb(${water.map((v) => Math.round(v * 1.05)).join()})` : '#2a72a3') : 'rgba(20, 50, 90, 0.55)';
   for (const r of surface.rivers) {
     ctx.lineWidth = r.width * 0.7 * DETAIL;
     let run: [number, number][] = [];
@@ -252,8 +269,13 @@ export function paintSurface(surface: Surface, layer: SurfaceLayer, biome: Plane
       return cctx.getImageData(0, 0, width, height).data;
     };
     const lit = layer === 'terrain' ? read(night) : null;
-    const glow = new Uint8Array(width * height);
-    if (lit) for (let i = 0; i < glow.length; i++) glow[i] = lit[i * 4 + 3];
+    const glow = new Uint32Array(width * height);
+    if (lit) {
+      for (let i = 0, k = 0; i < glow.length; i++, k += 4) {
+        const a = lit[k + 3] / 255;
+        if (a > 0) glow[i] = (lit[k] * a) | ((lit[k + 1] * a) << 8) | ((lit[k + 2] * a) << 16);
+      }
+    }
     return { width, height, pixels: new Uint32Array(read(canvas).buffer), glow };
   });
   return { canvas, levels, night: layer === 'lights' };
@@ -349,10 +371,10 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, tex: SurfaceTexture, pl
     let r = ((c & 255) * l) >> 8, g = (((c >> 8) & 255) * l) >> 8, b = (((c >> 16) & 255) * l) >> 8;
     // Cities light up where the sun has set
     if (l < 120 && level.glow[at] > 0) {
-      const shine = (level.glow[at] * (120 - l)) / 100;
-      r = Math.min(255, r + shine);
-      g = Math.min(255, g + shine * 0.8);
-      b = Math.min(255, b + shine * 0.45);
+      const shine = level.glow[at], dark = (120 - l) / 100;
+      r = Math.min(255, r + (shine & 255) * dark);
+      g = Math.min(255, g + ((shine >> 8) & 255) * dark);
+      b = Math.min(255, b + ((shine >> 16) & 255) * dark);
     }
     out[i] = 0xff000000 | (b << 16) | (g << 8) | r;
   }
@@ -388,6 +410,13 @@ const LOOK: Record<Place['kind'], { font: string; color: string; size: number; m
   power: { font: '500', color: '#ffe98a', size: 11, mark: 'site' },
   lab: { font: '500', color: '#c4f3dc', size: 11, mark: 'site' },
   base: { font: '500', color: '#ffb3a8', size: 11, mark: 'site' },
+  wonder: { font: '600', color: '#ffe3f4', size: 12.5, mark: 'ruin' },
+  event: { font: '600', color: '#ffb38a', size: 12, mark: 'ruin' },
+  scar: { font: '500', color: '#e2c4b0', size: 11, mark: 'ruin' },
+  mystery: { font: 'italic 600', color: '#cdbcff', size: 11.5, mark: 'ruin' },
+  stronghold: { font: '500', color: '#f3d9a0', size: 11, mark: 'site' },
+  life: { font: 'italic 500', color: '#cdeeb8', size: 11 },
+  outpost: { font: '600', color: '#ffffff', size: 12, mark: 'site' },
 };
 
 /** Draws as many names as fit without touching, the most important first. */

@@ -1,4 +1,5 @@
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
+import { worldEffect } from './features';
 import { bestTiers } from './roads';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
@@ -108,9 +109,10 @@ export function normalizeMix(mix: Record<string, number>): Record<string, number
 
 /** How many people a world has room for, before counting the food to feed them. */
 export function livingSpace(planet: Planet): number {
+  const room = 1 + worldEffect(planet, 'housing');
   return planet.biome === 'Ecumenopolis'
-    ? Math.max(35, planet.size * 3.8)
-    : Math.max(2, (planet.habitability / 100) * planet.size * 1.1);
+    ? Math.max(35, planet.size * 3.8) * room
+    : Math.max(2, (planet.habitability / 100) * planet.size * 1.1 * room);
 }
 
 // ---------------------------------------------------------------- work
@@ -184,6 +186,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
     (emp.ethics.includes('Egalitarian') ? 0.08 : 0) +
     Math.min(0.14, emp.techLevel * 0.006) +
     fx.prosperity +
+    worldEffect(planet, 'prosperity') +
     0.1 -
     (emp.economy?.fiscalHealth === 'Deficit' ? 0.12 : emp.economy?.fiscalHealth === 'Strained' ? 0.05 : 0) -
     Math.max(0, (emp.population?.mobilization ?? 0) - PEACE_SERVICE) * 1.5 -

@@ -225,6 +225,13 @@ export interface Moon {
   biome: 'Barren' | 'Ice' | 'Volcanic' | 'Oceanic' | 'Toxic';
   radiusKm: number;
   hasBase: boolean;
+  /** What people made of it, since when, and what they call the place */
+  use?: MoonUse;
+  useSince?: number;
+  useName?: string;
+  feature?: WorldFeatureId;
+  /** Names the user gave to places on it, by place id */
+  placeNames?: Record<string, string>;
   /** Orbital mineral deposit yield (harvestable when parent body has an orbital station) */
   ore?: number;
   /** Orbital energy deposit yield (harvestable when parent body has an orbital station) */
@@ -269,6 +276,59 @@ export interface Planet {
   placeNames?: Record<string, string>;
   /** Year the present colony was founded, used for species drift */
   settledYear?: number;
+  /** What makes this world unlike others; absent in older saves until their history goes on */
+  character?: WorldCharacter;
+}
+
+export type WorldFeatureId =
+  | 'tidalLock' | 'worldRidge' | 'greatCanyon' | 'worldCrater' | 'skyMountain' | 'floatingLands' | 'hollowWorld' | 'bottomlessSink'
+  | 'basaltColumns' | 'mirrorFlats' | 'singingDunes' | 'petrifiedForest' | 'thousandFalls' | 'geyserFields' | 'iceCanopy' | 'fireRivers'
+  | 'diamondBeds' | 'metalPlains' | 'glassSea' | 'acidGardens'
+  | 'worldTree' | 'violetFlora' | 'crimsonFlora' | 'blackFlora' | 'goldenFlora' | 'glowForests' | 'glowSeas' | 'bloodSeas' | 'milkSeas' | 'emeraldSeas'
+  | 'fungalMind' | 'coralLabyrinth' | 'medicineJungle' | 'dreamPollen' | 'titanBones' | 'spiceSands'
+  | 'eternalStorm' | 'polarCrowns' | 'mistWorld' | 'rustSkies' | 'moonShards' | 'polarHexagon' | 'heliumSeas' | 'diamondRain' | 'cloudReefs' | 'thunderBelt'
+  | 'orbitalRing' | 'skyElevator' | 'sunMirrors' | 'wreckField' | 'blackMonolith' | 'sleepingGate' | 'buriedMachine' | 'faceMountains' | 'skyGlyphs'
+  | 'stoneMaze' | 'tombCity' | 'frozenArchive'
+  | 'crystalSong' | 'crystalLife' | 'slowTime' | 'whisperWinds' | 'fallingUp' | 'zeroPoint' | 'coldFire';
+export type PhenomenonKind =
+  | 'supervolcano' | 'iceAge' | 'greatDrought' | 'greatFlood' | 'sporeBloom' | 'centuryStorm' | 'desertStorm' | 'meteorRain' | 'quakes' | 'roguePlanet'
+  | 'fieldFlip' | 'redTide' | 'crystalPlague' | 'goldenSummer' | 'singingSky' | 'vaultFever' | 'oldMachines';
+export type LocalPowerKind = 'crime' | 'union' | 'cult' | 'house' | 'natives' | 'guild' | 'militia' | 'scholars' | 'hermits' | 'smugglers';
+export type MysteryKind = 'vault' | 'signal' | 'ship' | 'door' | 'sleeper' | 'city' | 'map' | 'garden';
+export type LifeKind = 'herds' | 'predators' | 'forest' | 'leviathans' | 'swarms' | 'flyers' | 'burrowers' | 'mimics' | 'icebeasts';
+export type LifeState = 'wild' | 'tamed' | 'extinct' | 'worshipped' | 'protected';
+export type MoonUse = 'mine' | 'shipyard' | 'prison' | 'monastery' | 'resort' | 'observatory' | 'freeport' | 'hidden';
+
+export interface LocalPower {
+  kind: LocalPowerKind;
+  name: string;
+  chief: string;
+  since: number;
+  /** 0..100; at 75 it is the real government of its world */
+  strength: number;
+}
+
+export interface WorldCharacter {
+  features: WorldFeatureId[];
+  phenomenon?: { kind: PhenomenonKind; since: number; until: number; dead: number };
+  /** Marks that past phenomena left on the ground */
+  scars?: { kind: 'crater' | 'ash' | 'glass' | 'drowned'; year: number }[];
+  powers?: LocalPower[];
+  /** `step` counts up to 3, when the answer is found */
+  mystery?: { kind: MysteryKind; step: number; answer?: string; year?: number };
+  life?: { kind: LifeKind; name: string; state: LifeState; year?: number };
+  /** What people elsewhere call it, and why */
+  renown?: { title: string; why: string };
+  annals: { year: number; text: string }[];
+  /** Kind of world it was when last seen */
+  biome?: PlanetBiome;
+  /** Nation that held it when last seen, and how often it changed hands */
+  owner?: string | null;
+  taken?: number;
+  /** How many times each kind of trouble came */
+  struck?: Partial<Record<PhenomenonKind, number>>;
+  /** Only on moons, when shown as worlds */
+  base?: { use: MoonUse; name: string };
 }
 
 export type WorkSector = 'farming' | 'extraction' | 'industry' | 'research' | 'services' | 'military';
@@ -848,6 +908,8 @@ export interface NationAge {
 
 export interface Empire {
   id: string;
+  /** What the character of its worlds adds to research, and how much unrest it calms */
+  landmarks?: { research: number; calm: number };
   name: string;
   color: string;
   emblem?: EmpireEmblem;
@@ -1028,6 +1090,7 @@ export type HistoryCategory =
   | 'technology'
   | 'crisis'
   | 'wilds'
+  | 'worlds'
   | 'trade';
 
 export interface BattleRecord {

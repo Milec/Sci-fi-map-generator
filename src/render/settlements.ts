@@ -1,4 +1,6 @@
+import { paintMark } from './worldMarks';
 import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type Surface } from '../sim/surface';
+import type { RGB } from '../sim/features';
 import type { PlanetBiome } from '../types/galaxy';
 
 /**
@@ -15,8 +17,10 @@ const PER_DEGREE = PAINT_W / 360;
 export interface Settlements {
   /** Color and cover of every pixel, four bytes each */
   rgba: Uint8ClampedArray<ArrayBuffer>;
-  /** How bright each pixel is at night */
+  /** How bright each pixel is at night, and which of `tones` it shines in */
   glow: Uint8Array;
+  tone: Uint8Array;
+  tones: RGB[];
 }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -45,7 +49,9 @@ const FIELDS: Color[] = [[164, 158, 78], [122, 146, 66], [186, 168, 96], [96, 12
 export function paintSettlements(surface: Surface, biome: PlanetBiome): Settlements {
   const rgba = new Uint8ClampedArray(PAINT_W * PAINT_H * 4);
   const glow = new Uint8Array(PAINT_W * PAINT_H);
-  const { height, terrain, development: dev } = surface;
+  const tone = new Uint8Array(PAINT_W * PAINT_H);
+  const tones: RGB[] = [[255, 200, 112]];
+  const { height, terrain, development: dev, appearance } = surface;
 
   const put = (i: number, c: Color, cover: number) => {
     const k = i * 4;
@@ -55,8 +61,20 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
     for (let n = 0; n < 3; n++) rgba[k + n] = (c[n] * cover + rgba[k + n] * under * (1 - cover)) / all;
     rgba[k + 3] = all * 255;
   };
-  const shine = (i: number, light: number) => {
-    if (light * 255 > glow[i]) glow[i] = clamp(light) * 255;
+  const toneOf = new Map<RGB, number>();
+  const shine = (i: number, light: number, color?: RGB) => {
+    if (light * 255 <= glow[i]) return;
+    glow[i] = clamp(light) * 255;
+    let n = 0;
+    if (color) {
+      n = toneOf.get(color) ?? -1;
+      if (n < 0) {
+        // Colors are mixed anew for each pixel, so equal ones are found by value
+        n = tones.findIndex((t) => Math.abs(t[0] - color[0]) + Math.abs(t[1] - color[1]) + Math.abs(t[2] - color[2]) < 14);
+        if (n < 0) n = tones.length < 255 ? tones.push([color[0], color[1], color[2]]) - 1 : 0;
+      }
+    }
+    tone[i] = n;
   };
   /** Height between the cells of the map, so that streets follow the shore closely */
   const ground = (x: number, y: number) => {
@@ -106,6 +124,33 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
     put(i, c, clamp(0.62 + density * 0.5, 0, 0.97));
     if (!abandoned) shine(i, (avenue ? 0.42 + density * 0.6 : roof > 0.45 ? 0.2 + density * 0.75 : 0.1 + density * 0.3) * (0.25 + dev * 0.85));
   };
+
+  // Light that no people made: glowing woods and seas, and curtains in the sky
+  const { shine: aura } = appearance;
+  if (aura.flora || aura.sea || aura.poles || aura.sky) {
+    const woods = new Set(['forest', 'jungle', 'taiga', 'grass'].map((k) => TERRAIN_KEYS.indexOf(k as never)));
+    const [leaf, wave, green, violet]: RGB[] = [[70, 236, 206], [72, 168, 255], [96, 255, 176], [186, 120, 255]];
+    for (let y = 0; y < PAINT_H; y++) {
+      const lat = 90 - (y + 0.5) / PER_DEGREE;
+      const cos = Math.cos((lat * Math.PI) / 180);
+      for (let x = 0; x < PAINT_W; x++) {
+        const i = y * PAINT_W + x;
+        const t = landAt(x, y);
+        if (aura.flora && woods.has(t) && dice(x >> 1, y >> 1, 91) > 0.55) shine(i, 0.22 + 0.5 * smooth(x / 40, y / 40, 92), leaf);
+        if (aura.sea && LIQUID.has(t)) {
+          const w = smooth((x * cos) / 26, y / 9, 93) * smooth(x / 90, y / 60, 94);
+          if (w > 0.26) shine(i, (w - 0.2) * 1.5, wave);
+        }
+        // Folded curtains around each pole, or over the whole sky when the field fails
+        const ring = aura.sky ? 0.75 : clamp(1 - Math.abs(Math.abs(lat) - 71 - Math.sin((x / PAINT_W) * 6.283 * 3) * 3) / 6);
+        if ((aura.poles || aura.sky) && ring > 0) {
+          const fold = smooth(((x / PAINT_W) * 480 + lat * 0.7) % 480, lat / (aura.sky ? 16 : 30) + 20, 95);
+          const c = (fold - 0.38) * 1.7 * ring;
+          if (c > 0) shine(i, c, dice(x >> 5, 0, 96) > 0.6 ? violet : green);
+        }
+      }
+    }
+  }
 
   // A world-city covers every plain, with a few darker quarters
   if (biome === 'Ecumenopolis') {
@@ -168,7 +213,12 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
     });
   });
 
-  for (const p of surface.places) paintFeature(p);
+  // Dry worlds have low ground but no sea, and frozen seas can be walked on
+  const solid = biome === 'Barren' || biome === 'BarrenCold' || biome === 'Frozen';
+  const firm = (x: number, y: number) => solid || ground(x, y) >= 0;
+  const brush = { around, put, shine, firm, dice, smooth, perDegree: PER_DEGREE };
+  for (const p of surface.places) if (p.look) paintMark(brush, p);
+  for (const p of surface.places) if (!p.look) paintFeature(p);
 
   function paintFeature(p: Place) {
     const reach = p.reach ?? 1.5;
@@ -284,5 +334,5 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
       }
     }
   }
-  return { rgba, glow };
+  return { rgba, glow, tone, tones };
 }

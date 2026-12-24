@@ -472,6 +472,7 @@ export function importanceOf(e: HistoryEvent): number {
   if (e.title.startsWith('Passing of') || / Divides$/.test(e.title)) return 5;
   if (/^(Dark Age|Golden Age|Awakening) of | Retreats into Stagnation$/.test(e.title)) return 4;
   if (e.title.startsWith('Vault of the')) return 5;
+  if (e.category === 'worlds' && e.title.startsWith('Answer to')) return 2;
   if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
   if (e.title.includes('The Great Silence')) return 4;
   if (e.category === 'ftl') return 3;

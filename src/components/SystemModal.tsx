@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { formatPeople, holdingText } from './format';
 import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
@@ -13,6 +13,8 @@ import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
+import { WorldPanel } from './WorldPanel';
+import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
 import { PopulationPanel } from './PopulationPanel';
 import { worldBacking } from '../sim/factions';
 import type { GalaxyData, Planet } from '../types/galaxy';
@@ -65,12 +67,17 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   /** Whether the view has gone down from orbit to the surface */
   const [landed, setLanded] = useState(false);
   const [place, setPlace] = useState<string | null>(null);
-  const world = sys?.planets.find((p) => p.id === selectedPlanetId) ?? sys?.planets[0];
+  /** Set when the map shows a moon of the selected planet */
+  const [moonId, setMoonId] = useState<string | null>(null);
+  const body = sys?.planets.find((p) => p.id === selectedPlanetId) ?? sys?.planets[0];
+  const moon = body?.moons.find((m) => m.id === moonId);
+  const world = useMemo(() => (moon && body ? moonWorld(moon, body) : body), [moon, body]);
   const surface = useSurface(world, landed);
 
   if (!sys) return null;
 
-  const land = () => {
+  const land = (to: string | null = null) => {
+    setMoonId(to);
     setPlace(null);
     setLanded(true);
   };
@@ -81,7 +88,11 @@ export const SystemModal: React.FC<SystemModalProps> = ({
         ...g,
         systems: g.systems.map((s) =>
           s.id === sys.id
-            ? { ...s, planets: s.planets.map((p) => (p.id === world?.id ? { ...p, placeNames: { ...p.placeNames, [placeId]: name } } : p)) }
+            ? { ...s, planets: s.planets.map((p) =>
+                p.id !== body?.id ? p
+                : moon ? { ...p, moons: p.moons.map((m) => (m.id === moon.id ? { ...m, placeNames: { ...m.placeNames, [placeId]: name } } : m)) }
+                : { ...p, placeNames: { ...p.placeNames, [placeId]: name } }
+              ) }
             : s
         ),
       }),
@@ -184,7 +195,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
           {/* Left: Interactive 3D Orbital Orrery */}
           {landed && world ? (
             surface ? (
-              <SurfaceMap planet={world} surface={surface} picked={place} onPick={setPlace} onLeave={() => setLanded(false)} />
+              <SurfaceMap planet={world} surface={surface} picked={place} onPick={setPlace} onLeave={() => { setLanded(false); setMoonId(null); }} />
             ) : (
               <div className="system-canvas-wrap surface-loading">Surveying {world.name}…</div>
             )
@@ -195,12 +206,13 @@ export const SystemModal: React.FC<SystemModalProps> = ({
               selectedPlanetId={selectedPlanet?.id ?? null}
               showNationHalos={showNationHalos}
               onSelectPlanet={setSelectedPlanetId}
-              onLand={land}
+              onLand={() => land()}
             />
           )}
 
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
+            {landed && moon && <div className="section-title"><span>{moon.name}, moon of {body!.name}</span></div>}
             {landed && surface && <SurfacePanel surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} />}
             {selectedPlanet && (
               <>
@@ -453,6 +465,8 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
                 </div>
 
+                <WorldPanel planet={selectedPlanet} />
+
                 {/* Planetary Economy & Food Sustainability Table */}
                 {selectedPlanet.economy && (
                   <div className="section-card" style={{ gap: 6 }}>
@@ -576,22 +590,21 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>No natural satellites</div>
                   ) : (
                     selectedPlanet.moons.map((m) => (
-                      <div
-                        key={m.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: 11,
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <span>{m.name}</span>
-                        <span>
-                          {biomeLabel(m.biome)} · {m.radiusKm} km
-                          {m.ore !== undefined || m.energy !== undefined
-                            ? ` · Ore ${m.ore ?? 0} / En ${m.energy ?? 0}`
-                            : ''}
-                        </span>
+                      <div key={m.id} className="moon-row">
+                        <div>
+                          <strong>{m.name}</strong>
+                          <div className="life-dim">
+                            {biomeLabel(m.biome)} · {m.radiusKm.toLocaleString('en-US')} km
+                            {m.ore !== undefined || m.energy !== undefined ? ` · Ore ${m.ore ?? 0}, energy ${m.energy ?? 0}` : ''}
+                          </div>
+                          {m.use && (
+                            <div className="world-effect" title={MOON_USES[m.use].what}>
+                              {m.useName}, {MOON_USES[m.use].label.toLowerCase()} since Year {m.useSince} ({describeEffects(MOON_USES[m.use].fx)})
+                            </div>
+                          )}
+                          {m.feature && <div className="life-dim" title={FEATURES[m.feature].note}>{FEATURES[m.feature].name}</div>}
+                        </div>
+                        <button className="btn btn-sm" aria-label={`Map of ${m.name}`} onClick={() => land(m.id)}>Map</button>
                       </div>
                     ))
                   )}
@@ -613,7 +626,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
               </>
             )}
 
-            <WorldEditCard system={sys} planet={selectedPlanet} edit={edit} onSelectPlanet={setSelectedPlanetId} />
+            <WorldEditCard system={sys} planet={selectedPlanet} edit={edit} year={galaxy.currentYear} onSelectPlanet={setSelectedPlanetId} />
 
             <div className="section-card">
               <div className="section-title">

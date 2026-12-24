@@ -2907,3 +2907,95 @@ button.chip.is-on {
     height: 50dvh;
   }
 }
+
+/* The character of a world */
+.world-card {
+  gap: 9px;
+}
+
+.world-renown {
+  font-size: 13.5px;
+  font-style: italic;
+  color: #e9ddff;
+}
+
+.world-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.world-effect {
+  font-size: 11px;
+  color: #9fd8c0;
+}
+
+.world-power {
+  margin-top: 5px;
+}
+
+.world-power > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.world-meter {
+  height: 4px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(148, 179, 232, 0.16);
+}
+
+.world-meter i {
+  display: block;
+  height: 100%;
+}
+
+.world-annals {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 260px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.world-annals span {
+  display: inline-block;
+  min-width: 34px;
+  color: var(--accent);
+}
+
+.moon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.moon-row + .moon-row {
+  padding-top: 6px;
+  border-top: 1px solid rgba(110, 148, 224, 0.12);
+}
+
+.world-effect::first-letter {
+  text-transform: uppercase;
+}
+
+/* Wonders come with a sentence, which needs the full width */
+.surface-place.surface-place-tall {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  text-align: left;
+}
+
+.surface-place.surface-place-tall span {
+  text-align: left;
+}

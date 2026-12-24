@@ -5,7 +5,7 @@ import { lookOf, moonLook, quickLook, type PlanetLook } from './planetLook';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'LOOK', systemsPerSubSector: 3 });
 const planets = g.systems.flatMap((s) => s.planets);
-const total = (a: Uint8Array) => a.reduce((n, v) => n + v, 0);
+const total = (a: Uint8Array | Uint32Array) => (a as Uint8Array).reduce((n, v) => n + v, 0);
 const colors = (l: PlanetLook) => new Set(l.levels[0].pixels).size;
 const crowded = (test: (p: Planet) => boolean) => planets.filter(test).sort((a, b) => b.populationBillions - a.populationBillions)[0];
 
@@ -22,7 +22,7 @@ describe('planets from orbit', () => {
     const living = lookOf(crowded((p) => p.populationBillions > 0));
     expect(total(living.levels[0].glow)).toBeGreaterThan(0);
     expect(total(living.levels[0].clouds)).toBeGreaterThan(0);
-    const rock = lookOf(planets.find((p) => p.biome === 'Barren' && p.atmosphere === 'None') ?? { ...planets.find((p) => p.biome === 'Barren')!, atmosphere: 'None' });
+    const rock = lookOf({ ...(planets.find((p) => p.biome === 'Barren' && p.atmosphere === 'None') ?? { ...planets.find((p) => p.biome === 'Barren')!, atmosphere: 'None' as const }), character: undefined });
     expect(total(rock.levels[0].glow)).toBe(0);
     expect(total(rock.levels[0].clouds)).toBe(0);
     expect(rock.air).toBeNull();

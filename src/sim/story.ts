@@ -36,6 +36,7 @@ function drama(e: HistoryEvent): number {
   if (/ Enters the Stars$| Rises in Shared /.test(e.title)) return 2.5;
   if (e.category === 'wilds') return /^(Last Hunt|Storming|The Fall of)/.test(e.title) ? 5.5 : /^The Lost Colony|Is Founded$/.test(e.title) ? 5 : 2.5;
   if (e.category === 'dynasty') return /Assassination of|The Fall of|Passing of| Takes /.test(e.title) ? 5.5 : 2.5;
+  if (e.category === 'worlds') return /^(Answer to|What the)/.test(e.title) ? 4.5 : /^(End of|Last of|Taming|Shrines|Sanctuary)/.test(e.title) ? 1.5 : 3.5;
   if (e.category === 'politics') return /^(General Strike|March of|Outlawing of|The .*Great Compact)/.test(e.title) ? 4 : 2.5;
   if (e.category === 'population') return /^The Cradle Years/.test(e.title) ? 1 : 4;
   // The end of a plague tells how many it killed, so the beginning adds nothing

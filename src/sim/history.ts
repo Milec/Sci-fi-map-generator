@@ -1,3 +1,4 @@
+import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
   Empire,
@@ -43,7 +44,7 @@ import { reconcileGalaxyMilitaryFleets } from './fleets';
 import type { MapShape } from './administration';
 import { applyGovernance, defenceOf, DISLOYAL, landName, likelyRebel, personOf, type Province, rebelLand, rebelLeader, recallOfficials, sentence, stepDefections, stepOfficials } from './officials';
 import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
-import { currentRuler, endReign, enthrone, rulerHas, stepLeaders } from './leaders';
+import { currentRuler, endReign, enthrone, rulerHas, seatFounders, stepLeaders } from './leaders';
 import {
   battleTitle,
   biomeLabel,
@@ -815,6 +816,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
+  stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
 
@@ -851,6 +853,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         (rulerHas(emp, 'Scholar') ? 0.12 : 0) +
         (ruledBy(emp, 'Technologists') ? 0.05 : 0) +
         techEffects(emp).research +
+        (emp.landmarks?.research ?? 0) +
         // Schools matter more than size: an educated people with many scholars pulls ahead
         (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
         // Friends teach what they know
@@ -948,7 +951,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       const scoreFrontier = (s: StarSystem) => {
         let best = 0;
         for (const p of s.planets) {
-          let sc = p.habitability;
+          let sc = p.habitability + (p.character?.features.length ?? 0) * 4;
           if (needFood) sc += p.economy.capacity.food * 3.5;
           if (needOre) sc += p.economy.capacity.ore * 2.5;
           if (needEnergy) sc += p.economy.capacity.energy * 2.0;
@@ -980,6 +983,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         owned.add(target.id);
         const precursor = ctx.deepTime?.precursor;
         if (firstVisit && precursor?.ruinSystemIds.includes(target.id)) {
+          for (const p of target.planets) if (p.character?.mystery?.kind === 'vault' && p.character.mystery.step === 0) p.character.mystery = { ...p.character.mystery, step: 1 };
           emp.techLevel++;
           pushEvent(
             ctx,
@@ -2047,6 +2051,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
+  seatFounders(ctx, year);
   applyGovernance(ctx, year);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
@@ -2111,6 +2116,8 @@ export function simulateHistory(
 
   const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires);
 
+  layWorlds(systems, config.seed);
+
   const wildRng = new PRNG(`${config.seed}:wilds`);
   const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace);
 
@@ -2153,6 +2160,7 @@ export function simulateHistory(
     wilds,
     wild: new Map(),
     wildRng,
+    worldRng: new PRNG(`${config.seed}:worlds`),
     map: { ...regions, hyperlanes },
     provinces: new Map(),
   };
@@ -2165,6 +2173,7 @@ export function simulateHistory(
     if (year % 100 === 0) onProgress?.((year / maxYear) ** 1.4, `Year ${year} of ${maxYear}`);
     stepSingleEpoch(ctx, year);
   }
+  fitWorlds(ctx.systems, config.historyYears);
 
   return {
     species: ctx.species,
@@ -2218,6 +2227,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
       ...p,
       moons: p.moons.map((m) => ({ ...m })),
       demographics: p.demographics ? { ...p.demographics } : undefined,
+      character: p.character && structuredClone(p.character),
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },
@@ -2328,6 +2338,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
   }
 
   const rng = new PRNG(`${galaxy.config.seed}:continue:${galaxy.currentYear}`);
+  layWorlds(systems, galaxy.config.seed);
   backfillMilestones(systems, species, galaxy.currentYear, rng);
   const habitablePlanets: { planet: Planet; system: StarSystem }[] = [];
   for (const s of systems) {
@@ -2390,6 +2401,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     wilds: (galaxy.wilds ?? []).map((w) => ({ ...w, systemIds: [...w.systemIds], until: { ...w.until } })),
     wild: new Map(),
     wildRng: new PRNG(`${galaxy.config.seed}:wilds:${galaxy.currentYear}`),
+    worldRng: new PRNG(`${galaxy.config.seed}:worlds:${galaxy.currentYear}`),
     map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices },
     provinces: new Map(),
   };
@@ -2401,6 +2413,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     onProgress?.(i / epochs, `Year ${year}`);
     stepSingleEpoch(ctx, year);
   }
+  fitWorlds(systems, year);
 
   return {
     ...galaxy,

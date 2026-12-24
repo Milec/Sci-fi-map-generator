@@ -1,3 +1,4 @@
+import { FEATURES, PHENOMENA } from '../sim/features';
 import React, { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { chainOfCommand, holderText } from '../sim/administration';
@@ -137,9 +138,9 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
                   <td>{name(p.colonyEmpireId) ?? ''}</td>
                   <td>{p.populationBillions > 0 ? `${p.populationBillions} billion` : ''}</td>
                 </tr>
-                {(p.anomaly || (withNotes && p.notes)) && (
+                {(p.anomaly || !!p.character?.features.length || p.character?.phenomenon || (withNotes && p.notes)) && (
                   <tr className="sheet-note">
-                    <td colSpan={7}>{[p.anomaly && `Anomaly: ${p.anomaly}.`, withNotes && p.notes].filter(Boolean).join(' ')}</td>
+                    <td colSpan={7}>{[p.character?.renown && `Known as “${p.character.renown.title}”.`, !!p.character?.features.length && `${p.character.features.map((x) => FEATURES[x].name).join(', ')}.`, p.character?.phenomenon && `Now: ${PHENOMENA[p.character.phenomenon.kind].name}.`, p.anomaly && `Anomaly: ${p.anomaly}.`, withNotes && p.notes].filter(Boolean).join(' ')}</td>
                   </tr>
                 )}
               </React.Fragment>
