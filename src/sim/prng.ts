@@ -109,12 +109,6 @@ const NEBULA_TITLES = [
   'Shroud', 'Veil', 'Maw', 'Cradle', 'Furnace', 'Mists', 'Cauldron', 'Tempest', 'Bloom',
 ];
 
-const EMPIRE_GOVERNMENTS = [
-  'Star Republic', 'Imperium', 'Hegemony', 'Confederacy', 'Technocracy',
-  'Ascendancy', 'Directorate', 'Commonwealth', 'Syndicate', 'Concordat',
-  'Star Collective', 'Dominion', 'Federation', 'Sovereignty', 'Freeholds',
-];
-
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
 export function generateGalaxyName(rng: PRNG): string {
@@ -175,14 +169,6 @@ export function generateSpeciesName(rng: PRNG): string {
   const base = generateSyllableName(rng);
   const endings = ['i', 'an', 'ians', 'ari', 'oids', 'en', 'ites', 'ani'];
   return base.replace(/[aeiou]+$/i, '') + rng.pick(endings);
-}
-
-export function generateEmpireName(rng: PRNG, speciesName: string): { name: string; government: string } {
-  const government = rng.pick(EMPIRE_GOVERNMENTS);
-  const pattern = rng.int(0, 2);
-  if (pattern === 0) return { name: `${speciesName} ${government}`, government };
-  if (pattern === 1) return { name: `${government} of ${generateSyllableName(rng)}`, government };
-  return { name: `United ${speciesName} ${government}`, government };
 }
 
 export function generateRandomSeed(): string {

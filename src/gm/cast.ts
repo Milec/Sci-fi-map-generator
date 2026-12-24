@@ -53,7 +53,7 @@ export function peopleOf(g: GalaxyData): Person[] {
       });
       const side = e.factions?.find((f) => f.id === post?.faction);
       people.push({
-        key: `office:${d.id}:${d.holder.name}`, name: d.holder.name, role: `${d.holder.title} of ${d.name}`, kind: 'official', empireId: e.id, systemId: d.seatId,
+        key: `office:${d.id}:${d.holder.name}`, name: d.holder.name, role: `${d.holder.title} of ${/ of /.test(d.name) ? `the ${d.name}` : d.name}`, kind: 'official', empireId: e.id, systemId: d.seatId,
         trait: d.holder.trait, loyalty: post?.loyalty,
         facts: [`Serves ${e.name}`, ...(side ? [`Member of ${side.name}`] : []), ...ties],
       });
@@ -149,7 +149,7 @@ export function personaOf(g: GalaxyData, p: Person): Persona {
     if (mystery && mystery.step < 3) real.push('Has already been inside the site everyone else is only studying');
     const side = POWERS[p.power.kind].side;
     const faction = emp?.factions?.find((f) => f.kind === side);
-    if (faction) real.push(`Is paid by ${faction.name}, the ${FACTION_KINDS[side].label.toLowerCase()} in the capital`);
+    if (faction) real.push(`Is paid by ${faction.name}, ${FACTION_KINDS[side].label.toLowerCase().replace(/^(?!the )/, 'the ')} in the capital`);
   }
   if (real.length && rng.chance(0.65)) secret = rng.pick(real);
   return { manner, goal, secret, ...g.cast?.[p.key] };

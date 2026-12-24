@@ -50,7 +50,7 @@ export const RESOURCE_META: Record<
   consumerGoods: { label: 'Consumer Goods', short: 'Goods', color: '#38bdf8' },
 };
 
-export function emptyBundle(): ResourceBundle {
+function emptyBundle(): ResourceBundle {
   return {
     food: 0,
     ore: 0,
@@ -144,7 +144,7 @@ export function isUninhabitablePlanet(
   return planet.habitability <= 0 && planet.biome !== 'Ecumenopolis';
 }
 
-export function isHarvestingStation(station: Pick<SpaceStation, 'type'>): boolean {
+function isHarvestingStation(station: Pick<SpaceStation, 'type'>): boolean {
   return station.type === 'MiningHub' || station.type === 'EnergyHarvester';
 }
 
@@ -159,7 +159,7 @@ export function getPlanetHarvesters(sys: StarSystem, planetId: string): SpaceSta
  * its biome, size, mineral/energy deposits, moon yields, and controlling nation's tech level.
  * Uninhabitable bodies carry rich Ore & Energy deposits that require orbital harvesting stations.
  */
-export function computePlanetCapacity(
+function computePlanetCapacity(
   planet: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability'> & {
     moons?: Moon[];
   },
@@ -222,7 +222,7 @@ export function createInitialPlanetEconomy(
   };
 }
 
-export const STATION_UPKEEP: Record<SpaceStationType, Partial<ResourceBundle>> = {
+const STATION_UPKEEP: Record<SpaceStationType, Partial<ResourceBundle>> = {
   Starport: { alloys: 1.15, energy: 2.1, munitions: 0.4 },
   Citadel: { alloys: 1.9, energy: 2.9, munitions: 1.35 },
   ResearchArray: { alloys: 0.45, energy: 2.4, consumerGoods: 1.35 },

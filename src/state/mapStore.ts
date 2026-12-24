@@ -109,15 +109,6 @@ export async function deleteMap(id: string): Promise<void> {
   await finished(tx);
 }
 
-export async function renameMap(id: string, name: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction('entries', 'readwrite');
-  const store = tx.objectStore('entries');
-  const entry = (await result(store.get(id))) as MapEntry | undefined;
-  if (entry) store.put({ ...entry, name });
-  await finished(tx);
-}
-
 export const newMapId = () => `map-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const TAB_KEY = 'aether-working-copy';
@@ -133,6 +124,24 @@ export async function claimWorkingCopy(): Promise<{ id: string; resumed: boolean
   await holdLock(id);
   sessionStorage.setItem(TAB_KEY, id);
   return { id, resumed: false };
+}
+
+const FRESH_KEY = 'aether-start-fresh';
+
+/** Reloads into a new galaxy and a new working copy, for when the saved one cannot be shown. */
+export function startFresh() {
+  try {
+    sessionStorage.setItem(FRESH_KEY, '1');
+  } catch {
+    // Without storage there is no saved map to avoid
+  }
+  window.location.reload();
+}
+
+export function takeFreshStart(): boolean {
+  const fresh = sessionStorage.getItem(FRESH_KEY) === '1';
+  sessionStorage.removeItem(FRESH_KEY);
+  return fresh;
 }
 
 export function switchWorkingCopy(): string {

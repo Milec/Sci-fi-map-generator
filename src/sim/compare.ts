@@ -4,7 +4,7 @@ import { importanceOf } from './chronicle';
 /** Two versions of one galaxy, measured against each other in the same year. */
 
 /** Ids are handed out again once histories part, so a nation is the same one only if its name and founding match too. */
-export const sameNation = (e: Empire) => `${e.id}|${e.name}|${e.foundedYear}`;
+const sameNation = (e: Empire) => `${e.id}|${e.name}|${e.foundedYear}`;
 
 export const snapshotIn = (g: GalaxyData, year: number): HistorySnapshot | undefined => {
   for (let i = g.snapshots.length - 1; i >= 0; i--) if (g.snapshots[i].year <= year) return g.snapshots[i];

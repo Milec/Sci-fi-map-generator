@@ -82,7 +82,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 const unit = (key: string) => (hashString(key) % 1000) / 1000;
 const opposed = (a: FactionKind, b: FactionKind) => FACTION_KINDS[a].opposes.includes(b);
 
-export const rulingFaction = (emp: Pick<Empire, 'factions'>) => emp.factions?.find((f) => f.ruling);
+const rulingFaction = (emp: Pick<Empire, 'factions'>) => emp.factions?.find((f) => f.ruling);
 export const ruledBy = (emp: Empire, kind: FactionKind) => rulingFaction(emp)?.kind === kind;
 const outlawed = (f: NationFaction, year: number) => (f.bannedUntil ?? 0) > year;
 

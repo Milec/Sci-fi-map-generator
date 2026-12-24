@@ -7,6 +7,7 @@ import { surfaceKey } from '../sim/surface';
 import { moonWorld } from '../sim/features';
 import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
+import { splitWords } from '../sim/narrative';
 import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 
 export const PLANET_BIOME_PALETTE: Record<
@@ -556,6 +557,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
 
           // Orbital Space Stations (orbiting their target uninhabitable planet when bound, or central star!)
           const planetStateById = new Map(planetStates.map((ps) => [ps.planet.id, ps]));
+          const stationLabels: { x: number; y: number }[] = [];
           system.stations.forEach((st, si) => {
             const targetState = st.targetPlanetId ? planetStateById.get(st.targetPlanetId) : undefined;
             const stEmp = st.empireId ? galaxy.empires.find((e) => e.id === st.empireId) : null;
@@ -586,7 +588,12 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 ? 'Harvester'
                 : st.type === 'MiningHub'
                 ? 'Mining'
-                : st.type;
+                : splitWords(st.type);
+
+            // Labels of stations that pass each other stack instead of overlapping
+            const label = { x: sp.sx, y: sp.sy - 7 };
+            while (stationLabels.some((o) => Math.abs(o.x - label.x) < 52 && Math.abs(o.y - label.y) < 10)) label.y -= 10;
+            stationLabels.push(label);
 
             drawables.push({
               depth: sp.depth,
@@ -619,7 +626,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
                 ctx.fillStyle = stEmp ? stEmp.color : '#fde68a';
-                ctx.fillText(shortLabel, sp.sx, sp.sy - 7);
+                ctx.fillText(shortLabel, label.x, label.y);
               },
             });
           });

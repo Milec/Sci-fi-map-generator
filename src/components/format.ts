@@ -1,4 +1,5 @@
 import type { HTMLAttributes, KeyboardEvent } from 'react';
+import type { Empire } from '../types/galaxy';
 
 /** A number of people given in billions, such as 640M, 7.2B, or 9.38T. */
 export const formatPeople = (billions: number): string =>
@@ -11,6 +12,9 @@ export const formatPeople = (billions: number): string =>
     : `${Math.max(1, Math.round(billions * 1000))}M`;
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** A nation in a list of choices. Its status "Fallen" means stagnant; one with no systems left is "Extinct". */
+export const nationOption = (e: Empire): string => `${e.name}${{ Active: '', Fallen: ' (stagnant)', Extinct: ' (fallen)' }[e.status]}`;
 
 /** What a nation holds in a system, such as "2 worlds, 1 station". */
 export const holdingText = (worlds: number, stations: number): string =>

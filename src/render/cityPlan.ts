@@ -36,7 +36,7 @@ const QUARTERS: Record<Quarter, { roof: string; block: number; label: string }> 
 const LIQUID = new Set(['deep', 'sea', 'seaIce', 'acid', 'lava', 'frost'].map((k) => TERRAIN_KEYS.indexOf(k as never)));
 
 /** Which way the open sea lies from a city, if it is close enough to matter. */
-export function shoreOf(surface: Surface, place: Pick<Place, 'lat' | 'lon'>): number | null {
+function shoreOf(surface: Surface, place: Pick<Place, 'lat' | 'lon'>): number | null {
   let x = 0, y = 0, wet = 0;
   for (let k = 0; k < 24; k++) {
     const a = (k / 24) * Math.PI * 2;

@@ -3548,9 +3548,9 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
         {/* Top-left HUD: Galaxy Name + 1-click Map Mode Switcher + Fleet Motion Pause */}
         <div className="hud-top-left">
-          <div className="hud-pill" style={{ gap: 6 }}>
-            <strong className="hide-mobile" style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
-            <span className="hide-mobile" style={{ color: 'var(--border-strong)' }}>|</span>
+          <div className="hud-pill map-views">
+            <strong className="hide-mobile hide-mid" style={{ color: '#e6eefc' }}>{galaxy.name}</strong>
+            <span className="hide-mobile hide-mid" style={{ color: 'var(--border-strong)' }}>|</span>
             {VIEWS.map((v) => (
               <button
                 key={v.id}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useModal } from './useModal';
 import { formatPeople } from './format';
 import { Orbit, Sparkles, X } from 'lucide-react';
 import { GALACTIC_CORE_CLEARANCE } from '../sim/gravity';
@@ -363,9 +364,10 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
         ];
 
   const core = allCores.find((c) => c.id === coreId) ?? allCores[0];
+  const box = useModal(onClose);
   if (!core) return null;
 
-  const activeEmpires = galaxy.empires.filter((e) => e.status === 'Active');
+  const activeEmpires = galaxy.empires.filter((e) => e.status !== 'Extinct');
   const habWorlds = galaxy.systems.reduce(
     (sum, s) => sum + s.planets.filter((p) => p.habitability >= 50).length,
     0
@@ -384,7 +386,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-window" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal-window" role="dialog" aria-modal="true" aria-label="Galactic core" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Orbit size={18} color={core.isPrimary ? '#fbbf24' : '#7dd3fc'} />

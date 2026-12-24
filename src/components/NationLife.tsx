@@ -3,6 +3,7 @@ import { Church, Cpu, Hourglass, Crown, Swords, Users } from 'lucide-react';
 import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
+import { count } from './format';
 import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
 import { FactionsPanel } from './FactionsPanel';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
@@ -131,7 +132,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
               {r.house ? `, House ${r.house}` : ''}
               <span className="life-dim">
                 {' '}
-                · {r.exit?.toLowerCase()} · {r.systemsAtStart} → {r.systemsAtEnd} systems
+                · {r.exit?.toLowerCase()} · {r.systemsAtStart} → {count(r.systemsAtEnd ?? 0, 'system')}
               </span>
             </div>
           ))}

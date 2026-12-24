@@ -272,7 +272,7 @@ export const SurfacePanel: React.FC<{
         if (!list.length) return null;
         return (
           <section key={title} className="surface-group">
-            <h4>{title}</h4>
+            <h3>{title}</h3>
             {list.map((p) =>
               p.id === picked ? (
                 <div key={p.id} className={`surface-place surface-place-on ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`}>

@@ -211,7 +211,7 @@ const isDead = (s: StarSystem) => s.spectralClass === 'Neutron' || s.spectralCla
 const FIRST_PIRATES = 250;
 
 /** Brings `ctx.wild` up to date with who holds what. */
-export function markWilds(ctx: HistoryContext, year: number) {
+function markWilds(ctx: HistoryContext, year: number) {
   for (const w of ctx.wilds) {
     if (w.endYear !== null) continue;
     for (const id of w.systemIds) if (w.until[id] === undefined && ctx.systemById.get(id)?.empireId) w.until[id] = year;

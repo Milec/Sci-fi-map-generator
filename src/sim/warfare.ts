@@ -3,7 +3,7 @@ import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
 import { tierOf } from './roads';
 import { currentRuler, rulerHas } from './leaders';
-import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS } from './narrative';
+import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS, withArticle } from './narrative';
 
 export const isOpen = (w: WarRecord) => w.endYear === null;
 export const aggressorSide = (w: WarRecord) => [w.aggressorId, ...w.aggressorAllyIds];
@@ -253,7 +253,7 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
     }
     if (actions.areInSameBloc(a, d)) {
       endWar(ctx, war, year, d.overlordId === a.id ? 'Aggressor victory' : a.overlordId === d.id ? 'Defender victory' : 'White peace',
-        d.overlordId === a.id ? `${ds} became a ${d.subjectType} of ${as}` : a.overlordId === d.id ? `${as} became a ${a.subjectType} of ${ds}` : 'The two joined the same alliance', 75);
+        d.overlordId === a.id ? `${ds} became ${withArticle(d.subjectType!)} of ${as}` : a.overlordId === d.id ? `${as} became ${withArticle(a.subjectType!)} of ${ds}` : 'The two joined the same alliance', 75);
       continue;
     }
 
@@ -279,7 +279,7 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
       const mayBind = !won.overlordId && !lost.overlordId && size(won) >= size(lost) * 1.25;
       if (won === a && war.goal === 'Subjugation' && mayBind) {
         actions.bindVassal(won, lost);
-        terms = `${l} became a ${lost.subjectType} of ${w}`;
+        terms = `${l} became ${withArticle(lost.subjectType!)} of ${w}`;
       } else if (won === d && war.goal === 'Independence' && mayBind) {
         actions.bindVassal(won, lost);
         terms = `${l} returned to vassalage under ${w}`;

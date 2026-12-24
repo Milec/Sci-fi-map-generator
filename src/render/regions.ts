@@ -46,7 +46,7 @@ export interface RegionMap {
   worlds: { sys: StarSystem; weight: number }[];
 }
 
-export const NUMBERED_ROUTES = 6;
+const NUMBERED_ROUTES = 6;
 const GRID = 132;
 
 export interface MapGrid {
@@ -306,7 +306,7 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
 
   const busy = new Map<string, number>();
   for (const l of lanes) for (const id of [l.from, l.to]) busy.set(id, Math.max(busy.get(id) ?? 0, tierIn(l, year)));
-  const seats = new Set(live ? g.empires.filter((e) => e.status === 'Active').map((e) => e.capitalSystemId) : Object.values(snap.empireCapitals));
+  const seats = new Set(live ? g.empires.filter((e) => e.status !== 'Extinct').map((e) => e.capitalSystemId) : Object.values(snap.empireCapitals));
   map.worlds = systems
     .map((sys, i) => ({
       sys,

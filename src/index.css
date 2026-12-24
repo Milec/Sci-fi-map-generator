@@ -91,6 +91,11 @@ body,
   white-space: nowrap;
 }
 
+.brand h1 {
+  margin: 0;
+  font: inherit;
+}
+
 .brand-badge {
   font-size: 11px;
   font-weight: 600;
@@ -454,6 +459,9 @@ select {
   position: absolute;
   top: 10px;
   left: 10px;
+  /* Leaves room for the zoom buttons */
+  right: 56px;
+  align-items: flex-start;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -473,6 +481,11 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.map-views {
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .focus-bar {
@@ -632,7 +645,7 @@ select {
 
 .nation-stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   gap: 8px;
 }
 
@@ -2891,7 +2904,7 @@ button.chip.is-on {
   border-radius: 2px;
 }
 
-.surface-group h4 {
+.surface-group h3 {
   margin: 6px 0 2px;
   font-size: 12px;
   font-weight: 500;
@@ -3445,4 +3458,9 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   .top-bar { overflow-x: auto; }
   .top-bar .btn { padding-inline: 8px; }
   .top-bar .btn > svg:first-child:not(:only-child) { display: none; }
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 15px;
 }

@@ -496,7 +496,7 @@ function pairKey(a: string, b: string): string {
 /**
  * Computes ideological opinion score (-35..+35) between two nations based on ethics & government authorities.
  */
-export function computeIdeologyCompatibility(a: Empire, b: Empire): number {
+function computeIdeologyCompatibility(a: Empire, b: Empire): number {
   let score = 0;
   for (const ea of a.ethics) {
     if (b.ethics.includes(ea)) {
@@ -537,7 +537,7 @@ export function computeIdeologyCompatibility(a: Empire, b: Empire): number {
   return clamp(Math.round(score), -38, 36);
 }
 
-export function deriveStance(
+function deriveStance(
   a: Empire,
   b: Empire,
   opinion: number

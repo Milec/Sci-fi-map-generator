@@ -1,7 +1,7 @@
 import type { Empire, Ruler, RulerExit, RulerTrait, Species } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { chronicleSeries } from './ages';
-import { addUnrest, isNation, pushEvent } from './context';
+import { addUnrest, pushEvent } from './context';
 import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';

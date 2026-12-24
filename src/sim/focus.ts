@@ -22,9 +22,9 @@ export const isRegion = (t: SelectionTarget): t is RegionRef => !!t && t.type in
 const listOf = (g: GalaxyData, type: RegionTier) =>
   ({ quadrant: g.quadrants, superSector: g.superSectors, sector: g.sectors, subSector: g.subSectors })[type] as { id: string; name: string; polygon: Vec2[] }[];
 
-export const findRegion = (g: GalaxyData, ref: RegionRef) => listOf(g, ref.type).find((r) => r.id === ref.id);
+const findRegion = (g: GalaxyData, ref: RegionRef) => listOf(g, ref.type).find((r) => r.id === ref.id);
 
-export const inRegion = (s: StarSystem, ref: RegionRef) => s[KEY[ref.type]] === ref.id;
+const inRegion = (s: StarSystem, ref: RegionRef) => s[KEY[ref.type]] === ref.id;
 
 /** The regions a region lies in, largest first, ending with itself. */
 export function regionPath(g: GalaxyData, ref: RegionRef): (RegionRef & { name: string })[] {

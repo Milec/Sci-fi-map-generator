@@ -4,8 +4,11 @@ import { hashString } from './prng';
 /** Human-readable biome name ("GasGiant" -> "Gas Giant"). */
 export function biomeLabel(biome: string): string {
   if (biome === 'BarrenCold') return 'Cold Barren';
-  return biome.replace(/([a-z])([A-Z])/g, '$1 $2');
+  return splitWords(biome);
 }
+
+/** Spaces out a name such as "JumpGate". */
+export const splitWords = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 /** "A"/"an" + noun. */
 export function withArticle(noun: string): string {

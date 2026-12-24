@@ -221,7 +221,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-backdrop')) {
         setTool('select');
         setShowNations(false);
         setShowChronicle(false);
@@ -972,7 +972,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         openGalaxy('Open file', { ...parseGalaxyJSON(String(reader.result)), edited: true });
         setShowMaps(false);
       } catch (err) {
-        alert(`Could not load galaxy JSON: ${(err as Error).message}`);
+        setShowMaps(false);
+        setNotice(err instanceof SyntaxError ? 'That file is not a galaxy map, or it is damaged.' : `That map could not be opened. ${(err as Error).message}`);
       }
     };
     reader.readAsText(file);
@@ -985,7 +986,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       <header className="top-bar">
         <div className="brand">
           <Orbit size={18} color="#4cc9f0" />
-          <span>AETHER</span>
+          <h1>AETHER</h1>
           <span className="brand-badge">Sci-Fi Galaxy Generator</span>
         </div>
 
@@ -1076,7 +1077,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowNations((v) => !v);
             }}
           >
-            <Flag size={13} /> Nations ({view.focus ? view.focus.nations.length : galaxy.empires.length})
+            <Flag size={13} /> Nations ({view.focus ? view.focus.nations.length : galaxy.empires.filter((e) => e.status !== 'Extinct').length})
           </button>
 
           <button
@@ -1188,7 +1189,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           />
         </div>
 
-        <div className="map-column">
+        <main className="map-column" aria-label="Map">
           <GalaxyCanvas
             ref={canvasRef}
             galaxy={view}
@@ -1432,7 +1433,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               </div>
             </div>
           </div>
-        </div>
+        </main>
 
         <div
           className={`drawer-slot drawer-right ${
@@ -1450,6 +1451,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             </button>
           </div>
           <RightInspector
+            key={selection ? `${selection.type}:${selection.id}` : 'overview'}
             onFocusRegion={focusRegion}
             galaxy={galaxy}
             selection={selection}

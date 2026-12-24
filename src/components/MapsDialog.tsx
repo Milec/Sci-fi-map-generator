@@ -125,6 +125,16 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
         <p className={saveStatus === 'failed' ? 'text-warn' : 'life-dim'}>{STATUS[saveStatus]}</p>
         {message && <p role="status">{message}</p>}
 
+        <section className="section-card mobile-only">
+          <div className="section-title">Tools</div>
+          <div className="button-grid">
+            <button className="btn" onClick={props.onTables}>Tables</button>
+            <button className="btn" onClick={props.onGameMaster}>Game master</button>
+            <button className="btn" onClick={props.onTour}>Show the tour</button>
+            <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Leave player view' : 'Player view'}</button>
+          </div>
+        </section>
+
         <section className="section-card">
           <div className="section-title">Save a named copy</div>
           <form
@@ -183,12 +193,6 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
             Your adventures, characters, and the party's journal are left out too, but its route stays in.
             Notes on markers that are not secret stay in, and so do descriptions of nations and regions.
           </p>
-          <div className="button-grid mobile-only">
-            <button className="btn" onClick={props.onTables}>Tables</button>
-            <button className="btn" onClick={props.onGameMaster}>Game master</button>
-            <button className="btn" onClick={props.onTour}>Show the tour</button>
-            <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Leave player view' : 'Player view'}</button>
-          </div>
         </section>
 
         <section className="section-card">
