@@ -4,6 +4,7 @@ import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
 import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
+import { FactionsPanel } from './FactionsPanel';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
 import type { Empire, GalaxyData, Ruler } from '../types/galaxy';
 
@@ -89,6 +90,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         <PopulationPanel society={population} total={population.total} history={compact ? undefined : history} compact={compact} />
       </div>
     )}
+    <FactionsPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Rulers & Society</span>
@@ -108,6 +110,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
             </strong>
             {ruler.house && <span> of House {ruler.house}</span>}{' '}
             {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
+            {ruler.faction && <span className="life-dim">for the {ruler.faction}</span>}{' '}
             <span className="war-years">{reign(ruler, displayYear)}</span>
             <div className="life-chips">
               {ruler.traits.map((t) => (

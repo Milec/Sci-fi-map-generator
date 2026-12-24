@@ -391,7 +391,9 @@ export function reconcileGalaxyMilitaryFleets(params: {
       continue;
     }
 
-    const ownedList = ownedByEmpire.get(emp.id) ?? [];
+    let ownedList = ownedByEmpire.get(emp.id) ?? [];
+    // A nation living only in systems it shares keeps its ships over its own worlds
+    if (ownedList.length === 0) ownedList = systems.filter((s) => s.planets.some((p) => p.colonyEmpireId === emp.id && p.populationBillions > 0));
     if (ownedList.length === 0) {
       emp.fleetPower = 0;
       continue;

@@ -7,7 +7,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 > **Want to see how all simulation, economy, fleet, and diplomacy systems feed into each other?** See the full **[Features & Systems Feedback Map](FEATURES_MAP.md)** for detailed causal diagrams and the system-to-system dependency matrix.
 
 **At a glance**
-- Grow a galaxy from gravity, then simulate billions of years of life and up to 10,000 years of empires, officials, wars, faiths, and crises.
+- Grow a galaxy from gravity, then simulate billions of years of life and up to 10,000 years of empires, officials, factions, wars, faiths, and crises.
 - Watch its history as a narrated **story**, or read it in the **codex** and the **Chronicle**.
 - Zoom from the whole galaxy to a star system, and down to the cities on a planet's surface.
 - Change anything in the **editor**, restyle the map, and export or share it.
@@ -46,6 +46,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Each of the 18 governments divides its territory by its own rule: sectors and sub-sectors, equal populations, fleet bases, holy sites, trade junctions, bands or rays around the capital, branches of the lane network, species, or industries.
   - Every division, system, and world has an officeholder. An empire has dukes, counts, barons, and governors; a junta has marshals and colonels; a machine mind has numbered clusters. Small nations skip the upper posts.
   - Every kind of office has its own law of succession: inheritance, choice within the family, election, appointment, examination, ordination, purchase, seniority, seizure, acclamation, or replacement.
+  - **Factions (`src/sim/factions.ts`)**: up to five or six per nation, of eight kinds, from war hawks to autonomists. Worlds and officials back whichever suits them, one is in power, and each judges the government on specific grievances. Discontent costs stability and leads to strikes, concessions, bans, coups and civil wars. Hive and machine minds have none.
   - Holders of the largest divisions have a character, a loyalty score, and ties of kinship, friendship, or rivalry (`src/sim/officials.ts`). These decide who rebels and who joins them, who replaces a fallen ruler, who changes sides in a war, who is dismissed, and how much a nation produces.
   - The **Divisions** map view, the nation and system panels, the tables, and printed sheets show them. They follow the borders as they stand; only names typed by the user are stored.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
@@ -76,7 +77,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
   - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
-  - *Color by* divisions, species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
+  - *Color by* divisions, species, faith, factions, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
   - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
 
 ### Story Mode & Codex
@@ -174,6 +175,7 @@ src/
 │   ├── culture.ts        # Migration, new species, faiths & unrest
 │   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
 │   ├── administration.ts # Territorial divisions, offices & succession laws for each government
+│   ├── factions.ts       # Parties & movements: followers, grievances, strikes, purges, plots & civil wars
 │   ├── officials.ts      # Loyalty, ties, rebellions, coups & defections of top officials
 │   ├── wilds.ts          # Wild regions, expeditions, raids & lost frontiers
 │   ├── roads.ts          # Lane classes, traffic & named trade routes

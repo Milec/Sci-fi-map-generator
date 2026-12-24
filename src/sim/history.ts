@@ -65,6 +65,7 @@ import {
 } from './politics';
 import { generateSyllableName, PRNG } from './prng';
 import { layWilds, stepWilds } from './wilds';
+import { ruledBy, stepFactions } from './factions';
 import { chronicleSeries, cityLimit, inAge, stepAges } from './ages';
 import { reshapeWorlds, shatterWorld } from './breakthroughs';
 import { adoptTechnologies, captureTechnology, hasTech, stealTechnology, techEffects } from './technology';
@@ -814,6 +815,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
+  stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
 
   for (const emp of activeEmpires) {
@@ -847,6 +849,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         (inAge(emp, 'Golden', year) ? 0.2 : 0) +
         (emp.ethics.includes('Materialist') ? 0.12 : 0) +
         (rulerHas(emp, 'Scholar') ? 0.12 : 0) +
+        (ruledBy(emp, 'Technologists') ? 0.05 : 0) +
         techEffects(emp).research +
         // Schools matter more than size: an educated people with many scholars pulls ahead
         (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
@@ -1325,6 +1328,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           (powerRatio >= 2.0 ? 1.55 : powerRatio < 0.7 ? 0.35 : 1.0) *
           (0.65 + config.aggressionFactor * 0.7) *
           (rulerHas(emp, 'Conqueror') ? 1.6 : rulerHas(emp, 'Peacemaker') ? 0.45 : 1) *
+          (ruledBy(emp, 'Hawks') ? 1.35 : ruledBy(emp, 'Doves') ? 0.6 : 1) *
           // A nation already at war, or coming apart at home, thinks twice
           (openWarsOf(ctx, emp.id).length > 0 ? 0.35 : 1) *
           ((emp.unrest ?? 0) >= 20 ? 0.6 : 1);
@@ -2043,7 +2047,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
 
-  applyGovernance(ctx);
+  applyGovernance(ctx, year);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;

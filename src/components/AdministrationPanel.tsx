@@ -4,6 +4,7 @@ import { nameOffice } from '../edit/operations';
 import { currentRuler } from '../sim/leaders';
 import { DISLOYAL, OFFICIAL_TRAIT_NOTES, tiesOf } from '../sim/officials';
 import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
+import { FACTION_KINDS } from '../sim/factions';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
 import { count, formatPeople } from './format';
 
@@ -33,6 +34,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
   const key = power ? id.slice(power.id.length + 1) : '';
   // Edits to the map can put someone in office whom history knows nothing about
   const loyalty = holder.crown ? undefined : power?.officials?.[key]?.loyalty;
+  const party = holder.crown ? undefined : power?.factions?.find((f) => f.id === power.officials?.[key]?.faction);
   const ties = power && !holder.crown ? tiesOf(power, key) : [];
   const field = (key: 'name' | 'holder', label: string, shown: string) => (
     <label className="style-row">
@@ -65,6 +67,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
                     Loyalty {loyalty}
                   </span>
                 )}
+                {party && <span className="chip" title={`${FACTION_KINDS[party.kind].label}. Members grow more or less loyal as the faction does`}>{party.name}</span>}
               </span>
             )}
           </span>

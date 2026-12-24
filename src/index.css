@@ -2260,6 +2260,50 @@ button.chip.is-on {
   color: var(--text-secondary);
 }
 
+.faction-list,
+.faction-more ul {
+  list-style: none;
+}
+
+.faction-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.faction-open > svg,
+.faction-open > .color-dot {
+  flex: none;
+  margin-top: 4px;
+}
+
+.faction-open .life-chips {
+  display: flex;
+}
+
+.faction-more {
+  display: grid;
+  gap: 5px;
+  padding: 0 0 8px 34px;
+  font-size: 12px;
+}
+
+.faction-points {
+  display: inline-block;
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
 .office-ties {
   padding: 2px 0 5px 20px;
   list-style: none;

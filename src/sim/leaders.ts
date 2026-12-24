@@ -2,6 +2,7 @@ import type { Empire, Ruler, RulerExit, RulerTrait, Species } from '../types/gal
 import type { EpochActions, HistoryContext } from './context';
 import { chronicleSeries } from './ages';
 import { addUnrest, isNation, pushEvent } from './context';
+import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';
 import { generateSyllableName } from './prng';
@@ -86,7 +87,7 @@ function successionOf(emp: Empire): Succession {
 
 function traitWeights(emp: Empire): { value: RulerTrait; weight: number }[] {
   const has = (e: string) => emp.ethics.some((x) => x === e);
-  return [
+  const list: { value: RulerTrait; weight: number }[] = [
     { value: 'Conqueror', weight: has('Militarist') ? 3 : has('Pacifist') ? 0.2 : 1 },
     { value: 'Peacemaker', weight: has('Pacifist') ? 3 : has('Militarist') ? 0.3 : 1.2 },
     { value: 'Reformer', weight: has('Egalitarian') ? 2.4 : 1 },
@@ -98,6 +99,9 @@ function traitWeights(emp: Empire): { value: RulerTrait; weight: number }[] {
     { value: 'Strategist', weight: has('Militarist') ? 1.8 : 0.9 },
     { value: 'Inept', weight: successionOf(emp) === 'hereditary' ? 1.6 : 0.7 },
   ];
+  // Heirs are born, not chosen, but even they are raised by somebody
+  const say = successionOf(emp) === 'elected' ? 1 : 0.4;
+  return list.map((t) => ({ ...t, weight: t.weight * (1 + (factionVoice(emp, t.value) - 1) * say) }));
 }
 
 const OPPOSED: Partial<Record<RulerTrait, RulerTrait>> = {
@@ -205,17 +209,23 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
 
     // Governments fall when unrest outlasts the patience of the street
     const unrest = emp.unrest ?? 0;
-    if (!quiet && kind !== 'gestalt' && unrest >= 20 && rng.chance((unrest - 12) / 75)) {
+    // A strong faction with nothing left to hope for does not wait for the street
+    const plot = quiet || kind === 'gestalt' ? null : malcontents(ctx, emp);
+    const scheme = plot && plot.power >= 0.16 && plot.faction.approval < 26 ? plot.power * plot.anger * 0.22 : 0;
+    if (!quiet && kind !== 'gestalt' && (unrest >= 20 || scheme > 0) && rng.chance((unrest >= 20 ? (unrest - 12) / 75 : 0) + scheme)) {
       const old = currentRuler(emp)!;
       const when = rng.int(Math.max(old.accededYear, year - 24), year);
       const murdered = rng.chance(0.35);
       endReign(ctx, emp, when, murdered ? 'Assassinated' : 'Overthrown');
-      const usurper = findUsurper(ctx, emp);
+      const usurper = findUsurper(ctx, emp, scheme > 0 ? plot!.faction.id : undefined);
+      emp.plotters = scheme > 0 ? plot!.faction.id : undefined;
       const next = enthrone(ctx, emp, when, null, usurper ? promote(emp, usurper, when) : undefined);
       addUnrest(emp, -14);
       let change = '';
       const ethic = emp.ethics.find((e): e is keyof typeof FLIP => e in FLIP);
-      if (ethic && rng.chance(0.4)) {
+      if (scheme > 0) {
+        change = ` The ${plot!.faction.name} had planned it for years.${rng.chance(0.6) ? adoptValues(emp, plot!.faction.kind) : ''}`;
+      } else if (ethic && rng.chance(0.4)) {
         emp.ethics = emp.ethics.map((e) => (e === ethic ? FLIP[ethic] : e));
         change = ` The new order was openly ${FLIP[ethic].toLowerCase()} where the old had been ${ethic.toLowerCase()}.`;
       }

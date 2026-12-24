@@ -1,3 +1,4 @@
+import { ruledBy } from './factions';
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
 import { laneBetween, tierOf } from './roads';
 import type { HistoryContext } from './context';
@@ -234,6 +235,7 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
     if (src.empire.id !== c.empire.id) p *= c.empire.rivals.includes(src.empire.id) ? 0.3 : 0.7;
     if (c.empire.stateFaithId) p *= c.empire.stateFaithId === faith ? 3 : 0.5;
     if (rulerHas(src.empire, 'Zealot')) p *= 1.6;
+    if (ruledBy(src.empire, 'Faithful')) p *= 1.3;
     // Preachers take the same roads as merchants
     const lane = laneBetween(ctx.lanes, src.system.id, c.system.id);
     if (lane) p *= 0.85 + 0.15 * tierOf(lane);

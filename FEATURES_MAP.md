@@ -24,6 +24,7 @@ flowchart TD
         GOV["6x3 Ethics-Aligned Governments — (src/sim/politics.ts)"]
         DIPLO["Bilateral Relations (-100..+100) — (src/sim/politics.ts)"]
         ADMIN["Territorial Divisions & Offices — (src/sim/administration.ts)"]
+        FACTIONS["Factions: Followers, Grievances & Power — (src/sim/factions.ts)"]
         OFFICIALS["Officials: Loyalty, Ties & Ambition — (src/sim/officials.ts)"]
         UNIONS["Vassals, Overlords & Federations — (src/sim/history.ts)"]
     end
@@ -124,6 +125,7 @@ flowchart TD
     CRISES -->|"Plagues follow migration & trade"| CULTURE
 
     %% Territory, officials & wild space
+    FACTIONS -->|"Members' loyalty"| OFFICIALS
     GOV -->|"Rule for dividing land & succession laws"| ADMIN
     LANES -->|"Junctions & branches shape divisions"| ADMIN
     ADMIN -->|"Holders of the largest divisions"| OFFICIALS
@@ -345,6 +347,7 @@ flowchart LR
 | **Population** | [`src/sim/population.ts`](src/sim/population.ts) | Food, consumer goods, habitability, technology, wars | Age groups, jobs, unemployment, education, prosperity, migration, manpower → `economy.ts`, `fleets.ts`, `history.ts`, `PopulationPanel.tsx` |
 | **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`breakthroughs.ts`](src/sim/breakthroughs.ts), [`ages.ts`](src/sim/ages.ts), [`crises.ts`](src/sim/crises.ts) | History state for the current step, `crisisFactor` | Rulers, wars and treaties, population mixes, faiths, technologies, galaxy-wide threats → `chronicle.ts`, `NationLife.tsx` |
 | **Administration** | [`src/sim/administration.ts`](src/sim/administration.ts) | Government sub-type, borders, lanes, populations, faiths, fleet bases | Divisions, officeholders at every level, succession laws → `officials.ts`, `history.ts`, `lenses.ts`, `AdministrationPanel.tsx`, `SystemModal.tsx`, `SystemSheet.tsx`, `tables.ts`, `exporters.ts` |
+| **Factions** | [`src/sim/factions.ts`](src/sim/factions.ts) | Living conditions, faiths, wars, rulers, values, officials | Support, approval, party in power, lost stability, strikes, bans, coups, civil wars → `officials.ts`, `leaders.ts`, `economy.ts`, `FactionsPanel.tsx`, `lenses.ts` |
 | **Officials** | [`src/sim/officials.ts`](src/sim/officials.ts) | Largest divisions, rulers, faiths, open wars | Loyalty, ties, governance, rebellions, usurpers, defections → `history.ts`, `leaders.ts`, `AdministrationPanel.tsx` |
 | **Wild Space** | [`src/sim/wilds.ts`](src/sim/wilds.ts) | `wildSpace`, nebulae, star types, expeditions, failed frontiers | Wild regions by year, raids, rewards → `history.ts`, `routing.ts`, `lenses.ts`, `drawWilds.ts`, `story.ts`, `codex.ts`, `WildPanel.tsx`, `tables.ts` |
 | **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `story.ts`, `codex.ts`, `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
@@ -369,7 +372,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-LOD 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Nested regions of settled space, lanes by class, numbered trade routes, outlying powers, grid | Owning Empire |
-| **Color by…** | One of eight data views: divisions, species, faith, population, wealth, technology, resources, or danger | Owning Empire |
+| **Color by…** | One of nine data views: divisions, species, faith, factions, population, wealth, technology, resources, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
 
 Wild regions are drawn as dotted outlines with their names wherever the **Wild space** layer is on. Double-click a star for its orbital view, and zoom in on a planet there to reach its surface map.

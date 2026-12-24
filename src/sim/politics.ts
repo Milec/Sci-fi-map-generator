@@ -1,3 +1,4 @@
+import { ruledBy } from './factions';
 import type {
   DiplomaticRelation,
   DiplomaticStance,
@@ -562,6 +563,7 @@ function culturalBond(viewer: Empire, target: Empire): number {
   }
   if (rulerHas(target, 'Merchant') || rulerHas(target, 'Peacemaker')) bond += 5;
   if (rulerHas(target, 'Tyrant')) bond -= 5;
+  if (ruledBy(target, 'Traders')) bond += 4;
   return bond + techEffects(target).diplomacy;
 }
 

@@ -547,6 +547,8 @@ export interface Ruler {
   /** Null while in office */
   endedYear: number | null;
   exit: RulerExit | null;
+  /** Name of the faction they governed for; it may be long gone */
+  faction?: string;
   /** What they ran before, when they rose from an office below */
   formerOffice?: string;
   /** Year the reign ends unless something ends it sooner */
@@ -812,6 +814,32 @@ export interface Federation {
   lore: string;
 }
 
+export type FactionKind =
+  | 'Hawks' | 'Doves' | 'Faithful' | 'Technologists' | 'Populists' | 'Traditionalists' | 'Traders' | 'Autonomists';
+
+/** A party, sect, or clique within a nation, followed by some of its people and officials. */
+export interface NationFaction {
+  id: string;
+  kind: FactionKind;
+  name: string;
+  since: number;
+  /** Share of the nation's people behind it, 0..1 */
+  support: number;
+  /** What it thinks of the government, 0..100 */
+  approval: number;
+  /** The largest reasons for that, in points */
+  mood: [reason: string, points: number][];
+  /** How well it recruits at present; around 1 */
+  appeal: number;
+  /** Fading memory of concessions (above 0) and insults (below 0) */
+  favor: number;
+  ruling?: boolean;
+  /** Last year in government; absent if it never was */
+  lastRuled?: number;
+  /** Outlawed until this year */
+  bannedUntil?: number;
+}
+
 export interface NationAge {
   kind: 'Golden' | 'Dark';
   since: number;
@@ -852,11 +880,20 @@ export interface Empire {
   unrest?: number;
   population?: NationPopulation;
   /** Loyalty (0..100) of whoever holds each of the largest divisions, by level and seat of the office */
-  officials?: Record<string, { name: string; loyalty: number }>;
+  officials?: Record<string, { name: string; loyalty: number; faction?: string }>;
   /** Friendships, marriages, and feuds among those officials */
   ties?: OfficialTie[];
   /** Years in which someone left an office early, so that a different person follows */
   vacated?: Record<string, number[]>;
+  factions?: NationFaction[];
+  /** How many have ever formed, so that each keeps its own id */
+  factionCount?: number;
+  /** Points of stability lost to discontent among them */
+  factionStrain?: number;
+  /** Id of the faction that brought the present ruler to power by force, until it takes office */
+  plotters?: string;
+  /** The last year in which a general strike stopped work */
+  strikeYear?: number;
   /** Multiplier on industry and mining, from how honest and able the officials are */
   governance?: number;
   /** Share of output lost to pirates */
@@ -985,6 +1022,7 @@ export type HistoryCategory =
   | 'wonder'
   | 'schism'
   | 'dynasty'
+  | 'politics'
   | 'culture'
   | 'population'
   | 'technology'
@@ -1166,7 +1204,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

@@ -45,14 +45,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Faction in power', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
         rows: g.empires.map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
           cells: [
             e.name, fallen.has(e.id) ? 'Fallen' : e.crisisId ? 'Crisis' : e.overlordId ? 'Vassal' : 'Independent',
             e.governmentSubType ?? e.government, species.get(e.speciesId)?.name ?? '',
-            e.rulers?.find((r) => r.endedYear === null)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
+            e.rulers?.find((r) => r.endedYear === null)?.name ?? '', e.factions?.find((f) => f.ruling)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
             land.get(e.id) ?? 0, round(e.population?.total ?? 0), e.techLevel, Math.round(e.fleetPower),
             fallen.has(e.id) ? 0 : Math.round(e.economy?.stability ?? 0), e.foundedYear,
           ],

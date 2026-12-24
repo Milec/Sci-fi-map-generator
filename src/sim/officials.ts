@@ -1,5 +1,6 @@
 import type { Empire, OfficialTie, OfficialTrait, RulerTrait } from '../types/galaxy';
 import { chronicleSeries } from './ages';
+import { partyLoyalty, sideOf } from './factions';
 import { type Division, SUCCESSIONS, type SuccessionLaw, topDivisions } from './administration';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -44,6 +45,8 @@ export interface Province {
   /** Null for land the ruler holds in person and for the territory around the capital */
   loyalty: number | null;
   people: number;
+  /** Id of the faction the official belongs to */
+  faction?: string;
 }
 
 /** Where the loyalty of a newcomer starts. Families remember what was done to the parent. */
@@ -118,7 +121,7 @@ function vacate(emp: Empire, p: Province, year: number) {
 }
 
 /** How loyal an official would become if nothing changed. */
-function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: number, share: number): number {
+function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: number, share: number, faction?: string): number {
   const trait = d.holder.trait;
   // Limbs of one mind do not plot against it, but they can lose touch
   if (!trait) return clamp(88 - hops * 1.5, 25, 95);
@@ -157,6 +160,7 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: num
       // Whoever holds a large part of a nation starts to wonder what the rest is for
       Math.max(0, share - 0.2) * 45 +
       techEffects(emp).loyalty +
+      partyLoyalty(emp, faction) +
       (rulerHas(emp, 'Reformer') ? 6 : 0) -
       (rulerHas(emp, 'Tyrant') ? 6 : 0) -
       (rulerHas(emp, 'Inept') ? 10 : 0),
@@ -175,7 +179,7 @@ export function recallOfficials(ctx: HistoryContext, year: number) {
     ctx.provinces.set(emp.id, divisions.map((division) => {
       const key = division.id.slice(emp.id.length + 1);
       const bound = division.holder.crown || division.systemIds.includes(emp.capitalSystemId);
-      return { division, key, loyalty: bound ? null : emp.officials?.[key]?.loyalty ?? 55, people: division.people / total };
+      return { division, key, loyalty: bound ? null : emp.officials?.[key]?.loyalty ?? 55, people: division.people / total, faction: emp.officials?.[key]?.faction };
     }));
   }
 }
@@ -201,13 +205,14 @@ export function stepOfficials(ctx: HistoryContext, year: number) {
       const key = keyOf(d);
       const people = d.people / total;
       if (d.holder.crown) return { division: d, key, loyalty: null, people };
-      const aim = settledLoyalty(ctx, emp, d, hops.get(d.seatId) ?? 20, people);
       const known = before[key];
+      const faction = sideOf(emp, d, ctx.systemById, known ?? emp.officials?.[key]);
+      const aim = settledLoyalty(ctx, emp, d, hops.get(d.seatId) ?? 20, people, faction);
       const law = d.tier.succession;
       const same = known?.name === d.holder.name;
       // A newcomer owes the job to whoever gave it, unless it came with the family name and its grudges
       const from = !known ? GRATITUDE[law] : same || SUCCESSIONS[law].family ? known.loyalty : (known.loyalty + GRATITUDE[law]) / 2;
-      return { division: d, key, loyalty: Math.round(from + (aim - from) * 0.6), people };
+      return { division: d, key, loyalty: Math.round(from + (aim - from) * 0.6), people, faction };
     };
     let provinces = divisions.map(rate);
 
@@ -239,7 +244,7 @@ export function stepOfficials(ctx: HistoryContext, year: number) {
 
 const recordOf = (provinces: Province[]) =>
   Object.fromEntries(
-    provinces.filter((p) => p.loyalty !== null).map((p) => [p.key, { name: p.division.holder.name, loyalty: Math.round(p.loyalty!) }])
+    provinces.filter((p) => p.loyalty !== null).map((p) => [p.key, { name: p.division.holder.name, loyalty: Math.round(p.loyalty!), ...(p.faction && { faction: p.faction }) }])
   );
 
 const surname = (name: string) => name.split(' ').slice(1).join(' ');
@@ -282,13 +287,14 @@ function tieOfficials(ctx: HistoryContext, emp: Empire, provinces: Province[], y
     const o = rng.pickWeighted(others.map((value) => ({ value, weight: bordering.has(value.key) ? 4 : 1 })));
     const [a, b] = [p.division.holder, o.division.holder];
     const near = bordering.has(o.key);
-    const feeling = affinity(a.trait!, b.trait!) + rng.range(-45, 45) - (near ? 6 : 0);
+    const sameSide = p.faction !== undefined && p.faction === o.faction;
+    const feeling = affinity(a.trait!, b.trait!) + rng.range(-45, 45) - (near ? 6 : 0) + (sameSide ? 22 : p.faction && o.faction ? -10 : 0);
     const dynastic = [p, o].every((x) => SUCCESSIONS[x.division.tier.succession].family);
     const make = (kind: OfficialTie['kind'], causes: string[]) =>
       ties.push({ offices: [p.key, o.key], names: [a.name, b.name], kind, since: year, cause: rng.pick(causes) });
     if (feeling >= 0 && dynastic && rng.chance(0.6)) make('Kin', ['joined by marriage', 'married into the same family', 'raised in the same house']);
-    else if (feeling >= 18) make('Friend', near ? ['share the defense of their border', 'settled an old boundary fairly', 'trade freely across their border'] : ['studied together', 'served together', 'owe each other a favor']);
-    else if (feeling <= -18) make('Rival', near ? ['quarrel over their border', 'dispute the tolls between them', 'both claim the same star'] : ['want the same post at court', 'trade insults in public', 'never forgave an old slight']);
+    else if (feeling >= 18) make('Friend', sameSide ? ['belong to the same faction', 'rose through the same faction'] : near ? ['share the defense of their border', 'settled an old boundary fairly', 'trade freely across their border'] : ['studied together', 'served together', 'owe each other a favor']);
+    else if (feeling <= -18) make('Rival', p.faction && o.faction && !sameSide && rng.chance(0.5) ? ['belong to rival factions'] : near ? ['quarrel over their border', 'dispute the tolls between them', 'both claim the same star'] : ['want the same post at court', 'trade insults in public', 'never forgave an old slight']);
   }
 }
 
@@ -409,24 +415,25 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
  * Honest officials pay their taxes. The others show up in the national accounts. This runs before
  * the economy does, so that recalculating it after an edit gives the same figures.
  */
-export function applyGovernance(ctx: HistoryContext) {
-  for (const emp of ctx.empires) weighGovernance(emp, isNation(emp) ? ctx.provinces.get(emp.id) ?? [] : []);
+export function applyGovernance(ctx: HistoryContext, year: number) {
+  for (const emp of ctx.empires) weighGovernance(emp, isNation(emp) ? ctx.provinces.get(emp.id) ?? [] : [], year);
 }
 
-function weighGovernance(emp: Empire, provinces: Province[]) {
+function weighGovernance(emp: Empire, provinces: Province[], year?: number) {
   if (provinces.length === 0) {
     emp.governance = undefined;
     return;
   }
   let output = 0;
   let unrest = 0;
+  const idle = emp.strikeYear === year ? 0.9 : 1;
   for (const p of provinces) {
     const t = p.division.holder.trait;
     const withheld = p.loyalty !== null && p.loyalty < DISLOYAL + 5 ? 0.9 : 1;
     output += p.people * withheld * (t === 'Able' ? 1.1 : t === 'Corrupt' ? 0.88 : 1);
     unrest += p.people * (t === 'Corrupt' || t === 'Cruel' ? 2.5 : t === 'Beloved' ? -2.5 : t === 'Able' ? -1 : 0);
   }
-  emp.governance = Math.round(output * 1000) / 1000;
+  emp.governance = Math.round(output * idle * 1000) / 1000;
   addUnrest(emp, unrest);
 }
 
@@ -490,7 +497,7 @@ export function rebelLand(ctx: HistoryContext, emp: Empire, lead: Province, limi
   const allies: Province[] = [];
   const others = provincesOf(ctx, emp).filter((p) =>
     p.key !== lead.key && !areTied(emp, lead.key, p.key, 'Rival') &&
-    p.loyalty! < (areTied(emp, lead.key, p.key, 'Kin', 'Friend') ? 65 : 42)
+    p.loyalty! < (areTied(emp, lead.key, p.key, 'Kin', 'Friend') ? 65 : lead.faction && p.faction === lead.faction ? 58 : 42)
   ).sort((a, b) => a.loyalty! - b.loyalty!);
   for (const p of others) {
     const touches = p.division.systemIds.some((id) => (ctx.adj.get(id) ?? []).some((n) => land.has(n)));
@@ -508,13 +515,13 @@ const backing = (emp: Empire, key: string) =>
   Math.max(0.3, 1 + 0.4 * tiesOf(emp, key, 'Kin', 'Friend').length - 0.3 * tiesOf(emp, key, 'Rival').length);
 
 /** An official with the will and the means to replace the ruler, when the ruler falls. */
-export function findUsurper(ctx: HistoryContext, emp: Empire): Province | null {
+export function findUsurper(ctx: HistoryContext, emp: Empire, plotters?: string): Province | null {
   const able = provincesOf(ctx, emp).filter(
     (p) => p.division.holder.name && p.division.holder.trait !== 'Loyal' &&
-      (p.loyalty! < 45 || p.division.holder.trait === 'Ambitious' || p.division.holder.trait === 'Martial')
+      (p.faction === plotters && plotters !== undefined ||p.loyalty! < 45 || p.division.holder.trait === 'Ambitious' || p.division.holder.trait === 'Martial')
   );
   return able.length > 0 && ctx.rng.chance(0.7)
-    ? ctx.rng.pickWeighted(able.map((value) => ({ value, weight: (0.05 + value.people * (120 - value.loyalty!)) * backing(emp, value.key) })))
+    ? ctx.rng.pickWeighted(able.map((value) => ({ value, weight: (0.05 + value.people * (120 - value.loyalty!)) * backing(emp, value.key) * (plotters && value.faction === plotters ? 6 : 1) })))
     : null;
 }
 

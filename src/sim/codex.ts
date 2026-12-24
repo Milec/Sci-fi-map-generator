@@ -1,3 +1,4 @@
+import { FACTION_KINDS } from './factions';
 import type { Empire, GalaxyData, HistoryEvent, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
@@ -198,6 +199,9 @@ export function buildCodex(g: GalaxyData): Codex {
     if (e.rulers?.length) sections.push({ title: 'Rulers', entries: keysOf('ruler', e.rulers.map((r) => r.id).reverse()) });
     const fought = warsOf(e.id);
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id).reverse()) });
+    if (!gone && e.factions?.length) {
+      sections.push({ title: 'Factions', facts: [...e.factions].sort((a, b) => b.support - a.support).map((f): Fact => [f.name, `${FACTION_KINDS[f.kind].label}, followed by ${Math.round(f.support * 100)}% of the people${f.ruling ? ' and now in power' : ''}. Approval of the government: ${f.approval} out of 100${f.mood[0] ? ` (${f.mood.slice(0, 2).map(([why]) => why.charAt(0).toLowerCase() + why.slice(1)).join('; ')})` : ''}.`]) });
+    }
     if (heirs.length) sections.push({ title: 'Nations that broke away', entries: keysOf('nation', [...new Set(heirs)]) });
     if (e.technologies?.length) {
       sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${describeTechnology(t.id)}.${t.from && t.how ? ` ${upper(t.how)} ${t.how === 'taught' ? 'by' : 'from'} ${nameOf(t.from)}.` : ''}`]) });
@@ -220,6 +224,7 @@ export function buildCodex(g: GalaxyData): Codex {
     ].filter(Boolean).join(' ');
     const facts: Fact[] = [['Nation', e.name], ['Title', r.title]];
     if (r.house) facts.push(['House', r.house]);
+    if (r.faction) facts.push(['Faction', r.faction]);
     if (r.exit) facts.push(['End of reign', r.exit]);
     if (i > 0) facts.push(['Came after', rulerName(e.rulers![i - 1])]);
     if (e.rulers![i + 1]) facts.push(['Followed by', rulerName(e.rulers![i + 1])]);

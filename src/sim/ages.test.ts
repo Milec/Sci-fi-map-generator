@@ -50,7 +50,7 @@ describe('a history of 10,000 years', () => {
     expect(grown.length).toBeGreaterThan(0);
     for (const e of grown) {
       expect(e.series!.until).toBeGreaterThanOrEqual(e.year);
-      expect(e.title).toMatch(/Hungry Years|Disputed Successions|Quarrels over Inheritance|Decline of the Great Cities/);
+      expect(e.title).toMatch(/Hungry Years|Disputed Successions|Quarrels over Inheritance|Decline of the Great Cities|Party Strife|Concession|Purges|Protest|Compacts of/);
     }
     expect(new Set(g.events.map((e) => e.title)).size).toBe(g.events.length);
     expect(told(/^Famine on|Hungry Years/).length).toBeLessThan(g.events.length * 0.05);
