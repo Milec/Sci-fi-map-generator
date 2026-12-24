@@ -1157,7 +1157,50 @@ export interface HistorySnapshot {
   colonizedSystemsCount: number;
 }
 
+/** A lane that leads off the edge of a map */
+export interface MapExit {
+  /** The last star on the map */
+  systemId: string;
+  /** What lies at the other end */
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** Set on a galaxy cut down to one of its regions for display; never stored */
+export interface MapFocus {
+  type: RegionTier;
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  radius: number;
+  whole: GalaxyData;
+  outside: { x: number; y: number; z: number }[];
+  exits: MapExit[];
+  /** Nations to list: those here now, and the fallen ones that once were */
+  nations: string[];
+  /** Every nation that ever held land here */
+  past: string[];
+  /** Nations that have fallen everywhere, not just here */
+  fallen: string[];
+}
+
+/** A way in and out of a map that shows only part of a galaxy */
+export interface Gateway extends MapExit {
+  id: string;
+  /** What kind of place lies beyond, which decides what comes through */
+  kind: GatewayKind;
+  /** People, ships, and raiders that have come through so far */
+  arrivals: number;
+}
+
+export type GatewayKind = 'Trade League' | 'Old Empire' | 'War Zone' | 'Frontier';
+
 export interface GalaxyData {
+  focus?: MapFocus;
+  /** Present on maps of a single quadrant or sector */
+  gateways?: Gateway[];
   name: string;
   config: GalaxyConfig;
   radius: number;

@@ -475,6 +475,27 @@ select {
   gap: 8px;
 }
 
+.focus-bar {
+  align-self: flex-start;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.focus-bar .link-button:hover {
+  color: var(--accent);
+}
+
+.focus-bar strong {
+  color: var(--text-primary);
+}
+
+.focus-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
 .hud-bottom-bar {
   /* Docked under the map so it never covers the galaxy; floats again on mobile */
   flex-shrink: 0;

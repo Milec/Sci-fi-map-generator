@@ -1,3 +1,4 @@
+import { borderFrame } from '../sim/focus';
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { FACTION_KIND_IDS, FACTION_KINDS, worldBacking } from '../sim/factions';
 import { getSystemEmpires } from '../sim/ownership';
@@ -157,7 +158,8 @@ const bordersOf = (galaxy: GalaxyData, keyBySystem: Map<string, string>) =>
       const k = keyBySystem.get(s.id);
       return k ? [{ empireId: k, share: 1 }] : [];
     },
-    wildSystems(galaxy)
+    wildSystems(galaxy),
+    borderFrame(galaxy)
   );
 
 function buildDivisions(galaxy: GalaxyData): LensMap {

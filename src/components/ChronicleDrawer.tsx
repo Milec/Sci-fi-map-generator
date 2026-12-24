@@ -217,7 +217,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
       <div className="chronicle-header">
         <div className="drawer-title">
           <BookOpen size={15} color="var(--accent)" />
-          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Chronicle</strong>
+          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{galaxy.focus ? `Chronicle of ${galaxy.name}` : 'Galactic Chronicle'}</strong>
           <div className="view-tabs">
             {(Object.keys(VIEW_LABEL) as ChronicleView[]).filter((v) => v !== 'deep' || galaxy.deepTime).map((v) => (
               <button

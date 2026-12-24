@@ -9,7 +9,7 @@ import { hashString } from './prng';
  * from the battles in the event log.
  */
 
-type ChronicleSource = Pick<GalaxyData, 'empires' | 'events' | 'snapshots' | 'currentYear' | 'wars' | 'crises'>;
+type ChronicleSource = Pick<GalaxyData, 'empires' | 'events' | 'snapshots' | 'currentYear' | 'wars' | 'crises' | 'focus'>;
 
 // ---------------------------------------------------------------- wars
 
@@ -298,7 +298,8 @@ export function buildEras(
   const short = (id: string) => shortNationName(nameOf.get(id) ?? 'Unknown');
   const events = src.events.filter((e) => e.year <= uptoYear);
   const timeline = buildTerritoryTimeline(src, uptoYear);
-  const firstFtl = events.find((e) => e.category === 'ftl')?.year;
+  // Most regions were settled from elsewhere, so for them history starts with the first settlers
+  const firstFtl = src.focus ? timeline.find((t) => t.claimed > 0)?.year : events.find((e) => e.category === 'ftl')?.year;
   const firstWar = events.find(isBattle)?.year;
 
   const starts: number[] = [0];
@@ -337,7 +338,7 @@ export function buildEras(
     const evs = events.filter((e) => within(e.year));
     const open = [...timeline].reverse().find((t) => t.year <= startYear);
     const close = [...timeline].reverse().find((t) => t.year <= endYear);
-    const nations = src.empires.filter((e) => !e.crisisId);
+    const nations = src.empires.filter((e) => !e.crisisId && (!src.focus || src.focus.past.includes(e.id)));
     const born = nations.filter((e) => within(e.foundedYear));
     const fallen = nations.filter((e) => e.collapsedYear !== null && within(e.collapsedYear));
     const eraWars = wars
@@ -351,10 +352,10 @@ export function buildEras(
     let titles: string[];
 
     if (firstFtl === undefined || startYear < firstFtl) {
-      titles = ['The Silent Dawn'];
+      titles = [src.focus ? 'Before the First Settlers' : 'The Silent Dawn'];
       const minds = evs.filter((e) => e.title.startsWith('Sapience Dawns')).length;
       const lost = evs.filter((e) => e.title.includes('The Great Silence')).length;
-      parts.push('No ship had yet crossed between the stars.');
+      parts.push(src.focus ? 'No nation had yet laid claim to these stars.' : 'No ship had yet crossed between the stars.');
       if (minds > 0) {
         parts.push(`${plural(minds, 'species', 'species')} woke to sapience, each believing itself alone.`);
       }
@@ -506,7 +507,7 @@ export function liveSystemCounts(galaxy: Pick<GalaxyData, 'systems'>): Map<strin
  * Separates nations on the map from those that have lost everything. A nation just created in
  * the editor holds no systems yet either, but it never held any, so it still counts as living.
  */
-export function partitionEmpires(galaxy: Pick<GalaxyData, 'systems' | 'empires' | 'snapshots'>): {
+export function partitionEmpires(galaxy: Pick<GalaxyData, 'systems' | 'empires' | 'snapshots' | 'focus'>): {
   living: Empire[];
   fallen: Empire[];
 } {
@@ -514,9 +515,10 @@ export function partitionEmpires(galaxy: Pick<GalaxyData, 'systems' | 'empires' 
   const living: Empire[] = [];
   const fallen: Empire[] = [];
   for (const e of galaxy.empires) {
-    const gone =
-      !counts.get(e.id) &&
-      (e.status === 'Extinct' || galaxy.snapshots.some((s) => s.empireCapitals[e.id] !== undefined));
+    const gone = galaxy.focus
+      ? galaxy.focus.fallen.includes(e.id)
+      : !counts.get(e.id) &&
+        (e.status === 'Extinct' || galaxy.snapshots.some((s) => s.empireCapitals[e.id] !== undefined));
     (gone ? fallen : living).push(e);
   }
   return { living, fallen };

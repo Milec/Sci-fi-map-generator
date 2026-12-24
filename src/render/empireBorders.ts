@@ -488,7 +488,9 @@ export function computeEmpireBorders(
   getIsCapital: (sys: StarSystem, ownerId: string) => boolean,
   getHoldings?: (sys: StarSystem) => { empireId: string; share: number }[],
   /** Unclaimed stars that push borders back as a neighbor would, by the region they belong to */
-  wild?: Map<string, { id: string }>
+  wild?: Map<string, { id: string }>,
+  /** Set when the systems are only part of a galaxy, so that the borders are worked out finely around them */
+  frame?: { x: number; y: number; r: number; scale: number }
 ): EmpireBorderGeometry[] {
   if (wild?.size) {
     const regions = new Set([...wild.values()].map((w) => w.id));
@@ -502,7 +504,9 @@ export function computeEmpireBorders(
         if (region) return [{ empireId: region, share: 1 }];
         const owner = getOwner(sys);
         return getHoldings?.(sys) ?? (owner ? [{ empireId: owner, share: 1 }] : []);
-      }
+      },
+      undefined,
+      frame
     ).filter((b) => !regions.has(b.empireId));
   }
   let maxCoord = 960;
@@ -517,8 +521,9 @@ export function computeEmpireBorders(
   }
 
   // Dynamically adapt grid bounds and influence sigma to the galaxy scale (supports both legacy 1000r & spacious 1520r)
-  const worldScale = Math.max(1, maxCoord / 950);
-  const worldHalf = Math.ceil(maxCoord + 165 * worldScale);
+  const worldScale = frame?.scale ?? Math.max(1, maxCoord / 950);
+  const worldHalf = Math.ceil((frame?.r ?? maxCoord) + 165 * worldScale);
+  const [midX, midY] = [frame?.x ?? 0, frame?.y ?? 0];
   const baseSigma = 62 * worldScale;
   const capSigma = 74 * worldScale;
   const coreSigma = 22 * worldScale;
@@ -553,8 +558,8 @@ export function computeEmpireBorders(
       const weight = isCap ? 1.32 : 1.04;
       const bucket = ensureBucket(sortedKey, primaryId, orderedIds);
       bucket.stars.push({
-        x: sys.x,
-        y: sys.y,
+        x: sys.x - midX,
+        y: sys.y - midY,
         weight,
         coreScale: 1.05,
         inv2Sigma2: 1 / (2 * sigma * sigma),
@@ -570,8 +575,8 @@ export function computeEmpireBorders(
     const weight = isCap ? 1.38 : 1.0;
     const bucket = ensureBucket(owner, owner);
     bucket.stars.push({
-      x: sys.x,
-      y: sys.y,
+      x: sys.x - midX,
+      y: sys.y - midY,
       weight,
       coreScale: 1.0,
       inv2Sigma2: 1 / (2 * sigma * sigma),
@@ -630,13 +635,13 @@ export function computeEmpireBorders(
     const field = fields[bi];
     for (let gy = 0; gy < GRID_RES; gy++) {
       const wy = origin + gy * cellSize;
-      const wy2 = wy * wy;
+      const wy2 = (wy + midY) ** 2;
       const row = gy * GRID_RES;
       for (let gx = 0; gx < GRID_RES; gx++) {
         const c = row + gx;
         let val = maxTemp[c] + 0.22 * Math.max(0, sumTemp[c] - maxTemp[c]);
         if (coreVoidR > 0 && val > 0) {
-          const wx = origin + gx * cellSize;
+          const wx = origin + gx * cellSize + midX;
           const rCore = Math.sqrt(wx * wx + wy2);
           if (rCore < coreVoidR) {
             // Smoothly carve the luminous galactic core free of empire border fills
@@ -685,6 +690,12 @@ export function computeEmpireBorders(
     if (!hasPositive) continue;
     const segs = marchingSquares(signedField, GRID_RES, cellSize, origin);
     const loops = stitchSegmentsToLoops(segs);
+    if (frame) {
+      for (const p of loops.flat()) {
+        p.x += midX;
+        p.y += midY;
+      }
+    }
     if (loops.length > 0) {
       const bucket = bucketList[bi];
       const isShared = !!bucket.coEmpireIds && bucket.coEmpireIds.length >= 2;

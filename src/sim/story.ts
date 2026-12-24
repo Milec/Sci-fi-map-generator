@@ -155,7 +155,7 @@ function present(g: GalaxyData): Omit<StoryBeat, 'chapter'> {
   if (invader) parts.push(`${invader.name} has not been stopped.`);
   if (wild) parts.push(`${plural(wild, 'system')} ${wild === 1 ? 'is' : 'are'} still wild.`);
   parts.push('What comes next has not been written.');
-  return { id: 'present', year: g.currentYear, title: `The Galaxy in Year ${g.currentYear}`, text: parts.join(' ') };
+  return { id: 'present', year: g.currentYear, title: `${g.focus ? g.name : 'The Galaxy'} in Year ${g.currentYear}`, text: parts.join(' ') };
 }
 
 /** Chooses the scenes that tell the history of the galaxy, or of one nation. */

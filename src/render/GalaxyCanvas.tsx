@@ -1,3 +1,4 @@
+import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Eye, Pause, Play, RotateCw, X } from 'lucide-react';
 import { RESOURCE_META } from '../sim/economy';
@@ -68,6 +69,10 @@ interface GalaxyCanvasProps {
   onAddSystem: (at: Vec2) => void;
   onAddMarker: (at: Vec2, systemId: string | null) => void;
   onMeasure: (systemId: string) => void;
+  /** Draws faint stars around a focused region */
+  showSurroundings: boolean;
+  /** Extra controls under the map views */
+  children?: React.ReactNode;
 }
 
 export type MapItem = { type: 'system' | 'marker'; id: string };
@@ -235,6 +240,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       onAddSystem,
       onAddMarker,
       onMeasure,
+      showSurroundings,
+      children,
     },
     ref
   ) {
@@ -355,8 +362,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const single = snap?.systemOwners[sys.id];
           return single ? [{ empireId: single, share: 1 }] : [];
         },
-        wildAt
+        wildAt,
+        borderFrame(galaxy)
       );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [galaxy.systems, galaxy.snapshots, galaxy.currentYear, displayYear, wildAt]);
 
     // Memoize Unions Map Mode bloc borders (Federations + Overlord/Vassal spheres + subdued independents)
@@ -477,7 +486,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             .sort((a, b) => b[1] - a[1])
             .map(([empireId, share]) => ({ empireId, share }));
         },
-        wildAt
+        wildAt,
+        borderFrame(galaxy)
       );
 
       return { borders, metaMap };
@@ -684,9 +694,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         }));
       },
       flyTo(at, lift = 0) {
-        const fit = fitZoomFor(size, galaxy.radius);
+        const frame = frameOf(galaxy);
+        const fit = fitZoomFor(size, frame.r);
         const from = cameraRef.current;
-        const to = { ...from, x: at?.x ?? 0, y: at?.y ?? 0, zoom: at?.zoom ?? fit * 0.85 };
+        const to = { ...from, x: at?.x ?? frame.x, y: at?.y ?? frame.y, zoom: at?.zoom ?? fit * 0.85 };
         // Looking at a spot below the target puts the target itself above the middle
         const below = unprojectToGalacticPlane(size.width / 2, size.height / 2 + lift, to, size.width, size.height);
         [to.x, to.y] = [below.x, below.y];
@@ -706,11 +717,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       },
       resetView() {
         cancelAnimationFrame(flight.current);
-        const fitZoom = fitZoomFor(size, galaxy.radius);
+        const frame = frameOf(galaxy);
         setCamera({
-          x: 0,
-          y: 0,
-          zoom: fitZoom,
+          x: frame.x,
+          y: frame.y,
+          zoom: fitZoomFor(size, frame.r),
           yaw: mapMode === 'regions' ? 0 : DEFAULT_YAW,
           pitch: mapMode === 'regions' ? 0 : DEFAULT_PITCH,
         });
@@ -755,12 +766,13 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     // Fit galaxy once the canvas has been measured, and again for each new galaxy
     useEffect(() => {
       if (measured) {
-        const fitZoom = fitZoomFor(size, galaxy.radius);
-        setCamera((prev) => ({ ...prev, x: 0, y: 0, zoom: fitZoom }));
+        const frame = frameOf(galaxy);
+        cancelAnimationFrame(flight.current);
+        setCamera((prev) => ({ ...prev, x: frame.x, y: frame.y, zoom: fitZoomFor(size, frame.r) }));
       }
       setLaneStartId(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [measured, galaxy.config.seed, galaxy.radius]);
+    }, [measured, galaxy.config.seed, galaxy.radius, galaxy.focus?.id]);
 
     const activeFleets: MilitaryFleet[] = useMemo(() => {
       const isLive = displayYear >= galaxy.currentYear;
@@ -780,7 +792,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     }, [galaxy, displayYear]);
 
     const galaxyCores: GalacticCore[] = useMemo(() => {
-      if (galaxy.cores && galaxy.cores.length > 0) return galaxy.cores;
+      // Some shapes have no center, and only the oldest maps say nothing about it
+      if (galaxy.cores) return galaxy.cores;
       return [
         {
           id: 'core-0',
@@ -1952,6 +1965,34 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }));
       const projById = new Map(projectedStars.map((item) => [item.sys.id, item]));
 
+      // Neighboring stars, so that a focused region keeps its place in the galaxy
+      if (galaxy.focus && showSurroundings && !regionMap && layers.stars) {
+        ctx.fillStyle = fade(look.ink, look.sky ? 0.55 : 0.5);
+        for (const s of galaxy.focus.outside) {
+          const p = proj(s.x, s.y, s.z);
+          if (p.sx < 0 || p.sy < 0 || p.sx > W || p.sy > H) continue;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, Math.min(2.8, 1.1 + normZoom * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const exits = regionMap || formationFrameIndex !== null ? [] : exitsOf(galaxy);
+      if (layers.hyperlanes && exits.length) {
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = fade(look.ink, 0.5);
+        ctx.beginPath();
+        for (const e of exits) {
+          const a = proj(e.from.x, e.from.y, e.from.z ?? 0);
+          const b = proj(e.x, e.y, 0);
+          ctx.moveTo(a.sx, a.sy);
+          ctx.lineTo(b.sx, b.sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 7. 3D Hyperlanes connecting star systems in 3D space
       if (layers.hyperlanes && !regionMap) {
         for (const lane of galaxy.hyperlanes) {
@@ -2668,6 +2709,34 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
           const q = proj(p.x, p.y, 0);
           return { x: q.sx, y: q.sy, scale: q.scale };
         }, written, normZoom > 0.75);
+
+        // Where the roads out of the map lead
+        if (exits.length) {
+          ctx.save();
+          ctx.font = `italic 500 ${(11.5 * look.labelScale).toFixed(1)}px ${look.font}`;
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = fade(look.labelHalo, 0.9);
+          ctx.fillStyle = fade(look.labelColor, 0.8);
+          for (const e of exits) {
+            if (!e.name) continue;
+            const a = proj(e.from.x, e.from.y, e.from.z ?? 0);
+            const b = proj(e.x, e.y, 0);
+            const text = `To ${e.name}`;
+            const w = ctx.measureText(text).width;
+            // Names stay on the screen even when the place they point to does not
+            const x = Math.max(8, Math.min(W - w - 8, b.sx - (b.sx < a.sx ? w + 6 : -6)));
+            const y = Math.max(12, Math.min(H - 12, b.sy));
+            const box = { x0: x - 3, x1: x + w + 3, y0: y - 9, y1: y + 9 };
+            if (written.some((t) => box.x0 < t.x1 && t.x0 < box.x1 && box.y0 < t.y1 && t.y0 < box.y1)) continue;
+            written.push(box);
+            ctx.textAlign = 'left';
+            ctx.strokeText(text, x, y);
+            ctx.fillText(text, x, y);
+          }
+          ctx.restore();
+        }
 
         // 10b. Hierarchy Region Labels (Zoom-dependent LOD)
         ctx.textAlign = 'center';
@@ -3455,6 +3524,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               {zoomPercent}%
             </span>
           </div>
+          {children}
           {orbitModeToggle && (
             <div className="hud-pill" style={{ borderColor: '#4cc9f0', color: '#bae6fd' }}>
               3D Orbit Mode: Drag to rotate & tilt galaxy

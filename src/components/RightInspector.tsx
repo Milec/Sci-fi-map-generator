@@ -15,7 +15,9 @@ import {
   Sparkles,
   Swords,
   Users,
+  Focus,
 } from 'lucide-react';
+import type { RegionRef } from '../sim/focus';
 import { LanesCard, MarkerInspector, NationEditCard, SystemEditCard, type Edit } from './EditorPanels';
 import type { MapItem } from '../render/GalaxyCanvas';
 import type { StarSystem } from '../types/galaxy';
@@ -141,6 +143,7 @@ interface RightInspectorProps {
   galaxy: GalaxyData;
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
+  onFocusRegion: (ref: RegionRef) => void;
   onOpenSystem: (systemId: string) => void;
   onOpenCoreModal: (coreId: string) => void;
   /** Opens the codex at an entry such as "system:sys-3" */
@@ -164,6 +167,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   galaxy,
   selection,
   onSelect,
+  onFocusRegion,
   onOpenSystem,
   onOpenCoreModal,
   onReadCodex,
@@ -1936,6 +1940,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             onChange={(e) => onUpdateLore(selection, e.target.value)}
           />
         </div>
+
+        <button className="btn btn-primary" onClick={() => onFocusRegion(selection as RegionRef)}>
+          <Focus size={13} /> Focus the map here
+        </button>
 
         <div className="section-card">
           <div className="section-title">Subdivisions ({childItems.length})</div>

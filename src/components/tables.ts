@@ -47,7 +47,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       return {
         id, label: 'Nations',
         columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Faction in power', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
-        rows: g.empires.map((e) => ({
+        rows: g.empires.filter((e) => !g.focus || g.focus.nations.includes(e.id)).map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
           cells: [
@@ -74,7 +74,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       return {
         id, label: 'Divisions',
         columns: ['Name', 'Kind', 'Held by', 'Character', 'Loyalty', 'Succession', 'Nation', 'Part of', 'Seat', 'Systems', 'Settled worlds', 'People (B)'],
-        rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')),
+        rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')).filter((r) => !g.focus || place.has(r.target!.id)),
       };
     }
     case 'worlds':
@@ -107,7 +107,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       return {
         id, label: 'Species',
         columns: ['Name', 'Kind', 'Traits', 'People (B)', 'Worlds', 'Descended from'],
-        rows: g.species.map((s) => ({
+        rows: g.species.filter((s) => !g.focus || total.get(s.id)).map((s) => ({
           key: s.id,
           target: g.systems.some((x) => x.id === s.homeSystemId) ? { type: 'system', id: s.homeSystemId } : null,
           cells: [

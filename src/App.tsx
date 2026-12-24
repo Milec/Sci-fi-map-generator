@@ -1,3 +1,6 @@
+import { flushSync } from 'react-dom';
+import { canShow, focusOn, isRegion, type RegionRef } from './sim/focus';
+import { FocusBar } from './components/FocusBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -100,6 +103,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const full = history.present;
   /** What is on screen: the whole map, or the version without secrets */
   const galaxy = useMemo(() => (isPlayerView ? playerView(full) : full), [full, isPlayerView]);
+  const [focus, setFocusRef] = useState<RegionRef | null>(null);
+  const [surroundings, setSurroundings] = useState(true);
+  /** The part of it the map and its lists show; anything that changes the map still works on all of it */
+  const view = useMemo(() => (focus ? focusOn(galaxy, focus) : galaxy), [galaxy, focus]);
   const [workingId, setWorkingId] = useState(initialWorkingId);
   const saveStatus = useAutosave(full, workingId);
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
@@ -154,6 +161,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       setWorkingId(switchWorkingCopy());
     }
     setIsPlayerView(false);
+    setFocusRef(null);
     dispatch({ type: 'replace', label, galaxy: nextGalaxy });
     setConfig(controlsFor(nextGalaxy.config));
     setReplayYear(null);
@@ -292,8 +300,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, [formationFrameIndex, galaxy.formationFrames.length]);
 
   const activeSnapshot = useMemo(
-    () => getSnapshotForYear(galaxy, displayYear),
-    [galaxy, displayYear]
+    () => getSnapshotForYear(view, displayYear),
+    [view, displayYear]
   );
 
   const selectionSummary = useMemo(() => {
@@ -379,49 +387,62 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       }) });
   };
 
+  const focusRegion = (ref: RegionRef | null) => {
+    setFocusRef(ref);
+    setFormationFrameIndex(null);
+    setMobileSheet('map');
+    closeStory();
+  };
+
   const handleSelectAndFocus = (target: SelectionTarget) => {
     setSelection(target);
     setMobileSheet('map');
     if (!target) return;
+    const shown = canShow(view, target);
+    // The map has to show everything again before the camera can go there
+    if (!shown) flushSync(() => setFocusRef(null));
+    const edge = shown && view.focus ? 560 / view.focus.radius : 0;
+    const goTo = (x: number, y: number, zoom: number) => canvasRef.current?.focusPoint(x, y, Math.max(zoom, edge));
     if (target.type === 'core') {
       const c = (galaxy.cores ?? []).find((x) => x.id === target.id);
-      if (c) canvasRef.current?.focusPoint(c.x, c.y, 0.68);
+      if (c) goTo(c.x, c.y, 0.68);
     } else if (target.type === 'marker') {
       const m = galaxy.markers?.find((x) => x.id === target.id);
-      if (m) canvasRef.current?.focusPoint(m.x, m.y, 0.95);
+      if (m) goTo(m.x, m.y, 0.95);
     } else if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
-      if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.35);
+      if (s) goTo(s.x, s.y, 1.35);
     } else if (target.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === target.id);
-      if (sub) canvasRef.current?.focusPoint(sub.centroid.x, sub.centroid.y, 1.05);
+      if (sub) goTo(sub.centroid.x, sub.centroid.y, 1.05);
     } else if (target.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === target.id);
-      if (sec) canvasRef.current?.focusPoint(sec.centroid.x, sec.centroid.y, 0.72);
+      if (sec) goTo(sec.centroid.x, sec.centroid.y, 0.72);
     } else if (target.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === target.id);
-      if (ss) canvasRef.current?.focusPoint(ss.centroid.x, ss.centroid.y, 0.48);
+      if (ss) goTo(ss.centroid.x, ss.centroid.y, 0.48);
     } else if (target.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === target.id);
-      if (q) canvasRef.current?.focusPoint(q.centroid.x, q.centroid.y, 0.34);
+      if (q) goTo(q.centroid.x, q.centroid.y, 0.34);
     } else if (target.type === 'empire') {
       const emp = galaxy.empires.find((x) => x.id === target.id);
-      const cap = emp ? galaxy.systems.find((s) => s.id === emp.capitalSystemId) : null;
-      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.65);
+      const cap =
+        emp && (view.systems.find((s) => s.id === emp.capitalSystemId) ?? (shown && view.focus ? view.systems.find((s) => s.empireId === emp.id) : galaxy.systems.find((s) => s.id === emp.capitalSystemId)));
+      if (cap) goTo(cap.x, cap.y, 0.65);
     } else if (target.type === 'federation') {
       const fed = (galaxy.federations ?? []).find((x) => x.id === target.id);
       const leader = fed ? galaxy.empires.find((e) => e.id === fed.leaderEmpireId) : null;
       const cap = leader ? galaxy.systems.find((s) => s.id === leader.capitalSystemId) : null;
-      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.45);
+      if (cap) goTo(cap.x, cap.y, 0.45);
     } else if (target.type === 'fleet') {
       const fl = (galaxy.fleets ?? []).find((x) => x.id === target.id);
       const sys = fl ? galaxy.systems.find((s) => s.id === fl.systemId) : null;
-      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.95);
+      if (sys) goTo(sys.x, sys.y, 0.95);
     } else if (target.type === 'tradeFleet') {
       const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === target.id);
       const midId = tf ? tf.path[Math.floor(tf.path.length / 2)] ?? tf.path[0] : null;
       const sys = midId ? galaxy.systems.find((s) => s.id === midId) : null;
-      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.85);
+      if (sys) goTo(sys.x, sys.y, 0.85);
     }
   };
 
@@ -847,7 +868,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setShowTables(false);
     setCodexAt(null);
     setMobileSheet('map');
-    setStory(buildStory(galaxy, empireId));
+    // A nation is not confined to one region, and neither is its story
+    if (empireId) setFocusRef(null);
+    setStory(buildStory(empireId ? galaxy : view, empireId));
   };
   const closeStory = () => {
     window.clearInterval(yearTimer.current);
@@ -870,7 +893,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     const systemId = beat.systemId ?? galaxy.empires.find((e) => e.id === beat.empireId)?.capitalSystemId;
     const star = galaxy.systems.find((s) => s.id === systemId);
     setSelection(star ? { type: 'system', id: star.id } : null);
-    canvasRef.current?.flyTo(star ? { x: star.x, y: star.y, zoom: 620 / galaxy.radius } : null, window.innerHeight * 0.14);
+    canvasRef.current?.flyTo(star ? { x: star.x, y: star.y, zoom: 620 / Math.min(galaxy.radius, story?.empireId || !view.focus ? Infinity : view.focus.radius * 1.2) } : null, window.innerHeight * 0.14);
   };
   useEffect(() => () => window.clearInterval(yearTimer.current), []);
   // Scenes are chosen from one version of history, so a changed map ends the tour
@@ -964,6 +987,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 setFormationFrameIndex(null);
               } else {
                 setIsPlayingHistory(false);
+                setFocusRef(null);
                 setMobileSheet('map');
                 setShowChronicle(false);
                 // Stored maps leave the replay out, since the settings recreate it exactly
@@ -999,7 +1023,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowNations((v) => !v);
             }}
           >
-            <Flag size={13} /> Nations ({galaxy.empires.length})
+            <Flag size={13} /> Nations ({view.focus ? view.focus.nations.length : galaxy.empires.length})
           </button>
 
           <button
@@ -1009,7 +1033,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowChronicle((v) => !v);
             }}
           >
-            <BookOpen size={13} /> Chronicle ({galaxy.events.length})
+            <BookOpen size={13} /> Chronicle ({view.events.length})
           </button>
 
           <button className="btn" title="Read about every nation, ruler, war, and place" onClick={() => setCodexAt('')}>
@@ -1106,7 +1130,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         <div className="map-column">
           <GalaxyCanvas
             ref={canvasRef}
-            galaxy={galaxy}
+            galaxy={view}
             displayYear={displayYear}
             layers={layers}
             mapMode={mapMode}
@@ -1127,7 +1151,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onAddSystem={handleAddSystem}
             onAddMarker={handleAddMarker}
             onMeasure={handleMeasure}
-          />
+            showSurroundings={surroundings}
+          >
+            {formationFrameIndex === null && !story && (
+              <FocusBar galaxy={galaxy} focus={focus} surroundings={surroundings} onFocus={focusRegion} onSurroundings={setSurroundings} />
+            )}
+          </GalaxyCanvas>
           {tool === 'measure' && (
             <RoutePanel
               galaxy={galaxy}
@@ -1188,6 +1217,11 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                   <Orbit size={12} /> Inspect Core
                 </button>
               )}
+              {isRegion(selection) && selection.id !== focus?.id && (
+                <button className="btn btn-sm btn-primary" onClick={() => focusRegion(selection)}>
+                  Focus
+                </button>
+              )}
               <button
                 className="btn btn-sm"
                 onClick={() => setMobileSheet('inspector')}
@@ -1201,6 +1235,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {showNations && (
             <NationsDrawer
               galaxy={galaxy}
+              region={view.focus}
               displayYear={displayYear}
               initialEmpireId={selection?.type === 'empire' ? selection.id : null}
               onFocusSystem={(sid) => handleSelectAndFocus({ type: 'system', id: sid })}
@@ -1221,7 +1256,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {/* Chronicle Drawer */}
           {showChronicle && (
             <ChronicleDrawer
-              galaxy={galaxy}
+              galaxy={view}
               displayYear={displayYear}
               onJumpToEvent={(ev) => {
                 handleJumpToEvent(ev);
@@ -1283,7 +1318,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
               <div className="timeline-stats">
                 {count(Object.values(activeSnapshot?.empireStatus ?? {}).filter((s) => s !== 'Extinct').length, 'nation')} · {activeSnapshot?.colonizedSystemsCount ?? 0} of{' '}
-                {galaxy.systems.length} systems
+                {view.systems.length} systems
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -1335,6 +1370,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             </button>
           </div>
           <RightInspector
+            onFocusRegion={focusRegion}
             galaxy={galaxy}
             selection={selection}
             onSelect={handleSelectAndFocus}
@@ -1483,6 +1519,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       {showMaps && (
         <MapsDialog
           galaxy={full}
+          regionName={view.focus?.name}
           isPlayerView={isPlayerView}
           onPlayerView={() => {
             togglePlayerView();
@@ -1502,10 +1539,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           onOpenFile={() => fileInputRef.current?.click()}
           onExportPNG={() => {
             const url = canvasRef.current?.exportPNG();
-            const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            const slug = view.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
             if (url) downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
           }}
-          onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear, mapMode)}
+          onExportSVG={() => exportGalaxySVG(view, layers, displayYear, mapMode)}
           onExportJSON={() => exportGalaxyJSON(full)}
           onClose={() => setShowMaps(false)}
         />
@@ -1513,7 +1550,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
       {showTables && (
         <TablesDialog
-          galaxy={galaxy}
+          galaxy={view}
           onSelect={(target) => {
             setShowTables(false);
             handleSelectAndFocus(target);

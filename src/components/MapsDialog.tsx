@@ -11,6 +11,8 @@ interface MapsDialogProps {
   saveStatus: SaveStatus;
   workingId: string;
   isPlayerView: boolean;
+  /** Set while the map shows one region, which is then what the pictures show */
+  regionName?: string;
   onPlayerView: () => void;
   onTables: () => void;
   onExportPlayerCopy: () => void;
@@ -192,7 +194,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
               <ImageIcon size={13} /> PNG of this view{isPlayerView ? ' (players)' : ''}
             </button>
             <button className="btn" onClick={props.onExportSVG}>
-              <FileCode2 size={13} /> SVG of the whole map{isPlayerView ? ' (players)' : ''}
+              <FileCode2 size={13} /> SVG of {props.regionName ?? 'the whole map'}{isPlayerView ? ' (players)' : ''}
             </button>
           </div>
         </section>
