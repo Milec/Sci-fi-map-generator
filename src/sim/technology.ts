@@ -241,7 +241,7 @@ function urgency(ctx: HistoryContext, emp: Empire, def: TechnologyDef): number {
   return n;
 }
 
-function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: 'taught' | 'stolen' | 'captured') {
+export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: 'taught' | 'stolen' | 'captured') {
   const first = !ctx.empires.some((e) => hasTech(e, id));
   (emp.technologies ??= []).push({ id, year, ...(from && how ? { from: from.id, how } : {}) });
   const def = TECHNOLOGIES[id];

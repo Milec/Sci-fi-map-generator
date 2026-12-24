@@ -47,6 +47,20 @@ export interface GalaxyConfig {
   scope?: MapScope;
   /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
   shape?: string;
+  /** Changes a person made to history, oldest first */
+  interventions?: Intervention[];
+}
+
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
+
+/** Something a person made happen at the end of a given year */
+export interface Intervention {
+  year: number;
+  kind: InterventionKind;
+  /** Id of the nation it happens to */
+  nation?: string;
+  /** Id of the other nation, or of a technology */
+  target?: string;
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -1133,6 +1147,8 @@ export interface HistoryEvent {
   warId?: string;
   /** Set on entries that stand for something that keeps happening to one nation */
   series?: { kind: string; count: number; until: number; amount: number };
+  /** Set on what a person made happen */
+  changed?: true;
 }
 
 export interface FederationSnapshot {
@@ -1246,8 +1262,12 @@ export interface GalaxyData {
   faiths?: Faith[];
   crises?: GalacticCrisis[];
   wilds?: WildRegion[];
-  /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
+  /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;
+  /** Years simulated after generation, one entry for each time, because each starts from its own seed */
+  advances?: number[];
+  /** Set on a map whose history was changed: the map it came from, and where they part */
+  branch?: { mapId: string; name: string; year: number; change: string };
   /** Set on copies made for players, with every secret taken out */
   playerCopy?: boolean;
   style?: MapStyleSettings;

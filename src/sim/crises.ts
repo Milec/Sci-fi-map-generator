@@ -48,11 +48,11 @@ export function stepCrises(ctx: HistoryContext, actions: EpochActions, year: num
 
 // ---------------------------------------------------------------- plague
 
-function beginPlague(ctx: HistoryContext, year: number) {
+export function beginPlague(ctx: HistoryContext, year: number, originId?: string) {
   const { rng } = ctx;
   const hosts = ctx.systems.filter((s) => s.planets.some((p) => p.colonyEmpireId && p.populationBillions >= 2));
   if (hosts.length === 0) return;
-  const origin = rng.pick(hosts);
+  const origin = hosts.find((s) => s.id === originId) ?? rng.pick(hosts);
   const name = `The ${origin.name} ${rng.pick(['Fever', 'Blight', 'Wasting', 'Pox', 'Sleep'])}`;
   const returned = ctx.deepTime?.precursor.fate === 'Plague' && !ctx.crises.some((c) => c.returned);
   ctx.crises.push({
@@ -121,7 +121,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
 
 // ---------------------------------------------------------------- machine revolts & swarms
 
-function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number) {
+export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number) {
   const { rng } = ctx;
   const nations = ctx.empires.filter(isNation);
   const builders = nations

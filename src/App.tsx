@@ -10,6 +10,7 @@ import {
   Eye,
   FastForward,
   Flag,
+  GitBranch,
   FolderOpen,
   Info,
   Maximize2,
@@ -39,6 +40,8 @@ import { SystemSheet } from './components/SystemSheet';
 import { TablesDialog } from './components/TablesDialog';
 import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
+import { ChangeHistoryDialog } from './components/ChangeHistoryDialog';
+import { CompareDialog } from './components/CompareDialog';
 import { RoutePanel } from './components/RoutePanel';
 import { RightInspector } from './components/RightInspector';
 import { SystemModal } from './components/SystemModal';
@@ -48,8 +51,8 @@ import {
   exportGalaxySVG,
   parseGalaxyJSON,
 } from './export/exporters';
-import { editReducer, startHistory } from './state/editHistory';
-import { saveMap, switchWorkingCopy } from './state/mapStore';
+import { editReducer, isOwnWork, startHistory } from './state/editHistory';
+import { newMapId, saveMap, switchWorkingCopy } from './state/mapStore';
 import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
 import { count } from './components/format';
@@ -61,6 +64,7 @@ import { buildStory, type Story, type StoryBeat } from './sim/story';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { getSnapshotForYear } from './sim/generator';
+import { describeIntervention, samePast, withIntervention, withoutInterventions } from './sim/interventions';
 import { layStars } from './sim/reshape';
 import { advanceHistory } from './sim/history';
 import { Cancelled, cancelSim, runSim } from './state/simClient';
@@ -77,6 +81,7 @@ import {
   type GalaxyConfig,
   type GalaxyData,
   type HistoryEvent,
+  type Intervention,
   type LayerVisibility,
   type MapMode,
   type SelectionTarget,
@@ -94,7 +99,7 @@ const codexKeyOf = (b: StoryBeat, story: Story): string =>
   b.id.startsWith('w-') ? `war:${b.id}` : b.empireId ?? story.empireId ? `nation:${b.empireId ?? story.empireId}` : b.systemId ? `system:${b.systemId}` : '';
 
 /** Maps from before wild space existed have none, but the next galaxy made from the controls should. */
-const controlsFor = (c: GalaxyConfig): GalaxyConfig => (c.wildSpace === undefined ? { ...c, wildSpace: DEFAULT_GALAXY_CONFIG.wildSpace } : c);
+const controlsFor = (c: GalaxyConfig): GalaxyConfig => ({ ...withoutInterventions(c), wildSpace: c.wildSpace ?? DEFAULT_GALAXY_CONFIG.wildSpace });
 
 export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
   const [config, setConfig] = useState<GalaxyConfig>(controlsFor(initialGalaxy.config));
@@ -152,9 +157,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const canvasRef = useRef<GalaxyCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  /** Puts another galaxy on the map. Hand-edited work is kept as a separate working copy first */
+  /** Puts another galaxy on the map. Your own work is kept as a separate working copy first */
   const openGalaxy = (label: string, nextGalaxy: GalaxyData) => {
-    if (full.edited) {
+    if (isOwnWork(full)) {
       saveMap(workingId, 'auto', full.name, full).catch(() =>
         setNotice('Your previous map could not be stored in this browser. Undo brings it back until you close this tab.')
       );
@@ -232,7 +237,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, []);
 
   const openLink = (shared: SharedMap) =>
-    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config }, (made) => {
+    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config, advances: shared.advances }, (made) => {
       const opened = finishShared(shared, made);
       openGalaxy('Open shared map', opened.galaxy);
       setNotice(opened.notice ?? null);
@@ -256,7 +261,43 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setFormationFrameIndex(null);
     setReplayYear(null);
     if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
-    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next));
+    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next, undefined, true));
+  };
+
+  const [changing, setChanging] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  /** The version the current one came from, as long as this tab still has it */
+  const [original, setOriginal] = useState<{ id: string; galaxy: GalaxyData } | null>(null);
+
+  const changeHistory = (iv: Intervention, furtherYears: number) => {
+    const before = full;
+    const config = withIntervention(before.config, iv);
+    const present = iv.year >= before.currentYear;
+    setChanging(false);
+    void simulate(
+      'Rewriting history…',
+      present ? { kind: 'advance', galaxy: { ...before, config }, years: furtherYears } : { kind: 'generate', config, advances: before.advances },
+      (made) => {
+        if (!present && !samePast(before, made, iv.year)) {
+          return setNotice('This map was made by an earlier version of Aether, so its past can’t be replayed. Move the timeline to the last year to change what happens next.');
+        }
+        const told = (g: GalaxyData) => g.events.filter((e) => e.changed && e.year >= iv.year && e.year <= iv.year + 25).length;
+        if (told(made) <= told(before)) return setNotice('Nothing came of that. Try another nation or year.');
+        const mapId = original?.galaxy === before ? original.id : newMapId();
+        const change = describeIntervention(before, iv);
+        const name = before.branch ? `${before.name}, where ${before.branch.change} in Year ${before.branch.year}` : `${before.name}, original history`;
+        if (original?.galaxy !== before) {
+          saveMap(mapId, 'saved', name, before).catch(() => setNotice('The original could not be stored in this browser. Undo brings it back until you close this tab.'));
+        }
+        const { edited: wasEdited, ...rest } = made;
+        openGalaxy('Change history', {
+          ...rest, ...(present && wasEdited && { edited: true }), style: before.style, travel: before.travel,
+          branch: { mapId, name, year: iv.year, change },
+        });
+        setOriginal({ id: mapId, galaxy: before });
+        setComparing(true);
+      }
+    );
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
@@ -264,7 +305,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     if (!isLiveSimulating) return;
     setReplayYear(null);
     const run = `live-${Date.now()}`;
-    const timer = window.setInterval(() => edit('Live simulation', (prev) => advanceHistory(prev, 25), run), 600);
+    const timer = window.setInterval(() => edit('Live simulation', (prev) => advanceHistory(prev, 25), run, true), 600);
     return () => window.clearInterval(timer);
   }, [isLiveSimulating, edit]);
 
@@ -1324,6 +1365,25 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <button
                   className="btn btn-sm"
+                  aria-label="Change history"
+                  title={`Change what happened in Year ${displayYear}`}
+                  onClick={() => {
+                    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+                    setIsPlayingHistory(false);
+                    setIsLiveSimulating(false);
+                    setChanging(true);
+                  }}
+                >
+                  <GitBranch size={12} />
+                  <span className="hide-mobile">Change</span>
+                </button>
+                {galaxy.branch && (
+                  <button className="btn btn-sm hide-mobile" title="Compare with the original history" onClick={() => setComparing(true)}>
+                    Compare
+                  </button>
+                )}
+                <button
+                  className="btn btn-sm"
                   title="Simulate 100 more years"
                   onClick={() => handleContinueSimulation(100)}
                 >
@@ -1536,6 +1596,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             openGalaxy(label, g);
             setShowMaps(false);
           }}
+          onCompare={() => {
+            setShowMaps(false);
+            setComparing(true);
+          }}
           onOpenFile={() => fileInputRef.current?.click()}
           onExportPNG={() => {
             const url = canvasRef.current?.exportPNG();
@@ -1556,6 +1620,27 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             handleSelectAndFocus(target);
           }}
           onClose={() => setShowTables(false)}
+        />
+      )}
+
+      {changing && (
+        <ChangeHistoryDialog
+          galaxy={full}
+          year={displayYear}
+          nationId={picked?.type === 'empire' ? picked.id : null}
+          onChange={changeHistory}
+          onClose={() => setChanging(false)}
+        />
+      )}
+      {comparing && (
+        <CompareDialog
+          galaxy={full}
+          original={original && original.id === full.branch?.mapId ? original.galaxy : null}
+          onOpen={(g, label) => {
+            setComparing(false);
+            openGalaxy(label, g);
+          }}
+          onClose={() => setComparing(false)}
         />
       )}
 

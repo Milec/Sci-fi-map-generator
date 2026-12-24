@@ -1,0 +1,165 @@
+import type { Empire, GalaxyConfig, GalaxyData, Intervention, InterventionKind } from '../types/galaxy';
+import { beginDarkAge, beginGoldenAge, inAge } from './ages';
+import type { EpochActions, HistoryContext } from './context';
+import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { activeInvasion, beginInvasion, beginPlague } from './crises';
+import { currentRuler, endReign, enthrone } from './leaders';
+import { learn, hasTech, TECHNOLOGIES } from './technology';
+import { declareWar, endWar, warBetween } from './warfare';
+
+/** Changes a person makes to history. They are part of a map's settings, so the same ones always lead to the same galaxy. */
+
+export const INTERVENTIONS: Record<InterventionKind, { label: string; about: string; needs: ('nation' | 'target' | 'technology')[] }> = {
+  ruler: { label: 'Kill a ruler', about: 'The ruler dies that night, and someone else takes over.', needs: ['nation'] },
+  war: { label: 'Start a war', about: 'One nation attacks another, even if they were friends.', needs: ['nation', 'target'] },
+  peace: { label: 'Make peace', about: 'A war ends where it stands, with a long truce.', needs: ['nation', 'target'] },
+  technology: { label: 'Give a technology', about: 'A nation learns something ahead of its time.', needs: ['nation', 'technology'] },
+  split: { label: 'Split a nation', about: 'Provinces break away, and the rest fights to get them back.', needs: ['nation'] },
+  golden: { label: 'Begin a golden age', about: 'A century or more of learning and calm.', needs: ['nation'] },
+  dark: { label: 'Begin a dark age', about: 'Knowledge is lost and provinces drift away.', needs: ['nation'] },
+  plague: { label: 'Release a plague', about: 'It starts at a nation’s capital and follows the trade lanes.', needs: ['nation'] },
+  invasion: { label: 'Send an invasion', about: 'A swarm or a machine revolt threatens everyone.', needs: [] },
+};
+
+/** Nations alive in a given year, largest first, with the number of systems they held. */
+export function nationsIn(g: GalaxyData, year: number): { nation: Empire; systems: number }[] {
+  const snap = [...g.snapshots].reverse().find((s) => s.year <= year);
+  if (!snap) return [];
+  const held = new Map<string, number>();
+  for (const id of Object.values(snap.systemOwners)) if (id) held.set(id, (held.get(id) ?? 0) + 1);
+  return g.empires
+    .filter((e) => !e.crisisId && snap.empireStatus[e.id] === 'Active' && held.has(e.id))
+    .map((nation) => ({ nation, systems: held.get(nation.id)! }))
+    .sort((a, b) => b.systems - a.systems);
+}
+
+/** Technologies a nation could be handed in a given year. */
+export function giftsFor(emp: Empire, year: number): string[] {
+  const known = new Set((emp.technologies ?? []).filter((t) => t.year <= year).map((t) => t.id as string));
+  return Object.keys(TECHNOLOGIES).filter((id) => {
+    const def = TECHNOLOGIES[id as keyof typeof TECHNOLOGIES];
+    return !known.has(id) && !(def.rulesOut && known.has(def.rulesOut));
+  });
+}
+
+/** The wars a nation was fighting as a principal in a given year, by enemy. */
+export const foesIn = (g: GalaxyData, id: string, year: number): string[] =>
+  (g.wars ?? [])
+    .filter((w) => w.startYear <= year && (w.endYear === null || w.endYear > year) && (w.aggressorId === id || w.defenderId === id))
+    .map((w) => (w.aggressorId === id ? w.defenderId : w.aggressorId));
+
+export function describeIntervention(g: Pick<GalaxyData, 'empires'>, iv: Intervention): string {
+  const name = (id?: string) => g.empires.find((e) => e.id === id)?.name ?? 'a nation';
+  const n = name(iv.nation);
+  switch (iv.kind) {
+    case 'ruler': return `the ruler of ${n} died`;
+    case 'war': return `${n} attacked ${name(iv.target)}`;
+    case 'peace': return `${n} and ${name(iv.target)} made peace`;
+    case 'technology': return `${n} learned ${TECHNOLOGIES[iv.target as keyof typeof TECHNOLOGIES]?.name ?? 'something new'}`;
+    case 'split': return `${n} broke apart`;
+    case 'golden': return `${n} entered a golden age`;
+    case 'dark': return `${n} fell into a dark age`;
+    case 'plague': return `a plague broke out in ${n}`;
+    case 'invasion': return 'an invasion began';
+  }
+}
+
+/** Settings with one more change. Later changes go, because they were made to a history that no longer happens. */
+export const withIntervention = (c: GalaxyConfig, iv: Intervention): GalaxyConfig => ({
+  ...c,
+  interventions: [...(c.interventions ?? []).filter((x) => x.year <= iv.year), iv],
+});
+
+export function withoutInterventions({ interventions: _i, ...rest }: GalaxyConfig): GalaxyConfig {
+  return rest;
+}
+
+/** Whether two maps tell the same history before a year. */
+export function samePast(a: GalaxyData, b: GalaxyData, year: number): boolean {
+  // Entries that stand for something repeated are still being rewritten in later years
+  const past = (g: GalaxyData) => g.events.filter((e) => e.year < year && !e.series).map((e) => `${e.year}:${e.title}`).join('|');
+  const at = (g: GalaxyData) => g.snapshots.find((s) => s.year === year)?.systemOwners;
+  const [x, y] = [at(a), at(b)];
+  return !!x && !!y && past(a) === past(b) && a.systems.every((s) => x[s.id] === y[s.id]);
+}
+
+/** Applies whatever was changed in the 25 years before `year`. */
+export function applyInterventions(ctx: HistoryContext, actions: EpochActions, year: number) {
+  for (const iv of ctx.config.interventions ?? []) {
+    if (iv.year < year - 25 || iv.year >= year) continue;
+    const before = ctx.events.length;
+    apply(ctx, actions, iv);
+    for (const ev of ctx.events.slice(before)) ev.changed = true;
+  }
+}
+
+function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
+  const { year } = iv;
+  if (iv.kind === 'invasion') {
+    if (!activeInvasion(ctx.crises)) beginInvasion(ctx, actions, year);
+    return;
+  }
+  const emp = ctx.empireById.get(iv.nation ?? '');
+  if (!emp || !isNation(emp) || !ctx.empireSystems.get(emp.id)?.size) return;
+  const at = { empireId: emp.id, systemId: emp.capitalSystemId };
+  const other = ctx.empireById.get(iv.target ?? '');
+
+  switch (iv.kind) {
+    case 'ruler': {
+      const old = currentRuler(emp);
+      if (!old) return;
+      endReign(ctx, emp, year, 'Assassinated');
+      const next = enthrone(ctx, emp, year, old.house);
+      addUnrest(emp, 16);
+      pushEvent(ctx, year, 'dynasty', `The Night ${old.title} ${old.name} Died`, ctx.phrases.pick('changed-ruler', [
+        `${old.name} went to bed in good health in Year ${year} and did not wake. ${next.title} ${next.name} took over ${emp.name} before noon, and nobody asked how the news had travelled so fast.`,
+        `One glass out of forty was poisoned at the harvest banquet of Year ${year}, and ${old.name} picked it up. ${next.name} became ${next.title} of ${emp.name}.`,
+        `The shuttle carrying ${old.name} left orbit in Year ${year} and never landed. ${emp.name} gave the title of ${next.title} to ${next.name}.`,
+      ]), at);
+      return;
+    }
+    case 'war': {
+      if (!other || other === emp || !isNation(other) || warBetween(ctx, emp.id, other.id)) return;
+      actions.breakTies(emp, other);
+      const key = pairKey(emp.id, other.id);
+      ctx.warGrievances.set(key, Math.min(-25, ctx.warGrievances.get(key) ?? 0));
+      declareWar(ctx, actions, emp, other, year);
+      return;
+    }
+    case 'peace': {
+      const war = other && warBetween(ctx, emp.id, other.id);
+      if (!war) return;
+      endWar(ctx, war, year, 'White peace', 'Both sides stopped where they stood', 150);
+      ctx.warGrievances.delete(pairKey(emp.id, other.id));
+      pushEvent(ctx, year, 'diplomacy', `The Sudden Peace of Year ${year}`,
+        `Envoys of ${emp.name} and ${other.name} met without telling their generals. ${war.name} ended the next morning, with the fleets still in formation.`,
+        { ...at, secondaryEmpireId: other.id, warId: war.id });
+      return;
+    }
+    case 'technology': {
+      const id = iv.target as keyof typeof TECHNOLOGIES;
+      const def = TECHNOLOGIES[id];
+      if (!def || hasTech(emp, id) || (def.rulesOut && hasTech(emp, def.rulesOut))) return;
+      learn(ctx, emp, id, year);
+      // It teaches them a little about everything around it
+      emp.techLevel += 2;
+      pushEvent(ctx, year, 'technology', `The ${def.name} Papers`,
+        `A crate with no sender arrived at the academy of ${emp.name} in Year ${year}. Inside was everything needed to build ${def.name}, in the academy's own handwriting.`, at);
+      return;
+    }
+    case 'split': {
+      ctx.forced = true;
+      actions.secede(emp, 0.45, 'Civil War');
+      ctx.forced = false;
+      return;
+    }
+    case 'golden':
+      if (!inAge(emp, 'Golden', year)) beginGoldenAge(ctx, emp, year);
+      return;
+    case 'dark':
+      if (!inAge(emp, 'Dark', year)) beginDarkAge(ctx, emp, year);
+      return;
+    case 'plague':
+      beginPlague(ctx, year, emp.capitalSystemId);
+  }
+}

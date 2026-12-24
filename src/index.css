@@ -3045,3 +3045,127 @@ button.chip.is-on {
 .surface-place.surface-place-tall span {
   text-align: left;
 }
+
+/* Changing and comparing history */
+.change-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.change-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.change-kind span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.change-kind.on {
+  border-color: var(--accent);
+  background: var(--bg-card-hover);
+}
+
+.dialog-compare {
+  width: min(960px, 96vw);
+  height: auto;
+  max-height: 92vh;
+}
+
+.compare-year {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.compare-year .range-slider {
+  flex: 1;
+  min-width: 140px;
+}
+
+.compare-maps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.compare-maps figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.compare-maps figcaption {
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-maps canvas {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 4px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.compare-table th:first-child,
+.compare-table td:first-child {
+  text-align: left;
+}
+
+.compare-table .swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.compare-table .up { color: #6ee7a8; }
+.compare-table .down { color: #fca5a5; }
+
+.compare-events {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.6;
+}
+
+.compare-events .changed {
+  color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .compare-maps { gap: 8px; }
+}
+
+.dialog-body .style-row .input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.compare-year .toggle-row {
+  gap: 7px;
+}

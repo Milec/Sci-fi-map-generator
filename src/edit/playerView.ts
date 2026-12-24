@@ -1,3 +1,4 @@
+import { withoutInterventions } from '../sim/interventions';
 import type { GalaxyData } from '../types/galaxy';
 
 /**
@@ -9,8 +10,9 @@ export function playerView(g: GalaxyData): GalaxyData {
   const open: GalaxyData = {
     ...g,
     playerCopy: true,
+    branch: undefined,
     // The seed would let anyone generate the original, secrets included
-    config: { ...g.config, seed: 'player-copy' },
+    config: { ...withoutInterventions(g.config), seed: 'player-copy' },
     formationFrames: [],
     markers: g.markers?.filter((m) => !m.secret && !hidden.some((s) => s.id === m.systemId)),
     systems: g.systems

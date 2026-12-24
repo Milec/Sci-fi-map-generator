@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileCode2, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
+import { Download, FileCode2, GitBranch, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
 import type { GalaxyData } from '../types/galaxy';
 import { deleteMap, listMaps, loadMap, MAX_WORKING_COPIES, newMapId, saveMap, type MapEntry } from '../state/mapStore';
 import { shareHash } from '../export/share';
@@ -17,6 +17,7 @@ interface MapsDialogProps {
   onTables: () => void;
   onExportPlayerCopy: () => void;
   onOpen: (galaxy: GalaxyData, label: string) => void;
+  onCompare: () => void;
   onOpenFile: () => void;
   onExportPNG: () => void;
   onExportSVG: () => void;
@@ -141,6 +142,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
         <section className="section-card">
           <div className="section-title">Saved maps</div>
           {saved.length ? <ul className="map-list">{saved.map(row)}</ul> : <p className="life-dim">None yet.</p>}
+          <button className="btn" onClick={props.onCompare}><GitBranch size={13} /> Compare this map with another</button>
         </section>
 
         {recent.length > 0 && (
@@ -164,7 +166,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
               {link && <input className="input" aria-label="Share link" readOnly value={link} onFocus={(e) => e.target.select()} />}
             </>
           ) : (
-            <p className="life-dim">You have changed this map, so a link cannot recreate it. Send one of these files instead.</p>
+            <p className="life-dim">You have changed this map by hand, so a link cannot recreate it. Send one of these files instead.</p>
           )}
           <div className="button-grid">
             <button className="btn" onClick={props.onExportJSON}>

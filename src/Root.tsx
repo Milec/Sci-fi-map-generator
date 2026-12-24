@@ -22,7 +22,7 @@ function takeShareLink() {
 type Report = (done: number, text: string) => void;
 const newGalaxy = (report: Report) => runSim({ kind: 'generate', config: DEFAULT_GALAXY_CONFIG }, report);
 const sharedGalaxy = async (shared: SharedMap, report: Report) =>
-  finishShared(shared, await runSim({ kind: 'generate', config: shared.config }, report));
+  finishShared(shared, await runSim({ kind: 'generate', config: shared.config, advances: shared.advances }, report));
 
 /** Decides what to show first: a shared map, else this tab's work, else the latest work in this browser, else a new galaxy. */
 async function start(report: Report): Promise<Start> {

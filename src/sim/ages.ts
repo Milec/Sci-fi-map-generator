@@ -20,7 +20,7 @@ function forget(ctx: HistoryContext, emp: Empire): TechnologyId | null {
   return lost.id;
 }
 
-function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
+export function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
   emp.age = { kind: 'Dark', since: year, until: year + ctx.rng.int(4, 11) * 25 };
   const lost = forget(ctx, emp);
   const art = lost ? TECHNOLOGIES[lost].name : 'the old machines';
@@ -33,7 +33,7 @@ function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
   ]), { empireId: emp.id, systemId: emp.capitalSystemId });
 }
 
-function beginGoldenAge(ctx: HistoryContext, emp: Empire, year: number) {
+export function beginGoldenAge(ctx: HistoryContext, emp: Empire, year: number) {
   emp.age = { kind: 'Golden', since: year, until: year + ctx.rng.int(4, 10) * 25 };
   pushEvent(ctx, year, 'wonder', `Golden Age of ${emp.name}`, ctx.phrases.pick('golden-age', [
     `Everything seemed to go right for ${emp.name} at once. Its universities filled, its borders were quiet, and its poets ran out of complaints.`,
