@@ -76,6 +76,9 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       wildSpace: undefined,
       ...parsed.config,
     },
+    party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? parsed.party : undefined,
+    hooks: Array.isArray(parsed.hooks) ? parsed.hooks.filter((h) => h?.id && typeof h.text === 'string') : undefined,
+    cast: parsed.cast && typeof parsed.cast === 'object' ? parsed.cast : undefined,
     markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(
       (m) => m?.id && m.icon in MARKER_ICONS && Number.isFinite(m.x) && Number.isFinite(m.y) && /^#[0-9a-f]{6}$/i.test(m.color)
     ),

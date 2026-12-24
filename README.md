@@ -10,6 +10,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - Grow a galaxy from gravity, then simulate billions of years of life and up to 10,000 years of empires, officials, factions, wars, faiths, and crises.
 - Watch its history as a narrated **story**, or read it in the **codex** and the **Chronicle**.
 - Zoom from the whole galaxy to a star system, and down to the cities on a planet's surface. Every world has its own wonders, disasters, local powers, and reputation.
+- **Change history** in any year and compare what follows with the original.
+- Run a campaign with the **game master tools**: adventures, encounter tables, characters, and a party tracker.
 - Change anything in the **editor**, restyle the map, and export or share it.
 
 ---
@@ -104,6 +106,9 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Moons have maps of their own, and features, disasters, and local powers show on the surface: violet forests, frozen seas, glowing craters, rings, and elevators.
   - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
+- **City maps (`src/render/cityPlan.ts`)**: streets, districts, and landmarks of any city, laid out from its coast, climate, people, faith, local powers, and past.
+- **Stations and moon bases (`src/render/stationPlan.ts`)**: numbered deck plans for each kind of station and base.
+- **Ships (`src/render/shipDesign.ts`)**: every nation has six ship classes in the style of the species that builds them, armed with the technologies it knows. Plans and ships can be saved as images.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
   - Double-click any star system (or click *Open System Orbital View*) to inspect & edit individual planets, moons, stations, per-body nation ownership, and orbital harvesters in 3D.
 
@@ -128,11 +133,20 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Reset** the generator settings or the map layers to their defaults with one button.
 - **Undo and redo**, automatic saving in the browser, and a library of named maps. Maps never leave your device unless you export them.
 
+### Change History
+- **Step in at any year (`src/sim/interventions.ts`)**: end a reign, start or stop a war, grant a technology, split a nation, or bring a golden age, a dark age, a plague, or an invasion. History then runs on from there.
+- **Compare (`src/sim/compare.ts`, `src/components/CompareDialog.tsx`)**: the original is kept as a map of its own. See both side by side in any year, with the nations and events that differ.
+- Changes are part of share links. A map edited by hand can only have its present changed, because its past cannot be replayed.
+
 ### Tools for Game Masters & Writers
+- **Adventures (`src/gm/hooks.ts`)**: ideas drawn from what is really happening, nearest to the party first. Keep, edit, and mark them on the map.
+- **Party tracker (`src/gm/party.ts`)**: moves the players along hyperlanes, counts the days, keeps a journal, and can hide every star they have not discovered from the player view.
+- **Encounters (`src/gm/encounters.ts`)**: a d20 table for any star, hyperlane, nation, or wild region, based on who lives and fights there.
+- **People (`src/gm/cast.ts`)**: a manner, a goal, and a secret for every ruler, leading official, and local leader, all of which can be rewritten.
 - **Travel times** along hyperlanes by ship class, with your own scale and speed, and an option to avoid dangerous space (`src/sim/routing.ts`).
 - **Tables** of every system, nation, world, species and marker: sort, search and export as CSV.
 - **Printable system sheets.**
-- **Player view:** mark stars and markers as secret, then show the map or export a copy with the secrets, hidden moon bases included, removed from the data (`src/edit/playerView.ts`).
+- **Player view:** mark stars and markers as secret, then show the map or export a copy with the secrets, hidden moon bases, adventures, characters, and journal removed from the data (`src/edit/playerView.ts`).
 - **Share links** that recreate an unedited galaxy (`src/export/share.ts`). Edited maps are shared as a file.
 
 ---
@@ -179,6 +193,8 @@ src/
 │   ├── reshape.ts        # Shapes gravity does not make, drawn shapes, quadrant & sector maps
 │   ├── beyond.ts         # Lanes that leave a smaller map, and what comes in along them
 │   ├── focus.ts          # One region as a map of its own
+│   ├── interventions.ts  # Changes made to history by hand
+│   ├── compare.ts        # Two versions of a galaxy side by side
 │   ├── ownership.ts      # Multi-nation shared star system ownership & border shares
 │   ├── politics.ts       # 6x3 ethics-aligned governments & -100..+100 bilateral diplomacy
 │   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
@@ -231,7 +247,16 @@ src/
 │   ├── planetLook.ts     # Planets as lit, turning globes with clouds, air & rings
 │   ├── surfacePaint.ts   # Paints a world's surface as a globe or flat map
 │   ├── worldMarks.ts     # Draws wonders, disasters, strongholds & herds on a world
-│   └── settlements.ts    # Cities, fields, roads, sites & night lights
+│   ├── settlements.ts    # Cities, fields, roads, sites & night lights
+│   ├── plan.ts           # Shapes, building styles & export shared by all plans
+│   ├── cityPlan.ts       # Street plans of cities
+│   ├── stationPlan.ts    # Deck plans of stations & moon bases
+│   └── shipDesign.ts     # Ship classes of each nation
+├── gm/
+│   ├── hooks.ts          # Adventures found in the state of the galaxy
+│   ├── encounters.ts     # d20 encounter tables
+│   ├── cast.ts           # Manner, goal & secret of everyone who matters
+│   └── party.ts          # Where the players are & what they have discovered
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
 │   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
@@ -251,6 +276,11 @@ src/
 │   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping
 │   ├── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
 │   ├── EditorPanels.tsx  # Star, nation, world, marker, name & regeneration cards
+│   ├── ChangeHistoryDialog.tsx, CompareDialog.tsx # Alternate histories
+│   ├── PlanDialog.tsx    # City, station & base plans
+│   ├── ShipsPanel.tsx    # Ships of a nation
+│   ├── GameMasterDialog.tsx # Adventures, party, encounters & people
+│   ├── Tour.tsx          # Short tour on the first visit
 │   ├── TablesDialog.tsx  # Sortable tables & CSV
 │   ├── SystemSheet.tsx   # Printable page for one system
 │   ├── RoutePanel.tsx    # Travel times

@@ -12,6 +12,7 @@ import type {
   LaneTier,
   MapMarker,
   Planet,
+  Party,
   PlanetBiome,
   SpectralClass,
   StarSystem,
@@ -277,6 +278,14 @@ function bridgesAround(g: GalaxyData, id: string, lanes: Hyperlane[]): Hyperlane
   }
 }
 
+/** Sends the players back to the last star they saw before the one that is gone. */
+function partyWithout(party: Party | undefined, id: string): Party | undefined {
+  if (!party) return undefined;
+  const journey = party.journey.filter((s) => s !== id);
+  if (!journey.length) return undefined;
+  return { ...party, journey, charted: party.charted.filter((s) => s !== id), systemId: party.systemId === id ? journey[journey.length - 1] : party.systemId };
+}
+
 export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
   const sys = g.systems.find((s) => s.id === id);
   if (!sys || g.systems.length <= 2 || isProtected(g, sys)) return g;
@@ -286,6 +295,7 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
     ...g,
     systems: g.systems.filter((s) => s.id !== id),
     subSectors: placeInRegion(g, id, null),
+    party: partyWithout(g.party, id),
     hyperlanes: [...lanes, ...bridgesAround(g, id, lanes)],
     majorRoutes: g.majorRoutes?.map((r) => (r.systemIds.includes(id) ? { ...r, systemIds: r.systemIds.filter((s) => s !== id) } : r)),
     fleets: g.fleets

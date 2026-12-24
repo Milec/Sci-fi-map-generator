@@ -19,7 +19,7 @@ import type {
 } from '../types/galaxy';
 
 /** Applies a change to the galaxy as one undo step. Edits that share a key merge while typing. */
-export type Edit = (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
+export type Edit = (label: string, update: (g: GalaxyData) => GalaxyData, key?: string, cosmetic?: boolean) => void;
 
 const Toggle: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }> = ({
   label, hint, checked, onChange,

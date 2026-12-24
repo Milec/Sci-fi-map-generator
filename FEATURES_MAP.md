@@ -307,7 +307,7 @@ flowchart LR
 
 ### G. From Simulation to Story
 
-Nothing here changes what a seed produces. It is all worked out from the finished galaxy when opened, so saved maps from older versions have it too. Only the names given to places on a planet are stored.
+Nothing here changes what a seed produces. It is all worked out from the finished galaxy when opened, so saved maps from older versions have it too. Only what someone writes is stored: names of places, kept adventures, changed characters, and the party's journey.
 
 ```mermaid
 flowchart LR
@@ -319,6 +319,14 @@ flowchart LR
     SU --> MAPV["Planet Map: Globe or Flat"]
     SU -->|"Second web worker"| ORB["Turning Globes in the Orbital View"]
     ORB -->|"Zoom all the way in"| MAPV
+    MAPV --> CITY["City Maps"]
+    PW["Local Powers, Faiths, Peoples & Past Events"] --> CITY
+    TEC["Species & Technologies"] --> SHIP["Ship Classes & Station Plans"]
+    NOW["Wars, Officials, Factions, Wild Regions, Mysteries & Trade"] --> GM["Game Master: Adventures, Encounters & Characters"]
+    PW --> GM
+    SHIP -->|"Names the ships met on the way"| GM
+    GM --> PAR["Party: Journey, Days & Discovered Stars"]
+    PAR -->|"Hides the undiscovered"| PV["Player View & Copy"]
 ```
 
 ### H. Live Editor & Timeline Reactivity Loop
@@ -362,6 +370,9 @@ flowchart LR
 | **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `story.ts`, `codex.ts`, `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
 | **Story Mode & Codex** | [`src/sim/story.ts`](src/sim/story.ts), [`src/sim/codex.ts`](src/sim/codex.ts) | Chronicle, rulers, species, faiths, wild regions | Scenes with captions, linked pages → `StoryPlayer.tsx`, `Codex.tsx`, camera flights in `GalaxyCanvas.tsx` |
 | **Focus** | [`src/sim/focus.ts`](src/sim/focus.ts) | A region of any level | A cut-down galaxy for the map, lists, tables, story, and exports → `App.tsx`, `FocusBar.tsx`. Edits still go to the whole galaxy |
+| **Change History** | [`src/sim/interventions.ts`](src/sim/interventions.ts), [`src/sim/compare.ts`](src/sim/compare.ts) | A year, a nation, and what should happen | Applied at the start of that epoch in `history.ts`, which then runs on from there → `ChangeHistoryDialog.tsx`, `CompareDialog.tsx`, share links |
+| **Cities, Stations & Ships** | [`src/render/cityPlan.ts`](src/render/cityPlan.ts), [`src/render/stationPlan.ts`](src/render/stationPlan.ts), [`src/render/shipDesign.ts`](src/render/shipDesign.ts) | Planet surface, species, government, faith, local powers, technologies, fleets | Numbered plans and ship classes → `PlanDialog.tsx`, `ShipsPanel.tsx`, `encounters.ts` |
+| **Game Master Tools** | [`src/gm/hooks.ts`](src/gm/hooks.ts), [`src/gm/encounters.ts`](src/gm/encounters.ts), [`src/gm/cast.ts`](src/gm/cast.ts), [`src/gm/party.ts`](src/gm/party.ts) | Wars, officials, factions, local powers, mysteries, wild regions, trade, `routing.ts` | Adventures, d20 tables, characters, the party → `GameMasterDialog.tsx`, the trail in `GalaxyCanvas.tsx`, fog in `playerView.ts` |
 | **Planet Surfaces** | [`src/sim/surface.ts`](src/sim/surface.ts), [`src/render/settlements.ts`](src/render/settlements.ts), [`src/render/surfacePaint.ts`](src/render/surfacePaint.ts) | Biome, water, temperature, deposits, people, prosperity, jobs, `placeNames` | Terrain, rivers, climate, cities, sites, and their pictures → `SurfaceView.tsx`, `planetLook.ts` |
 | **Planets from Orbit** | [`src/render/planetLook.ts`](src/render/planetLook.ts), [`src/state/planetLooks.ts`](src/state/planetLooks.ts) | Planet surfaces, atmosphere, rings, moons, star position | Lit, turning globes, worked out in `planet.worker.ts` → `SystemCanvas3D.tsx` |
 | **Borders, Emblems & 3D Rendering** | [`src/render/empireBorders.ts`](src/render/empireBorders.ts), [`src/render/emblem.ts`](src/render/emblem.ts), [`src/render/GalaxyCanvas.tsx`](src/render/GalaxyCanvas.tsx), [`src/render/SystemCanvas3D.tsx`](src/render/SystemCanvas3D.tsx) | `GalaxyData`, `displayYear`, `mapMode`, `layers`, `selection` | Marching-squares organic borders, cross-hatched contested zones, unified `Unions` bloc borders, auto-fitted procedural emblems/names, mode-aware space clicking, animated 3D warships & convoys, 3D orbital system view |

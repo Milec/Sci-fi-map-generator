@@ -1275,11 +1275,49 @@ export interface GalaxyData {
   /** Names the user gave to divisions of nations and to those who run them, by office */
   offices?: Record<string, { name?: string; holder?: string }>;
   travel?: TravelSettings;
+  /** The game master's own material. Never part of a copy for players, apart from the journey itself */
+  party?: Party;
+  hooks?: SavedHook[];
+  /** What the game master changed about people, by their key */
+  cast?: Record<string, Partial<Persona>>;
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];
   formationFrames: FormationFrame[];
   gravityField: GravityFieldSample[];
+}
+
+/** Where the players are, and where they have been. */
+export interface Party {
+  name: string;
+  systemId: string;
+  /** Days since the campaign began */
+  day: number;
+  /** Speed relative to an ordinary ship */
+  speed: number;
+  /** Every star they passed, in the order they passed it */
+  journey: string[];
+  /** Stars that the game master showed them without a visit */
+  charted: string[];
+  /** The player view then shows only what they have seen */
+  fog: boolean;
+  log: { id: string; day: number; systemId: string; text: string }[];
+}
+
+export interface Persona {
+  manner: string;
+  goal: string;
+  secret: string;
+}
+
+export interface SavedHook {
+  id: string;
+  title: string;
+  text: string;
+  twist: string;
+  reward: string;
+  systemId: string;
+  state: 'open' | 'done';
 }
 
 export interface TravelSettings {

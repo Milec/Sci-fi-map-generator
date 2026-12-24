@@ -259,7 +259,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
       if (canvas) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          const dpr = window.devicePixelRatio || 1;
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
           const W = size.width;
           const H = size.height;
           if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {

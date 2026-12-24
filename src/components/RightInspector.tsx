@@ -43,6 +43,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { PartyCard, type GameMasterTab } from './GameMasterDialog';
 import { WildCard, WildList } from './WildPanel';
 import { AdministrationPanel, ChainOfCommand } from './AdministrationPanel';
 
@@ -145,6 +146,7 @@ interface RightInspectorProps {
   onDeleteItem: (item: MapItem) => void;
   onDeleteNation: (empireId: string) => void;
   onPaintFor: (empireId: string) => void;
+  onGameMaster: (tab: GameMasterTab, systemId: string) => void;
   onPrint: (systemId: string) => void;
   galaxy: GalaxyData;
   selection: SelectionTarget;
@@ -170,6 +172,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onDeleteNation,
   onPaintFor,
   onPrint,
+  onGameMaster,
   galaxy,
   selection,
   onSelect,
@@ -695,6 +698,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          <PartyCard galaxy={galaxy} systemId={sys.id} edit={edit} onOpen={onGameMaster} />
           <WildCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <LanesCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <SystemEditCard

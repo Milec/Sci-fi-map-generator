@@ -15,6 +15,8 @@ interface MapsDialogProps {
   regionName?: string;
   onPlayerView: () => void;
   onTables: () => void;
+  onGameMaster: () => void;
+  onTour: () => void;
   onExportPlayerCopy: () => void;
   onOpen: (galaxy: GalaxyData, label: string) => void;
   onCompare: () => void;
@@ -178,10 +180,13 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           </div>
           <p className="life-dim">
             The player copy leaves out secret stars and markers, everything written about secret stars, and your notes on stars and worlds.
+            Your adventures, characters, and the party's journal are left out too, but its route stays in.
             Notes on markers that are not secret stay in, and so do descriptions of nations and regions.
           </p>
           <div className="button-grid mobile-only">
             <button className="btn" onClick={props.onTables}>Tables</button>
+            <button className="btn" onClick={props.onGameMaster}>Game master</button>
+            <button className="btn" onClick={props.onTour}>Show the tour</button>
             <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Leave player view' : 'Player view'}</button>
           </div>
         </section>

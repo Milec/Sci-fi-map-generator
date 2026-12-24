@@ -12,7 +12,7 @@ interface Step {
 }
 
 /** Whether a map holds anything beyond what its first settings give, and so is worth keeping. */
-export const isOwnWork = (g: GalaxyData) => !!(g.edited || g.advances?.length || g.config.interventions?.length);
+export const isOwnWork = (g: GalaxyData) => !!(g.edited || g.advances?.length || g.config.interventions?.length || g.party || g.hooks?.length || g.cast);
 
 export interface EditHistory {
   past: Step[];

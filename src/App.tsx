@@ -3,6 +3,8 @@ import { canShow, focusOn, isRegion, tierNames, type RegionRef } from './sim/foc
 import { FocusBar } from './components/FocusBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
+  CircleHelp,
+  Dices,
   BookOpen,
   BookText,
   Clapperboard,
@@ -38,6 +40,8 @@ import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { SystemSheet } from './components/SystemSheet';
 import { TablesDialog } from './components/TablesDialog';
+import { GameMasterDialog, type GameMasterTab } from './components/GameMasterDialog';
+import { isFirstVisit, Tour } from './components/Tour';
 import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
 import { ChangeHistoryDialog } from './components/ChangeHistoryDialog';
@@ -264,6 +268,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next, undefined, true));
   };
 
+  const [touring, setTouring] = useState(isFirstVisit);
+  const [gm, setGm] = useState<{ tab: GameMasterTab; systemId?: string } | null>(null);
+  const openGM = (tab: GameMasterTab, systemId?: string) => {
+    if (isPlayerView || full.playerCopy) return setNotice('The game master\'s tools are not part of the player view.');
+    setGm({ tab, systemId });
+  };
   const [changing, setChanging] = useState(false);
   const [comparing, setComparing] = useState(false);
   /** The version the current one came from, as long as this tab still has it */
@@ -292,6 +302,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         const { edited: wasEdited, ...rest } = made;
         openGalaxy('Change history', {
           ...rest, ...(present && wasEdited && { edited: true }), style: before.style, travel: before.travel,
+          party: before.party, hooks: before.hooks, cast: before.cast,
           branch: { mapId, name, year: iv.year, change },
         });
         setOriginal({ id: mapId, galaxy: before });
@@ -1012,6 +1023,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button
             className={`btn ${story ? 'btn-active' : ''}`}
+            data-tour="story"
             title="Watch the history of this galaxy, told scene by scene"
             onClick={() => (story ? closeStory() : playStory(null))}
           >
@@ -1041,7 +1053,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             }}
           >
             <Sparkles size={13} />
-            <span className="hide-mobile">
+            <span className="hide-mobile hide-mid">
               {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
             </span>
           </button>
@@ -1052,7 +1064,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             aria-label="Fit galaxy to view"
             title="Fit galaxy to view"
           >
-            <Maximize2 size={13} /> <span className="hide-xs">Fit</span>
+            <Maximize2 size={13} /> <span className="hide-xs hide-mid">Fit</span>
           </button>
         </div>
 
@@ -1085,6 +1097,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <Table2 size={13} /> Tables
           </button>
 
+          <button data-tour="gm" className={`btn ${gm ? 'btn-active' : ''}`} title="Adventures, encounters, characters, and where the players are" onClick={() => openGM('adventures')}>
+            <Dices size={13} /> Game master
+          </button>
+
           <button
             className={`btn ${isPlayerView ? 'btn-active' : ''}`}
             aria-pressed={isPlayerView}
@@ -1096,12 +1112,16 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button
             className={`btn ${showMaps ? 'btn-active' : ''}`}
+            data-tour="maps"
             title="Save, open, share, and export maps"
             onClick={() => setShowMaps(true)}
           >
             <FolderOpen size={13} /> Maps
           </button>
         </div>
+        <button className="btn btn-icon desktop-only" aria-label="Show the tour" title="Show the tour" onClick={() => setTouring(true)}>
+          <CircleHelp size={14} />
+        </button>
         <input
           ref={fileInputRef}
           type="file"
@@ -1450,6 +1470,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onChangeSystemEmpire={(id, empireId) => handlePaintSystems([id], empireId)}
             edit={edit}
             onPrint={setSheetId}
+            onGameMaster={openGM}
             onAddMarker={(s) => handleAddMarker({ x: s.x, y: s.y }, s.id)}
             onDeleteItem={handleDeleteItem}
             onDeleteNation={(id) => {
@@ -1589,6 +1610,15 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             setShowMaps(false);
             setShowTables(true);
           }}
+          onTour={() => {
+            setShowMaps(false);
+            setMobileSheet('map');
+            setTouring(true);
+          }}
+          onGameMaster={() => {
+            setShowMaps(false);
+            openGM('adventures');
+          }}
           onExportPlayerCopy={() => exportGalaxyJSON(playerView(full))}
           saveStatus={saveStatus}
           workingId={workingId}
@@ -1623,6 +1653,24 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         />
       )}
 
+      {touring && <Tour onClose={() => setTouring(false)} />}
+      {gm && (
+        <GameMasterDialog
+          galaxy={full}
+          start={gm}
+          edit={edit}
+          onGoTo={(id) => {
+            setGm(null);
+            setMobileSheet('map');
+            handleSelectAndFocus({ type: 'system', id });
+          }}
+          onPlayerView={() => {
+            setGm(null);
+            togglePlayerView();
+          }}
+          onClose={() => setGm(null)}
+        />
+      )}
       {changing && (
         <ChangeHistoryDialog
           galaxy={full}
