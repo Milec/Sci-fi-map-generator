@@ -1,5 +1,6 @@
 import type { Empire, Ruler, RulerExit, RulerTrait, Species } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
+import { chronicleSeries } from './ages';
 import { addUnrest, isNation, pushEvent } from './context';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';
@@ -194,7 +195,9 @@ const FLIP = { Authoritarian: 'Egalitarian', Egalitarian: 'Authoritarian', Milit
 export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: number) {
   const { rng } = ctx;
   for (const emp of [...ctx.empires]) {
-    if (!isNation(emp)) continue;
+    // Behind closed borders one quiet ruler follows another
+    const quiet = emp.status === 'Fallen';
+    if (emp.crisisId || emp.status === 'Extinct') continue;
     // Nations from the map editor and from older saves have no ruler yet
     if (!currentRuler(emp)) enthrone(ctx, emp, Math.max(emp.foundedYear, year - 25), null);
     const kind = successionOf(emp);
@@ -202,7 +205,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
 
     // Governments fall when unrest outlasts the patience of the street
     const unrest = emp.unrest ?? 0;
-    if (kind !== 'gestalt' && unrest >= 20 && rng.chance((unrest - 12) / 75)) {
+    if (!quiet && kind !== 'gestalt' && unrest >= 20 && rng.chance((unrest - 12) / 75)) {
       const old = currentRuler(emp)!;
       const when = rng.int(Math.max(old.accededYear, year - 24), year);
       const murdered = rng.chance(0.35);
@@ -246,36 +249,60 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
       const epithet = rulerEpithet(old);
       const size = ctx.empireSystems.get(emp.id)?.size ?? 0;
 
-      if (kind === 'hereditary' || kind === 'strongman') {
+      if (!quiet && (kind === 'hereditary' || kind === 'strongman')) {
         const disputed = rng.chance((kind === 'hereditary' ? 0.1 : 0.16) + unrest / 260);
         if (disputed) {
           const next = enthrone(ctx, emp, when, null);
           addUnrest(emp, 14);
-          const rebel = size >= 12 && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
+          const splitLately = ctx.events.some((e) => e.empireId === emp.id && e.secondaryEmpireId && year - e.year < 500 && e.title.includes('Succession Crisis in'));
+          const rebel = size >= 12 && !splitLately && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
             ? actions.secede(emp, 0.35, 'Civil War')
             : null;
           const rival = rebel && currentRuler(rebel);
+          const died = `${old.title} ${rulerName(old)} died in Year ${when} without an heir anyone could agree on. `;
+          if (!rebel) {
+            // The one that split the nation is the one people remember
+            if (splitLately) continue;
+            const winner = `${next.title} ${next.name}`;
+            chronicleSeries(ctx, year, emp, {
+              kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId,
+              once: () => [`Succession Crisis in ${emp.name}`, next.house
+                ? ctx.phrases.pick('disputed-house', [
+                    `${died}House ${old.house ?? 'of the old line'} lost the throne to House ${next.house}, and ${winner} spent the first years of the reign rooting out the losing side.`,
+                    `${died}Three wills were produced, all genuine. ${winner} of House ${next.house} produced an army as well.`,
+                    `${died}House ${next.house} had been lending money to the court of ${emp.name} for a century, and ${winner} came to collect.`,
+                  ])
+                : ctx.phrases.pick('disputed', [
+                    `${died}${winner} came out on top after a season of arrests.`,
+                    `${died}For eleven weeks ${emp.name} had four rulers. ${winner} was the one with the keys to the armory.`,
+                    `${died}${winner} was chosen because each side believed the new ruler could be controlled. Both sides were soon in prison.`,
+                    `${died}The body was still warm when ${winner} took the oath, and the ink was still wet on the oath.`,
+                  ])],
+              many: (n, since) => [`Disputed Successions in ${emp.name}`, ctx.phrases.pick('disputed-many', [
+                `Between Year ${since} and Year ${year}, ${emp.name} changed hands by dispute ${n} times. ${winner} was the latest to win one.`,
+                `No heir in ${emp.name} was safe from Year ${since} on. By Year ${year} the throne had been fought over ${n} times, the last time by ${winner}.`,
+                `${n} disputed successions in ${Math.max(25, year - since)} years taught ${emp.name} to keep the coronation robes in several sizes. ${winner} wore them last.`,
+              ])],
+            });
+            continue;
+          }
           pushEvent(
             ctx,
             year,
             'dynasty',
             `Succession Crisis in ${emp.name}`,
-            `${old.title} ${rulerName(old)} died in Year ${when} without an heir anyone could agree on. ` +
-              (rebel
-                ? `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and marched away with part of the nation as ${rebel.name}.`
-                : next.house
-                ? `House ${old.house ?? 'of the old line'} lost the throne to House ${next.house}, and ${next.title} ${next.name} spent the first years of the reign rooting out the losing side.`
-                : `${next.title} ${next.name} came out on top after a season of arrests.`),
-            { ...at, secondaryEmpireId: rebel?.id }
+            died +
+              `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and marched away with part of the nation as ${rebel.name}.`,
+            { ...at, secondaryEmpireId: rebel.id }
           );
           // The death comes before the secession it causes
-          if (rebel) ctx.events.splice(-2, 2, ctx.events[ctx.events.length - 1], ctx.events[ctx.events.length - 2]);
+          ctx.events.splice(-2, 2, ctx.events[ctx.events.length - 1], ctx.events[ctx.events.length - 2]);
           continue;
         }
       }
       // Princes of an electoral empire choose one of their own; elsewhere it helps to have run something
       const elective = emp.governmentSubType === 'Electoral Empire';
-      const chosen = kind === 'gestalt' || (kind === 'hereditary' && !elective) ? null : findCandidate(ctx, emp, elective ? 0.8 : 0.55);
+      const chosen = quiet || kind === 'gestalt' || (kind === 'hereditary' && !elective) ? null : findCandidate(ctx, emp, elective ? 0.8 : 0.55);
       const next = chosen
         ? enthrone(ctx, emp, when, null, promote(emp, chosen, when))
         : enthrone(ctx, emp, when, old.house);

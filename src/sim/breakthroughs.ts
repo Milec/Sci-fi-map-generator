@@ -10,6 +10,8 @@ import { hasTech, toldLately } from './technology';
 /** What a harsh world becomes once its air, water, and warmth have been put right. */
 const MILDER: Partial<Record<PlanetBiome, PlanetBiome>> = {
   Desert: 'Savanna', Arid: 'Continental', Savanna: 'Continental', Arctic: 'Tundra', Tundra: 'Continental', Alpine: 'Continental',
+  // City-worlds that were abandoned can be made to grow again
+  Relic: 'Continental',
 };
 const MILD: Partial<Record<PlanetBiome, { water: number; warmth: number }>> = {
   Savanna: { water: 32, warmth: 298 }, Continental: { water: 62, warmth: 288 }, Tundra: { water: 45, warmth: 265 },

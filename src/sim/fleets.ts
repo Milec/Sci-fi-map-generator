@@ -386,7 +386,7 @@ export function reconcileGalaxyMilitaryFleets(params: {
   const nextFleets: MilitaryFleet[] = [];
 
   for (const emp of empires) {
-    if (emp.status !== 'Active') {
+    if (emp.status === 'Extinct') {
       emp.fleetPower = 0;
       continue;
     }
@@ -434,9 +434,11 @@ export function reconcileGalaxyMilitaryFleets(params: {
         : emp.doctrine === 'Struggling Minor'
         ? 0.65
         : 0.85;
+    // A nation that has closed its borders keeps only enough ships to guard them
+    const stagnant = emp.status === 'Fallen' ? 0.25 : 1;
     const desiredNaval = Math.max(
       6,
-      Math.min(navalCap * 1.18, econSupportedNaval * 1.08, navalCap * doctrineTargetMult)
+      Math.min(navalCap * 1.18, econSupportedNaval * 1.08, navalCap * doctrineTargetMult) * stagnant
     );
 
     // Apply battle casualties & fiscal attrition/growth smoothly from previous fleet tonnage

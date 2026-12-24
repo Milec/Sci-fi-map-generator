@@ -65,6 +65,7 @@ import {
 } from './politics';
 import { generateSyllableName, PRNG } from './prng';
 import { layWilds, stepWilds } from './wilds';
+import { chronicleSeries, cityLimit, inAge, stepAges } from './ages';
 import { reshapeWorlds, shatterWorld } from './breakthroughs';
 import { adoptTechnologies, captureTechnology, hasTech, stealTechnology, techEffects } from './technology';
 import {
@@ -83,6 +84,11 @@ const EMPIRE_COLORS = [
   '#ec4899', '#14b8a6', '#eab308', '#6366f1', '#fb7185',
   '#22c55e', '#f97316', '#06b6d4', '#84cc16', '#d946ef',
   '#3b82f6', '#ef4444', '#2dd4bf',
+];
+/** For galaxies with more nations than the colors above */
+const SPARE_COLORS = [
+  '#fcd34d', '#c4b5fd', '#fda4af', '#86efac', '#7dd3fc', '#b45309', '#0f766e', '#9333ea',
+  '#be185d', '#4d7c0f', '#cbd5e1', '#fdba74', '#1d4ed8', '#a16207',
 ];
 
 const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citadel' | 'ResearchArray' }[] = [
@@ -145,9 +151,12 @@ function foundingSystemId(ctx: HistoryContext, empireId: string): string | undef
 }
 
 function nextEmpireColor(ctx: HistoryContext): string {
-  const c = EMPIRE_COLORS[ctx.colorCursor % EMPIRE_COLORS.length];
+  const uses = (c: string) => ctx.empires.filter((e) => e.status !== 'Extinct' && e.color === c).length;
+  const n = EMPIRE_COLORS.length;
+  const inTurn = EMPIRE_COLORS.map((_, i) => EMPIRE_COLORS[(ctx.colorCursor + i) % n]);
   ctx.colorCursor++;
-  return c;
+  // Two living nations share a color only once every color is taken
+  return [...inTurn, ...SPARE_COLORS].reduce((best, c) => (uses(c) < uses(best) ? c : best));
 }
 
 function nextFederationColor(ctx: HistoryContext): string {
@@ -677,6 +686,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       ring = next;
     }
     if (rebelSet.size < 2) return null;
+    // Empty stations cannot declare independence
+    if (![...rebelSet].some((id) => systemById.get(id)!.planets.some((p) => p.colonyEmpireId === emp.id && p.populationBillions > 0.3))) return null;
 
     // A province leaves with its own people, who may not be the people of the capital
     const seedWorld = [...seed.planets].sort((a, b) => b.populationBillions - a.populationBillions)[0];
@@ -802,6 +813,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCulture(ctx, year);
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
+  stepAges(ctx, actions, year, mustEndure);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
 
   for (const emp of activeEmpires) {
@@ -827,9 +839,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         : 0.1;
     const baseTechRate = 0.26 + (rawTechRate - 0.26) * (0.25 + imbalance * 0.95);
     const fiscalSlowdown = emp.economy?.fiscalHealth === 'Deficit' ? 0.65 : 1.0;
-    const techRate = Math.min(
+    // Each step is harder than the last, and a nation in decline takes none
+    const reach = inAge(emp, 'Dark', year) ? 0 : 1 / (1 + Math.max(0, emp.techLevel - 55) / 60);
+    const techRate = reach * Math.min(
       0.85,
       (baseTechRate +
+        (inAge(emp, 'Golden', year) ? 0.2 : 0) +
         (emp.ethics.includes('Materialist') ? 0.12 : 0) +
         (rulerHas(emp, 'Scholar') ? 0.12 : 0) +
         techEffects(emp).research +
@@ -1605,7 +1620,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       owned.size >= 4 &&
       (emp.economy?.production.alloys ?? 0) >= 8 &&
       (emp.economy?.net.food ?? 0) >= 2.5;
-    if (hasEcuInfra) {
+    const worlds = hasEcuInfra ? worldsOf(ctx, emp) : [];
+    if (hasEcuInfra && worlds.filter((p) => p.biome === 'Ecumenopolis').length < cityLimit(worlds.length)) {
       const ecuChance = (emp.ethics.includes('Materialist') ? 0.18 : 0.11) * (hasTech(emp, 'arcologies') ? 2 : 1);
       if (rng.chance(ecuChance)) {
         let candidate: { sys: StarSystem; planet: Planet } | null = null;
@@ -1620,6 +1636,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               pl.biome !== 'GasGiant' &&
               pl.biome !== 'IceGiant' &&
               pl.size >= 12 &&
+              // The rest of the nation has to be able to feed it once its own fields are gone
+              (emp.economy?.net.food ?? 0) - pl.economy.production.food > 4 &&
               pl.populationBillions >= 7.5
             ) {
               if (!candidate || pl.populationBillions > candidate.planet.populationBillions) {
@@ -1651,6 +1669,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               `The last open ground on ${epl.name} was paved over this year. ${emp.name} now counts ${Math.round(epl.populationBillions)} billion people there.`,
               `Seen from orbit, the night side of ${epl.name} no longer goes dark. ${emp.name} calls it the proof of its age.`,
               `Once ${withArticle(biomeLabel(prevBiome).toLowerCase())} world, ${epl.name} became a single city under ${emp.name}, fed entirely by convoy.`,
+              `The two halves of ${epl.name} met in the middle after a century of building. ${emp.name} named the last street after the last tree.`,
+              `${emp.name} moved so many people to ${epl.name} that the word for countryside dropped out of the local dialect.`,
+              `It is possible to walk around ${epl.name} without going outdoors. ${emp.name} made a festival of it.`,
             ]),
             { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
           );
@@ -1710,18 +1731,25 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     // Don't forcibly stagnate active Galactic Conquerors while they are expanding!
     if (
       doctrine !== 'Galactic Conqueror' &&
-      year - emp.foundedYear > 1300 &&
+      year - (emp.renewedYear ?? emp.foundedYear) > 1300 &&
       emp.techLevel >= 14 &&
       rng.chance(0.018)
     ) {
       emp.status = 'Fallen';
+      emp.stagnantSince = year;
       removeFromFederation(emp);
       pushEvent(
         ctx,
         year,
         'catastrophe',
         `${emp.name} Retreats into Stagnation`,
-        `After a millennium of galactic prominence, ${emp.name} withdrew behind its ancient citadels as a Fallen Empire.`,
+        ctx.phrases.pick('stagnation', [
+          `After a millennium of galactic prominence, ${emp.name} withdrew behind its ancient citadels and stopped answering.`,
+          `${emp.name} recalled its envoys, kept a home guard, and declared that history had been finished to its satisfaction.`,
+          `Nothing in ${emp.name} was forbidden, exactly, but nothing new had been approved for sixty years. Its neighbors stopped asking.`,
+          `The old families of ${emp.name} closed the borders to keep things as they were. Things stayed as they were.`,
+          `${emp.name} scrapped most of its fleet to pay for the restoration of its palaces, which were very fine.`,
+        ]),
         { systemId: emp.capitalSystemId, empireId: emp.id }
       );
     }
@@ -2027,18 +2055,23 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const famEmp = empireById.get(fam.empireId);
     const famSys = systemById.get(fam.systemId);
     if (famEmp && famSys) {
-      pushEvent(
-        ctx,
-        year,
-        'catastrophe',
-        `Famine on ${fam.planetName}`,
-        ctx.phrases.pick('famine', [
-          `Severed supply lines brought famine to ${fam.planetName}. ${famEmp.name} lost ${fam.lostPop.toFixed(1)} billion people there.`,
-          `The grain convoys to ${fam.planetName} stopped, and ${fam.lostPop.toFixed(1)} billion citizens of ${famEmp.name} starved or fled.`,
-          `Rationing failed on ${fam.planetName} in the ${famSys.name} system. The population of the ${famEmp.name} colony fell by ${fam.lostPop.toFixed(1)} billion.`,
-        ]),
-        { systemId: famSys.id, empireId: famEmp.id, quadrantId: famSys.quadrantId }
-      );
+      const lost = fam.lostPop.toFixed(1);
+      chronicleSeries(ctx, year, famEmp, {
+        kind: 'famine', category: 'catastrophe', systemId: famSys.id, amount: fam.lostPop,
+        once: () => [`Famine on ${fam.planetName}`, ctx.phrases.pick('famine', [
+          `Severed supply lines brought famine to ${fam.planetName}. ${famEmp.name} lost ${lost} billion people there.`,
+          `The grain convoys to ${fam.planetName} stopped, and ${lost} billion citizens of ${famEmp.name} starved or fled.`,
+          `Rationing failed on ${fam.planetName} in the ${famSys.name} system. The population of the ${famEmp.name} colony fell by ${lost} billion.`,
+          `A blight took the harvest that ${fam.planetName} was waiting for. By the time ${famEmp.name} sent another, ${lost} billion fewer were waiting.`,
+          `The granaries of ${fam.planetName} were full on paper. ${famEmp.name} lost ${lost} billion people finding out.`,
+          `Bread riots on ${fam.planetName} ended when there was nobody left to feed them. ${famEmp.name} counted ${lost} billion dead or gone.`,
+        ])],
+        many: (n, since, total) => [`Hungry Years of ${famEmp.name}`, ctx.phrases.pick('famines', [
+          `Between Year ${since} and Year ${year}, famine struck the worlds of ${famEmp.name} ${n} times and cost it ${Math.round(total)} billion people. ${fam.planetName} suffered last.`,
+          `${n} famines in ${year - since || 25} years cost ${famEmp.name} ${Math.round(total)} billion people. Each was called the last, including the one on ${fam.planetName}.`,
+          `${famEmp.name} had more mouths than convoys. From Year ${since} to Year ${year} it lost ${Math.round(total)} billion people in ${n} famines, most recently on ${fam.planetName}.`,
+        ])],
+      });
     }
   }
 

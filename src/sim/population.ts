@@ -394,13 +394,15 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
     const leaving = Math.min(from.population.total * Math.min(0.06, pull * 0.16), best.population!.total * 0.1);
     let moved = 0;
     for (let i = 0; i < 4; i++) moved += movePeople(rng.pick(homes), rng.pick(taken), leaving / 4);
-    if (moved >= 4 && moved > from.population.total * 0.022 && !recently(ctx, 'Exodus', year, 125) && mark(from, `exodus-${Math.floor(year / 600)}`)) {
+    if (moved >= 4 && moved > from.population.total * 0.022 && !recently(ctx, 'Exodus', year, 125) && mark(from, `exodus-${Math.floor(year / 1500)}`)) {
       const [f, t] = [shortNationName(from.name), shortNationName(best.name)];
       pushEvent(ctx, year, 'population', `The ${f} Exodus`,
         ctx.phrases.pick('exodus', [
           `${deathToll(moved)} people left ${from.name} for ${best.name} within a generation. Whole districts of ${f} stood empty.`.replace(/^h/, 'H'),
           `Teachers and shipwrights led the way out of ${f}. ${deathToll(moved)} people followed them to ${best.name}, which was glad to have them.`.replace('. h', '. H'),
           `Work was scarce in ${f} and plentiful in ${t}. The transports ran full in one direction for twenty-five years and carried ${deathToll(moved)} people.`,
+          `Letters home from ${t} described wide streets and unlocked doors. ${deathToll(moved)} people of ${f} went to see for themselves, and stayed.`.replace('. h', '. H'),
+          `${from.name} taxed those who left, then those who packed. It did not stop ${deathToll(moved)} people from starting again in ${best.name}.`,
         ]),
         { empireId: from.id, secondaryEmpireId: best.id, systemId: from.capitalSystemId });
     }

@@ -1,4 +1,5 @@
 import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
+import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
@@ -200,7 +201,7 @@ function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number)
   const paused = ctx.wars.filter(isOpen);
   for (const w of paused) endWar(ctx, w, year, 'Armistice', `Fighting stopped when ${name} appeared`, 100);
   const woken = ctx.empires.filter((e) => e.status === 'Fallen' && (ctx.empireSystems.get(e.id)?.size ?? 0) > 0);
-  for (const e of woken) e.status = 'Active';
+  for (const e of woken) awaken(e, year);
   const leader = [...nations].sort((a, b) => actions.combatPowerOf(b) - actions.combatPowerOf(a))[0];
   pushEvent(
     ctx, year, 'diplomacy', `Grand Coalition Against ${name.replace(/^The/, 'the')}`,

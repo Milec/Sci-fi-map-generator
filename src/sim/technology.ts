@@ -219,7 +219,7 @@ function canLearn(emp: Empire, id: TechnologyId, reach = 0): boolean {
 }
 
 /** How many technologies a nation at this level has worked out for itself. */
-export const technologiesAt = (level: number) => Math.min(44, Math.floor(level * 0.72));
+export const technologiesAt = (level: number) => Math.floor(Math.min(44, level * 0.72) + Math.max(0, level - 61) * 0.2);
 
 /** What a nation studies depends on what it lacks. */
 function urgency(ctx: HistoryContext, emp: Empire, def: TechnologyDef): number {
@@ -246,6 +246,17 @@ function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number,
   const def = TECHNOLOGIES[id];
   // The early steps are ones that every nation takes, so only later ones make the history books
   if (!first || (def.minLevel < 8 && !def.special && !def.rulesOut)) return;
+  // It may have been known before, and lost with everyone who knew it
+  if (ctx.usedTitles.has(`First Mastery of ${def.name}`)) {
+    if (!toldLately(ctx, /Rediscovery of /, year, 100)) {
+      pushEvent(ctx, year, 'technology', `Rediscovery of ${def.name}`, ctx.phrases.pick('rediscovery', [
+        `Nobody alive had seen ${def.name} at work until ${emp.name} pieced it together from old diagrams and one lucky accident.`,
+        `${emp.name} announced the invention of ${def.name}. An archivist pointed out, quietly, that it was the second one.`,
+        `Half the instructions for ${def.name} had survived as a children's rhyme. ${emp.name} worked out the other half.`,
+      ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+    }
+    return;
+  }
   pushEvent(ctx, year, 'technology', `First Mastery of ${def.name}`, `${emp.name} was the first in the galaxy to master ${def.name}. ${def.story}`, {
     empireId: emp.id,
     systemId: emp.capitalSystemId,

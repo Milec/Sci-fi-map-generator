@@ -1,4 +1,5 @@
 import type { Empire, OfficialTie, OfficialTrait, RulerTrait } from '../types/galaxy';
+import { chronicleSeries } from './ages';
 import { type Division, SUCCESSIONS, type SuccessionLaw, topDivisions } from './administration';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -339,12 +340,25 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
       record.loyalty = clamp(record.loyalty + 14, 0, 100);
     }
     addUnrest(emp, 2);
-    pushEvent(ctx, year, 'dynasty', `Disputed Inheritance of ${landName(d)}`,
-      `${old.name} left two heirs and one will, which both of them had a copy of. ` +
-        (crown
-          ? `${emp.name} favored the other claimant, but ${d.holder.name} took ${landName(d)}${backer ? ` with the help of ${personOf(backer.division)}` : ' by force'}, and did not forget it.`
-          : `${emp.name} ruled for ${d.holder.name}, who has been careful ever since to seem grateful.`),
-      at);
+    const heir = d.holder.name, land = landName(d);
+    chronicleSeries(ctx, year, emp, {
+      kind: 'inheritance', category: 'dynasty', systemId: at.systemId,
+      once: () => [`Disputed Inheritance of ${land}`,
+        ctx.phrases.pick('two-heirs', [
+          `${old.name} left two heirs and one will, which both of them had a copy of. `,
+          `${old.name} had promised ${land} to a nephew, a daughter, and a bank. `,
+          `The heir of ${old.name} was declared dead, and then came home. `,
+          `${old.name} died without signing the last page. `,
+        ]) +
+          (crown
+            ? `${emp.name} favored the other claimant, but ${heir} took ${land}${backer ? ` with the help of ${personOf(backer.division)}` : ' by force'}, and did not forget it.`
+            : `${emp.name} ruled for ${heir}, who has been careful ever since to seem grateful.`)],
+      many: (n, since) => [`Quarrels over Inheritance in ${emp.name}`, ctx.phrases.pick('many-heirs', [
+        `Between Year ${since} and Year ${year}, ${n} great offices of ${emp.name} were fought over by rival heirs. The last was ${land}, which went to ${heir}.`,
+        `The courts of ${emp.name} heard ${n} disputed inheritances in ${Math.max(25, year - since)} years. ${heir} came out of the latest one holding ${land}.`,
+        `Lawyers were the only winners of the ${n} inheritance quarrels in ${emp.name} from Year ${since} on, apart from ${heir}, who won ${land}.`,
+      ])],
+    });
   }
   return false;
 }

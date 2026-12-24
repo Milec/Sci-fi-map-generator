@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Church, Cpu, Crown, Swords, Users } from 'lucide-react';
+import { Church, Cpu, Hourglass, Crown, Swords, Users } from 'lucide-react';
 import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
@@ -197,6 +197,18 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
                   </span>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {empire.age && empire.age.since <= displayYear && empire.age.until > displayYear && (
+        <div className="life-row">
+          <Hourglass size={13} color={empire.age.kind === 'Golden' ? '#fcd34d' : '#94a3b8'} />
+          <div>
+            <strong>{empire.age.kind === 'Golden' ? 'Golden age' : 'Dark age'}</strong> <span className="war-years">since {formatYear(empire.age.since)}</span>
+            <div className="life-dim">
+              {empire.age.kind === 'Golden' ? 'Research is faster and unrest fades.' : 'Knowledge is being forgotten, unrest grows, and provinces may break away.'}
             </div>
           </div>
         </div>

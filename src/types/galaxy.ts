@@ -812,6 +812,12 @@ export interface Federation {
   lore: string;
 }
 
+export interface NationAge {
+  kind: 'Golden' | 'Dark';
+  since: number;
+  until: number;
+}
+
 export interface Empire {
   id: string;
   name: string;
@@ -836,6 +842,12 @@ export interface Empire {
   rulers?: Ruler[];
   technologies?: AdoptedTechnology[];
   stateFaithId?: string | null;
+  /** The latest golden or dark age, which may be over */
+  age?: NationAge;
+  /** Year in which a stagnant nation closed its borders */
+  stagnantSince?: number;
+  /** Year in which it last opened them again */
+  renewedYear?: number;
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
   population?: NationPopulation;
@@ -1003,6 +1015,8 @@ export interface HistoryEvent {
   battle?: BattleRecord;
   /** War this event belongs to; absent in saves made before wars were tracked */
   warId?: string;
+  /** Set on entries that stand for something that keeps happening to one nation */
+  series?: { kind: string; count: number; until: number; amount: number };
 }
 
 export interface FederationSnapshot {
