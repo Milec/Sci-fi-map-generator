@@ -246,7 +246,10 @@ export const SurfacePanel: React.FC<{
   picked: string | null;
   onPick: (placeId: string | null) => void;
   onRename: (placeId: string, name: string) => void;
-}> = ({ surface, picked, onPick, onRename }) => {
+  /** Places with a closer map of their own */
+  canEnter: (place: Place) => boolean;
+  onEnter: (place: Place) => void;
+}> = ({ surface, picked, onPick, onRename, canEnter, onEnter }) => {
   const tint = (t: Terrain) => `rgb(${terrainColor(surface, t).map(Math.round).join()})`;
   return (
   <>
@@ -275,6 +278,7 @@ export const SurfacePanel: React.FC<{
                 <div key={p.id} className={`surface-place surface-place-on ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`}>
                   <input className="input" aria-label={`Name of ${p.name}`} defaultValue={p.name} onChange={(e) => onRename(p.id, e.target.value)} />
                   <span>{placeNote(p)}</span>
+                  {canEnter(p) && <button className="btn btn-sm btn-primary" onClick={() => onEnter(p)}>{p.kind === 'outpost' ? 'Floor plan' : 'City map'}</button>}
                 </div>
               ) : (
                 <button key={p.id} className={`surface-place ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`} onClick={() => onPick(p.id)}><strong>{p.name}</strong><span>{placeNote(p)}</span></button>

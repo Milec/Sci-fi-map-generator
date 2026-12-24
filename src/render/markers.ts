@@ -56,8 +56,8 @@ export function drawMarker(
   return { sx: x, sy: cy, r: PIN_R };
 }
 
-export function markerSVG(m: MapMarker, look: MapStyle, escapeXml: (s: string) => string): string {
-  const k = 2.6;
+export function markerSVG(m: MapMarker, look: MapStyle, escapeXml: (s: string) => string, size = 1): string {
+  const k = 2.6 * size;
   const cy = -(PIN_R + 8);
   const a = PIN_R * Math.SQRT1_2;
   return (

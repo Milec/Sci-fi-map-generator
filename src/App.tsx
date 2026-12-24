@@ -1,5 +1,10 @@
+import { flushSync } from 'react-dom';
+import { canShow, focusOn, isRegion, tierNames, type RegionRef } from './sim/focus';
+import { FocusBar } from './components/FocusBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
+  CircleHelp,
+  Dices,
   BookOpen,
   BookText,
   Clapperboard,
@@ -7,6 +12,7 @@ import {
   Eye,
   FastForward,
   Flag,
+  GitBranch,
   FolderOpen,
   Info,
   Maximize2,
@@ -34,8 +40,12 @@ import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { SystemSheet } from './components/SystemSheet';
 import { TablesDialog } from './components/TablesDialog';
+import { GameMasterDialog, type GameMasterTab } from './components/GameMasterDialog';
+import { isFirstVisit, Tour } from './components/Tour';
 import { MapsDialog } from './components/MapsDialog';
 import { NationsDrawer } from './components/NationsDrawer';
+import { ChangeHistoryDialog } from './components/ChangeHistoryDialog';
+import { CompareDialog } from './components/CompareDialog';
 import { RoutePanel } from './components/RoutePanel';
 import { RightInspector } from './components/RightInspector';
 import { SystemModal } from './components/SystemModal';
@@ -45,8 +55,8 @@ import {
   exportGalaxySVG,
   parseGalaxyJSON,
 } from './export/exporters';
-import { editReducer, startHistory } from './state/editHistory';
-import { saveMap, switchWorkingCopy } from './state/mapStore';
+import { editReducer, isOwnWork, startHistory } from './state/editHistory';
+import { newMapId, saveMap, switchWorkingCopy } from './state/mapStore';
 import { useAutosave } from './state/useAutosave';
 import { generateNationEmblem } from './render/emblem';
 import { count } from './components/format';
@@ -58,7 +68,8 @@ import { buildStory, type Story, type StoryBeat } from './sim/story';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { getSnapshotForYear } from './sim/generator';
-import { runGravitySimulation } from './sim/gravity';
+import { describeIntervention, samePast, withIntervention, withoutInterventions } from './sim/interventions';
+import { layStars } from './sim/reshape';
 import { advanceHistory } from './sim/history';
 import { Cancelled, cancelSim, runSim } from './state/simClient';
 import type { SimJob } from './state/simJobs';
@@ -74,6 +85,7 @@ import {
   type GalaxyConfig,
   type GalaxyData,
   type HistoryEvent,
+  type Intervention,
   type LayerVisibility,
   type MapMode,
   type SelectionTarget,
@@ -91,7 +103,7 @@ const codexKeyOf = (b: StoryBeat, story: Story): string =>
   b.id.startsWith('w-') ? `war:${b.id}` : b.empireId ?? story.empireId ? `nation:${b.empireId ?? story.empireId}` : b.systemId ? `system:${b.systemId}` : '';
 
 /** Maps from before wild space existed have none, but the next galaxy made from the controls should. */
-const controlsFor = (c: GalaxyConfig): GalaxyConfig => (c.wildSpace === undefined ? { ...c, wildSpace: DEFAULT_GALAXY_CONFIG.wildSpace } : c);
+const controlsFor = (c: GalaxyConfig): GalaxyConfig => ({ ...withoutInterventions(c), wildSpace: c.wildSpace ?? DEFAULT_GALAXY_CONFIG.wildSpace });
 
 export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
   const [config, setConfig] = useState<GalaxyConfig>(controlsFor(initialGalaxy.config));
@@ -100,6 +112,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const full = history.present;
   /** What is on screen: the whole map, or the version without secrets */
   const galaxy = useMemo(() => (isPlayerView ? playerView(full) : full), [full, isPlayerView]);
+  const [focus, setFocusRef] = useState<RegionRef | null>(null);
+  const [surroundings, setSurroundings] = useState(true);
+  /** The part of it the map and its lists show; anything that changes the map still works on all of it */
+  const view = useMemo(() => (focus ? focusOn(galaxy, focus) : galaxy), [galaxy, focus]);
   const [workingId, setWorkingId] = useState(initialWorkingId);
   const saveStatus = useAutosave(full, workingId);
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
@@ -145,15 +161,16 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const canvasRef = useRef<GalaxyCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  /** Puts another galaxy on the map. Hand-edited work is kept as a separate working copy first */
+  /** Puts another galaxy on the map. Your own work is kept as a separate working copy first */
   const openGalaxy = (label: string, nextGalaxy: GalaxyData) => {
-    if (full.edited) {
+    if (isOwnWork(full)) {
       saveMap(workingId, 'auto', full.name, full).catch(() =>
         setNotice('Your previous map could not be stored in this browser. Undo brings it back until you close this tab.')
       );
       setWorkingId(switchWorkingCopy());
     }
     setIsPlayerView(false);
+    setFocusRef(null);
     dispatch({ type: 'replace', label, galaxy: nextGalaxy });
     setConfig(controlsFor(nextGalaxy.config));
     setReplayYear(null);
@@ -224,7 +241,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, []);
 
   const openLink = (shared: SharedMap) =>
-    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config }, (made) => {
+    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config, advances: shared.advances }, (made) => {
       const opened = finishShared(shared, made);
       openGalaxy('Open shared map', opened.galaxy);
       setNotice(opened.notice ?? null);
@@ -248,7 +265,50 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setFormationFrameIndex(null);
     setReplayYear(null);
     if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
-    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next));
+    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next, undefined, true));
+  };
+
+  const [touring, setTouring] = useState(isFirstVisit);
+  const [gm, setGm] = useState<{ tab: GameMasterTab; systemId?: string } | null>(null);
+  const openGM = (tab: GameMasterTab, systemId?: string) => {
+    if (isPlayerView || full.playerCopy) return setNotice('The game master\'s tools are not part of the player view.');
+    setGm({ tab, systemId });
+  };
+  const [changing, setChanging] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  /** The version the current one came from, as long as this tab still has it */
+  const [original, setOriginal] = useState<{ id: string; galaxy: GalaxyData } | null>(null);
+
+  const changeHistory = (iv: Intervention, furtherYears: number) => {
+    const before = full;
+    const config = withIntervention(before.config, iv);
+    const present = iv.year >= before.currentYear;
+    setChanging(false);
+    void simulate(
+      'Rewriting history…',
+      present ? { kind: 'advance', galaxy: { ...before, config }, years: furtherYears } : { kind: 'generate', config, advances: before.advances },
+      (made) => {
+        if (!present && !samePast(before, made, iv.year)) {
+          return setNotice('This map was made by an earlier version of Aether, so its past can’t be replayed. Move the timeline to the last year to change what happens next.');
+        }
+        const told = (g: GalaxyData) => g.events.filter((e) => e.changed && e.year >= iv.year && e.year <= iv.year + 25).length;
+        if (told(made) <= told(before)) return setNotice('Nothing came of that. Try another nation or year.');
+        const mapId = original?.galaxy === before ? original.id : newMapId();
+        const change = describeIntervention(before, iv);
+        const name = before.branch ? `${before.name}, where ${before.branch.change} in Year ${before.branch.year}` : `${before.name}, original history`;
+        if (original?.galaxy !== before) {
+          saveMap(mapId, 'saved', name, before).catch(() => setNotice('The original could not be stored in this browser. Undo brings it back until you close this tab.'));
+        }
+        const { edited: wasEdited, ...rest } = made;
+        openGalaxy('Change history', {
+          ...rest, ...(present && wasEdited && { edited: true }), style: before.style, travel: before.travel,
+          party: before.party, hooks: before.hooks, cast: before.cast,
+          branch: { mapId, name, year: iv.year, change },
+        });
+        setOriginal({ id: mapId, galaxy: before });
+        setComparing(true);
+      }
+    );
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
@@ -256,7 +316,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     if (!isLiveSimulating) return;
     setReplayYear(null);
     const run = `live-${Date.now()}`;
-    const timer = window.setInterval(() => edit('Live simulation', (prev) => advanceHistory(prev, 25), run), 600);
+    const timer = window.setInterval(() => edit('Live simulation', (prev) => advanceHistory(prev, 25), run, true), 600);
     return () => window.clearInterval(timer);
   }, [isLiveSimulating, edit]);
 
@@ -292,8 +352,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, [formationFrameIndex, galaxy.formationFrames.length]);
 
   const activeSnapshot = useMemo(
-    () => getSnapshotForYear(galaxy, displayYear),
-    [galaxy, displayYear]
+    () => getSnapshotForYear(view, displayYear),
+    [view, displayYear]
   );
 
   const selectionSummary = useMemo(() => {
@@ -338,19 +398,19 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     }
     if (selection.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === selection.id);
-      return q ? { label: q.name, badge: 'Quadrant', systemId: null, coreId: null } : null;
+      return q ? { label: q.name, badge: tierNames(galaxy.config).quadrant, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === selection.id);
-      return ss ? { label: ss.name, badge: 'Super Sector', systemId: null, coreId: null } : null;
+      return ss ? { label: ss.name, badge: tierNames(galaxy.config).superSector, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === selection.id);
-      return sec ? { label: sec.name, badge: 'Sector', systemId: null, coreId: null } : null;
+      return sec ? { label: sec.name, badge: tierNames(galaxy.config).sector, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === selection.id);
-      return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null, coreId: null } : null;
+      return sub ? { label: sub.name, badge: tierNames(galaxy.config).subSector, systemId: null, coreId: null } : null;
     }
     return null;
   }, [galaxy, picked]);
@@ -379,49 +439,62 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       }) });
   };
 
+  const focusRegion = (ref: RegionRef | null) => {
+    setFocusRef(ref);
+    setFormationFrameIndex(null);
+    setMobileSheet('map');
+    closeStory();
+  };
+
   const handleSelectAndFocus = (target: SelectionTarget) => {
     setSelection(target);
     setMobileSheet('map');
     if (!target) return;
+    const shown = canShow(view, target);
+    // The map has to show everything again before the camera can go there
+    if (!shown) flushSync(() => setFocusRef(null));
+    const edge = shown && view.focus ? 560 / view.focus.radius : 0;
+    const goTo = (x: number, y: number, zoom: number) => canvasRef.current?.focusPoint(x, y, Math.max(zoom, edge));
     if (target.type === 'core') {
       const c = (galaxy.cores ?? []).find((x) => x.id === target.id);
-      if (c) canvasRef.current?.focusPoint(c.x, c.y, 0.68);
+      if (c) goTo(c.x, c.y, 0.68);
     } else if (target.type === 'marker') {
       const m = galaxy.markers?.find((x) => x.id === target.id);
-      if (m) canvasRef.current?.focusPoint(m.x, m.y, 0.95);
+      if (m) goTo(m.x, m.y, 0.95);
     } else if (target.type === 'system') {
       const s = galaxy.systems.find((x) => x.id === target.id);
-      if (s) canvasRef.current?.focusPoint(s.x, s.y, 1.35);
+      if (s) goTo(s.x, s.y, 1.35);
     } else if (target.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === target.id);
-      if (sub) canvasRef.current?.focusPoint(sub.centroid.x, sub.centroid.y, 1.05);
+      if (sub) goTo(sub.centroid.x, sub.centroid.y, 1.05);
     } else if (target.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === target.id);
-      if (sec) canvasRef.current?.focusPoint(sec.centroid.x, sec.centroid.y, 0.72);
+      if (sec) goTo(sec.centroid.x, sec.centroid.y, 0.72);
     } else if (target.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === target.id);
-      if (ss) canvasRef.current?.focusPoint(ss.centroid.x, ss.centroid.y, 0.48);
+      if (ss) goTo(ss.centroid.x, ss.centroid.y, 0.48);
     } else if (target.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === target.id);
-      if (q) canvasRef.current?.focusPoint(q.centroid.x, q.centroid.y, 0.34);
+      if (q) goTo(q.centroid.x, q.centroid.y, 0.34);
     } else if (target.type === 'empire') {
       const emp = galaxy.empires.find((x) => x.id === target.id);
-      const cap = emp ? galaxy.systems.find((s) => s.id === emp.capitalSystemId) : null;
-      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.65);
+      const cap =
+        emp && (view.systems.find((s) => s.id === emp.capitalSystemId) ?? (shown && view.focus ? view.systems.find((s) => s.empireId === emp.id) : galaxy.systems.find((s) => s.id === emp.capitalSystemId)));
+      if (cap) goTo(cap.x, cap.y, 0.65);
     } else if (target.type === 'federation') {
       const fed = (galaxy.federations ?? []).find((x) => x.id === target.id);
       const leader = fed ? galaxy.empires.find((e) => e.id === fed.leaderEmpireId) : null;
       const cap = leader ? galaxy.systems.find((s) => s.id === leader.capitalSystemId) : null;
-      if (cap) canvasRef.current?.focusPoint(cap.x, cap.y, 0.45);
+      if (cap) goTo(cap.x, cap.y, 0.45);
     } else if (target.type === 'fleet') {
       const fl = (galaxy.fleets ?? []).find((x) => x.id === target.id);
       const sys = fl ? galaxy.systems.find((s) => s.id === fl.systemId) : null;
-      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.95);
+      if (sys) goTo(sys.x, sys.y, 0.95);
     } else if (target.type === 'tradeFleet') {
       const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === target.id);
       const midId = tf ? tf.path[Math.floor(tf.path.length / 2)] ?? tf.path[0] : null;
       const sys = midId ? galaxy.systems.find((s) => s.id === midId) : null;
-      if (sys) canvasRef.current?.focusPoint(sys.x, sys.y, 0.85);
+      if (sys) goTo(sys.x, sys.y, 0.85);
     }
   };
 
@@ -847,7 +920,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setShowTables(false);
     setCodexAt(null);
     setMobileSheet('map');
-    setStory(buildStory(galaxy, empireId));
+    // A nation is not confined to one region, and neither is its story
+    if (empireId) setFocusRef(null);
+    setStory(buildStory(empireId ? galaxy : view, empireId));
   };
   const closeStory = () => {
     window.clearInterval(yearTimer.current);
@@ -870,7 +945,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     const systemId = beat.systemId ?? galaxy.empires.find((e) => e.id === beat.empireId)?.capitalSystemId;
     const star = galaxy.systems.find((s) => s.id === systemId);
     setSelection(star ? { type: 'system', id: star.id } : null);
-    canvasRef.current?.flyTo(star ? { x: star.x, y: star.y, zoom: 620 / galaxy.radius } : null, window.innerHeight * 0.14);
+    canvasRef.current?.flyTo(star ? { x: star.x, y: star.y, zoom: 620 / Math.min(galaxy.radius, story?.empireId || !view.focus ? Infinity : view.focus.radius * 1.2) } : null, window.innerHeight * 0.14);
   };
   useEffect(() => () => window.clearInterval(yearTimer.current), []);
   // Scenes are chosen from one version of history, so a changed map ends the tour
@@ -948,6 +1023,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button
             className={`btn ${story ? 'btn-active' : ''}`}
+            data-tour="story"
             title="Watch the history of this galaxy, told scene by scene"
             onClick={() => (story ? closeStory() : playStory(null))}
           >
@@ -964,11 +1040,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 setFormationFrameIndex(null);
               } else {
                 setIsPlayingHistory(false);
+                setFocusRef(null);
                 setMobileSheet('map');
                 setShowChronicle(false);
                 // Stored maps leave the replay out, since the settings recreate it exactly
                 if (galaxy.formationFrames.length === 0) {
-                  const { formationFrames } = runGravitySimulation(galaxy.config);
+                  const { formationFrames } = layStars(galaxy.config);
                   dispatch({ type: 'patch', update: (g) => ({ ...g, formationFrames }) });
                 }
                 setFormationFrameIndex(0);
@@ -976,7 +1053,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             }}
           >
             <Sparkles size={13} />
-            <span className="hide-mobile">
+            <span className="hide-mobile hide-mid">
               {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
             </span>
           </button>
@@ -987,7 +1064,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             aria-label="Fit galaxy to view"
             title="Fit galaxy to view"
           >
-            <Maximize2 size={13} /> <span className="hide-xs">Fit</span>
+            <Maximize2 size={13} /> <span className="hide-xs hide-mid">Fit</span>
           </button>
         </div>
 
@@ -999,7 +1076,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowNations((v) => !v);
             }}
           >
-            <Flag size={13} /> Nations ({galaxy.empires.length})
+            <Flag size={13} /> Nations ({view.focus ? view.focus.nations.length : galaxy.empires.length})
           </button>
 
           <button
@@ -1009,7 +1086,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowChronicle((v) => !v);
             }}
           >
-            <BookOpen size={13} /> Chronicle ({galaxy.events.length})
+            <BookOpen size={13} /> Chronicle ({view.events.length})
           </button>
 
           <button className="btn" title="Read about every nation, ruler, war, and place" onClick={() => setCodexAt('')}>
@@ -1018,6 +1095,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button className="btn" onClick={() => setShowTables(true)}>
             <Table2 size={13} /> Tables
+          </button>
+
+          <button data-tour="gm" className={`btn ${gm ? 'btn-active' : ''}`} title="Adventures, encounters, characters, and where the players are" onClick={() => openGM('adventures')}>
+            <Dices size={13} /> Game master
           </button>
 
           <button
@@ -1031,12 +1112,16 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
           <button
             className={`btn ${showMaps ? 'btn-active' : ''}`}
+            data-tour="maps"
             title="Save, open, share, and export maps"
             onClick={() => setShowMaps(true)}
           >
             <FolderOpen size={13} /> Maps
           </button>
         </div>
+        <button className="btn btn-icon desktop-only" aria-label="Show the tour" title="Show the tour" onClick={() => setTouring(true)}>
+          <CircleHelp size={14} />
+        </button>
         <input
           ref={fileInputRef}
           type="file"
@@ -1106,7 +1191,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         <div className="map-column">
           <GalaxyCanvas
             ref={canvasRef}
-            galaxy={galaxy}
+            galaxy={view}
             displayYear={displayYear}
             layers={layers}
             mapMode={mapMode}
@@ -1127,7 +1212,12 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onAddSystem={handleAddSystem}
             onAddMarker={handleAddMarker}
             onMeasure={handleMeasure}
-          />
+            showSurroundings={surroundings}
+          >
+            {formationFrameIndex === null && !story && (
+              <FocusBar galaxy={galaxy} focus={focus} surroundings={surroundings} onFocus={focusRegion} onSurroundings={setSurroundings} />
+            )}
+          </GalaxyCanvas>
           {tool === 'measure' && (
             <RoutePanel
               galaxy={galaxy}
@@ -1188,6 +1278,11 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                   <Orbit size={12} /> Inspect Core
                 </button>
               )}
+              {isRegion(selection) && selection.id !== focus?.id && (
+                <button className="btn btn-sm btn-primary" onClick={() => focusRegion(selection)}>
+                  Focus
+                </button>
+              )}
               <button
                 className="btn btn-sm"
                 onClick={() => setMobileSheet('inspector')}
@@ -1201,6 +1296,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {showNations && (
             <NationsDrawer
               galaxy={galaxy}
+              region={view.focus}
               displayYear={displayYear}
               initialEmpireId={selection?.type === 'empire' ? selection.id : null}
               onFocusSystem={(sid) => handleSelectAndFocus({ type: 'system', id: sid })}
@@ -1221,7 +1317,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {/* Chronicle Drawer */}
           {showChronicle && (
             <ChronicleDrawer
-              galaxy={galaxy}
+              galaxy={view}
               displayYear={displayYear}
               onJumpToEvent={(ev) => {
                 handleJumpToEvent(ev);
@@ -1283,10 +1379,29 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
               <div className="timeline-stats">
                 {count(Object.values(activeSnapshot?.empireStatus ?? {}).filter((s) => s !== 'Extinct').length, 'nation')} · {activeSnapshot?.colonizedSystemsCount ?? 0} of{' '}
-                {galaxy.systems.length} systems
+                {view.systems.length} systems
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <button
+                  className="btn btn-sm"
+                  aria-label="Change history"
+                  title={`Change what happened in Year ${displayYear}`}
+                  onClick={() => {
+                    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+                    setIsPlayingHistory(false);
+                    setIsLiveSimulating(false);
+                    setChanging(true);
+                  }}
+                >
+                  <GitBranch size={12} />
+                  <span className="hide-mobile">Change</span>
+                </button>
+                {galaxy.branch && (
+                  <button className="btn btn-sm hide-mobile" title="Compare with the original history" onClick={() => setComparing(true)}>
+                    Compare
+                  </button>
+                )}
                 <button
                   className="btn btn-sm"
                   title="Simulate 100 more years"
@@ -1335,6 +1450,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             </button>
           </div>
           <RightInspector
+            onFocusRegion={focusRegion}
             galaxy={galaxy}
             selection={selection}
             onSelect={handleSelectAndFocus}
@@ -1354,6 +1470,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             onChangeSystemEmpire={(id, empireId) => handlePaintSystems([id], empireId)}
             edit={edit}
             onPrint={setSheetId}
+            onGameMaster={openGM}
             onAddMarker={(s) => handleAddMarker({ x: s.x, y: s.y }, s.id)}
             onDeleteItem={handleDeleteItem}
             onDeleteNation={(id) => {
@@ -1483,6 +1600,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       {showMaps && (
         <MapsDialog
           galaxy={full}
+          regionName={view.focus?.name}
           isPlayerView={isPlayerView}
           onPlayerView={() => {
             togglePlayerView();
@@ -1492,6 +1610,15 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             setShowMaps(false);
             setShowTables(true);
           }}
+          onTour={() => {
+            setShowMaps(false);
+            setMobileSheet('map');
+            setTouring(true);
+          }}
+          onGameMaster={() => {
+            setShowMaps(false);
+            openGM('adventures');
+          }}
           onExportPlayerCopy={() => exportGalaxyJSON(playerView(full))}
           saveStatus={saveStatus}
           workingId={workingId}
@@ -1499,13 +1626,17 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             openGalaxy(label, g);
             setShowMaps(false);
           }}
+          onCompare={() => {
+            setShowMaps(false);
+            setComparing(true);
+          }}
           onOpenFile={() => fileInputRef.current?.click()}
           onExportPNG={() => {
             const url = canvasRef.current?.exportPNG();
-            const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            const slug = view.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
             if (url) downloadDataUrl(url, `${slug}-yr${displayYear}.png`);
           }}
-          onExportSVG={() => exportGalaxySVG(galaxy, layers, displayYear, mapMode)}
+          onExportSVG={() => exportGalaxySVG(view, layers, displayYear, mapMode)}
           onExportJSON={() => exportGalaxyJSON(full)}
           onClose={() => setShowMaps(false)}
         />
@@ -1513,12 +1644,51 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
       {showTables && (
         <TablesDialog
-          galaxy={galaxy}
+          galaxy={view}
           onSelect={(target) => {
             setShowTables(false);
             handleSelectAndFocus(target);
           }}
           onClose={() => setShowTables(false)}
+        />
+      )}
+
+      {touring && <Tour onClose={() => setTouring(false)} />}
+      {gm && (
+        <GameMasterDialog
+          galaxy={full}
+          start={gm}
+          edit={edit}
+          onGoTo={(id) => {
+            setGm(null);
+            setMobileSheet('map');
+            handleSelectAndFocus({ type: 'system', id });
+          }}
+          onPlayerView={() => {
+            setGm(null);
+            togglePlayerView();
+          }}
+          onClose={() => setGm(null)}
+        />
+      )}
+      {changing && (
+        <ChangeHistoryDialog
+          galaxy={full}
+          year={displayYear}
+          nationId={picked?.type === 'empire' ? picked.id : null}
+          onChange={changeHistory}
+          onClose={() => setChanging(false)}
+        />
+      )}
+      {comparing && (
+        <CompareDialog
+          galaxy={full}
+          original={original && original.id === full.branch?.mapId ? original.galaxy : null}
+          onOpen={(g, label) => {
+            setComparing(false);
+            openGalaxy(label, g);
+          }}
+          onClose={() => setComparing(false)}
         />
       )}
 

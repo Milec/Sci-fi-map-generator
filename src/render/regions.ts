@@ -1,3 +1,4 @@
+import { frameOf } from '../sim/focus';
 import { shortNationName } from '../sim/narrative';
 import { arcsOf, LANE_TIERS, quickestFrom, routesIn, tierIn, peopleIn } from '../sim/roads';
 import { DEFAULT_TRAVEL } from '../sim/routing';
@@ -133,7 +134,7 @@ function remoteness(g: GalaxyData, lanes: Hyperlane[], settled: boolean[], weigh
     const { time } = quickestFrom(m.i, arcs, (a) => ((a.length / typical) * (settled[a.to] ? 1 : 1.8)) / speed.get(a.lane)!);
     time.forEach((t, i) => (access[i] += m.w / Math.pow(2 + t, 1.3)));
   }
-  const cores = g.cores?.length ? g.cores : [{ x: 0, y: 0 }];
+  const cores = g.cores ?? [{ x: 0, y: 0 }];
   const out = systems.map((s) => Math.min(...cores.map((c) => Math.hypot(s.x - c.x, s.y - c.y))));
   const rank = (values: ArrayLike<number>) => {
     const order = systems.map((_, i) => i).filter((i) => settled[i]).sort((a, b) => values[a] - values[b]);
@@ -141,7 +142,9 @@ function remoteness(g: GalaxyData, lanes: Hyperlane[], settled: boolean[], weigh
     order.forEach((i, k) => (r[i] = k / Math.max(1, order.length - 1)));
     return r;
   };
-  const [far, near] = [rank(out), rank(access)];
+  const near = rank(access);
+  if (!cores.length) return systems.map((_, i) => 1 - near[i]);
+  const far = rank(out);
   return systems.map((_, i) => 0.54 * far[i] + 0.46 * (1 - near[i]));
 }
 
@@ -161,19 +164,21 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
   const far = remoteness(g, lanes, settled, weight, year);
 
   // A smooth surface over the galaxy: how remote each spot is, and whether anyone lives near it
-  const extent = g.radius * 1.2;
+  const frame = frameOf(g);
+  const extent = frame.r * 1.2 + (g.focus ? g.radius * 0.06 : 0);
+  const [left, top] = [frame.x - extent, frame.y - extent];
   const cell = (extent * 2) / (GRID - 1);
   const wide = g.radius * 0.19;
   const close = g.radius * 0.085;
   const value = new Float32Array(GRID * GRID);
   const near = new Float32Array(GRID * GRID);
-  const cores = g.cores?.length ? g.cores : [{ x: 0, y: 0, clearanceRadius: g.radius * 0.12 }];
+  const cores = (g.cores ?? [{ x: 0, y: 0, clearanceRadius: g.radius * 0.12 }]).filter((c) => !g.focus || Math.hypot(c.x - frame.x, c.y - frame.y) < frame.r);
   const heart = (x: number, y: number) => Math.min(...cores.map((c) => Math.hypot(x - c.x, y - c.y) / Math.max(g.radius * 0.07, c.clearanceRadius * 0.8)));
   const home = systems.filter((_, i) => settled[i]);
   const reached = cores.some((c) => home.some((s) => Math.hypot(s.x - c.x, s.y - c.y) < g.radius * 0.3));
   for (let gy = 0; gy < GRID; gy++) {
     for (let gx = 0; gx < GRID; gx++) {
-      const [x, y] = [-extent + gx * cell, -extent + gy * cell];
+      const [x, y] = [left + gx * cell, top + gy * cell];
       let [sum, all, here, wild] = [0, 1e-6, 0, 0];
       systems.forEach((s, i) => {
         const d2 = (s.x - x) ** 2 + (s.y - y) ** 2;
@@ -197,7 +202,7 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
   const outside = new Uint8Array(GRID * GRID);
   const queue = Array.from({ length: GRID * GRID }, (_, i) => i).filter((i) => i < GRID || i >= GRID * (GRID - 1) || i % GRID === 0 || i % GRID === GRID - 1);
   systems.forEach((s, i) => {
-    if (!settled[i]) queue.push(Math.round((s.y + extent) / cell) * GRID + Math.round((s.x + extent) / cell));
+    if (!settled[i]) queue.push(Math.round((s.y - top) / cell) * GRID + Math.round((s.x - left) / cell));
   });
   while (queue.length) {
     const i = queue.pop()!;
@@ -212,7 +217,7 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
     if (n <= 0 && !outside[i]) near[i] = 0.25;
   });
   const sample = (field: Float32Array, p: Vec2) =>
-    field[Math.max(0, Math.min(GRID - 1, Math.round((p.y + extent) / cell))) * GRID + Math.max(0, Math.min(GRID - 1, Math.round((p.x + extent) / cell)))];
+    field[Math.max(0, Math.min(GRID - 1, Math.round((p.y - top) / cell))) * GRID + Math.max(0, Math.min(GRID - 1, Math.round((p.x - left) / cell)))];
   const inOrder = home.map((s) => sample(value, s)).sort((a, b) => a - b);
   const cuts = EDGES.map((q) => inOrder[Math.floor(q * inOrder.length)] ?? 0);
   const bandAt = (v: number) => 1 + cuts.filter((c) => v > c).length;
@@ -223,7 +228,7 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
       const cut = cuts[band - 1] ?? Infinity;
       // Whichever condition is closer to failing sets the edge
       const field = near.map((n, i) => (cut === Infinity ? n : Math.min(n, (cut - value[i]) * 6)));
-      map.bands.push({ band, loops: contourLoops(field, GRID, cell, -extent).filter((l) => spread(l) > g.radius * 0.07) });
+      map.bands.push({ band, loops: contourLoops(field, GRID, cell, -extent).map((l) => l.map((p) => ({ x: p.x + frame.x, y: p.y + frame.y }))).filter((l) => spread(l) > frame.r * 0.07) });
     }
   }
   if (reached) {
@@ -261,17 +266,17 @@ export function buildRegions(g: GalaxyData, year: number, snap: HistorySnapshot 
     const inside = (gx: number, gy: number) => {
       if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) return false;
       const i = gy * GRID + gx;
-      return near[i] > 0 && bandAt(value[i]) === band && heart(-extent + gx * cell, -extent + gy * cell) > 1;
+      return near[i] > 0 && bandAt(value[i]) === band && heart(left + gx * cell, top + gy * cell) > 1;
     };
     for (let gy = 1; band > 0 && gy < GRID; gy += 2) {
       for (let gx = 1; gx < GRID; gx += 2) {
         if (!inside(gx, gy)) continue;
         let room = 1;
         while (room < 9 && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].every(([dx, dy]) => inside(gx + dx * room, gy + dy * room))) room++;
-        const p = { x: -extent + gx * cell, y: -extent + gy * cell };
+        const p = { x: left + gx * cell, y: top + gy * cell };
         if (map.realms.some((r) => pointInEvenOddLoops(p, r.loops))) continue;
-        if (taken.some((t) => Math.abs(t.x - p.x) < g.radius * 0.36 && Math.abs(t.y - p.y) < g.radius * 0.1)) continue;
-        const lean = 1 + 0.25 * (-(p.x * 0.8 + p.y * 0.6) / g.radius);
+        if (taken.some((t) => Math.abs(t.x - p.x) < frame.r * 0.36 && Math.abs(t.y - p.y) < frame.r * 0.1)) continue;
+        const lean = 1 + 0.25 * (-((p.x - frame.x) * 0.8 + (p.y - frame.y) * 0.6) / frame.r);
         if (Math.min(room, 5) * lean > score) [best, score] = [p, Math.min(room, 5) * lean];
       }
     }

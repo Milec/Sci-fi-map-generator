@@ -11,6 +11,9 @@ interface Step {
   label: string;
 }
 
+/** Whether a map holds anything beyond what its first settings give, and so is worth keeping. */
+export const isOwnWork = (g: GalaxyData) => !!(g.edited || g.advances?.length || g.config.interventions?.length || g.party || g.hooks?.length || g.cast);
+
 export interface EditHistory {
   past: Step[];
   present: GalaxyData;
@@ -28,7 +31,7 @@ export type EditAction =
       /** Edits with the same key in quick succession become one undo step */
       key?: string;
       at: number;
-      /** Changes how the map looks but not what is on it, so the seed still recreates it */
+      /** Leaves a map that its settings can still recreate, as with a new style or more simulated years */
       cosmetic?: boolean;
     }
   /** Swaps in a whole galaxy (generated or opened). Undoable, and not counted as a hand edit */

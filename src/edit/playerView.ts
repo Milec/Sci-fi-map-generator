@@ -1,3 +1,5 @@
+import { chartedStars } from '../gm/party';
+import { withoutInterventions } from '../sim/interventions';
 import type { GalaxyData } from '../types/galaxy';
 
 /**
@@ -5,16 +7,25 @@ import type { GalaxyData } from '../types/galaxy';
  * hidden on screen, because a downloaded file can be read with any text editor.
  */
 export function playerView(g: GalaxyData): GalaxyData {
-  const hidden = g.systems.filter((s) => s.secret);
+  const charted = g.party?.fog ? chartedStars(g) : null;
+  // Two stars are the least that a map can show
+  const hidden = g.systems.filter((s) => s.secret || (charted && charted.size > 1 && !charted.has(s.id)));
+  const gone = new Set(hidden.map((s) => s.id));
   const open: GalaxyData = {
     ...g,
     playerCopy: true,
+    branch: undefined,
     // The seed would let anyone generate the original, secrets included
-    config: { ...g.config, seed: 'player-copy' },
+    config: { ...withoutInterventions(g.config), seed: 'player-copy' },
     formationFrames: [],
-    markers: g.markers?.filter((m) => !m.secret && !hidden.some((s) => s.id === m.systemId)),
+    // Players may see their own journey, but none of the game master's plans
+    hooks: undefined,
+    cast: undefined,
+    party: g.party && !gone.has(g.party.systemId)
+      ? { ...g.party, log: [], fog: false, charted: [], journey: g.party.journey.filter((id) => !gone.has(id)) } : undefined,
+    markers: g.markers?.filter((m) => !m.secret && !gone.has(m.systemId ?? '')),
     systems: g.systems
-      .filter((s) => !s.secret)
+      .filter((s) => !gone.has(s.id))
       .map((s) => ({ ...s, lore: '', locked: undefined, planets: s.planets.map((p) => ({
         ...p, notes: '',
         // Players may hear of ships landing on a moon, but not what is there
@@ -57,5 +68,6 @@ export function playerView(g: GalaxyData): GalaxyData {
   // Offices are filed as "level/star", which would point at a star that is not on the map
   const visible = <T,>(r?: Record<string, T>) => r && Object.fromEntries(Object.entries(r).filter(([k]) => !ids.has(k.split('/')[1])));
   const empires = open.empires.map((e) => ({ ...e, officials: visible(e.officials), vacated: visible(e.vacated), ties: e.ties?.filter((t) => !t.offices.some((k) => ids.has(k.split('/')[1]))) }));
-  return clean({ ...open, offices, empires });
+  const seen = clean({ ...open, offices, empires });
+  return { ...seen, snapshots: seen.snapshots.map((s) => ({ ...s, colonizedSystemsCount: new Set([...Object.keys(s.systemOwners).filter((id) => s.systemOwners[id]), ...Object.keys(s.systemCoOwners ?? {})]).size })) };
 }

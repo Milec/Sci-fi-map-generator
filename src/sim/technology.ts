@@ -1,3 +1,4 @@
+import type { PRNG } from './prng';
 import type { Empire, Ethic, HistoryEvent, TechnologyId } from '../types/galaxy';
 import type { HistoryContext } from './context';
 import { pushEvent } from './context';
@@ -240,7 +241,7 @@ function urgency(ctx: HistoryContext, emp: Empire, def: TechnologyDef): number {
   return n;
 }
 
-function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: 'taught' | 'stolen' | 'captured') {
+export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: 'taught' | 'stolen' | 'captured') {
   const first = !ctx.empires.some((e) => hasTech(e, id));
   (emp.technologies ??= []).push({ id, year, ...(from && how ? { from: from.id, how } : {}) });
   const def = TECHNOLOGIES[id];
@@ -304,6 +305,15 @@ export const toldLately = (ctx: HistoryContext, title: RegExp, year: number, spa
 };
 
 /** Spies bring home what other nations worked out. */
+/** Something new brought by travelers from beyond the map. */
+export function learnFromAfar(ctx: HistoryContext, emp: Empire, year: number, rng: PRNG): string | null {
+  const options = TECH_IDS.filter((id) => canLearn(emp, id));
+  if (!options.length) return null;
+  const id = rng.pick(options);
+  learn(ctx, emp, id, year);
+  return TECHNOLOGIES[id].name;
+}
+
 export function stealTechnology(ctx: HistoryContext, emp: Empire, year: number) {
   const { rng } = ctx;
   if (!hasTech(emp, 'deepCover') || !rng.chance(0.14)) return;

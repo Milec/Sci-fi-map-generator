@@ -1,3 +1,4 @@
+import { borderFrame } from '../sim/focus';
 import { WILD_KINDS } from '../sim/wilds';
 import type { GalaxyData, HistorySnapshot, Vec2, WildKind, WildRegion } from '../types/galaxy';
 import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders';
@@ -26,7 +27,7 @@ export function wildAreas(galaxy: GalaxyData, at: Map<string, WildRegion>, past?
   return computeEmpireBorders(galaxy.systems, holder, () => false, (s) => {
     const id = holder(s);
     return id ? [{ empireId: id, share: 1 }] : [];
-  }).flatMap((shape) => (regions.has(shape.empireId) ? [{ region: regions.get(shape.empireId)!, shape }] : []));
+  }, undefined, borderFrame(galaxy)).flatMap((shape) => (regions.has(shape.empireId) ? [{ region: regions.get(shape.empireId)!, shape }] : []));
 }
 
 /** Pale colours vanish on a light page, so the same hues are darkened there. */
@@ -113,14 +114,14 @@ export function drawWildNames(
   ctx.restore();
 }
 
-export function wildSVG(areas: WildArea[], look: MapStyle, withNames: boolean, escapeXml: (s: string) => string): string {
+export function wildSVG(areas: WildArea[], look: MapStyle, withNames: boolean, escapeXml: (s: string) => string, u = 1): string {
   const parts = areas.map(({ region, shape }) => {
     const ink = inkOf(region.kind, look);
     const d = shape.loops.filter((l) => l.length >= 3).map((l) => `M ${l.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} Z`).join(' ');
     const at = shape.labelPlacement;
     const label = !withNames || !at ? '' :
-      `<path transform="translate(${(at.x - 18).toFixed(1)} ${(at.y - 36).toFixed(1)}) scale(1.5)" d="${ICONS[region.kind]}" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` +
-      `<text x="${at.x.toFixed(1)}" y="${(at.y + 22).toFixed(1)}" text-anchor="middle" font-size="24" font-style="italic" font-weight="500" fill="${ink}" stroke="${look.labelHalo}" stroke-width="5" paint-order="stroke">${escapeXml(region.name.replace(/^The /, ''))}</text>`;
+      `<path transform="translate(${(at.x - 18 * u).toFixed(1)} ${(at.y - 36 * u).toFixed(1)}) scale(${1.5 * u})" d="${ICONS[region.kind]}" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` +
+      `<text x="${at.x.toFixed(1)}" y="${(at.y + 22 * u).toFixed(1)}" text-anchor="middle" font-size="${24 * u}" font-style="italic" font-weight="500" fill="${ink}" stroke="${look.labelHalo}" stroke-width="${5 * u}" paint-order="stroke">${escapeXml(region.name.replace(/^The /, ''))}</text>`;
     return `  <path d="${d}" fill="${ink}" fill-opacity="0.09" fill-rule="evenodd" stroke="${ink}" stroke-opacity="0.75" stroke-width="2.4" stroke-dasharray="4 10" stroke-linecap="round" />${label}`;
   });
   return `<g id="wild-space">\n${parts.join('\n')}\n</g>`;

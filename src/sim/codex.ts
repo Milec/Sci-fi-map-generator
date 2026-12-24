@@ -1,3 +1,4 @@
+import { tierNames } from './focus';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
 import { customsOf, interestOf, worldNote } from './worlds';
@@ -88,9 +89,10 @@ export function buildCodex(g: GalaxyData): Codex {
   const wilds = new Map((g.wilds ?? []).map((w) => [w.id, w]));
   const wildNow = wildSystems(g);
   const regions = new Map<string, RegionBase & { tier: string }>();
-  for (const q of g.quadrants) regions.set(q.id, { ...q, tier: 'Quadrant' });
-  for (const s of g.superSectors) regions.set(s.id, { ...s, tier: 'Super sector' });
-  for (const s of g.sectors) regions.set(s.id, { ...s, tier: 'Sector' });
+  const tiers = tierNames(g.config);
+  for (const q of g.quadrants) regions.set(q.id, { ...q, tier: tiers.quadrant });
+  for (const s of g.superSectors) regions.set(s.id, { ...s, tier: tiers.superSector });
+  for (const s of g.sectors) regions.set(s.id, { ...s, tier: tiers.sector });
   const nameOf = (id?: string | null) => (id && empires.get(id)?.name) || 'an unknown nation';
   const isGone = (e: Empire) => !held.get(e.id) && (e.collapsedYear !== null || e.status === 'Extinct');
 
@@ -126,7 +128,7 @@ export function buildCodex(g: GalaxyData): Codex {
     }
   }
   for (const e of eras.values()) add('era', e.id, e.title, `Year ${e.startYear}–${e.ongoing ? 'now' : e.endYear}`, -e.startYear);
-  for (const r of regions.values()) add('region', r.id, r.name, r.tier, r.tier === 'Quadrant' ? 2 : r.tier === 'Super sector' ? 1 : 0);
+  for (const r of regions.values()) add('region', r.id, r.name, r.tier, r.tier === tiers.quadrant ? 2 : r.tier === tiers.superSector ? 1 : 0);
   // Every world has a character, but only those with people or a riddle have a story
   const worlds = new Map(g.systems.flatMap((s) => s.planets).filter((p) => p.character && (p.populationBillions > 0 || (p.character.mystery?.step ?? 0) > 0)).map((p) => [p.id, p]));
   for (const p of worlds.values()) add('world', p.id, p.name, worldNote(p), interestOf(p));
@@ -347,7 +349,7 @@ export function buildCodex(g: GalaxyData): Codex {
     }
     const sector = regions.get(s.sectorId);
     const facts: Fact[] = [['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Nobody']];
-    if (sector) facts.push(['Sector', sector.name]);
+    if (sector) facts.push([tiers.sector, sector.name]);
     const sections: CodexSection[] = [];
     if (s.lore) sections.push({ title: 'Notes', paragraphs: [s.lore] });
     sections.push({
@@ -368,14 +370,14 @@ export function buildCodex(g: GalaxyData): Codex {
     const lords = [...count].sort((a, b) => b[1] - a[1]);
     const wild = new Set(inside.map((s) => wildNow.get(s.id)?.id).filter((x): x is string => !!x));
     const parts = [...regions.values()].filter((x) =>
-      r.tier === 'Quadrant' ? g.superSectors.some((s) => s.id === x.id && s.quadrantId === r.id)
-      : r.tier === 'Super sector' && g.sectors.some((s) => s.id === x.id && s.superSectorId === r.id));
+      r.tier === tiers.quadrant ? g.superSectors.some((s) => s.id === x.id && s.quadrantId === r.id)
+      : r.tier === tiers.superSector && g.sectors.some((s) => s.id === x.id && s.superSectorId === r.id));
     const sections: CodexSection[] = [];
     if (r.lore) sections.push({ title: 'Notes', paragraphs: [r.lore] });
     if (lords.length) sections.push({ title: 'Who holds it', facts: lords.map(([id, n]): Fact => [plural(n, 'system'), nameOf(id)]) });
     if (wild.size) sections.push({ title: 'Wild space', entries: keysOf('wild', [...wild]) });
     if (parts.length) sections.push({ title: 'Parts', entries: keysOf('region', parts.map((x) => x.id)) });
-    if (r.tier === 'Sector') sections.push({ title: 'Star systems', entries: keysOf('system', inside.map((s) => s.id)) });
+    if (r.tier === tiers.sector) sections.push({ title: 'Star systems', entries: keysOf('system', inside.map((s) => s.id)) });
     return {
       lead: `${r.name} is a ${r.tier.toLowerCase()} of ${plural(inside.length, 'star system')}. ${lords.length ? `${nameOf(lords[0][0])} holds the most of it.` : 'No nation has settled there.'}`,
       facts: [], sections, systemId: undefined,

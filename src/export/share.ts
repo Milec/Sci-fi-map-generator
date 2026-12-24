@@ -1,18 +1,20 @@
-import { generateGalaxy } from '../sim/generator';
+import { recreate } from '../state/simJobs';
+import { INTERVENTIONS } from '../sim/interventions';
+import { isShape, STARTING_SHAPE } from '../sim/reshape';
 import { hashString } from '../sim/prng';
 import { MAX_WILD } from '../sim/wilds';
 import { MAP_STYLES } from '../render/mapStyle';
-import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type MapStyleId } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type Intervention, type MapStyleId } from '../types/galaxy';
 
 /**
  * Links that recreate a galaxy from its settings. Only a galaxy nobody has changed can be shared
  * this way; the link carries a checksum so the reader is told if theirs came out differently.
  */
 
-const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding'];
+const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding', 'satellites', 'irregular', 'shattered', 'twin-cores', 'tidal-tail', 'custom'];
 
 /** Allowed range of each setting, so a crafted link cannot ask for a galaxy that hangs the browser. */
-const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: number, max: number, whole?: boolean]> = {
+const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions'>, [min: number, max: number, whole?: boolean]> = {
   coreMass: [0.4, 2.2],
   darkMatterHalo: [0.2, 1.8],
   angularMomentum: [0.2, 2],
@@ -35,6 +37,9 @@ const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: numbe
   wildSpace: [0, MAX_WILD],
 };
 
+/** Longest time a link may ask to be simulated after generation */
+const MOST_FURTHER = 10000;
+
 export function fingerprint(g: GalaxyData): string {
   const text = [
     g.name,
@@ -48,15 +53,21 @@ export function fingerprint(g: GalaxyData): string {
 
 /** The part of a share link after the #, or null when the settings alone cannot recreate the map. */
 export function shareHash(g: GalaxyData): string | null {
-  if (g.edited || g.playerCopy) return null;
+  if (g.edited || g.playerCopy || (g.advances ?? []).reduce((a, b) => a + b, 0) > MOST_FURTHER || (g.advances?.length ?? 0) > 500 || (g.config.interventions?.length ?? 0) > 40) return null;
   const q = new URLSearchParams({ seed: g.config.seed });
   if (g.config.preset !== DEFAULT_GALAXY_CONFIG.preset) q.set('preset', g.config.preset);
+  if (g.config.scope && g.config.scope !== 'galaxy') q.set('scope', g.config.scope);
+  if (g.config.preset === 'custom') q.set('shape', g.config.shape ?? STARTING_SHAPE);
   for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
     // Maps saved before a setting existed have no value for it
     if ((g.config[key] ?? DEFAULT_GALAXY_CONFIG[key]) !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
   }
   // Always named, because links made before wild space existed must keep opening galaxies without it
   q.set('wildSpace', String(g.config.wildSpace ?? 0));
+  if (g.config.interventions?.length) {
+    q.set('changes', g.config.interventions.map((x) => [x.year, x.kind, x.nation ?? '', x.target ?? ''].join('.')).join('~'));
+  }
+  if (g.advances?.length) q.set('further', g.advances.join('.'));
   if (g.style && g.style.preset !== 'deep-space') q.set('style', g.style.preset);
   q.set('check', fingerprint(g));
   return q.toString();
@@ -64,6 +75,8 @@ export function shareHash(g: GalaxyData): string | null {
 
 export interface SharedMap {
   config: GalaxyConfig;
+  /** Years simulated after generation */
+  advances?: number[];
   style?: MapStyleId;
   check: string | null;
 }
@@ -75,16 +88,29 @@ export function readShareHash(hash: string): SharedMap | null {
   const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, seed };
   const preset = q.get('preset') as GalaxyPreset;
   if (PRESETS.includes(preset)) config.preset = preset;
+  const scope = q.get('scope');
+  if (scope === 'quadrant' || scope === 'sector') config.scope = scope;
+  const shape = q.get('shape');
+  if (preset === 'custom' && isShape(shape)) config.shape = shape;
   for (const [key, [min, max, whole]] of Object.entries(LIMITS) as [keyof typeof LIMITS, [number, number, boolean?]][]) {
     const raw = q.get(key);
     const n = raw === null || raw === '' ? NaN : Number(raw);
     if (Number.isFinite(n)) config[key] = Math.max(min, Math.min(max, whole ? Math.round(n) : n));
   }
+  const interventions = (q.get('changes') ?? '').split('~').slice(0, 40).flatMap((part): Intervention[] => {
+    const [year, kind, nation, target] = part.split('.');
+    if (!/^\d{1,5}$/.test(year) || !Object.hasOwn(INTERVENTIONS, kind ?? '')) return [];
+    const id = (x?: string) => (x && /^[\w-]{1,60}$/.test(x) ? x : undefined);
+    return [{ year: Number(year), kind: kind as Intervention['kind'], nation: id(nation), target: id(target) }];
+  });
+  if (interventions.length) config.interventions = interventions;
+  let left = MOST_FURTHER;
+  const advances = (q.get('further') ?? '').split('.').slice(0, 500).map(Number).filter((n) => n >= 25 && n % 25 === 0 && (left -= n) >= 0);
   const style = q.get('style') as MapStyleId;
-  return { config, style: Object.keys(MAP_STYLES).includes(style) ? style : undefined, check: q.get('check') };
+  return { config, ...(advances.length && { advances }), style: Object.keys(MAP_STYLES).includes(style) ? style : undefined, check: q.get('check') };
 }
 
-export const openShared = (shared: SharedMap) => finishShared(shared, generateGalaxy(shared.config));
+export const openShared = (shared: SharedMap) => finishShared(shared, recreate(shared.config, shared.advances));
 
 /** Styles a galaxy made from a link and checks that it is the one that was shared. */
 export function finishShared(shared: SharedMap, made: GalaxyData): { galaxy: GalaxyData; notice?: string } {

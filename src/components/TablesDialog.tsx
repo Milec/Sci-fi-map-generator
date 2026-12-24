@@ -22,7 +22,7 @@ export const TablesDialog: React.FC<{
 
   return (
     <Dialog
-      title="Tables"
+      title={galaxy.focus ? `Tables: ${galaxy.name}` : 'Tables'}
       className="dialog-wide"
       onClose={onClose}
       tools={

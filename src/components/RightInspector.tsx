@@ -1,3 +1,5 @@
+import { GATEWAY_KINDS } from '../sim/beyond';
+import { tierNames } from '../sim/focus';
 import React from 'react';
 import { count, formatPeople, holdingText, pressable } from './format';
 import {
@@ -15,7 +17,9 @@ import {
   Sparkles,
   Swords,
   Users,
+  Focus,
 } from 'lucide-react';
+import type { RegionRef } from '../sim/focus';
 import { LanesCard, MarkerInspector, NationEditCard, SystemEditCard, type Edit } from './EditorPanels';
 import type { MapItem } from '../render/GalaxyCanvas';
 import type { StarSystem } from '../types/galaxy';
@@ -39,6 +43,7 @@ import type {
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { NationLife } from './NationLife';
+import { PartyCard, type GameMasterTab } from './GameMasterDialog';
 import { WildCard, WildList } from './WildPanel';
 import { AdministrationPanel, ChainOfCommand } from './AdministrationPanel';
 
@@ -131,16 +136,22 @@ function getFactorChips(factors: RelationFactors): { label: string; value: numbe
   return entries.filter((e) => Math.abs(Math.round(e.value)) >= 1);
 }
 
+/** What kind of map this is, in a few words */
+const presetText = (g: GalaxyData) =>
+  g.parentName ? `One ${g.config.scope} of ${g.parentName}` : `${g.config.preset === 'custom' ? 'hand-drawn' : g.config.preset.replace(/-/g, ' ')} morphology`;
+
 interface RightInspectorProps {
   edit: Edit;
   onAddMarker: (system: StarSystem) => void;
   onDeleteItem: (item: MapItem) => void;
   onDeleteNation: (empireId: string) => void;
   onPaintFor: (empireId: string) => void;
+  onGameMaster: (tab: GameMasterTab, systemId: string) => void;
   onPrint: (systemId: string) => void;
   galaxy: GalaxyData;
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
+  onFocusRegion: (ref: RegionRef) => void;
   onOpenSystem: (systemId: string) => void;
   onOpenCoreModal: (coreId: string) => void;
   /** Opens the codex at an entry such as "system:sys-3" */
@@ -161,9 +172,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onDeleteNation,
   onPaintFor,
   onPrint,
+  onGameMaster,
   galaxy,
   selection,
   onSelect,
+  onFocusRegion,
   onOpenSystem,
   onOpenCoreModal,
   onReadCodex,
@@ -179,6 +192,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const fleets = galaxy.fleets ?? [];
   const tradeFleets = galaxy.tradeFleets ?? [];
   const cores = galaxy.cores ?? [];
+  const tiers = tierNames(galaxy.config);
 
   // Default: Galactic Overview
   if (!selection) {
@@ -206,8 +220,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{galaxy.name}</div>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-              Seed <span className="input-mono">{galaxy.config.seed}</span> · {galaxy.config.preset}{' '}
-              morphology · Year {galaxy.currentYear}
+              Seed <span className="input-mono">{galaxy.config.seed}</span> · {presetText(galaxy)} · Year {galaxy.currentYear}
             </div>
             <div className="stat-grid">
               <div className="stat-box">
@@ -227,11 +240,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <div className="stat-value">{tradeFleets.length}</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Sectors</div>
+                <div className="stat-label">{tiers.sector}s</div>
                 <div className="stat-value">{galaxy.sectors.length}</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Sub-Sectors</div>
+                <div className="stat-label">{tiers.subSector}s</div>
                 <div className="stat-value">{galaxy.subSectors.length}</div>
               </div>
               <div className="stat-box">
@@ -245,12 +258,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
           </div>
 
+          {!!galaxy.gateways?.length && (
+            <div className="section-card">
+              <div className="section-title">Beyond the Map</div>
+              {galaxy.gateways.map((gate) => {
+                const from = galaxy.systems.find((s) => s.id === gate.systemId);
+                return from ? (
+                  <div {...pressable} key={gate.id} className="event-row" onClick={() => onSelect({ type: 'system', id: from.id })}>
+                    <div>
+                      <strong style={{ fontSize: 12 }}>To {gate.name}</strong>
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        {gate.kind}, by way of {from.name}. {GATEWAY_KINDS[gate.kind]?.about}.
+                      </div>
+                    </div>
+                  </div>
+                ) : null;
+              })}
+            </div>
+          )}
+
           {cores.length > 0 && (
             <div className="section-card">
               <div className="section-title">
                 <span>
                   {cores.length >= 2
-                    ? `Colliding Galactic Cores (${cores.length})`
+                    ? `Galactic Cores (${cores.length})`
                     : 'Supermassive Galactic Core'}
                 </span>
                 <Orbit size={13} color="#fbbf24" />
@@ -425,8 +457,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>
                 {cores.length >= 2
                   ? core.isPrimary
-                    ? 'Primary Colliding Core'
-                    : 'Companion Colliding Core'
+                    ? 'Primary Core'
+                    : 'Companion Core'
                   : 'Supermassive Black Hole'}
               </span>
               <Orbit size={14} color={core.isPrimary ? '#fbbf24' : '#7dd3fc'} />
@@ -499,7 +531,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           {companion && (
             <div className="section-card">
               <div className="section-title">
-                <span>Colliding Companion Nucleus</span>
+                <span>Companion Core</span>
               </div>
               <div {...pressable}
                 className="event-row"
@@ -666,6 +698,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
+          <PartyCard galaxy={galaxy} systemId={sys.id} edit={edit} onOpen={onGameMaster} />
           <WildCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <LanesCard galaxy={galaxy} systemId={sys.id} edit={edit} onSelect={(id) => onSelect({ type: 'system', id })} />
           <SystemEditCard
@@ -687,7 +720,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   style={{ justifyContent: 'space-between' }}
                   onClick={() => onSelect({ type: 'quadrant', id: quad.id })}
                 >
-                  <span style={{ color: 'var(--text-muted)' }}>Quadrant</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{tiers.quadrant}</span>
                   <span>{quad.name}</span>
                 </button>
               )}
@@ -697,7 +730,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   style={{ justifyContent: 'space-between' }}
                   onClick={() => onSelect({ type: 'superSector', id: ss.id })}
                 >
-                  <span style={{ color: 'var(--text-muted)' }}>Super Sector</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{tiers.superSector}</span>
                   <span>{ss.name}</span>
                 </button>
               )}
@@ -707,7 +740,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   style={{ justifyContent: 'space-between' }}
                   onClick={() => onSelect({ type: 'sector', id: sec.id })}
                 >
-                  <span style={{ color: 'var(--text-muted)' }}>Sector</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{tiers.sector}</span>
                   <span>{sec.name}</span>
                 </button>
               )}
@@ -717,7 +750,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   style={{ justifyContent: 'space-between' }}
                   onClick={() => onSelect({ type: 'subSector', id: sub.id })}
                 >
-                  <span style={{ color: 'var(--text-muted)' }}>Sub-Sector</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{tiers.subSector}</span>
                   <span>{sub.name}</span>
                 </button>
               )}
@@ -1874,7 +1907,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!q) return null;
     regionName = q.name;
     regionLore = q.lore;
-    tierLabel = 'Quadrant (Tier 1)';
+    tierLabel = `${tiers.quadrant} (Tier 1)`;
     containedSystems = galaxy.systems.filter((s) => s.quadrantId === q.id).length;
     childItems = galaxy.superSectors
       .filter((ss) => ss.quadrantId === q.id)
@@ -1884,7 +1917,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!ss) return null;
     regionName = ss.name;
     regionLore = ss.lore;
-    tierLabel = 'Super Sector (Tier 2)';
+    tierLabel = `${tiers.superSector} (Tier 2)`;
     containedSystems = galaxy.systems.filter((s) => s.superSectorId === ss.id).length;
     childItems = galaxy.sectors
       .filter((sec) => sec.superSectorId === ss.id)
@@ -1894,7 +1927,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!sec) return null;
     regionName = sec.name;
     regionLore = sec.lore;
-    tierLabel = 'Sector (Tier 3)';
+    tierLabel = `${tiers.sector} (Tier 3)`;
     containedSystems = galaxy.systems.filter((s) => s.sectorId === sec.id).length;
     childItems = galaxy.subSectors
       .filter((sub) => sub.sectorId === sec.id)
@@ -1904,7 +1937,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!sub) return null;
     regionName = sub.name;
     regionLore = sub.lore;
-    tierLabel = 'Sub-Sector (Tier 4)';
+    tierLabel = `${tiers.subSector} (Tier 4)`;
     const systems = galaxy.systems.filter((s) => s.subSectorId === sub.id);
     containedSystems = systems.length;
     childItems = systems.map((sy) => ({
@@ -1936,6 +1969,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             onChange={(e) => onUpdateLore(selection, e.target.value)}
           />
         </div>
+
+        <button className="btn btn-primary" onClick={() => onFocusRegion(selection as RegionRef)}>
+          <Focus size={13} /> Focus the map here
+        </button>
 
         <div className="section-card">
           <div className="section-title">Subdivisions ({childItems.length})</div>

@@ -1,3 +1,5 @@
+import { applyInterventions } from './interventions';
+import { stepBeyond } from './beyond';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
@@ -660,7 +662,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   /** Provinces of `emp` break away to form a new nation, which then has to fight for its freedom. */
   const secede: EpochActions['secede'] = (emp, share, claim, chosen) => {
-    if (goal && livingCount() >= goal.count) return null;
+    if (goal && !ctx.forced && livingCount() >= goal.count) return null;
     const owned = empireSystems.get(emp.id)!;
     const seeds = Array.from(owned).filter((id) => id !== emp.capitalSystemId);
     if (seeds.length === 0) return null;
@@ -804,7 +806,15 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     syncSystem: syncSystemMembership,
     secede,
     markBattle: (id) => battleSystemIds.push(id),
+    breakTies: (a, b) => {
+      if (a.overlordId === b.id) releaseVassal(a);
+      if (b.overlordId === a.id) releaseVassal(b);
+      if (areInSameBloc(a, b)) removeFromFederation(a);
+      if (areInSameBloc(a, b)) removeFromFederation(b);
+    },
   };
+
+  applyInterventions(ctx, actions, year);
 
   for (const e of empires) {
     // Tempers cool on their own if nothing new provokes them
@@ -816,6 +826,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
+  stepBeyond(ctx, year);
   stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
@@ -2119,7 +2130,7 @@ export function simulateHistory(
   layWorlds(systems, config.seed);
 
   const wildRng = new PRNG(`${config.seed}:wilds`);
-  const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace);
+  const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace, regions.gateways?.map((g) => g.systemId));
 
   const ctx: HistoryContext = {
     rng,
@@ -2402,7 +2413,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     wild: new Map(),
     wildRng: new PRNG(`${galaxy.config.seed}:wilds:${galaxy.currentYear}`),
     worldRng: new PRNG(`${galaxy.config.seed}:worlds:${galaxy.currentYear}`),
-    map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices },
+    map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices, gateways: galaxy.gateways?.map((g) => ({ ...g })) },
     provinces: new Map(),
   };
 
@@ -2417,6 +2428,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
 
   return {
     ...galaxy,
+    advances: [...(galaxy.advances ?? []), epochs * EPOCH_YEARS],
+    ...(ctx.map.gateways && { gateways: ctx.map.gateways }),
     systems,
     species,
     empires,

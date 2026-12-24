@@ -6,7 +6,7 @@ import type { GalaxyConfig, GalaxyData } from '../types/galaxy';
 
 /** Work that takes seconds, described so that it can be sent to a background worker. */
 export type SimJob =
-  | { kind: 'generate'; config: GalaxyConfig }
+  | { kind: 'generate'; config: GalaxyConfig; advances?: number[] }
   | { kind: 'advance'; galaxy: GalaxyData; years: number }
   | { kind: 'regenerate'; galaxy: GalaxyData; seed: string; newWorlds: boolean };
 
@@ -16,8 +16,22 @@ export interface SimPatch {
   added: { events?: GalaxyData['events']; snapshots?: GalaxyData['snapshots'] };
 }
 
+/** A galaxy from its settings, then simulated further as many times as the original was. */
+export function recreate(config: GalaxyConfig, advances: number[] = [], onProgress?: OnProgress): GalaxyData {
+  const years = advances.reduce((sum, n) => sum + n, 0);
+  const share = config.historyYears / (config.historyYears + years);
+  let g = generateGalaxy(config, onProgress && ((done, text) => onProgress(done * share, text)));
+  let gone = 0;
+  for (const n of advances) {
+    const from = gone;
+    g = advanceHistory(g, n, onProgress && ((done, text) => onProgress(share + ((from + done * n) / years) * (1 - share), text)));
+    gone += n;
+  }
+  return g;
+}
+
 const runJob = (job: SimJob, onProgress?: OnProgress): GalaxyData =>
-  job.kind === 'generate' ? generateGalaxy(job.config, onProgress)
+  job.kind === 'generate' ? recreate(job.config, job.advances, onProgress)
   : job.kind === 'advance' ? advanceHistory(job.galaxy, job.years, onProgress)
   : regenerateHistory(job.galaxy, job.seed, job.newWorlds, onProgress);
 

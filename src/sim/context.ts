@@ -48,6 +48,8 @@ export interface HistoryContext {
   /** Titles already used, so a repeated battle or famine is numbered rather than duplicated */
   usedTitles: Set<string>;
   phrases: Phrasebook;
+  /** Set while a person's change is carried out, which limits on the number of nations do not stop */
+  forced?: boolean;
   colorCursor: number;
   fedColorCursor: number;
   usedFedNames: Set<string>;
@@ -90,6 +92,8 @@ export interface EpochActions {
   /** Splits provinces away from `emp`; returns the new nation, or null if none could form */
   secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War', lead?: Province): Empire | null;
   markBattle(systemId: string): void;
+  /** Ends any alliance or overlordship between two nations */
+  breakTies(a: Empire, b: Empire): void;
 }
 
 export function pairKey(a: string, b: string): string {

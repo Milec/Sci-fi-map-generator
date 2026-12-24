@@ -1,5 +1,7 @@
 import type { GalacticCore, GalaxyConfig, GalaxyData } from '../types/galaxy';
-import { runGravitySimulation } from './gravity';
+import { layStars } from './reshape';
+import { openGateways } from './beyond';
+import { DEFAULT_TRAVEL } from './routing';
 import { buildHierarchy } from './hierarchy';
 import { simulateHistory } from './history';
 import type { OnProgress } from './progress';
@@ -16,18 +18,20 @@ import { generateSystemsAndLanes } from './systems';
 export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): GalaxyData {
   onProgress?.(0, 'Gathering stars');
   const rng = new PRNG(`${config.seed}:meta`);
-  const name = generateGalaxyName(rng);
+  const parent = generateGalaxyName(rng);
+  const scope = config.scope ?? 'galaxy';
+  const name = scope === 'galaxy' ? parent : `The ${generateSyllableName(new PRNG(`${config.seed}:part`))} ${scope === 'quadrant' ? 'Quadrant' : 'Sector'}`;
 
   // 1. Gravity vector simulation
-  const grav = runGravitySimulation(config);
+  const grav = layStars(config);
 
   // Build named Supermassive Black Hole core(s)
   const isColliding = config.preset === 'colliding' && grav.cores.length >= 2;
-  const secondaryGalaxyName = isColliding ? generateGalaxyName(rng) : name;
+  const secondaryGalaxyName = isColliding ? generateGalaxyName(rng) : parent;
   const cores: GalacticCore[] = grav.cores.map((c, idx) => {
     const smbhRoot = generateSyllableName(rng);
     const baseMass = Number((config.coreMass * 4.2 * c.massRatio * rng.range(0.85, 1.45)).toFixed(1));
-    const coreGalaxyName = idx === 0 ? name : secondaryGalaxyName;
+    const coreGalaxyName = idx === 0 ? parent : secondaryGalaxyName;
     const coreLabel = isColliding
       ? idx === 0
         ? `${smbhRoot} A*`
@@ -46,9 +50,11 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
       isPrimary: c.isPrimary,
       lore: isColliding
         ? idx === 0
-          ? `Primary supermassive black hole anchoring ${name}, locked in a gravitational merger with ${secondaryGalaxyName}.`
-          : `Secondary colliding nucleus of ${secondaryGalaxyName}, tearing sweeping tidal bridges across ${name}.`
-        : `Central supermassive black hole and luminous core bulge anchoring the gravitational potential of ${name}.`,
+          ? `Primary supermassive black hole anchoring ${parent}, locked in a gravitational merger with ${secondaryGalaxyName}.`
+          : `Secondary colliding nucleus of ${secondaryGalaxyName}, tearing sweeping tidal bridges across ${parent}.`
+        : grav.cores.length > 1
+        ? `One of the two hearts of ${parent}. Each has its own old worlds and its own idea of which one is the center.`
+        : `Central supermassive black hole and luminous core bulge anchoring the gravitational potential of ${parent}.`,
     };
   });
 
@@ -64,8 +70,10 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
     config.hyperlaneDensity ?? 0.45
   );
 
+  const gateways = scope === 'galaxy' ? undefined : openGateways(config.seed, systems, cores);
+
   // 4. Procedural history simulation
-  const history = simulateHistory(systems, hyperlanes, config, hierarchy, nebulae, (done, text) => onProgress?.(0.12 + done * 0.88, text));
+  const history = simulateHistory(systems, hyperlanes, config, { ...hierarchy, gateways }, nebulae, (done, text) => onProgress?.(0.12 + done * 0.88, text));
 
   return {
     name,
@@ -97,6 +105,11 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
     dustClouds: grav.dustClouds,
     formationFrames: grav.formationFrames,
     gravityField: grav.gravityField,
+    ...(gateways && {
+      gateways,
+      parentName: parent,
+      travel: { ...DEFAULT_TRAVEL, radiusLy: scope === 'quadrant' ? 35000 : 5000, lyPerDay: scope === 'quadrant' ? 250 : 100 },
+    }),
   };
 }
 

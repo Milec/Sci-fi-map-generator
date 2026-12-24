@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileCode2, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
+import { Download, FileCode2, GitBranch, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
 import type { GalaxyData } from '../types/galaxy';
 import { deleteMap, listMaps, loadMap, MAX_WORKING_COPIES, newMapId, saveMap, type MapEntry } from '../state/mapStore';
 import { shareHash } from '../export/share';
@@ -11,10 +11,15 @@ interface MapsDialogProps {
   saveStatus: SaveStatus;
   workingId: string;
   isPlayerView: boolean;
+  /** Set while the map shows one region, which is then what the pictures show */
+  regionName?: string;
   onPlayerView: () => void;
   onTables: () => void;
+  onGameMaster: () => void;
+  onTour: () => void;
   onExportPlayerCopy: () => void;
   onOpen: (galaxy: GalaxyData, label: string) => void;
+  onCompare: () => void;
   onOpenFile: () => void;
   onExportPNG: () => void;
   onExportSVG: () => void;
@@ -139,6 +144,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
         <section className="section-card">
           <div className="section-title">Saved maps</div>
           {saved.length ? <ul className="map-list">{saved.map(row)}</ul> : <p className="life-dim">None yet.</p>}
+          <button className="btn" onClick={props.onCompare}><GitBranch size={13} /> Compare this map with another</button>
         </section>
 
         {recent.length > 0 && (
@@ -162,7 +168,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
               {link && <input className="input" aria-label="Share link" readOnly value={link} onFocus={(e) => e.target.select()} />}
             </>
           ) : (
-            <p className="life-dim">You have changed this map, so a link cannot recreate it. Send one of these files instead.</p>
+            <p className="life-dim">You have changed this map by hand, so a link cannot recreate it. Send one of these files instead.</p>
           )}
           <div className="button-grid">
             <button className="btn" onClick={props.onExportJSON}>
@@ -174,10 +180,13 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           </div>
           <p className="life-dim">
             The player copy leaves out secret stars and markers, everything written about secret stars, and your notes on stars and worlds.
+            Your adventures, characters, and the party's journal are left out too, but its route stays in.
             Notes on markers that are not secret stay in, and so do descriptions of nations and regions.
           </p>
           <div className="button-grid mobile-only">
             <button className="btn" onClick={props.onTables}>Tables</button>
+            <button className="btn" onClick={props.onGameMaster}>Game master</button>
+            <button className="btn" onClick={props.onTour}>Show the tour</button>
             <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Leave player view' : 'Player view'}</button>
           </div>
         </section>
@@ -192,7 +201,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
               <ImageIcon size={13} /> PNG of this view{isPlayerView ? ' (players)' : ''}
             </button>
             <button className="btn" onClick={props.onExportSVG}>
-              <FileCode2 size={13} /> SVG of the whole map{isPlayerView ? ' (players)' : ''}
+              <FileCode2 size={13} /> SVG of {props.regionName ?? 'the whole map'}{isPlayerView ? ' (players)' : ''}
             </button>
           </div>
         </section>

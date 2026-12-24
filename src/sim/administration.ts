@@ -1,4 +1,4 @@
-import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
+import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
 import { currentRuler } from './leaders';
 import { isPresentIn } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
@@ -326,8 +326,8 @@ export interface Administration {
 }
 
 /** The parts of the map that history does not move */
-export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices'>;
-type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'>;
+export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices' | 'gateways'>;
+type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'> & { focus?: MapFocus };
 
 interface Land {
   galaxy: Galaxy;
@@ -692,6 +692,7 @@ function allLinks(lanes: GalaxyData['hyperlanes']): Map<string, string[]> {
 export function galaxyInYear(g: GalaxyData, year: number, snap: HistorySnapshot): GalaxyData {
   return {
     ...g,
+    focus: g.focus && { ...g.focus, whole: galaxyInYear(g.focus.whole, year, g.focus.whole.snapshots.find((s) => s.year === snap.year) ?? snap) },
     currentYear: year,
     systems: g.systems.map((s) => {
       const owner = snap.systemOwners[s.id] ?? null;
@@ -720,7 +721,9 @@ export function galaxyInYear(g: GalaxyData, year: number, snap: HistorySnapshot)
 const cache = new WeakMap<Galaxy, Map<string, Administration | null>>();
 
 /** How a nation is divided and who runs it, or null when it holds nothing or is not a state at all. */
-export function administrationOf(galaxy: Galaxy, empireId: string): Administration | null {
+export function administrationOf(shown: Galaxy, empireId: string): Administration | null {
+  // A nation is divided the same way however little of it is on the map
+  const galaxy = shown.focus?.whole ?? shown;
   let made = cache.get(galaxy);
   if (!made) cache.set(galaxy, (made = new Map()));
   if (!made.has(empireId)) made.set(empireId, build(galaxy, empireId));

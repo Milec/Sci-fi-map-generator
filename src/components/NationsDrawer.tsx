@@ -28,10 +28,12 @@ import type {
   FiscalHealth,
   GalaxyData,
   HistoryEvent,
+  MapFocus,
   RelationFactors,
   ResourceBundle,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { ShipsPanel } from './ShipsPanel';
 import { NationLife } from './NationLife';
 import { AdministrationPanel } from './AdministrationPanel';
 
@@ -98,6 +100,8 @@ interface NationsDrawerProps {
   onPlayStory: (empireId: string) => void;
   onReadCodex: (empireId: string) => void;
   onClose: () => void;
+  /** Set while the map shows one region, so that only its nations are listed */
+  region?: MapFocus;
 }
 
 type SortKey = 'population' | 'systems' | 'age' | 'fleet';
@@ -121,6 +125,7 @@ interface EnrichedNation {
 
 export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   galaxy,
+  region,
   displayYear,
   initialEmpireId,
   onFocusSystem,
@@ -223,6 +228,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nations
+      .filter((n) => !region || region.nations.includes(n.empire.id))
       .filter((n) => statusFilter === 'All' || (statusFilter === 'Fallen') === fallenIds.has(n.empire.id))
       .filter((n) => {
         if (!q) return true;
@@ -251,7 +257,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         if (sortBy === 'age') return b.ageYears - a.ageYears;
         return b.empire.fleetPower - a.empire.fleetPower;
       });
-  }, [nations, federations, fallenIds, statusFilter, query, sortBy]);
+  }, [nations, federations, fallenIds, statusFilter, query, sortBy, region]);
+  const listed = region ? region.nations : galaxy.empires.map((e) => e.id);
+  const listedFallen = listed.filter((id) => fallenIds.has(id)).length;
 
   const activeNation =
     filtered.find((n) => n.empire.id === selectedId) ??
@@ -308,9 +316,9 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       <div className="chronicle-header">
         <div className="drawer-title">
           <Flag size={15} color="var(--accent)" />
-          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>Galactic Nations</strong>
+          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{region ? `Nations in ${region.name}` : 'Galactic Nations'}</strong>
           <span className="chip" style={{ whiteSpace: 'nowrap' }}>
-            {galaxy.empires.length - fallenIds.size} living · {fallenIds.size} fallen
+            {listed.length - listedFallen} living · {listedFallen} fallen
           </span>
         </div>
 
@@ -636,6 +644,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 empire={activeNation.empire}
                 displayYear={displayYear}
               />
+
+              {activeNation.empire.status !== 'Extinct' && !activeNation.empire.crisisId && <ShipsPanel galaxy={galaxy} empire={activeNation.empire} />}
 
               {!fallenRecord && (
                 <AdministrationPanel

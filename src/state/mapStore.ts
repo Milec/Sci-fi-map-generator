@@ -1,4 +1,5 @@
 import type { GalaxyData } from '../types/galaxy';
+import { isOwnWork } from './editHistory';
 
 /** Maps kept in this browser. Nothing here leaves the device. */
 
@@ -79,7 +80,7 @@ export async function saveMap(id: string, kind: MapEntry['kind'], name: string, 
     savedAt: Date.now(),
     year: galaxy.currentYear,
     systems: galaxy.systems.length,
-    edited: !!galaxy.edited,
+    edited: isOwnWork(galaxy),
   };
   // The formation replay is large and can be recomputed from the settings
   tx.objectStore('galaxies').put({ ...galaxy, formationFrames: [] }, id);

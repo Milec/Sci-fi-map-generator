@@ -5,7 +5,16 @@ export type GalaxyPreset =
   | 'barred-spiral'
   | 'ring'
   | 'elliptical'
-  | 'colliding';
+  | 'colliding'
+  | 'satellites'
+  | 'irregular'
+  | 'shattered'
+  | 'twin-cores'
+  | 'tidal-tail'
+  | 'custom';
+
+/** How much of a galaxy the map covers */
+export type MapScope = 'galaxy' | 'quadrant' | 'sector';
 
 export interface GalaxyConfig {
   seed: string;
@@ -34,6 +43,24 @@ export interface GalaxyConfig {
   nationTarget: number; // Nations alive when generation ends; 0 lets history decide
   /** Share of the galaxy that stays unclaimed (0 to 0.6). Absent in older maps, which have no wild space */
   wildSpace?: number;
+  /** Absent on maps of a whole galaxy */
+  scope?: MapScope;
+  /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
+  shape?: string;
+  /** Changes a person made to history, oldest first */
+  interventions?: Intervention[];
+}
+
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
+
+/** Something a person made happen at the end of a given year */
+export interface Intervention {
+  year: number;
+  kind: InterventionKind;
+  /** Id of the nation it happens to */
+  nation?: string;
+  /** Id of the other nation, or of a technology */
+  target?: string;
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -960,6 +987,8 @@ export interface Empire {
   governance?: number;
   /** Share of output lost to pirates */
   raided?: number;
+  /** Extra output from trade with places beyond the edge of the map, as a share */
+  outsideTrade?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
@@ -1118,6 +1147,8 @@ export interface HistoryEvent {
   warId?: string;
   /** Set on entries that stand for something that keeps happening to one nation */
   series?: { kind: string; count: number; until: number; amount: number };
+  /** Set on what a person made happen */
+  changed?: true;
 }
 
 export interface FederationSnapshot {
@@ -1157,7 +1188,54 @@ export interface HistorySnapshot {
   colonizedSystemsCount: number;
 }
 
+/** A lane that leads off the edge of a map */
+export interface MapExit {
+  /** The last star on the map */
+  systemId: string;
+  /** What lies at the other end */
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** Set on a galaxy cut down to one of its regions for display; never stored */
+export interface MapFocus {
+  type: RegionTier;
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  radius: number;
+  whole: GalaxyData;
+  outside: { x: number; y: number; z: number }[];
+  exits: MapExit[];
+  /** Nations to list: those here now, and the fallen ones that once were */
+  nations: string[];
+  /** Every nation that ever held land here */
+  past: string[];
+  /** Nations that have fallen everywhere, not just here */
+  fallen: string[];
+}
+
+/** A way in and out of a map that shows only part of a galaxy */
+export interface Gateway extends MapExit {
+  id: string;
+  /** What kind of place lies beyond, which decides what comes through */
+  kind: GatewayKind;
+  /** People, ships, and raiders that have come through so far */
+  arrivals: number;
+  /** The people who live beyond, once any of them have arrived */
+  speciesId?: string;
+}
+
+export type GatewayKind = 'Trade League' | 'Old Empire' | 'War Zone' | 'Frontier';
+
 export interface GalaxyData {
+  focus?: MapFocus;
+  /** Present on maps of a single quadrant or sector */
+  gateways?: Gateway[];
+  /** The galaxy that a map of a quadrant or sector is part of */
+  parentName?: string;
   name: string;
   config: GalaxyConfig;
   radius: number;
@@ -1184,8 +1262,12 @@ export interface GalaxyData {
   faiths?: Faith[];
   crises?: GalacticCrisis[];
   wilds?: WildRegion[];
-  /** True once anything was changed by hand or simulated further, so the seed alone no longer recreates it */
+  /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;
+  /** Years simulated after generation, one entry for each time, because each starts from its own seed */
+  advances?: number[];
+  /** Set on a map whose history was changed: the map it came from, and where they part */
+  branch?: { mapId: string; name: string; year: number; change: string };
   /** Set on copies made for players, with every secret taken out */
   playerCopy?: boolean;
   style?: MapStyleSettings;
@@ -1193,11 +1275,49 @@ export interface GalaxyData {
   /** Names the user gave to divisions of nations and to those who run them, by office */
   offices?: Record<string, { name?: string; holder?: string }>;
   travel?: TravelSettings;
+  /** The game master's own material. Never part of a copy for players, apart from the journey itself */
+  party?: Party;
+  hooks?: SavedHook[];
+  /** What the game master changed about people, by their key */
+  cast?: Record<string, Partial<Persona>>;
   currentYear: number;
   cores: GalacticCore[];
   dustClouds: GalacticDustCloud[];
   formationFrames: FormationFrame[];
   gravityField: GravityFieldSample[];
+}
+
+/** Where the players are, and where they have been. */
+export interface Party {
+  name: string;
+  systemId: string;
+  /** Days since the campaign began */
+  day: number;
+  /** Speed relative to an ordinary ship */
+  speed: number;
+  /** Every star they passed, in the order they passed it */
+  journey: string[];
+  /** Stars that the game master showed them without a visit */
+  charted: string[];
+  /** The player view then shows only what they have seen */
+  fog: boolean;
+  log: { id: string; day: number; systemId: string; text: string }[];
+}
+
+export interface Persona {
+  manner: string;
+  goal: string;
+  secret: string;
+}
+
+export interface SavedHook {
+  id: string;
+  title: string;
+  text: string;
+  twist: string;
+  reward: string;
+  systemId: string;
+  state: 'open' | 'done';
 }
 
 export interface TravelSettings {

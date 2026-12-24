@@ -102,7 +102,9 @@ function enrich(kind: WildKind, systems: StarSystem[]) {
 }
 
 export function layWilds(
-  rng: PRNG, systems: StarSystem[], adj: Map<string, string[]>, nebulae: Nebula[], species: Species[], deepTime: DeepTime, wildSpace: number | undefined
+  rng: PRNG, systems: StarSystem[], adj: Map<string, string[]>, nebulae: Nebula[], species: Species[], deepTime: DeepTime, wildSpace: number | undefined,
+  /** Stars that must stay open, such as those with lanes that leave the map */
+  gates: string[] = []
 ): WildRegion[] {
   const share = wildShare({ wildSpace });
   const budget = Math.round(systems.length * share * 1.15);
@@ -110,7 +112,7 @@ export function layWilds(
   const byId = new Map(systems.map((s) => [s.id, s]));
   // Every people that will reach the stars needs somewhere to go once it does
   const homes = new Set(species.filter((s) => s.milestones && s.milestones.starflight !== null).map((s) => s.homeSystemId));
-  const kept = new Set([...homes].flatMap((id) => [id, ...(adj.get(id) ?? [])]));
+  const kept = new Set([...homes, ...gates].flatMap((id) => [id, ...(adj.get(id) ?? [])]));
   const taken = new Set<string>();
   const wilds: WildRegion[] = [];
   const names = new Set<string>();

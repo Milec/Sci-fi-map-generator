@@ -1,3 +1,4 @@
+import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
@@ -75,6 +76,9 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       wildSpace: undefined,
       ...parsed.config,
     },
+    party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? parsed.party : undefined,
+    hooks: Array.isArray(parsed.hooks) ? parsed.hooks.filter((h) => h?.id && typeof h.text === 'string') : undefined,
+    cast: parsed.cast && typeof parsed.cast === 'object' ? parsed.cast : undefined,
     markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(
       (m) => m?.id && m.icon in MARKER_ICONS && Number.isFinite(m.x) && Number.isFinite(m.y) && /^#[0-9a-f]{6}$/i.test(m.color)
     ),
@@ -94,7 +98,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
     tradeFleets: Array.isArray(parsed.tradeFleets) ? parsed.tradeFleets : [],
     cores:
-      Array.isArray(parsed.cores) && parsed.cores.length > 0
+      Array.isArray(parsed.cores)
         ? parsed.cores
         : [
             {
@@ -136,8 +140,11 @@ export function buildGalaxySVG(
   mapMode: MapMode | 'custom' = 'political'
 ): string {
   const look = resolveStyle(galaxy.style);
-  const pad = 120;
-  const r = galaxy.radius + pad;
+  const frame = frameOf(galaxy);
+  const r = galaxy.focus ? frame.r * 1.08 + 20 : frame.r + 120;
+  const [left, top] = [frame.x - r, frame.y - r];
+  /** Keeps writing and lines the same size on the page when it shows only a region */
+  const u = galaxy.focus ? r / (galaxy.radius + 120) : 1;
   const snap = getSnapshotForYear(galaxy, displayYear);
   const past = mapMode === 'divisions' && snap && displayYear < galaxy.currentYear;
   const lens = isLens(mapMode) ? buildLens(past ? galaxyInYear(galaxy, snap.year, snap) : galaxy, mapMode, isLight(look)) : null;
@@ -165,12 +172,13 @@ export function buildGalaxySVG(
         const single = snap?.systemOwners[sys.id];
         return single ? [{ empireId: single, share: 1 }] : [];
       },
-      wildSystems(galaxy, isLive ? null : snap)
+      wildSystems(galaxy, isLive ? null : snap),
+      borderFrame(galaxy)
     );
 
   const lines: string[] = [];
   lines.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" width="2048" height="2048" font-family="${escapeXml(look.font)}">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${r * 2} ${r * 2}" width="2048" height="2048" font-family="${escapeXml(look.font)}">`
   );
   lines.push(
     `<defs>${svgFontStyle(look.font)}
@@ -180,22 +188,19 @@ export function buildGalaxySVG(
         <stop offset="38%" stop-color="#b4a8e6" stop-opacity="0.14" />
         <stop offset="100%" stop-color="#040711" stop-opacity="0" />
       </radialGradient>
-    </defs>`
+    ${galaxy.focus ? '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="38" /></filter>' : ''}</defs>`
   );
   // Drawn rather than set as a CSS background, which most vector editors ignore
-  lines.push(`<rect x="${-r}" y="${-r}" width="${r * 2}" height="${r * 2}" fill="${look.sky ? look.backgroundEdge : look.background}" />`);
+  lines.push(`<rect x="${left}" y="${top}" width="${r * 2}" height="${r * 2}" fill="${look.sky ? look.backgroundEdge : look.background}" />`);
   if (look.texture === 'grid') {
     const step = (r * 2) / 24;
     const d = Array.from({ length: 25 }, (_, i) => {
-      const at = (-r + i * step).toFixed(1);
-      return `M ${at} ${-r} V ${r} M ${-r} ${at} H ${r}`;
+      const [x, y] = [(left + i * step).toFixed(1), (top + i * step).toFixed(1)];
+      return `M ${x} ${top} V ${top + r * 2} M ${left} ${y} H ${left + r * 2}`;
     }).join(' ');
-    lines.push(`<path d="${d}" stroke="${look.ink}" stroke-opacity="0.16" stroke-width="1.5" fill="none" />`);
+    lines.push(`<path d="${d}" stroke="${look.ink}" stroke-opacity="0.16" stroke-width="${1.5 * u}" fill="none" />`);
   }
-  const svgCores =
-    galaxy.cores && galaxy.cores.length > 0
-      ? galaxy.cores
-      : [{ x: 0, y: 0, radiusScale: 1 }];
+  const svgCores = galaxy.cores ?? [{ x: 0, y: 0, radiusScale: 1 }];
   for (const core of svgCores) {
     if (!look.sky) {
       lines.push(
@@ -213,10 +218,12 @@ export function buildGalaxySVG(
     );
   }
 
+  const soft = galaxy.focus ? ' filter="url(#soft)"' : '';
   // Gravity-simulated galactic dust clouds
   if (look.sky && layers.galacticDust && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
     const dustToneHex = ['#ffe0ae', '#9cc6ff', '#8894ec', '#ec8ac4', '#060a18'];
-    lines.push('<g id="galactic-dust">');
+    // Seen from close by, clouds need soft edges
+    lines.push(`<g id="galactic-dust"${soft}>`);
     for (let i = 0; i < galaxy.dustClouds.length; i += 2) {
       const d = galaxy.dustClouds[i];
       const deg = ((d.angle * 180) / Math.PI).toFixed(1);
@@ -231,7 +238,7 @@ export function buildGalaxySVG(
 
   // Nebulae
   if (layers.nebulae) {
-    lines.push('<g id="nebulae">');
+    lines.push(`<g id="nebulae"${soft}>`);
     for (const neb of galaxy.nebulae) {
       lines.push(
         `  <circle cx="${neb.x.toFixed(1)}" cy="${neb.y.toFixed(1)}" r="${neb.radius.toFixed(
@@ -266,19 +273,19 @@ export function buildGalaxySVG(
     lines.push('<g id="legend">');
     // Divisions are named on the map, and there are too many of them to list
     (mapMode === 'divisions' ? [] : lens.legend).forEach((l, i) => {
-      const y = r - 40 - (lens.legend.length - i) * 46;
+      const y = top + r * 2 - (40 + (lens.legend.length - i) * 46) * u;
       lines.push(
-        `  <rect x="${-r + 40}" y="${y - 24}" width="30" height="30" rx="5" fill="${l.color}" />`,
-        `  <text x="${-r + 84}" y="${y}" fill="${look.labelColor}" font-size="28">${escapeXml(l.label)}</text>`
+        `  <rect x="${left + 40 * u}" y="${y - 24 * u}" width="${30 * u}" height="${30 * u}" rx="${5 * u}" fill="${l.color}" />`,
+        `  <text x="${left + 84 * u}" y="${y}" fill="${look.labelColor}" font-size="${28 * u}">${escapeXml(l.label)}</text>`
       );
     });
     lines.push('</g>');
     if (layers.regionLabels) {
       for (const pl of layoutLabels(labels, {
-        unitFont: galaxy.radius * 0.07 * look.labelScale,
+        unitFont: frame.r * 0.07 * look.labelScale,
         unitSystems: galaxy.systems.length,
-        minFont: 24 * look.labelScale,
-        maxFont: 84 * look.labelScale,
+        minFont: 24 * u * look.labelScale,
+        maxFont: 84 * u * look.labelScale,
         measure: (t) => t.length * 0.6,
       })) {
         pl.lines.forEach((ln, i) =>
@@ -352,10 +359,10 @@ export function buildGalaxySVG(
     }
     if (layers.regionLabels) {
       const placed = layoutLabels(labelInputs, {
-        unitFont: galaxy.radius * 0.07 * look.labelScale,
+        unitFont: frame.r * 0.07 * look.labelScale,
         unitSystems: galaxy.systems.length,
-        minFont: 24 * look.labelScale,
-        maxFont: 84 * look.labelScale,
+        minFont: 24 * u * look.labelScale,
+        maxFont: 84 * u * look.labelScale,
         // No canvas to measure with here; 0.6 em is a safe average for bold sans-serif
         measure: (t) => t.length * 0.6,
       });
@@ -392,7 +399,7 @@ export function buildGalaxySVG(
 
   if (layers.wilds && mapMode !== 'regions' && (!lens || mapMode === 'divisions' || mapMode === 'danger')) {
     const then = isLive ? null : snap;
-    lines.push(wildSVG(wildAreas(galaxy, wildSystems(galaxy, then), then), look, layers.regionLabels, escapeXml));
+    lines.push(wildSVG(wildAreas(galaxy, wildSystems(galaxy, then), then), look, layers.regionLabels, escapeXml, u));
   }
 
   // Hierarchy polygons
@@ -445,10 +452,10 @@ export function buildGalaxySVG(
     // Drawn on a page the size of a large window, so that names keep a readable size next to the map
     const page = 1500;
     const k = page / (r * 2);
-    const to = (p: Vec2) => ({ x: (p.x + r) * k, y: (p.y + r) * k });
+    const to = (p: Vec2) => ({ x: (p.x - left) * k, y: (p.y - top) * k });
     drawRegionBase(ctx, galaxy, map, layers, look, to, 1.6);
     drawRegionTop(ctx, galaxy, map, layers, look, to, { w: page, h: page, zoom: 1.6, flat: true, topInset: 0, showKey: true, selectedId: null, hoveredId: null });
-    lines.push(`<g id="atlas" transform="translate(${-r} ${-r}) scale(${(1 / k).toFixed(5)})">`, ...pen.out, '</g>');
+    lines.push(`<g id="atlas" transform="translate(${left} ${top}) scale(${(1 / k).toFixed(5)})">`, ...pen.out, '</g>');
   }
 
   // Hyperlanes
@@ -461,7 +468,7 @@ export function buildGalaxySVG(
       const tier = tierIn(lane, displayYear) - 1;
       const opacity = Math.min(1, [0.18, 0.28, 0.45, 0.75][tier] * (look.sky ? 1 : 1.5)).toFixed(2);
       lines.push(
-        `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${look.ink}" stroke-opacity="${opacity}" stroke-width="${[1.1, 1.7, 2.8, 4.6][tier]}" />`
+        `  <line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${look.ink}" stroke-opacity="${opacity}" stroke-width="${[1.1, 1.7, 2.8, 4.6][tier] * Math.max(0.5, u)}" />`
       );
     }
     lines.push('</g>');
@@ -505,14 +512,14 @@ export function buildGalaxySVG(
       lines.push(
         `  <text x="${q.centroid.x.toFixed(1)}" y="${q.centroid.y.toFixed(1)}" fill="${
           q.color
-        }" font-size="36" font-weight="700" opacity="0.85">${escapeXml(q.name.toUpperCase())}</text>`
+        }" font-size="${36 * u}" font-weight="700" opacity="0.85">${escapeXml(q.name.toUpperCase())}</text>`
       );
     }
     for (const ss of layers.superSectors ? galaxy.superSectors : []) {
       lines.push(
-        `  <text x="${ss.centroid.x.toFixed(1)}" y="${(ss.centroid.y + 26).toFixed(
+        `  <text x="${ss.centroid.x.toFixed(1)}" y="${(ss.centroid.y + 26 * u).toFixed(
           1
-        )}" fill="${look.labelColor}" font-size="18" font-weight="600" opacity="0.72">${escapeXml(
+        )}" fill="${look.labelColor}" font-size="${18 * u}" font-weight="600" opacity="0.72">${escapeXml(
           ss.name
         )}</text>`
       );
@@ -520,8 +527,33 @@ export function buildGalaxySVG(
     lines.push('</g>');
   }
 
+  // A page that shows one region has room for the name of every star, and tells where its roads lead
+  if (galaxy.focus && mapMode !== 'regions') {
+    const size = (galaxy.systems.length <= 40 ? 34 : 22) * u;
+    const halo = `stroke="${look.labelHalo}" paint-order="stroke"`;
+    lines.push(`<g id="star-names" text-anchor="middle" font-size="${size.toFixed(2)}" fill="${look.labelColor}" ${halo} stroke-width="${(3 * u).toFixed(2)}">`);
+    for (const s of layers.stars && galaxy.systems.length <= 160 ? galaxy.systems : []) {
+      lines.push(`  <text x="${s.x.toFixed(1)}" y="${(s.y + s.radius * Math.max(u, 0.35) + size * 1.05).toFixed(1)}">${escapeXml(s.name)}</text>`);
+    }
+    lines.push('</g>');
+  }
+  const exits = exitsOf(galaxy);
+  if (exits.length && mapMode !== 'regions') {
+    lines.push(`<g id="ways-out" font-size="${((galaxy.focus ? 26 : 34) * u).toFixed(2)}" font-style="italic" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(3 * u).toFixed(2)}" paint-order="stroke">`);
+    for (const { from, x, y, name } of exits) {
+      const angle = Math.atan2(y - from.y, x - from.x);
+      const reach = Math.min(Math.hypot(x - from.x, y - from.y), 110 * Math.max(0.4, u));
+      const [ex, ey] = [from.x + Math.cos(angle) * reach, from.y + Math.sin(angle) * reach];
+      lines.push(
+        `  <line x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${look.ink}" stroke-opacity="0.6" stroke-width="${(2.4 * u).toFixed(2)}" stroke-dasharray="${8 * u} ${6 * u}" />`
+      );
+      if (name) lines.push(`  <text x="${ex.toFixed(1)}" y="${(ey + (ey < from.y ? -8 : 20) * u).toFixed(1)}" text-anchor="middle">${escapeXml(`To ${name}`)}</text>`);
+    }
+    lines.push('</g>');
+  }
+
   if (layers.markers && galaxy.markers?.length) {
-    lines.push('<g id="markers">', ...galaxy.markers.map((m) => `  ${markerSVG(m, look, escapeXml)}`), '</g>');
+    lines.push('<g id="markers">', ...galaxy.markers.map((m) => `  ${markerSVG(m, look, escapeXml, u)}`), '</g>');
   }
 
   lines.push('</svg>');
