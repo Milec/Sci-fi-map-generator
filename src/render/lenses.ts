@@ -1,7 +1,8 @@
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
+import { FACTION_KIND_IDS, FACTION_KINDS, worldBacking } from '../sim/factions';
 import { getSystemEmpires } from '../sim/ownership';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
-import type { GalaxyData, MapLens, StarSystem } from '../types/galaxy';
+import type { FactionKind, GalaxyData, MapLens, StarSystem } from '../types/galaxy';
 import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders';
 
 /** Data views: the map coloured by what the simulation knows about each system. */
@@ -9,6 +10,7 @@ import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders
 export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
   { id: 'faith', label: 'Faiths', describes: 'Creed followed by most people in each system' },
+  { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   { id: 'population', label: 'Population', describes: 'People living in each system' },
   { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
   { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
@@ -39,6 +41,8 @@ export interface LensMap {
 }
 
 const CATEGORICAL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+/** Each kind of faction keeps its color in every nation and every galaxy */
+export const FACTION_COLORS = Object.fromEntries(FACTION_KIND_IDS.map((k, i) => [k, CATEGORICAL[i]])) as Record<FactionKind, string>;
 const OTHER = '#94a3b8';
 /** Dark to light, so that "more" stands out against dark space */
 const SCALE = ['#1757ac', '#2370cd', '#519ced', '#84b9f3', '#cce3fd'];
@@ -208,9 +212,20 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
   if (lens === 'divisions') return buildDivisions(galaxy);
   const keyBySystem = new Map<string, string>();
   let legend: Omit<LegendEntry, 'systems'>[];
-  const named = lens === 'species' || lens === 'faith';
+  const named = lens === 'species' || lens === 'faith' || lens === 'factions';
 
-  if (named) {
+  if (lens === 'factions') {
+    const nations = new Map(galaxy.empires.map((e) => [e.id, e]));
+    const stars = new Map(galaxy.systems.map((s) => [s.id, s]));
+    for (const s of galaxy.systems) {
+      const key = tally(s, (p, add) => {
+        const emp = nations.get(p.colonyEmpireId ?? '');
+        if (emp) for (const { faction, share } of worldBacking(emp, p, s, stars.get(emp.capitalSystemId))) add(faction.kind, share * p.populationBillions);
+      });
+      if (key) keyBySystem.set(s.id, key);
+    }
+    legend = FACTION_KIND_IDS.map((k) => ({ key: k, label: FACTION_KINDS[k].label, color: FACTION_COLORS[k] }));
+  } else if (named) {
     const counts = new Map<string, number>();
     for (const s of galaxy.systems) {
       const key = tally(s, (p, add) => {

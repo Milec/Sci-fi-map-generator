@@ -1,3 +1,4 @@
+import { describeTechnology, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from '../sim/technology';
 import { administrationOf, holderText, SUCCESSIONS, type Division } from '../sim/administration';
 import { partitionEmpires } from '../sim/chronicle';
 import { biomeLabel } from '../sim/narrative';
@@ -44,14 +45,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Faction in power', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
         rows: g.empires.map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
           cells: [
             e.name, fallen.has(e.id) ? 'Fallen' : e.crisisId ? 'Crisis' : e.overlordId ? 'Vassal' : 'Independent',
             e.governmentSubType ?? e.government, species.get(e.speciesId)?.name ?? '',
-            e.rulers?.find((r) => r.endedYear === null)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
+            e.rulers?.find((r) => r.endedYear === null)?.name ?? '', e.factions?.find((f) => f.ruling)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
             land.get(e.id) ?? 0, round(e.population?.total ?? 0), e.techLevel, Math.round(e.fleetPower),
             fallen.has(e.id) ? 0 : Math.round(e.economy?.stability ?? 0), e.foundedYear,
           ],
@@ -133,6 +134,26 @@ export function buildTable(g: GalaxyData, id: string): Table {
         }),
       };
     }
+    case 'technologies': {
+      const alive = new Set(partitionEmpires(g).living.map((e) => e.id));
+      const nations = g.empires.filter((e) => !e.crisisId);
+      return {
+        id, label: 'Technologies',
+        columns: ['Name', 'Field', 'Level', 'Effect', 'Builds on', 'Rules out', 'Nations', 'First known to', 'Since'],
+        rows: TECH_IDS.map((x) => {
+          const def = TECHNOLOGIES[x];
+          const knowers = nations.flatMap((e) => (e.technologies ?? []).filter((t) => t.id === x).map((t) => ({ e, year: t.year }))).sort((a, b) => a.year - b.year);
+          return {
+            key: x,
+            target: knowers[0] ? { type: 'empire' as const, id: knowers[0].e.id } : null,
+            cells: [
+              def.name, TECH_FIELDS[def.field], def.minLevel, describeTechnology(x), def.requires ? TECHNOLOGIES[def.requires].name : '',
+              def.rulesOut ? TECHNOLOGIES[def.rulesOut].name : '', knowers.filter(({ e }) => alive.has(e.id)).length, knowers[0]?.e.name ?? '', knowers[0]?.year ?? '',
+            ],
+          };
+        }),
+      };
+    }
     case 'wilds': {
       const at = new Map(g.systems.map((s) => [s.id, s]));
       const held = new Map<string, number>();
@@ -192,7 +213,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['routes', 'Routes'], ['wilds', 'Wild space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

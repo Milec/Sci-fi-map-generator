@@ -91,13 +91,13 @@ export const TablesDialog: React.FC<{
             {rows.slice(0, shown).map((r) => (
               <tr key={r.key}>
                 {r.cells.map((c, i) => (
-                  <td key={i} className={typeof c === 'number' ? 'is-number' : undefined}>
+                  <td key={i} className={typeof c === 'number' ? 'is-number' : table.columns[i] === 'Effect' ? 'is-long' : undefined}>
                     {i === 0 && r.target ? (
                       <button className="link-button" onClick={() => onSelect(r.target)}>
                         {c || 'Unnamed'}
                       </button>
                     ) : typeof c === 'number' ? (
-                      c.toLocaleString(undefined, { useGrouping: !['Founded', 'Ended'].includes(table.columns[i]) })
+                      c.toLocaleString(undefined, { useGrouping: !['Founded', 'Ended', 'Since'].includes(table.columns[i]) })
                     ) : (
                       c
                     )}

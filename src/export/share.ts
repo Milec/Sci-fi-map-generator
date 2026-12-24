@@ -25,7 +25,7 @@ const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: numbe
   sectorsPerSuperSector: [2, 4, true],
   subSectorsPerSector: [2, 4, true],
   systemsPerSubSector: [2, 8, true],
-  historyYears: [500, 4000, true],
+  historyYears: [500, 10000, true],
   lifeProbability: [0.15, 1],
   aggressionFactor: [0.1, 1],
   consolidationFactor: [0, 1],

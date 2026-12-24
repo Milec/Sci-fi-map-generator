@@ -1,3 +1,4 @@
+import { ruledBy } from './factions';
 import type {
   DiplomaticRelation,
   DiplomaticStance,
@@ -15,6 +16,7 @@ import type {
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
+import { techEffects } from './technology';
 
 export interface GovernmentDefinition {
   authority: GovernmentAuthority;
@@ -561,7 +563,8 @@ function culturalBond(viewer: Empire, target: Empire): number {
   }
   if (rulerHas(target, 'Merchant') || rulerHas(target, 'Peacemaker')) bond += 5;
   if (rulerHas(target, 'Tyrant')) bond -= 5;
-  return bond;
+  if (ruledBy(target, 'Traders')) bond += 4;
+  return bond + techEffects(target).diplomacy;
 }
 
 export interface DiplomacyEvalInput {

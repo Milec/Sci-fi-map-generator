@@ -932,17 +932,20 @@ export function simulateEconomyTick(
       navalUsed > navalCapacity
         ? 1 + ((navalUsed - navalCapacity) / Math.max(1, navalCapacity)) * 1.45
         : 1.0;
+    const saved = effectsOf(emp);
+    const fleetMult = overCapMult * (1 - saved.fleetUpkeep);
 
     // 6a. Physical Military Fleets Upkeep
     const fleetUpkeep = emptyBundle();
     for (const fl of empFleets) {
-      fleetUpkeep.alloys = round2(fleetUpkeep.alloys + fl.upkeep.alloys * overCapMult);
-      fleetUpkeep.energy = round2(fleetUpkeep.energy + fl.upkeep.energy * overCapMult);
-      fleetUpkeep.munitions = round2(fleetUpkeep.munitions + fl.upkeep.munitions * overCapMult);
+      fleetUpkeep.alloys = round2(fleetUpkeep.alloys + fl.upkeep.alloys * fleetMult);
+      fleetUpkeep.energy = round2(fleetUpkeep.energy + fl.upkeep.energy * fleetMult);
+      fleetUpkeep.munitions = round2(fleetUpkeep.munitions + fl.upkeep.munitions * fleetMult);
     }
 
     // 6b. Physical Trade Convoys Upkeep
-    const tradeUpkeep = tradeUpkeepByEmp.get(emp.id) ?? emptyBundle();
+    const tradeUpkeep = { ...(tradeUpkeepByEmp.get(emp.id) ?? emptyBundle()) };
+    if (saved.freight > 0) for (const r of ALL_RESOURCES) tradeUpkeep[r] = round2(tradeUpkeep[r] * (1 - saved.freight));
 
     // 6c. Orbital Stations & Megastructures Upkeep
     const stationUpkeep = stationUpkeepByEmp.get(emp.id) ?? emptyBundle();
@@ -992,6 +995,9 @@ export function simulateEconomyTick(
           sprawlMult *
           (emp.ethics.includes('Militarist') ? 1.25 : 0.92)
       );
+      // Police, patronage, and subsidies: a divided nation costs more to hold together, up to half as much again
+      const order = (1 - saved.admin) * (1 + (emp.factions?.length ? 0.1 + (emp.factionStrain ?? 0) * 0.01 : 0));
+      if (order !== 1) for (const r of ALL_RESOURCES) adminUpkeep[r] = round2(adminUpkeep[r] * order);
     }
 
     // 6e. Vassal Tribute / Overlord Subsidies
@@ -1064,13 +1070,12 @@ export function simulateEconomyTick(
     }
 
     const deficitPenalty = deficitResources.length * 4 + (fiscalHealth === 'Deficit' ? 6 : 0);
-    const stability = Math.max(
-      10,
-      Math.min(
-        100,
-        Math.round(foodRatio * 42 + cgRatio * 34 + energyRatio * 24 - deficitPenalty - (emp.unrest ?? 0) + effectsOf(emp).stability)
-      )
+    const calm = Math.min(
+      100,
+      foodRatio * 42 + cgRatio * 34 + energyRatio * 24 - deficitPenalty - (emp.unrest ?? 0) + effectsOf(emp).stability
     );
+    // No amount of comfort or invention settles an argument about who should govern
+    const stability = Math.max(10, Math.round(calm - (emp.factionStrain ?? 0)));
 
     emp.economy = {
       production: prod,

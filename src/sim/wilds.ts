@@ -3,6 +3,7 @@ import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext 
 import { deathToll, plural } from './narrative';
 import { killPeople, movePeople, worldsOf } from './population';
 import { generateSyllableName, type PRNG } from './prng';
+import { techEffects } from './technology';
 
 /**
  * Wild space: regions that keep settlers out. They are laid down before the first starflight, worn
@@ -284,7 +285,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
   const place = { systemId: seat.id, empireId: emp.id, quadrantId: seat.quadrantId };
   const name = w.name.replace(/^The /, 'the ');
 
-  if (!rng.chance(Math.max(0.08, Math.min(0.85, 0.35 + (emp.techLevel - w.difficulty) * 0.05)))) {
+  if (!rng.chance(Math.max(0.08, Math.min(0.85, 0.35 + (emp.techLevel - w.difficulty) * 0.05 + techEffects(emp).frontier)))) {
     w.lostExpeditions++;
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
     pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), place);
@@ -408,7 +409,7 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
   for (const id of near.keys()) {
     const emp = ctx.empireById.get(id)!;
     const land = ctx.empireSystems.get(id)!.size;
-    emp.raided = Math.round(Math.min(0.15, (emp.raided ?? 0) + (0.015 * size) / Math.sqrt(Math.max(1, land / 8))) * 1000) / 1000;
+    emp.raided = Math.round(Math.min(0.15, (emp.raided ?? 0) + ((0.015 * size) / Math.sqrt(Math.max(1, land / 8))) * (1 - Math.min(0.6, techEffects(emp).warding))) * 1000) / 1000;
     if (rng.chance(0.3)) addUnrest(emp, 1.5);
   }
   if (!rng.chance(0.045)) return;

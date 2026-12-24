@@ -593,13 +593,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   type="range"
                   className="range-slider"
                   min={500}
-                  max={4000}
+                  max={10000}
                   step={250}
                   value={config.historyYears}
                   onChange={(e) =>
                     onConfigChange({ ...config, historyYears: Number(e.target.value) })
                   }
                 />
+                {config.historyYears > 4000 && (
+                  <div className="life-dim">Long histories take longer to generate, up to a minute or so for a large galaxy, and make large map files.</div>
+                )}
               </div>
               <div className="field-row">
                 <div className="field-label">

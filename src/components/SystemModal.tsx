@@ -14,6 +14,7 @@ import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
 import { PopulationPanel } from './PopulationPanel';
+import { worldBacking } from '../sim/factions';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
 import { SurfaceMap, SurfacePanel, useSurface } from './SurfaceView';
@@ -430,6 +431,11 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                       {selectedPlanet.faithId && (
                         <> · Creed: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
                       )}
+                      {(() => {
+                        const owner = galaxy.empires.find((e) => e.id === selectedPlanet.colonyEmpireId);
+                        const [top] = owner ? worldBacking(owner, selectedPlanet, sys, galaxy.systems.find((s) => s.id === owner.capitalSystemId)) : [];
+                        return top && <> · Leans toward: {top.faction.name} ({Math.round(top.share * 100)}%)</>;
+                      })()}
                     </div>
                   )}
 

@@ -1,3 +1,4 @@
+import { ruledBy } from './factions';
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
 import { laneBetween, tierOf } from './roads';
 import type { HistoryContext } from './context';
@@ -6,6 +7,7 @@ import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
 import { generateSyllableName } from './prng';
+import { techEffects } from './technology';
 
 const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc'];
 const MAX_FAITHS = 12;
@@ -233,6 +235,7 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
     if (src.empire.id !== c.empire.id) p *= c.empire.rivals.includes(src.empire.id) ? 0.3 : 0.7;
     if (c.empire.stateFaithId) p *= c.empire.stateFaithId === faith ? 3 : 0.5;
     if (rulerHas(src.empire, 'Zealot')) p *= 1.6;
+    if (ruledBy(src.empire, 'Faithful')) p *= 1.3;
     // Preachers take the same roads as merchants
     const lane = laneBetween(ctx.lanes, src.system.id, c.system.id);
     if (lane) p *= 0.85 + 0.15 * tierOf(lane);
@@ -263,7 +266,7 @@ function weighRule(ctx: HistoryContext, byEmpire: Map<string, Colony[]>) {
       ? 3
       : 6;
     const size = ctx.empireSystems.get(id)?.size ?? 0;
-    addUnrest(emp, share * harshness + Math.min(6, size / 32));
+    addUnrest(emp, share * harshness * (1 - techEffects(emp).tolerance) + Math.min(6, size / 32));
   }
 }
 
@@ -294,6 +297,6 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
     if (!emp.stateFaithId) continue;
     const dissent = homes.filter((c) => c.planet.faithId && c.planet.faithId !== emp.stateFaithId).length / homes.length;
     const tolerant = emp.ethics.includes('Xenophile') || emp.ethics.includes('Egalitarian');
-    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11));
+    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11) * (1 - techEffects(emp).tolerance));
   }
 }

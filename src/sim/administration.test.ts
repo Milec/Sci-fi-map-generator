@@ -10,10 +10,11 @@ import { getSystemEmpires } from './ownership';
 
 const galaxy = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'ADMIN-1', nationTarget: 6 });
 const size = (id: string) => galaxy.systems.filter((s) => getSystemEmpires(s).includes(id)).length;
-const largest = [...galaxy.empires].filter((e) => !e.crisisId).sort((a, b) => size(b.id) - size(a.id))[0];
-const under = (sub: GovernmentSubType): GalaxyData => ({
+const bySize = [...galaxy.empires].filter((e) => !e.crisisId).sort((a, b) => size(b.id) - size(a.id));
+const largest = bySize[0];
+const under = (sub: GovernmentSubType, id = largest.id): GalaxyData => ({
   ...galaxy,
-  empires: galaxy.empires.map((e) => (e.id === largest.id ? { ...e, governmentSubType: sub } : e)),
+  empires: galaxy.empires.map((e) => (e.id === id ? { ...e, governmentSubType: sub } : e)),
 });
 const governments = Object.keys(ADMINISTRATIONS) as GovernmentSubType[];
 
@@ -33,8 +34,9 @@ describe('administration', () => {
   it('gives every government its own offices and its own borders', () => {
     const offices = governments.map((g) => [...ADMINISTRATIONS[g].tiers, ADMINISTRATIONS[g].system, ADMINISTRATIONS[g].world].map((o) => o.titles[0]).join());
     expect(new Set(offices).size).toBe(governments.length);
+    // Two ways of dividing land can agree on one nation by chance, so compare them on several
     const maps = governments.map((g) =>
-      administrationOf(under(g), largest.id)!.divisions.map((d) => [...d.systemIds].sort().join()).sort().join('|')
+      bySize.slice(0, 3).map((e) => administrationOf(under(g, e.id), e.id)!.divisions.map((d) => [...d.systemIds].sort().join()).sort().join('|')).join('#')
     );
     expect(new Set(maps).size).toBeGreaterThanOrEqual(governments.length - 3);
   });

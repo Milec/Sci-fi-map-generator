@@ -34,7 +34,7 @@ describe('share links', () => {
 
   it('keeps a crafted link within the limits of the sliders', () => {
     const { config: c, style } = readShareHash('#seed=x&systemsPerSubSector=9999&historyYears=1e9&armCount=abc&preset=evil&style=toString')!;
-    expect([c.systemsPerSubSector, c.historyYears, c.armCount, c.preset, style]).toEqual([8, 4000, DEFAULT_GALAXY_CONFIG.armCount, 'spiral', undefined]);
+    expect([c.systemsPerSubSector, c.historyYears, c.armCount, c.preset, style]).toEqual([8, 10000, DEFAULT_GALAXY_CONFIG.armCount, 'spiral', undefined]);
     expect(readShareHash('#chapter-2')).toBeNull();
   });
 

@@ -2,7 +2,7 @@ import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, 
 import { bestTiers } from './roads';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
-import { hasTech } from './technology';
+import { hasTech, techEffects } from './technology';
 import { isOpen } from './warfare';
 
 /**
@@ -133,7 +133,7 @@ export function assignWork(planet: Planet, emp: Empire): { farming: number; extr
   const labour = pop * (s.adults / TYPICAL_ADULTS) * (civilians / 0.9) * skill * drive;
 
   // Thinking machines take over some of the work, which is only good news where people are scarce
-  const posts = Math.max(4, planet.size * 0.68) * (hasTech(emp, 'syntheticMinds') ? 0.88 : 1);
+  const posts = Math.max(4, planet.size * 0.68) * (hasTech(emp, 'syntheticMinds') ? 0.88 : 1) * (hasTech(emp, 'autonomousFoundries') ? 0.93 : 1);
   const need = { farming: posts * 0.25, extraction: posts * 0.3, industry: posts * 0.45 };
   let left = labour;
   const fill = { farming: 0, extraction: 0, industry: 0 };
@@ -174,7 +174,8 @@ export interface GrowthTraits { longLived: boolean; prolific: boolean; machine: 
 export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goodsRatio: number, traits: GrowthTraits) {
   const s = societyOf(planet);
   const pop = planet.populationBillions;
-  const space = Math.max(0.5, Math.min(livingSpace(planet), foodCap));
+  const fx = techEffects(emp);
+  const space = Math.max(0.5, Math.min(livingSpace(planet) * (1 + fx.housing), foodCap));
   const crowding = pop / space;
 
   const gestalt = emp.authority === 'Gestalt';
@@ -182,6 +183,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
     (gestalt ? 0.56 : clamp(goodsRatio, 0, 1.1) * 0.56) +
     (emp.ethics.includes('Egalitarian') ? 0.08 : 0) +
     Math.min(0.14, emp.techLevel * 0.006) +
+    fx.prosperity +
     0.1 -
     (emp.economy?.fiscalHealth === 'Deficit' ? 0.12 : emp.economy?.fiscalHealth === 'Strained' ? 0.05 : 0) -
     Math.max(0, (emp.population?.mobilization ?? 0) - PEACE_SERVICE) * 1.5 -
@@ -191,19 +193,19 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
     Math.max(0, s.elders - 0.3) * 0.5;
   const prosperity = round3(s.prosperity + (clamp(wellbeing) - s.prosperity) * 0.45);
   const schooling = clamp(
-    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0)
+    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0) + fx.education
   );
   const education = round3(s.education + (schooling - s.education) * 0.35);
 
   // Fertility equal to the retirement rate holds a population steady
   const retire = traits.machine ? 0.3 : traits.longLived ? 0.38 : 0.55;
   // Medicine lengthens old age, so advanced nations carry more elders for each worker
-  const care = Math.min(0.24, emp.techLevel * 0.0065) - Math.max(0, 0.6 - prosperity) * 0.4;
+  const care = Math.min(0.24, emp.techLevel * 0.0065) + fx.care - Math.max(0, 0.6 - prosperity) * 0.4;
   const elderDeaths = clamp((traits.machine ? 0.7 : traits.longLived ? 0.78 : 0.97) - care, 0.3, 0.98);
   const restraint = gestalt || traits.machine ? 0.15 : (education + prosperity) * 0.38;
   const room = Math.max(-0.35, 1 - crowding);
   const fertility =
-    retire * (0.94 + room * 3.1 * (1 - restraint) * (traits.prolific ? 1.2 : 1)) * (emp.population?.natalism ?? 1);
+    retire * (0.94 + room * 3.1 * (1 - restraint) * (traits.prolific ? 1.2 : 1)) * (emp.population?.natalism ?? 1) * (1 + fx.growth);
 
   const [c, a, e] = [s.children * pop, s.adults * pop, s.elders * pop];
   const births = a * Math.max(0.1, fertility);
@@ -392,13 +394,15 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
     const leaving = Math.min(from.population.total * Math.min(0.06, pull * 0.16), best.population!.total * 0.1);
     let moved = 0;
     for (let i = 0; i < 4; i++) moved += movePeople(rng.pick(homes), rng.pick(taken), leaving / 4);
-    if (moved >= 4 && moved > from.population.total * 0.022 && !recently(ctx, 'Exodus', year, 125) && mark(from, `exodus-${Math.floor(year / 600)}`)) {
+    if (moved >= 4 && moved > from.population.total * 0.022 && !recently(ctx, 'Exodus', year, 125) && mark(from, `exodus-${Math.floor(year / 1500)}`)) {
       const [f, t] = [shortNationName(from.name), shortNationName(best.name)];
       pushEvent(ctx, year, 'population', `The ${f} Exodus`,
         ctx.phrases.pick('exodus', [
           `${deathToll(moved)} people left ${from.name} for ${best.name} within a generation. Whole districts of ${f} stood empty.`.replace(/^h/, 'H'),
           `Teachers and shipwrights led the way out of ${f}. ${deathToll(moved)} people followed them to ${best.name}, which was glad to have them.`.replace('. h', '. H'),
           `Work was scarce in ${f} and plentiful in ${t}. The transports ran full in one direction for twenty-five years and carried ${deathToll(moved)} people.`,
+          `Letters home from ${t} described wide streets and unlocked doors. ${deathToll(moved)} people of ${f} went to see for themselves, and stayed.`.replace('. h', '. H'),
+          `${from.name} taxed those who left, then those who packed. It did not stop ${deathToll(moved)} people from starting again in ${best.name}.`,
         ]),
         { empireId: from.id, secondaryEmpireId: best.id, systemId: from.capitalSystemId });
     }

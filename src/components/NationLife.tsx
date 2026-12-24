@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Church, Cpu, Crown, Swords, Users } from 'lucide-react';
+import { Church, Cpu, Hourglass, Crown, Swords, Users } from 'lucide-react';
 import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
-import { TECHNOLOGIES } from '../sim/technology';
+import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
+import { FactionsPanel } from './FactionsPanel';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
 import type { Empire, GalaxyData, Ruler } from '../types/galaxy';
 
@@ -89,6 +90,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         <PopulationPanel society={population} total={population.total} history={compact ? undefined : history} compact={compact} />
       </div>
     )}
+    <FactionsPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Rulers & Society</span>
@@ -108,6 +110,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
             </strong>
             {ruler.house && <span> of House {ruler.house}</span>}{' '}
             {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
+            {ruler.faction && <span className="life-dim">for the {ruler.faction}</span>}{' '}
             <span className="war-years">{reign(ruler, displayYear)}</span>
             <div className="life-chips">
               {ruler.traits.map((t) => (
@@ -202,19 +205,45 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         </div>
       )}
 
+      {empire.age && empire.age.since <= displayYear && empire.age.until > displayYear && (
+        <div className="life-row">
+          <Hourglass size={13} color={empire.age.kind === 'Golden' ? '#fcd34d' : '#94a3b8'} />
+          <div>
+            <strong>{empire.age.kind === 'Golden' ? 'Golden age' : 'Dark age'}</strong> <span className="war-years">since {formatYear(empire.age.since)}</span>
+            <div className="life-dim">
+              {empire.age.kind === 'Golden' ? 'Research is faster and unrest fades.' : 'Knowledge is being forgotten, unrest grows, and provinces may break away.'}
+            </div>
+          </div>
+        </div>
+      )}
+
       {techs.length > 0 && (
         <div className="life-row">
           <Cpu size={13} color="#38bdf8" />
-          <div className="life-chips" style={{ marginTop: 0 }}>
-            {techs.map((t) => (
-              <span
-                key={t.id}
-                className="chip"
-                title={`${TECHNOLOGIES[t.id].summary}. Mastered in ${formatYear(t.year)}.`}
-              >
-                {TECHNOLOGIES[t.id].name}
-              </span>
-            ))}
+          <div style={{ flex: 1 }}>
+            <strong>{techs.length} {techs.length === 1 ? 'technology' : 'technologies'}</strong>
+            {(Object.keys(TECH_FIELDS) as TechField[]).map((field) => {
+              const known = techs.filter((t) => TECHNOLOGIES[t.id]?.field === field);
+              if (known.length === 0) return null;
+              return (
+                <details key={field} className="tech-field">
+                  <summary>
+                    {TECH_FIELDS[field]} <span className="life-dim">{known.length}</span>
+                  </summary>
+                  <ul>
+                    {known.map((t) => (
+                      <li key={t.id}>
+                        <strong>{TECHNOLOGIES[t.id].name}</strong> <span className="war-years">{formatYear(t.year)}</span>
+                        <div className="life-dim">
+                          {describeTechnology(t.id)}.
+                          {t.from && t.how && ` ${t.how === 'taught' ? 'Learned' : t.how === 'stolen' ? 'Stolen' : 'Captured'} from ${galaxy.empires.find((e) => e.id === t.from)?.name ?? 'a lost nation'}.`}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })}
           </div>
         </div>
       )}

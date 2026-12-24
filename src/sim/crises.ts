@@ -1,4 +1,5 @@
 import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
+import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
@@ -74,6 +75,11 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
   const { rng } = ctx;
   const infected = new Set(c.systemIds);
   const next = new Set<string>();
+  /** Share of infections that get past the defenses of whoever owns a system */
+  const exposed = (id: string) => {
+    const owner = ctx.empireById.get(ctx.systemById.get(id)?.empireId ?? '');
+    return owner ? 1 - techEffects(owner).quarantine : 1;
+  };
   for (const id of infected) {
     const sys = ctx.systemById.get(id);
     if (!sys) continue;
@@ -87,12 +93,12 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
       addUnrest(emp, 0.8);
     }
     for (const nid of ctx.adj.get(id) ?? []) {
-      if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance(0.5 + 0.12 * tierOf(laneBetween(ctx.lanes, id, nid)!))) next.add(nid);
+      if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance((0.5 + 0.12 * tierOf(laneBetween(ctx.lanes, id, nid)!)) * exposed(nid))) next.add(nid);
     }
   }
   // Convoys carry sickness much further than neighbours do
   for (const tr of ctx.latestTradeRoutes) {
-    if (infected.has(tr.fromSystemId) && !infected.has(tr.toSystemId) && rng.chance(0.6)) next.add(tr.toSystemId);
+    if (infected.has(tr.fromSystemId) && !infected.has(tr.toSystemId) && rng.chance(0.6 * exposed(tr.toSystemId))) next.add(tr.toSystemId);
   }
   c.deathsBillions = Number(c.deathsBillions.toFixed(1));
   if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
@@ -118,7 +124,10 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
 function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number) {
   const { rng } = ctx;
   const nations = ctx.empires.filter(isNation);
-  const builders = nations.filter((e) => hasTech(e, 'syntheticMinds') && (ctx.empireSystems.get(e.id)?.size ?? 0) >= 8);
+  const builders = nations
+    .filter((e) => hasTech(e, 'syntheticMinds') && !hasTech(e, 'machineAccord') && (ctx.empireSystems.get(e.id)?.size ?? 0) >= 8)
+    // The worse the machines are treated, the likelier it is to be here
+    .flatMap((e) => (hasTech(e, 'mindShackles') ? [e, e] : [e]));
   const fate = ctx.deepTime?.precursor.fate;
   const kind: CrisisKind = builders.length > 0 && rng.chance(fate === 'Machine Revolt' ? 0.8 : 0.45) ? 'Machine Revolt' : 'Swarm';
   const returned = fate === kind && !ctx.crises.some((c) => c.returned);
@@ -192,7 +201,7 @@ function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number)
   const paused = ctx.wars.filter(isOpen);
   for (const w of paused) endWar(ctx, w, year, 'Armistice', `Fighting stopped when ${name} appeared`, 100);
   const woken = ctx.empires.filter((e) => e.status === 'Fallen' && (ctx.empireSystems.get(e.id)?.size ?? 0) > 0);
-  for (const e of woken) e.status = 'Active';
+  for (const e of woken) awaken(e, year);
   const leader = [...nations].sort((a, b) => actions.combatPowerOf(b) - actions.combatPowerOf(a))[0];
   pushEvent(
     ctx, year, 'diplomacy', `Grand Coalition Against ${name.replace(/^The/, 'the')}`,
@@ -268,7 +277,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
   let victimName = '';
   for (const s of frontier.slice(0, 7)) {
     const defender = s.empireId ? ctx.empireById.get(s.empireId) : null;
-    const wall = defender ? actions.combatPowerOf(defender) * rng.range(0.5, 1.3) : 0;
+    const wall = defender ? actions.combatPowerOf(defender) * rng.range(0.5, 1.3) * (1 + techEffects(defender).warding) : 0;
     if (c.strength * rng.range(0.35, 1.1) <= wall) continue;
     if (defender && (!fell || s.isCapital)) { fell = s; victimName = defender.name; }
     seize(ctx, actions, c, emp, s);

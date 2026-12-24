@@ -470,6 +470,7 @@ export function importanceOf(e: HistoryEvent): number {
   if (e.title === 'The First Starflight') return 9;
   if (e.category === 'crisis') return / (Arrives|Awakens)$|^Defeat of /.test(e.title) ? 9 : 2;
   if (e.title.startsWith('Passing of') || / Divides$/.test(e.title)) return 5;
+  if (/^(Dark Age|Golden Age|Awakening) of | Retreats into Stagnation$/.test(e.title)) return 4;
   if (e.title.startsWith('Vault of the')) return 5;
   if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
   if (e.title.includes('The Great Silence')) return 4;
@@ -555,7 +556,8 @@ export function describeFallen(src: ChronicleSource, empire: Empire): FallenReco
     .reverse()
     .find((e) => isBattle(e) && e.secondaryEmpireId === empire.id);
   const overrun = involved.find((e) => / Is Lost to /.test(e.title) && e.empireId === empire.id);
-  const conquerorId =
+  const emptied = involved.some((e) => /^The (\S+ )?Last of /.test(e.title) && e.empireId === empire.id);
+  const conquerorId = emptied ? null :
     annexation?.secondaryEmpireId ?? overrun?.secondaryEmpireId ?? lastLoss?.empireId ?? null;
   const conqueror = src.empires.find((e) => e.id === conquerorId);
   const crisis = src.crises?.find((c) => c.id === empire.crisisId);
@@ -578,7 +580,7 @@ export function describeFallen(src: ChronicleSource, empire: Empire): FallenReco
       : span >= 700
       ? `${name} endured for ${span} years.`
       : `${name} stood for ${span} years.`;
-  const end = by ? `, and ${by} took the last of its worlds in Year ${endYear}.` : `. It was gone by Year ${endYear}.`;
+  const end = emptied ? `. Nobody took it: its last people were gone by Year ${endYear}.` : by ? `, and ${by} took the last of its worlds in Year ${endYear}.` : `. It was gone by Year ${endYear}.`;
 
   return {
     empire,

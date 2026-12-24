@@ -547,6 +547,8 @@ export interface Ruler {
   /** Null while in office */
   endedYear: number | null;
   exit: RulerExit | null;
+  /** Name of the faction they governed for; it may be long gone */
+  faction?: string;
   /** What they ran before, when they rose from an office below */
   formerOffice?: string;
   /** Year the reign ends unless something ends it sooner */
@@ -606,26 +608,20 @@ export interface Faith {
 }
 
 export type TechnologyId =
-  | 'hydroponics'
-  | 'deepCoreMining'
-  | 'fusionGrids'
-  | 'shieldLattices'
-  | 'geneTailoring'
-  | 'quantumCouriers'
-  | 'nanoforges'
-  | 'phasedLances'
-  | 'syntheticMinds'
-  | 'arcologies'
-  | 'psionicChoirs'
-  | 'stellarLifting'
-  | 'jumpGates'
-  | 'livingHulls'
-  | 'mindUpload'
-  | 'realityAnchors';
+  | 'hydroponics' | 'soilMakers' | 'geneTailoring' | 'quarantineFields' | 'artificialWombs' | 'worldShaping' | 'livingHulls' | 'adaptiveBodies' | 'openLongevity' | 'elixirCourts' | 'oceanSeeding' | 'matterKitchens'
+  | 'deepCoreMining' | 'orbitalYards' | 'nanoforges' | 'cometHerding' | 'arcologies' | 'mendingAlloys' | 'autonomousFoundries' | 'megaEngineering' | 'matterCompilers' | 'coreTaps'
+  | 'fusionGrids' | 'beamedPower' | 'antimatterCells' | 'stellarLifting' | 'vacuumWells' | 'singularityEngines'
+  | 'shieldLattices' | 'seekingMunitions' | 'phasedLances' | 'droneSwarms' | 'titanHulls' | 'swarmScreens' | 'orbitalBastions' | 'coldRunning' | 'gravityLances' | 'realityAnchors' | 'starbreakers' | 'foresightEngines'
+  | 'laneBeacons' | 'coldSleep' | 'quantumCouriers' | 'deepSurvey' | 'cargoCatapults' | 'beastLore' | 'hardLight' | 'jumpGates' | 'foldedCorridors'
+  | 'openArchives' | 'panopticon' | 'commonTongue' | 'logicMinistries' | 'dreamTheatres' | 'psionicChoirs' | 'predictiveCourts' | 'perfectTranslation' | 'sharedMemory' | 'ancestorChoirs' | 'postScarcity'
+  | 'neuralTutors' | 'latticeComputing' | 'deepCover' | 'syntheticMinds' | 'livingCalculators' | 'precursorLinguistics' | 'mindShackles' | 'machineAccord' | 'mindUpload' | 'starMinds';
 
 export interface AdoptedTechnology {
   id: TechnologyId;
   year: number;
+  /** The nation it came from, when it was not worked out at home */
+  from?: string;
+  how?: 'taught' | 'stolen' | 'captured';
 }
 
 export type CrisisKind = 'Plague' | 'Machine Revolt' | 'Swarm';
@@ -818,6 +814,38 @@ export interface Federation {
   lore: string;
 }
 
+export type FactionKind =
+  | 'Hawks' | 'Doves' | 'Faithful' | 'Technologists' | 'Populists' | 'Traditionalists' | 'Traders' | 'Autonomists';
+
+/** A party, sect, or clique within a nation, followed by some of its people and officials. */
+export interface NationFaction {
+  id: string;
+  kind: FactionKind;
+  name: string;
+  since: number;
+  /** Share of the nation's people behind it, 0..1 */
+  support: number;
+  /** What it thinks of the government, 0..100 */
+  approval: number;
+  /** The largest reasons for that, in points */
+  mood: [reason: string, points: number][];
+  /** How well it recruits at present; around 1 */
+  appeal: number;
+  /** Fading memory of concessions (above 0) and insults (below 0) */
+  favor: number;
+  ruling?: boolean;
+  /** Last year in government; absent if it never was */
+  lastRuled?: number;
+  /** Outlawed until this year */
+  bannedUntil?: number;
+}
+
+export interface NationAge {
+  kind: 'Golden' | 'Dark';
+  since: number;
+  until: number;
+}
+
 export interface Empire {
   id: string;
   name: string;
@@ -842,15 +870,30 @@ export interface Empire {
   rulers?: Ruler[];
   technologies?: AdoptedTechnology[];
   stateFaithId?: string | null;
+  /** The latest golden or dark age, which may be over */
+  age?: NationAge;
+  /** Year in which a stagnant nation closed its borders */
+  stagnantSince?: number;
+  /** Year in which it last opened them again */
+  renewedYear?: number;
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
   population?: NationPopulation;
   /** Loyalty (0..100) of whoever holds each of the largest divisions, by level and seat of the office */
-  officials?: Record<string, { name: string; loyalty: number }>;
+  officials?: Record<string, { name: string; loyalty: number; faction?: string }>;
   /** Friendships, marriages, and feuds among those officials */
   ties?: OfficialTie[];
   /** Years in which someone left an office early, so that a different person follows */
   vacated?: Record<string, number[]>;
+  factions?: NationFaction[];
+  /** How many have ever formed, so that each keeps its own id */
+  factionCount?: number;
+  /** Points of stability lost to discontent among them */
+  factionStrain?: number;
+  /** Id of the faction that brought the present ruler to power by force, until it takes office */
+  plotters?: string;
+  /** The last year in which a general strike stopped work */
+  strikeYear?: number;
   /** Multiplier on industry and mining, from how honest and able the officials are */
   governance?: number;
   /** Share of output lost to pirates */
@@ -979,6 +1022,7 @@ export type HistoryCategory =
   | 'wonder'
   | 'schism'
   | 'dynasty'
+  | 'politics'
   | 'culture'
   | 'population'
   | 'technology'
@@ -1009,6 +1053,8 @@ export interface HistoryEvent {
   battle?: BattleRecord;
   /** War this event belongs to; absent in saves made before wars were tracked */
   warId?: string;
+  /** Set on entries that stand for something that keeps happening to one nation */
+  series?: { kind: string; count: number; until: number; amount: number };
 }
 
 export interface FederationSnapshot {
@@ -1158,7 +1204,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 
