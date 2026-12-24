@@ -932,17 +932,20 @@ export function simulateEconomyTick(
       navalUsed > navalCapacity
         ? 1 + ((navalUsed - navalCapacity) / Math.max(1, navalCapacity)) * 1.45
         : 1.0;
+    const saved = effectsOf(emp);
+    const fleetMult = overCapMult * (1 - saved.fleetUpkeep);
 
     // 6a. Physical Military Fleets Upkeep
     const fleetUpkeep = emptyBundle();
     for (const fl of empFleets) {
-      fleetUpkeep.alloys = round2(fleetUpkeep.alloys + fl.upkeep.alloys * overCapMult);
-      fleetUpkeep.energy = round2(fleetUpkeep.energy + fl.upkeep.energy * overCapMult);
-      fleetUpkeep.munitions = round2(fleetUpkeep.munitions + fl.upkeep.munitions * overCapMult);
+      fleetUpkeep.alloys = round2(fleetUpkeep.alloys + fl.upkeep.alloys * fleetMult);
+      fleetUpkeep.energy = round2(fleetUpkeep.energy + fl.upkeep.energy * fleetMult);
+      fleetUpkeep.munitions = round2(fleetUpkeep.munitions + fl.upkeep.munitions * fleetMult);
     }
 
     // 6b. Physical Trade Convoys Upkeep
-    const tradeUpkeep = tradeUpkeepByEmp.get(emp.id) ?? emptyBundle();
+    const tradeUpkeep = { ...(tradeUpkeepByEmp.get(emp.id) ?? emptyBundle()) };
+    if (saved.freight > 0) for (const r of ALL_RESOURCES) tradeUpkeep[r] = round2(tradeUpkeep[r] * (1 - saved.freight));
 
     // 6c. Orbital Stations & Megastructures Upkeep
     const stationUpkeep = stationUpkeepByEmp.get(emp.id) ?? emptyBundle();
@@ -992,6 +995,7 @@ export function simulateEconomyTick(
           sprawlMult *
           (emp.ethics.includes('Militarist') ? 1.25 : 0.92)
       );
+      if (saved.admin > 0) for (const r of ALL_RESOURCES) adminUpkeep[r] = round2(adminUpkeep[r] * (1 - saved.admin));
     }
 
     // 6e. Vassal Tribute / Overlord Subsidies

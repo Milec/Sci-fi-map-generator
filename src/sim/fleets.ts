@@ -12,6 +12,7 @@ import type {
   TradeRoute,
 } from '../types/galaxy';
 import { crewBase } from './population';
+import { techEffects } from './technology';
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
@@ -228,6 +229,8 @@ export function computeEmpireNavalCapacity(
   if (emp.doctrine === 'Galactic Conqueror') cap *= 1.22;
   if (emp.doctrine === 'Struggling Minor') cap *= 0.78;
 
+  cap *= 1 + techEffects(emp).naval;
+
   return Math.max(12, Math.round(cap));
 }
 
@@ -413,7 +416,7 @@ export function reconcileGalaxyMilitaryFleets(params: {
         ? 0.38
         : 0.52;
 
-    const techUpkeepMult = 1 + Math.max(0, emp.techLevel - 1) * 0.045;
+    const techUpkeepMult = (1 + Math.max(0, emp.techLevel - 1) * 0.045) * (1 - techEffects(emp).fleetUpkeep);
     const affordableByAlloys = (prodAlloys * militaryBudgetShare) / (0.46 * techUpkeepMult);
     const affordableByEnergy = (prodEnergy * (militaryBudgetShare * 0.72)) / (0.82 * techUpkeepMult);
     const affordableByMun = (prodMun * Math.min(0.92, militaryBudgetShare + 0.22)) / (0.41 * techUpkeepMult);

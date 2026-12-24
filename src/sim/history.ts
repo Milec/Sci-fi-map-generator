@@ -65,7 +65,8 @@ import {
 } from './politics';
 import { generateSyllableName, PRNG } from './prng';
 import { layWilds, stepWilds } from './wilds';
-import { adoptTechnologies, hasTech, techEffects } from './technology';
+import { reshapeWorlds, shatterWorld } from './breakthroughs';
+import { adoptTechnologies, captureTechnology, hasTech, stealTechnology, techEffects } from './technology';
 import {
   aggressorSide,
   alliedStrength,
@@ -281,7 +282,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const ports = bestTiers(ctx.lanes.values());
   const battleLossMult = new Map<string, number>();
   const recordBattleLoss = (empId: string, retainMult: number, war: WarRecord) => {
-    loseCrews(ctx, empireById.get(empId)!, 1 - retainMult, war);
+    const loser = empireById.get(empId)!;
+    loseCrews(ctx, loser, (1 - retainMult) * (1 - techEffects(loser).crews), war);
     const prev = battleLossMult.get(empId) ?? 1.0;
     battleLossMult.set(empId, Math.max(0.35, prev * retainMult));
   };
@@ -843,6 +845,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
 
     adoptTechnologies(ctx, emp, year);
+    stealTechnology(ctx, emp, year);
+    reshapeWorlds(ctx, emp, year);
 
     // Nations that believe in leaving younger peoples alone settle around them instead
     const leavesNativesAlone = emp.ethics.includes('Xenophile') || emp.ethics.includes('Egalitarian');
@@ -1370,8 +1374,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
           if (contested) {
             battleSystemIds.push(contested.id);
-            const atkStrength = myEff * rng.range(0.82, 1.25);
-            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id);
+            const atkStrength = myEff * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack);
+            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense);
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
@@ -1525,11 +1529,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                   { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId, warId: war.id }
                 );
               } else if (conquered.some((cs) => cs.id === other.capitalSystemId)) {
+                captureTechnology(ctx, emp, other, year);
                 const newCapId = Array.from(otherOwned)[0];
                 other.capitalSystemId = newCapId;
                 const newCap = systemById.get(newCapId);
                 if (newCap && newCap.empireId === other.id) newCap.isCapital = true;
               }
+              if (otherOwned.size > 0 && !mustEndure()) shatterWorld(ctx, actions, emp, other, conquered, year);
             } else {
               recordBattleLoss(emp.id, 0.75, war);
               recordBattleLoss(other.id, 0.9, war);
@@ -1652,7 +1658,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       }
     }
 
-    if (owned.size >= 8 && emp.techLevel >= 6 && rng.chance(rulerHas(emp, 'Builder') ? 0.12 : 0.05)) {
+    if (owned.size >= 8 && emp.techLevel >= 6 && rng.chance((rulerHas(emp, 'Builder') ? 0.12 : 0.05) * (hasTech(emp, 'megaEngineering') ? 3 : 1))) {
       const wonder = rng.pick(WONDERS);
       const cap = systemById.get(emp.capitalSystemId);
       if (cap && !cap.stations.some((st) => st.type === wonder.stationType)) {

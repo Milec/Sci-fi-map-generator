@@ -6,6 +6,7 @@ import { dominantSpecies } from './culture';
 import { type Appointee, rulerHas } from './leaders';
 import { plural, shortNationName } from './narrative';
 import { aggressorSide, defenderSide, isOpen } from './warfare';
+import { techEffects } from './technology';
 
 /**
  * What the holders of the largest divisions do with their power.
@@ -154,6 +155,7 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: num
       (emp.unrest ?? 0) * 0.6 -
       // Whoever holds a large part of a nation starts to wonder what the rest is for
       Math.max(0, share - 0.2) * 45 +
+      techEffects(emp).loyalty +
       (rulerHas(emp, 'Reformer') ? 6 : 0) -
       (rulerHas(emp, 'Tyrant') ? 6 : 0) -
       (rulerHas(emp, 'Inept') ? 10 : 0),

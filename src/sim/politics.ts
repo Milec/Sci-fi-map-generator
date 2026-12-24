@@ -15,6 +15,7 @@ import type {
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
+import { techEffects } from './technology';
 
 export interface GovernmentDefinition {
   authority: GovernmentAuthority;
@@ -561,7 +562,7 @@ function culturalBond(viewer: Empire, target: Empire): number {
   }
   if (rulerHas(target, 'Merchant') || rulerHas(target, 'Peacemaker')) bond += 5;
   if (rulerHas(target, 'Tyrant')) bond -= 5;
-  return bond;
+  return bond + techEffects(target).diplomacy;
 }
 
 export interface DiplomacyEvalInput {

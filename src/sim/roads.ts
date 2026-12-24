@@ -2,6 +2,7 @@ import type { Empire, GalaxyData, Hyperlane, LaneTier, MajorRoute, StarSystem } 
 import { type HistoryContext, isNation, pairKey, pushEvent } from './context';
 import { possessive, shortNationName } from './narrative';
 import { rulerHas } from './leaders';
+import { techEffects } from './technology';
 
 /**
  * Hyperlanes begin as unmarked local lanes. Ships choose the quickest way between places worth
@@ -215,7 +216,7 @@ export function stepRoads(ctx: HistoryContext, flows: { path: string[]; amount: 
 
   for (const [emp, lanes] of kept) {
     const purse = emp.economy?.fiscalHealth;
-    const means = (rulerHas(emp, 'Builder') ? 1.25 : 1) * (purse === 'Deficit' ? 0.8 : purse === 'Surplus' ? 1.12 : 1);
+    const means = (rulerHas(emp, 'Builder') ? 1.25 : 1) * (1 + techEffects(emp).roads) * (purse === 'Deficit' ? 0.8 : purse === 'Surplus' ? 1.12 : 1);
     const ranked = lanes.sort((x, y) => y.traffic! - x.traffic!);
     /** How many of its lanes a nation can keep at this class or better */
     const affords = (t: LaneTier) => (t === 1 ? Infinity : (AFFORDED[t] * ranked.length + 1.5) * means);

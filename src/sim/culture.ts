@@ -6,6 +6,7 @@ import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
 import { generateSyllableName } from './prng';
+import { techEffects } from './technology';
 
 const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc'];
 const MAX_FAITHS = 12;
@@ -263,7 +264,7 @@ function weighRule(ctx: HistoryContext, byEmpire: Map<string, Colony[]>) {
       ? 3
       : 6;
     const size = ctx.empireSystems.get(id)?.size ?? 0;
-    addUnrest(emp, share * harshness + Math.min(6, size / 32));
+    addUnrest(emp, share * harshness * (1 - techEffects(emp).tolerance) + Math.min(6, size / 32));
   }
 }
 
@@ -294,6 +295,6 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
     if (!emp.stateFaithId) continue;
     const dissent = homes.filter((c) => c.planet.faithId && c.planet.faithId !== emp.stateFaithId).length / homes.length;
     const tolerant = emp.ethics.includes('Xenophile') || emp.ethics.includes('Egalitarian');
-    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11));
+    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11) * (1 - techEffects(emp).tolerance));
   }
 }

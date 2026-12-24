@@ -84,7 +84,8 @@ describe('planet surfaces', () => {
   });
 
   it('paints far more city on a crowded, rich world than on a small, poor one', () => {
-    const { planet } = made.get('Continental')!;
+    // Ruins may glow with nobody there, so the comparison is made on a world without any
+    const planet = { ...made.get('Continental')!.planet, anomaly: undefined };
     const society = planet.society!;
     const amount = (p: Planet) => paintSettlements(buildSurface(p), p.biome).glow.reduce((n, v) => n + v, 0);
     const rich = amount({ ...planet, populationBillions: 40, society: { ...society, prosperity: 1 } });

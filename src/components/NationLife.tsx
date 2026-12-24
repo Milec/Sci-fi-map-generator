@@ -3,7 +3,7 @@ import { Church, Cpu, Crown, Swords, Users } from 'lucide-react';
 import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
-import { TECHNOLOGIES } from '../sim/technology';
+import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
 import type { Empire, GalaxyData, Ruler } from '../types/galaxy';
 
@@ -205,16 +205,30 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
       {techs.length > 0 && (
         <div className="life-row">
           <Cpu size={13} color="#38bdf8" />
-          <div className="life-chips" style={{ marginTop: 0 }}>
-            {techs.map((t) => (
-              <span
-                key={t.id}
-                className="chip"
-                title={`${TECHNOLOGIES[t.id].summary}. Mastered in ${formatYear(t.year)}.`}
-              >
-                {TECHNOLOGIES[t.id].name}
-              </span>
-            ))}
+          <div style={{ flex: 1 }}>
+            <strong>{techs.length} {techs.length === 1 ? 'technology' : 'technologies'}</strong>
+            {(Object.keys(TECH_FIELDS) as TechField[]).map((field) => {
+              const known = techs.filter((t) => TECHNOLOGIES[t.id]?.field === field);
+              if (known.length === 0) return null;
+              return (
+                <details key={field} className="tech-field">
+                  <summary>
+                    {TECH_FIELDS[field]} <span className="life-dim">{known.length}</span>
+                  </summary>
+                  <ul>
+                    {known.map((t) => (
+                      <li key={t.id}>
+                        <strong>{TECHNOLOGIES[t.id].name}</strong> <span className="war-years">{formatYear(t.year)}</span>
+                        <div className="life-dim">
+                          {describeTechnology(t.id)}.
+                          {t.from && t.how && ` ${t.how === 'taught' ? 'Learned' : t.how === 'stolen' ? 'Stolen' : 'Captured'} from ${galaxy.empires.find((e) => e.id === t.from)?.name ?? 'a lost nation'}.`}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })}
           </div>
         </div>
       )}

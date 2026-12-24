@@ -1495,6 +1495,26 @@ button.deep-title:hover {
   margin-top: 4px;
 }
 
+.data-table td.is-long {
+  min-width: 260px;
+  white-space: normal;
+}
+
+.tech-field summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.tech-field ul {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0 0 0 14px;
+}
+
+.tech-field li {
+  padding: 3px 0;
+}
+
 .life-key {
   display: inline-flex;
   align-items: center;

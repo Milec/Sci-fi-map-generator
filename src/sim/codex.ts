@@ -1,16 +1,16 @@
-import type { Empire, GalaxyData, HistoryEvent, RegionBase, StarSystem } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
 import { getSystemEmpires } from './ownership';
-import { TECHNOLOGIES } from './technology';
+import { describeTechnology, hasTech, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from './technology';
 import { WILD_KINDS, wildSystems } from './wilds';
 
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
 export const CODEX_KINDS = {
   nation: 'Nations', ruler: 'Rulers', war: 'Wars', species: 'Species', faith: 'Faiths', era: 'Eras',
-  crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', system: 'Star systems',
+  technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
 
@@ -101,6 +101,12 @@ export function buildCodex(g: GalaxyData): Codex {
   for (const w of wilds.values()) {
     const now = [...wildNow.values()].filter((x) => x === w).length;
     add('wild', w.id, w.name, now ? `${WILD_KINDS[w.kind].label}, ${plural(now, 'system')}` : `${WILD_KINDS[w.kind].label}, tamed`, now);
+  }
+  for (const id of TECH_IDS) {
+    // Empires that fell still count as having known it
+    if (!nations.some((e) => hasTech(e, id))) continue;
+    const n = nations.filter((e) => !isGone(e) && hasTech(e, id)).length;
+    add('technology', id, TECHNOLOGIES[id].name, `${TECH_FIELDS[TECHNOLOGIES[id].field]}, ${n ? `known to ${plural(n, 'nation')}` : 'lost'}`, n);
   }
   for (const f of g.federations ?? []) add('federation', f.id, f.name, plural(f.memberEmpireIds.length, 'member'), f.memberEmpireIds.length);
   for (const f of faiths.values()) {
@@ -194,7 +200,7 @@ export function buildCodex(g: GalaxyData): Codex {
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id).reverse()) });
     if (heirs.length) sections.push({ title: 'Nations that broke away', entries: keysOf('nation', [...new Set(heirs)]) });
     if (e.technologies?.length) {
-      sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${TECHNOLOGIES[t.id]?.summary ?? ''}`]) });
+      sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${describeTechnology(t.id)}.${t.from && t.how ? ` ${upper(t.how)} ${t.how === 'taught' ? 'by' : 'from'} ${nameOf(t.from)}.` : ''}`]) });
     }
     return { lead: `${start} ${now}`, facts, sections, systemId: gone ? undefined : e.capitalSystemId, storyOf: e.id };
   };
@@ -345,6 +351,32 @@ export function buildCodex(g: GalaxyData): Codex {
     ],
   });
 
+  const technologyPage = (id: TechnologyId): Omit<CodexPage, 'entry'> => {
+    const def = TECHNOLOGIES[id];
+    const since = (e: Empire) => e.technologies!.find((t) => t.id === id)!.year;
+    const knowers = nations.filter((e) => hasTech(e, id)).sort((a, b) => since(a) - since(b));
+    const [first] = knowers;
+    const next = TECH_IDS.filter((x) => TECHNOLOGIES[x].requires === id);
+    const told = g.events.filter((e) => e.category === 'technology' && e.title.endsWith(` of ${def.name}`));
+    const names = (ids: TechnologyId[]) => and(ids.map((x) => TECHNOLOGIES[x].name));
+    const holds = knowers.filter((e) => !isGone(e));
+    return {
+      lead: `${def.story} ${first.name} ${isGone(first) ? 'learned' : 'has known'} it ${isGone(first) ? 'in' : 'since'} Year ${since(first)}, ${isGone(first) ? 'before' : 'longer than'} any other nation.`,
+      facts: [
+        ['Field', TECH_FIELDS[def.field]], ['Effect', `${describeTechnology(id)}.`], ['Tech level needed', `${def.minLevel}`],
+        ...(def.requires ? [['Builds on', names([def.requires])] as Fact] : []),
+        ...(next.length ? [['Leads to', names(next)] as Fact] : []),
+        ...(def.rulesOut ? [['Rules out', names([def.rulesOut])] as Fact] : []),
+        ...(def.favoredBy ? [['Favored by', `${and(def.favoredBy)} nations`] as Fact] : []),
+        ...(def.shunnedBy ? [['Refused by', `${and(def.shunnedBy)} nations`] as Fact] : []),
+      ],
+      sections: [
+        ...(told.length ? [{ title: 'History', events: pick(told) }] : []),
+        ...(holds.length ? [{ title: 'Known to', entries: keysOf('nation', holds.map((e) => e.id)) }] : []),
+      ],
+    };
+  };
+
   const page: Codex['page'] = (key) => {
     const entry = byKey.get(key);
     if (!entry) return null;
@@ -357,6 +389,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'species': return speciesPage(id);
         case 'faith': return faithPage(id);
         case 'era': return eraPage(eras.get(id)!);
+        case 'technology': return technologyPage(id as TechnologyId);
         case 'region': return regionPage(regions.get(id)!);
         case 'system': return systemPage(systems.get(id)!);
         case 'crisis': {

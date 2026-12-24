@@ -606,26 +606,20 @@ export interface Faith {
 }
 
 export type TechnologyId =
-  | 'hydroponics'
-  | 'deepCoreMining'
-  | 'fusionGrids'
-  | 'shieldLattices'
-  | 'geneTailoring'
-  | 'quantumCouriers'
-  | 'nanoforges'
-  | 'phasedLances'
-  | 'syntheticMinds'
-  | 'arcologies'
-  | 'psionicChoirs'
-  | 'stellarLifting'
-  | 'jumpGates'
-  | 'livingHulls'
-  | 'mindUpload'
-  | 'realityAnchors';
+  | 'hydroponics' | 'soilMakers' | 'geneTailoring' | 'quarantineFields' | 'artificialWombs' | 'worldShaping' | 'livingHulls' | 'adaptiveBodies' | 'openLongevity' | 'elixirCourts' | 'oceanSeeding' | 'matterKitchens'
+  | 'deepCoreMining' | 'orbitalYards' | 'nanoforges' | 'cometHerding' | 'arcologies' | 'mendingAlloys' | 'autonomousFoundries' | 'megaEngineering' | 'matterCompilers' | 'coreTaps'
+  | 'fusionGrids' | 'beamedPower' | 'antimatterCells' | 'stellarLifting' | 'vacuumWells' | 'singularityEngines'
+  | 'shieldLattices' | 'seekingMunitions' | 'phasedLances' | 'droneSwarms' | 'titanHulls' | 'swarmScreens' | 'orbitalBastions' | 'coldRunning' | 'gravityLances' | 'realityAnchors' | 'starbreakers' | 'foresightEngines'
+  | 'laneBeacons' | 'coldSleep' | 'quantumCouriers' | 'deepSurvey' | 'cargoCatapults' | 'beastLore' | 'hardLight' | 'jumpGates' | 'foldedCorridors'
+  | 'openArchives' | 'panopticon' | 'commonTongue' | 'logicMinistries' | 'dreamTheatres' | 'psionicChoirs' | 'predictiveCourts' | 'perfectTranslation' | 'sharedMemory' | 'ancestorChoirs' | 'postScarcity'
+  | 'neuralTutors' | 'latticeComputing' | 'deepCover' | 'syntheticMinds' | 'livingCalculators' | 'precursorLinguistics' | 'mindShackles' | 'machineAccord' | 'mindUpload' | 'starMinds';
 
 export interface AdoptedTechnology {
   id: TechnologyId;
   year: number;
+  /** The nation it came from, when it was not worked out at home */
+  from?: string;
+  how?: 'taught' | 'stolen' | 'captured';
 }
 
 export type CrisisKind = 'Plague' | 'Machine Revolt' | 'Swarm';

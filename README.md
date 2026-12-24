@@ -35,8 +35,9 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **War & Peace (`src/sim/warfare.ts`)**: wars have goals, allies, exhaustion, recorded peace terms, and truces.
   - **Species & Culture (`src/sim/culture.ts`)**: peoples migrate, mix, and diverge into new species; faiths and creeds spread between worlds and unite or divide nations.
   - **Population (`src/sim/population.ts`)**: every world has children, workers, and elders who are born, study, work, move, and die. Workers staff farms, mines, factories, labs, and the fleet, so a shortage of them cuts output. Recruits lost in war are missed for a generation, educated nations research faster and crew better ships, and hardship causes unrest and emigration.
-  - **Technologies & Crises (`src/sim/technology.ts`, `src/sim/crises.ts`)**: 16 technologies with real effects, plus plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
-  - **Wild Space (`src/sim/wilds.ts`)**: nebulae, dead zones, creature nests, precursor guardians, and pirate havens that nations cannot settle until an expedition tames them. Frontiers that fail go back to the wild, so about as much of the galaxy stays unclaimed as the **Wild Space** slider asks for. At 0% a seed gives the same galaxy as before wild space existed.
+  - **Technologies (`src/sim/technology.ts`, `src/sim/breakthroughs.ts`)**: 70 technologies in seven fields, from farming to warfare. Nations study what suits their beliefs, what they lack, and what their allies know; some choices rule out others for good. They change production, upkeep, fleets, battles, births, schooling, loyalty, diplomacy, plagues, and expeditions. A few do more: harsh worlds are reshaped, spies steal secrets, captured capitals give up theirs, machines may revolt, and whole worlds can be shattered.
+  - **Crises (`src/sim/crises.ts`)**: plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
+  - **Wild Space (`src/sim/wilds.ts`)**: nebulae, dead zones, creature nests, precursor guardians, and pirate havens that nations cannot settle until an expedition tames them. Frontiers that fail go back to the wild, so about as much of the galaxy stays unclaimed as the **Wild Space** slider asks for. At 0% there is none.
   - Includes a **Timeline Scrubber** (500 to 4,000 years at generation, and as many more as you simulate), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
   - **Number of Nations** sets how many nations are alive when generation ends, up to 30 (one per five systems at most); left on Automatic, history decides.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
@@ -176,7 +177,8 @@ src/
 │   ├── wilds.ts          # Wild regions, expeditions, raids & lost frontiers
 │   ├── roads.ts          # Lane classes, traffic & named trade routes
 │   ├── routing.ts        # Shortest routes & travel times
-│   ├── technology.ts     # Technologies, prerequisites & effects
+│   ├── technology.ts     # 70 technologies, how nations choose them & what they change
+│   ├── breakthroughs.ts  # Reshaping worlds & shattering them
 │   ├── crises.ts         # Plagues, machine revolts & swarms
 │   ├── context.ts        # State shared by the history systems within one step
 │   ├── generator.ts      # Top-level galaxy orchestration & snapshot lookup
