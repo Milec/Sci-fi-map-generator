@@ -33,6 +33,7 @@ import type {
   ResourceBundle,
 } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { ShipsPanel } from './ShipsPanel';
 import { NationLife } from './NationLife';
 import { AdministrationPanel } from './AdministrationPanel';
 
@@ -643,6 +644,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                 empire={activeNation.empire}
                 displayYear={displayYear}
               />
+
+              {activeNation.empire.status !== 'Extinct' && !activeNation.empire.crisisId && <ShipsPanel galaxy={galaxy} empire={activeNation.empire} />}
 
               {!fallenRecord && (
                 <AdministrationPanel

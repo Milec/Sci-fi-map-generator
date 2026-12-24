@@ -19,6 +19,9 @@ import { PopulationPanel } from './PopulationPanel';
 import { worldBacking } from '../sim/factions';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NationEmblem } from './NationEmblem';
+import { PlanDialog } from './PlanDialog';
+import { cityPlan, QUARTER_KEY } from '../render/cityPlan';
+import { moonBasePlan, stationPlan } from '../render/stationPlan';
 import { SurfaceMap, SurfacePanel, useSurface } from './SurfaceView';
 
 interface SystemModalProps {
@@ -73,6 +76,21 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   const moon = body?.moons.find((m) => m.id === moonId);
   const world = useMemo(() => (moon && body ? moonWorld(moon, body) : body), [moon, body]);
   const surface = useSurface(world, landed);
+  /** The city, station, or moon base whose plan is open */
+  const [inside, setInside] = useState<{ kind: 'city' | 'station' | 'base'; id: string } | null>(null);
+  const plan = useMemo(() => {
+    if (!sys || !inside) return null;
+    if (inside.kind === 'station') {
+      const st = sys.stations.find((x) => x.id === inside.id);
+      return st ? stationPlan(galaxy, sys, st) : null;
+    }
+    if (inside.kind === 'base') {
+      const at = sys.planets.find((p) => p.moons.some((m) => m.id === inside.id));
+      return at ? moonBasePlan(galaxy, at, at.moons.find((m) => m.id === inside.id)!) : null;
+    }
+    const city = surface?.places.find((p) => p.id === inside.id);
+    return city && body && surface ? cityPlan(galaxy, body, surface, city) : null;
+  }, [galaxy, sys, body, surface, inside]);
 
   if (!sys) return null;
 
@@ -118,6 +136,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   const sub = galaxy.subSectors.find((x) => x.id === sys.subSectorId);
 
   return (
+    <>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-window" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -213,7 +232,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
             {landed && moon && <div className="section-title"><span>{moon.name}, moon of {body!.name}</span></div>}
-            {landed && surface && <SurfacePanel surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} />}
+            {landed && surface && <SurfacePanel surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} onEnter={(p) => setInside(p.kind === 'outpost' ? { kind: 'base', id: moon!.id } : { kind: 'city', id: p.id })} canEnter={(p) => (moon ? p.kind === 'outpost' && !!moon.use : p.kind === 'city' || p.kind === 'capital')} />}
             {selectedPlanet && (
               <>
                 <div className="section-card">
@@ -605,6 +624,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           {m.feature && <div className="life-dim" title={FEATURES[m.feature].note}>{FEATURES[m.feature].name}</div>}
                         </div>
                         <button className="btn btn-sm" aria-label={`Map of ${m.name}`} onClick={() => land(m.id)}>Map</button>
+                        {m.use && <button className="btn btn-sm" aria-label={`Plan of ${m.useName ?? m.name}`} onClick={() => setInside({ kind: 'base', id: m.id })}>Plan</button>}
                       </div>
                     ))
                   )}
@@ -678,7 +698,10 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           {stEmp && <NationEmblem empire={stEmp} species={stSp} size={16} />}
                           <strong>{st.name}</strong>
                         </span>
-                        <span className="chip">{st.type}</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span className="chip">{st.type}</span>
+                          <button className="btn btn-sm" aria-label={`Plan of ${st.name}`} onClick={() => setInside({ kind: 'station', id: st.id })}>Plan</button>
+                        </span>
                       </div>
                       {targetPl && (
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
@@ -717,5 +740,15 @@ export const SystemModal: React.FC<SystemModalProps> = ({
         </div>
       </div>
     </div>
+    {plan && (
+      <PlanDialog
+        key={inside!.id}
+        plan={plan}
+        legend={inside!.kind === 'city' ? QUARTER_KEY : undefined}
+        onRename={inside!.kind === 'city' ? renamePlace : undefined}
+        onClose={() => setInside(null)}
+      />
+    )}
+    </>
   );
 };

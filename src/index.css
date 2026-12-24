@@ -3169,3 +3169,134 @@ button.chip.is-on {
 .compare-year .toggle-row {
   gap: 7px;
 }
+
+/* Plans of cities, stations, and ships */
+.dialog-plan {
+  width: min(1120px, 96vw);
+  height: min(860px, 92vh);
+}
+
+.plan-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.plan-view {
+  position: relative;
+  min-height: 0;
+  background: #0b101e;
+}
+
+.plan-view > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plan-key {
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.plan-key p { margin: 0 0 8px; }
+
+.plan-key ol,
+.plan-legend {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-key li > button {
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.plan-key li.on > button,
+.plan-key li > button:hover { background: var(--bg-card-hover); }
+
+.plan-key b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  color: #060913;
+  background: #e8f0ff;
+  border-radius: 50%;
+}
+
+.plan-key b.main { background: #fbbf24; }
+
+.plan-key small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.plan-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 10px;
+  margin-top: 6px;
+}
+
+.plan-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.ship-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ship-row figure {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.ship-row svg,
+.ship-grid svg:not(.lucide) {
+  width: 100%;
+  height: auto;
+}
+
+.dialog-body.ship-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  align-content: start;
+}
+
+@media (max-width: 760px) {
+  .plan-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .plan-key {
+    border-left: 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .plan-legend { grid-template-columns: 1fr 1fr; }
+}
