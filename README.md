@@ -6,6 +6,12 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 
 > **Want to see how all simulation, economy, fleet, and diplomacy systems feed into each other?** See the full **[Features & Systems Feedback Map](FEATURES_MAP.md)** for detailed causal diagrams and the system-to-system dependency matrix.
 
+**At a glance**
+- Grow a galaxy from gravity, then simulate billions of years of life and up to 4,000 years of empires, officials, wars, faiths, and crises.
+- Watch its history as a narrated **story**, or read it in the **codex** and the **Chronicle**.
+- Zoom from the whole galaxy to a star system, and down to the cities on a planet's surface.
+- Change anything in the **editor**, restyle the map, and export or share it.
+
 ---
 
 ## Key Features
@@ -31,7 +37,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Population (`src/sim/population.ts`)**: every world has children, workers, and elders who are born, study, work, move, and die. Workers staff farms, mines, factories, labs, and the fleet, so a shortage of them cuts output. Recruits lost in war are missed for a generation, educated nations research faster and crew better ships, and hardship causes unrest and emigration.
   - **Technologies & Crises (`src/sim/technology.ts`, `src/sim/crises.ts`)**: 16 technologies with real effects, plus plagues, machine revolts, and extragalactic swarms that force rivals into coalitions (**Galactic Crises** slider).
   - **Wild Space (`src/sim/wilds.ts`)**: nebulae, dead zones, creature nests, precursor guardians, and pirate havens that nations cannot settle until an expedition tames them. Frontiers that fail go back to the wild, so about as much of the galaxy stays unclaimed as the **Wild Space** slider asks for. At 0% a seed gives the same galaxy as before wild space existed.
-  - Includes a **Timeline Scrubber** (Year 0–4000+), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
+  - Includes a **Timeline Scrubber** (500 to 4,000 years at generation, and as many more as you simulate), **`+100y` / `+500y` / Live Sim** continuation (`advanceHistory`) that preserves custom edits, a **Galactic Chronicle** (deep time, major eras, named wars, and the full searchable record), and a **Galactic Nations** dossier drawer.
   - **Number of Nations** sets how many nations are alive when generation ends, up to 30 (one per five systems at most); left on Automatic, history decides.
   - Controllable **Empire Consolidation** and **Power Imbalance** sliders shape galaxies from fractured peer states to sprawling hegemonic superpowers.
 - **Administration (`src/sim/administration.ts`)**
@@ -41,7 +47,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Holders of the largest divisions have a character, a loyalty score, and ties of kinship, friendship, or rivalry (`src/sim/officials.ts`). These decide who rebels and who joins them, who replaces a fallen ruler, who changes sides in a war, who is dismissed, and how much a nation produces.
   - The **Divisions** map view, the nation and system panels, the tables, and printed sheets show them. They follow the borders as they stand; only names typed by the user are stored.
 - **Ethics-Aligned 6×3 Government System (`src/sim/politics.ts`)**
-  - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, complete with `borderTensionMult`, administrative sprawl modifiers, and future-ready internal division metadata:
+  - **6 Authorities × 3 Sub-Types (18 total)** aligned with species ethics and traits, each with its own border tension, administrative sprawl, and way of dividing its territory:
     - **Democratic**: `Constitutional Republic`, `Workers Union`, `Elite Democracy`
     - **Oligarchic**: `Executive Directorate`, `Theocratic Conclave`, `Plutocratic Council`
     - **Dictatorial**: `Military Junta`, `Vanguard Autocracy`, `Divine Mandate`
@@ -63,26 +69,32 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Active hyperlane trade corridors spawn physical **Trade Convoys** carrying real cargo tonnage with freighter hull counts and fuel costs.
   - Both military warships and merchant freighters animate live along 3D hyperlanes on the galaxy map and can be hovered or clicked to inspect their rosters, upkeep, and highlighted routes.
 
-### 3D Map Modes, Shared Systems, Orbital View & Export
-- **3D Galaxy Canvas, 5 Map Modes & 7 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+### Map Views, Styles & Export
+- **3D Galaxy Canvas, 5 Map Modes & 8 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
   - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
-  - *Color by* species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
+  - *Color by* divisions, species, faith, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
   - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
+
+### Story Mode & Codex
 - **Story mode (`src/sim/story.ts`, `src/components/StoryPlayer.tsx`)**
   - Flies the map through the turning points of the whole galaxy or of one nation, with a caption for each. Play, pause, step with the arrow keys, or open the codex page behind a scene.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - A page for every nation, ruler, war, species, faith, era, crisis, wild region, federation, region, and star system. Names in the text link to their pages.
+
+### Star Systems & Planets
 - **Planets from orbit (`src/render/planetLook.ts`, `src/state/planet.worker.ts`)**
   - Each planet in the orbital view is a turning ball with its real surface, clouds, air, rings, and city lights, lit by its star. Zooming in follows the selected planet. Surfaces are worked out in the background, and a simpler look shows until they are ready.
 - **Planet surfaces (`src/sim/surface.ts`, `src/render/surfacePaint.ts`, `src/components/SurfaceView.tsx`)**
   - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
-- **Background simulation (`src/state/sim.worker.ts`)**
-  - Galaxies are built in a web worker with progress and a cancel button, so the page stays responsive.
 - **3D Orbital System Drill-Down (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
   - Double-click any star system (or click *Open System Orbital View*) to inspect & edit individual planets, moons, stations, per-body nation ownership, and orbital harvesters in 3D.
+
+### Live Editing, Export & Speed
+- **Background simulation (`src/state/sim.worker.ts`)**
+  - Generating, regenerating, and advancing by 100 or 500 years run in a web worker with progress and a cancel button, so the page stays responsive. Continuous **Run** still works on the page itself.
 - **Reactive Live Editor & Export (`src/App.tsx`, `src/export/exporters.ts`)**
   - Paint empire territories, create custom nations, edit names/colors/emblems/lore, add/remove hyperlanes, and watch trade convoys, fleet patrols, borders, and national budgets recompute live.
   - Export/Import `.json` saves, `.png` map snapshots, and layered `.svg` vector maps (with cross-hatched shared zones and embedded procedural emblems).
@@ -98,6 +110,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Markers and notes** of your own, which can be attached to a star.
 - **Lock** the stars and nations you like, then **regenerate the rest** (`src/edit/regenerate.ts`).
 - **Name lists:** rename stars from your own list, or have similar names made up (`src/edit/names.ts`).
+- **Reset** the generator settings or the map layers to their defaults with one button.
 - **Undo and redo**, automatic saving in the browser, and a library of named maps. Maps never leave your device unless you export them.
 
 ### Tools for Game Masters & Writers
@@ -124,6 +137,15 @@ flowchart LR
     MIL -->|"Conquests, Shared Systems, Grievances & Subjugation"| DIPLO
     MIL -->|"Borders, Warships & Battles"| MAP["3D Galaxy Map, Unions Mode & Live Editor"]
     ECO -->|"Convoys & National Budgets"| MAP
+    CIV -->|"Offices & Territory"| OFF["Officials, Loyalty & Succession"]
+    OFF -->|"Rebellions, Coups & Defections"| MIL
+    OFF -->|"Governance"| ECO
+    AST --> WILD["Wild Space (Nebulae, Nests, Pirates)"]
+    WILD -->|"Lost Expeditions & Raids"| MIL
+    CIV --> READ["Chronicle, Story & Codex"]
+    MIL --> READ
+    AST --> SURF["Planets from Orbit & Surface Maps"]
+    CIV -->|"Cities & Industry"| SURF
     MAP -->|"Live Edits Recompute All"| ECO
 ```
 
@@ -149,6 +171,9 @@ src/
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, new species, faiths & unrest
 │   ├── population.ts     # Ages, jobs, education, migration, manpower & war losses
+│   ├── administration.ts # Territorial divisions, offices & succession laws for each government
+│   ├── officials.ts      # Loyalty, ties, rebellions, coups & defections of top officials
+│   ├── wilds.ts          # Wild regions, expeditions, raids & lost frontiers
 │   ├── roads.ts          # Lane classes, traffic & named trade routes
 │   ├── routing.ts        # Shortest routes & travel times
 │   ├── technology.ts     # Technologies, prerequisites & effects
@@ -157,29 +182,45 @@ src/
 │   ├── generator.ts      # Top-level galaxy orchestration & snapshot lookup
 │   ├── narrative.ts      # Event wording, battle descriptions & name helpers
 │   ├── chronicle.ts      # Named wars, major eras & fallen empires, derived from the event log
-│   ├── chronicle.test.ts # Chronicle, wording & label layout tests
-│   ├── simulation.test.ts# Deep time, rulers, war, culture, technology, crisis & balance tests
-│   └── generator.test.ts # Vitest test suite (integration & invariant tests)
+│   ├── story.ts          # Scenes & captions for story mode
+│   ├── codex.ts          # Linked pages about everything in the galaxy
+│   ├── surface.ts        # Terrain, climate, rivers, cities & sites of one world
+│   ├── progress.ts       # Progress reports from long work
+│   ├── prng.ts           # Seeded random numbers & made-up names
+│   └── *.test.ts         # Vitest suites, beside the code they cover (also in other folders)
 ├── edit/                 # Editing operations, name lists, regeneration around locks & player view
-├── state/                # Undo history, autosave & the browser's map library
+├── state/                # Undo history, autosave, map library & background workers
+│   ├── sim.worker.ts     # Builds galaxies away from the page (with simClient.ts & simJobs.ts)
+│   └── planet.worker.ts  # Works out planets seen from orbit (with planetLooks.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, live animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware clicks
 │   ├── labelLayout.ts    # Nation label sizing by system count & collision-free placement
-│   ├── lenses.ts         # Data views (species, faith, population, …)
+│   ├── lenses.ts         # Data views (divisions, species, faith, population, …)
+│   ├── drawWilds.ts      # Outlines & names of wild regions
 │   ├── regions.ts        # Regions of settled space, roads & grid for the Regions view
 │   ├── drawRegions.ts    # Draws the Regions view
 │   ├── svgCanvas.ts      # Lets the same drawing code write SVG
 │   ├── mapStyle.ts       # Map styles, fonts & backgrounds
 │   ├── markers.ts        # Marker icons (Canvas & SVG)
 │   ├── emblem.ts         # Procedural heraldic nation emblem generator (Canvas & SVG)
-│   └── SystemCanvas3D.tsx# 3D orbital star system viewer
+│   ├── SystemCanvas3D.tsx# 3D orbital star system viewer
+│   ├── planetLook.ts     # Planets as lit, turning globes with clouds, air & rings
+│   ├── surfacePaint.ts   # Paints a world's surface as a globe or flat map
+│   └── settlements.ts    # Cities, fields, roads, sites & night lights
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
 │   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
 │   ├── NationsDrawer.tsx # Filterable nations dossier, itemized upkeep & bilateral relations
 │   ├── NationLife.tsx    # Ruler, peoples, creed, wars & technologies of one nation
 │   ├── PopulationPanel.tsx# Ages, work, living conditions & population history
+│   ├── AdministrationPanel.tsx# Divisions, officeholders & their relations
+│   ├── WildPanel.tsx     # What lives in a wild region & what it takes to settle it
+│   ├── StoryPlayer.tsx   # Story mode controls & captions
+│   ├── Codex.tsx         # Codex search & pages
+│   ├── SurfaceView.tsx   # Planet map with its views & places
+│   ├── BusyVeil.tsx      # Progress & cancel while a galaxy is built
+│   ├── StylePanel.tsx    # Map style, fonts, colors & borders
 │   ├── ChronicleDrawer.tsx# Deep time, major eras, named wars, full record & timeline jumping
 │   ├── SystemModal.tsx   # Orbital system drill-down & planetary/station editor
 │   ├── EditorPanels.tsx  # Star, nation, world, marker, name & regeneration cards

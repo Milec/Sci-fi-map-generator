@@ -23,6 +23,8 @@ flowchart TD
         TECH["Technologies — (src/sim/technology.ts)"]
         GOV["6x3 Ethics-Aligned Governments — (src/sim/politics.ts)"]
         DIPLO["Bilateral Relations (-100..+100) — (src/sim/politics.ts)"]
+        ADMIN["Territorial Divisions & Offices — (src/sim/administration.ts)"]
+        OFFICIALS["Officials: Loyalty, Ties & Ambition — (src/sim/officials.ts)"]
         UNIONS["Vassals, Overlords & Federations — (src/sim/history.ts)"]
     end
 
@@ -37,12 +39,21 @@ flowchart TD
         FLEETS["Physical Military Fleets & Naval Cap — (src/sim/fleets.ts)"]
         WARS["Wars, Treaties, Shared Systems & Subjugation — (src/sim/warfare.ts, history.ts)"]
         CRISES["Plagues, Machine Revolts & Swarms — (src/sim/crises.ts)"]
+        WILDS["Wild Space: Nebulae, Dead Zones, Nests, Guardians & Pirates — (src/sim/wilds.ts)"]
     end
 
     subgraph UI["5. 3D Map, Modes, Inspectors & Live Editor"]
         BORDERS["Organic & Cross-Hatched Borders — (src/render/empireBorders.ts)"]
         CANVAS["3D Galaxy & Orbital Viewers — (src/render/GalaxyCanvas.tsx)"]
         EDITOR["Live Map Editor & Timeline — (src/App.tsx)"]
+    end
+
+    subgraph READ["6. Reading & Exploring (derived when opened, never stored)"]
+        CHRON["Chronicle: Eras & Named Wars — (src/sim/chronicle.ts)"]
+        STORY["Story Mode — (src/sim/story.ts)"]
+        CODEX["Codex — (src/sim/codex.ts)"]
+        SURFACE["Planet Surfaces & Cities — (src/sim/surface.ts, src/render/settlements.ts)"]
+        ORBIT["Planets from Orbit — (src/render/planetLook.ts)"]
     end
 
     %% Generation feeds
@@ -104,6 +115,19 @@ flowchart TD
     CRISES -->|"Coalitions & armistices"| WARS
     CRISES -->|"Plagues follow migration & trade"| CULTURE
 
+    %% Territory, officials & wild space
+    GOV -->|"Rule for dividing land & succession laws"| ADMIN
+    LANES -->|"Junctions & branches shape divisions"| ADMIN
+    ADMIN -->|"Holders of the largest divisions"| OFFICIALS
+    RULERS -->|"Kinship, dismissals & appointments"| OFFICIALS
+    OFFICIALS -->|"Usurpers & elected successors"| RULERS
+    OFFICIALS -->|"Rebellions & defections"| WARS
+    OFFICIALS -->|"Able or corrupt governance"| PROD
+    SYS -->|"Star positions, nebulae & deadly stars"| WILDS
+    WILDS -->|"Barriers to settlement, lost expeditions & raids"| WARS
+    WILDS -->|"Rewards of tamed regions"| PROD
+    WARS -->|"Failed frontiers go wild again"| WILDS
+
     %% Warfare feedback loop
     WARS -->|"Conquests, shared systems & vassalage"| PROD
     WARS -->|"War grievances & expansion fear"| DIPLO
@@ -118,6 +142,17 @@ flowchart TD
     CONVOYS -->|"Animated 3D freighters & wakes"| CANVAS
     EDITOR -->|"Paint territory, edit lanes, build rigs"| PROD
     EDITOR -->|"Advance history (+100y / +500y / Live)"| WARS
+    ADMIN -->|"Divisions view"| CANVAS
+    WILDS -->|"Dotted outlines & names"| CANVAS
+
+    %% Reading & exploring
+    WARS -->|"Event log & snapshots"| CHRON
+    CHRON -->|"Turning points"| STORY
+    CHRON -->|"Wars, eras & epitaphs"| CODEX
+    STORY -->|"Camera flights & years"| CANVAS
+    SYS -->|"Biome, water, heat & deposits"| SURFACE
+    POP -->|"City size, wealth & jobs"| SURFACE
+    SURFACE -->|"Terrain, clouds & city lights"| ORBIT
 ```
 
 ---
@@ -193,9 +228,62 @@ flowchart TD
     VASS --> UMAP
 ```
 
-### D. Live Editor & Timeline Reactivity Loop
+### D. Territory, Officials & Rebellion Loop
 
-Every manual edit propagates immediately through the real simulation pipelines without regenerating the galaxy.
+Every nation has to be governed by someone, and those people have interests of their own. Only the holders of the largest divisions act; lower offices have names and succession laws. Hive and machine minds have no scheming officials, though their divisions can still break away.
+
+```mermaid
+flowchart LR
+    GOV["Government Sub-Type (18)"] --> DIV["Divisions — (Sectors, Fleet Bases, Holy Sites, Trade Zones, ...)"]
+    DIV --> LAW["Succession Law (11 kinds) — (Inheritance, Election, Seniority, Purchase, ...)"]
+    LAW --> OFF["Top Officials — (Character, Loyalty, Kin, Friends, Rivals)"]
+    OFF -->|"Able or corrupt"| OUT["Output & Unrest"]
+    OFF -->|"Disloyal, with friends"| REB["Rebellion: a New Nation"]
+    OFF -->|"Ambitious"| USURP["Coup or Election to the Throne"]
+    OFF -->|"Losing a war"| DEFECT["Defection with the Territory"]
+    USURP --> RULER["New Ruler"]
+    RULER -->|"Dismissals & appointments"| OFF
+    REB --> BORD["Borders Change"]
+    DEFECT --> BORD
+    BORD --> DIV
+```
+
+### E. Wild Space Loop
+
+Wild regions keep part of the galaxy unclaimed. The **Wild Space** slider sets roughly how much; at 0% there is none.
+
+```mermaid
+flowchart LR
+    LAY["Regions Laid Down before Year 0 — (Nebulae, Dead Zones, Nests, Guardians)"] --> BAR["Barrier to Settlers"]
+    BAR --> EXP["Expeditions"]
+    EXP -->|"Lost"| BAR
+    EXP -->|"Succeeds"| TAME["Region Opens, with a Reward"]
+    TAME --> SETTLE["Nations Settle It"]
+    SETTLE -->|"Frontier fails"| BAR
+    PIR["Pirate Havens"] -->|"Raids"| ECO["National Economies"]
+    BAR --> PIR
+    ECO --> EXP
+```
+
+### F. From Simulation to Story
+
+Nothing here changes what a seed produces. It is all worked out from the finished galaxy when opened, so saved maps from older versions have it too. Only the names given to places on a planet are stored.
+
+```mermaid
+flowchart LR
+    LOG["Event Log & Snapshots"] --> CH["Chronicle: Eras, Named Wars, Fallen Empires"]
+    CH --> ST["Story Mode: Scenes, Captions & Camera Flights"]
+    CH --> CX["Codex: Linked Pages"]
+    ST -->|"Opens the page behind a scene"| CX
+    PL["Planet: Biome, Water, Heat, People & Industry"] --> SU["Surface: Land, Rivers, Climate, Cities & Sites"]
+    SU --> MAPV["Planet Map: Globe or Flat"]
+    SU -->|"Second web worker"| ORB["Turning Globes in the Orbital View"]
+    ORB -->|"Zoom all the way in"| MAPV
+```
+
+### G. Live Editor & Timeline Reactivity Loop
+
+Every manual edit propagates immediately through the real simulation pipelines without regenerating the galaxy. Generating, regenerating, and jumping ahead by 100 or 500 years run in a web worker; edits and continuous **Run** work on the page itself.
 
 ```mermaid
 flowchart LR
@@ -224,9 +312,16 @@ flowchart LR
 | **Deep Time** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursors, first-flight dates → `history.ts`, `ChronicleDrawer.tsx` |
 | **Population** | [`src/sim/population.ts`](src/sim/population.ts) | Food, consumer goods, habitability, technology, wars | Age groups, jobs, unemployment, education, prosperity, migration, manpower → `economy.ts`, `fleets.ts`, `history.ts`, `PopulationPanel.tsx` |
 | **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`crises.ts`](src/sim/crises.ts) | History state for the current step, `crisisFactor` | Rulers, wars and treaties, population mixes, faiths, technologies, galaxy-wide threats → `chronicle.ts`, `NationLife.tsx` |
-| **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
+| **Administration** | [`src/sim/administration.ts`](src/sim/administration.ts) | Government sub-type, borders, lanes, populations, faiths, fleet bases | Divisions, officeholders at every level, succession laws → `officials.ts`, `history.ts`, `lenses.ts`, `AdministrationPanel.tsx`, `SystemModal.tsx`, `SystemSheet.tsx`, `tables.ts`, `exporters.ts` |
+| **Officials** | [`src/sim/officials.ts`](src/sim/officials.ts) | Largest divisions, rulers, faiths, open wars | Loyalty, ties, governance, rebellions, usurpers, defections → `history.ts`, `leaders.ts`, `AdministrationPanel.tsx` |
+| **Wild Space** | [`src/sim/wilds.ts`](src/sim/wilds.ts) | `wildSpace`, nebulae, star types, expeditions, failed frontiers | Wild regions by year, raids, rewards → `history.ts`, `routing.ts`, `lenses.ts`, `drawWilds.ts`, `story.ts`, `codex.ts`, `WildPanel.tsx`, `tables.ts` |
+| **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `story.ts`, `codex.ts`, `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
+| **Story Mode & Codex** | [`src/sim/story.ts`](src/sim/story.ts), [`src/sim/codex.ts`](src/sim/codex.ts) | Chronicle, rulers, species, faiths, wild regions | Scenes with captions, linked pages → `StoryPlayer.tsx`, `Codex.tsx`, camera flights in `GalaxyCanvas.tsx` |
+| **Planet Surfaces** | [`src/sim/surface.ts`](src/sim/surface.ts), [`src/render/settlements.ts`](src/render/settlements.ts), [`src/render/surfacePaint.ts`](src/render/surfacePaint.ts) | Biome, water, temperature, deposits, people, prosperity, jobs, `placeNames` | Terrain, rivers, climate, cities, sites, and their pictures → `SurfaceView.tsx`, `planetLook.ts` |
+| **Planets from Orbit** | [`src/render/planetLook.ts`](src/render/planetLook.ts), [`src/state/planetLooks.ts`](src/state/planetLooks.ts) | Planet surfaces, atmosphere, rings, moons, star position | Lit, turning globes, worked out in `planet.worker.ts` → `SystemCanvas3D.tsx` |
 | **Borders, Emblems & 3D Rendering** | [`src/render/empireBorders.ts`](src/render/empireBorders.ts), [`src/render/emblem.ts`](src/render/emblem.ts), [`src/render/GalaxyCanvas.tsx`](src/render/GalaxyCanvas.tsx), [`src/render/SystemCanvas3D.tsx`](src/render/SystemCanvas3D.tsx) | `GalaxyData`, `displayYear`, `mapMode`, `layers`, `selection` | Marching-squares organic borders, cross-hatched contested zones, unified `Unions` bloc borders, auto-fitted procedural emblems/names, mode-aware space clicking, animated 3D warships & convoys, 3D orbital system view |
 | **Inspectors, Dossiers & Exporters** | [`src/components/RightInspector.tsx`](src/components/RightInspector.tsx), [`src/components/NationsDrawer.tsx`](src/components/NationsDrawer.tsx), [`src/components/LeftSidebar.tsx`](src/components/LeftSidebar.tsx), [`src/export/exporters.ts`](src/export/exporters.ts) | `GalaxyData`, `selection`, user controls | `(i)` control explanations, Empire/Federation/Fleet/Convoy/System/Region inspectors, itemized budget tables, Nations dossier, JSON save/load, PNG & layered SVG export |
+| **Background Work** | [`src/state/sim.worker.ts`](src/state/sim.worker.ts), [`simClient.ts`](src/state/simClient.ts), [`simJobs.ts`](src/state/simJobs.ts) | Generate, regenerate, and advance jobs | Progress and the changed parts of the galaxy, or a cancelled job → `App.tsx`, `BusyVeil.tsx` |
 | **Editor & State** | [`src/edit/`](src/edit), [`src/state/`](src/state) | `GalaxyData`, user edits, locks | New immutable `GalaxyData` per edit (one undo step each), autosave, saved maps, player copies → `App.tsx`, `Root.tsx` |
 | **Lane Classes & Trade Routes** | [`src/sim/roads.ts`](src/sim/roads.ts) | Freight, populous worlds, fleets, battles, technology, national budgets | Lane class, traffic and history, named routes → trade reach and industry in `economy.ts`, settlement and war targets in `history.ts`, war goals in `warfare.ts`, `crises.ts`, `culture.ts`, `population.ts`, `routing.ts`, `regions.ts` |
 | **Data Views & Styles** | [`lenses.ts`](src/render/lenses.ts), [`mapStyle.ts`](src/render/mapStyle.ts) | `GalaxyData`, chosen view, `galaxy.style` | Region colors, legend, fonts, backgrounds → `GalaxyCanvas.tsx`, `exporters.ts` |
@@ -242,4 +337,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-LOD 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Nested regions of settled space, lanes by class, numbered trade routes, outlying powers, grid | Owning Empire |
+| **Color by…** | One of eight data views: divisions, species, faith, population, wealth, technology, resources, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
+
+Wild regions are drawn as dotted outlines with their names wherever the **Wild space** layer is on. Double-click a star for its orbital view, and zoom in on a planet there to reach its surface map.
