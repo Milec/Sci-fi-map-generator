@@ -286,7 +286,7 @@ function buildReachabilityTree(
   empireById: Map<string, Empire>,
   ways: Map<string, { to: string; cost: number }[]>
 ): { dist: Map<string, number>; parent: Map<string, string> } {
-  const emp = empireById.get(sourceEmpId);
+  const rivals = new Set(empireById.get(sourceEmpId)?.rivals);
   const dist = new Map<string, number>([[sourceSysId, 0]]);
   const parent = new Map<string, string>();
   // One list of systems for each unit of the budget: ten local lanes, or twenty hyperways
@@ -301,12 +301,12 @@ function buildReachabilityTree(
         // Never transit through a hostile rival empire's space (blockade!); adjacent footholds may be endpoints only
         const nbSys = systemById.get(nb);
         const owner = nbSys?.empireId;
-        const isHostilePrimary = !!(owner && emp && emp.rivals.includes(owner));
-        const hasFoothold =
+        const isHostilePrimary = !!owner && rivals.has(owner);
+        const hasFoothold = () =>
           !!nbSys &&
           (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
             nbSys.stations.some((st) => st.empireId === sourceEmpId));
-        if (isHostilePrimary && !hasFoothold) continue;
+        if (isHostilePrimary && !hasFoothold()) continue;
         dist.set(nb, cost);
         parent.set(nb, curr);
         if (!isHostilePrimary) (waves[cost] ??= []).push(nb);
@@ -526,19 +526,23 @@ export function simulateEconomyTick(
       .sort((a, b) => b.need - a.need);
 
     const matchPhase = (intraOnly: boolean) => {
+      // Who may sell to a nation is the same for all its worlds
+      const sellersTo = new Map<string, typeof exporters>();
       for (const imp of importers) {
         if (imp.need <= 0.05) continue;
         const tree = getReachTree(imp.node.system.id, imp.node.empireId);
 
         const candidates: { exp: (typeof exporters)[number]; hops: number }[] = [];
-        for (const exp of exporters) {
+        let sellers = sellersTo.get(imp.node.empireId);
+        if (!sellers) {
+          sellers = exporters.filter(({ node }) =>
+            intraOnly ? node.empireId === imp.node.empireId : node.empireId !== imp.node.empireId && canTradeBetween(node.empireId, imp.node.empireId)
+          );
+          sellersTo.set(imp.node.empireId, sellers);
+        }
+        for (const exp of sellers) {
           if (exp.avail <= 0.05) continue;
           if (exp.node.planet.id === imp.node.planet.id) continue;
-          const sameEmp = exp.node.empireId === imp.node.empireId;
-          if (intraOnly && !sameEmp) continue;
-          if (!intraOnly && sameEmp) continue;
-          if (!intraOnly && !canTradeBetween(exp.node.empireId, imp.node.empireId)) continue;
-
           const hops = tree.dist.get(exp.node.system.id);
           if (hops === undefined) continue;
           candidates.push({ exp, hops });

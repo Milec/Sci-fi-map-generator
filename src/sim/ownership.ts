@@ -70,6 +70,12 @@ export function getSystemEmpires(sys: StarSystem): string[] {
   return getSystemEmpireHoldings(sys).map((h) => h.empireId);
 }
 
+/** Whether one nation is among the holders of `sys`, without working out how large each share is. */
+export const isPresentIn = (sys: StarSystem, empireId: string): boolean =>
+  sys.planets.some((p) => p.colonyEmpireId === empireId) ||
+  sys.stations.some((st) => st.empireId === empireId) ||
+  (sys.empireId === empireId && !sys.planets.some((p) => p.colonyEmpireId) && !sys.stations.some((st) => st.empireId));
+
 /**
  * True when 2 or more nations own planets or orbital installations in the same star system.
  */

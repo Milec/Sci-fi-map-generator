@@ -84,8 +84,10 @@ export function readShareHash(hash: string): SharedMap | null {
   return { config, style: Object.keys(MAP_STYLES).includes(style) ? style : undefined, check: q.get('check') };
 }
 
-export function openShared(shared: SharedMap): { galaxy: GalaxyData; notice?: string } {
-  const made = generateGalaxy(shared.config);
+export const openShared = (shared: SharedMap) => finishShared(shared, generateGalaxy(shared.config));
+
+/** Styles a galaxy made from a link and checks that it is the one that was shared. */
+export function finishShared(shared: SharedMap, made: GalaxyData): { galaxy: GalaxyData; notice?: string } {
   const galaxy = shared.style ? { ...made, style: { preset: shared.style } } : made;
   const same = !shared.check || shared.check === fingerprint(made);
   return {

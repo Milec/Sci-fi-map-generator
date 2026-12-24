@@ -265,6 +265,8 @@ export interface Planet {
   society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
+  /** Names the user gave to places on the surface, by place id */
+  placeNames?: Record<string, string>;
   /** Year the present colony was founded, used for species drift */
   settledYear?: number;
 }

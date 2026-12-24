@@ -2,6 +2,7 @@ import type { GalacticCore, GalaxyConfig, GalaxyData } from '../types/galaxy';
 import { runGravitySimulation } from './gravity';
 import { buildHierarchy } from './hierarchy';
 import { simulateHistory } from './history';
+import type { OnProgress } from './progress';
 import { generateGalaxyName, generateSyllableName, PRNG } from './prng';
 import { generateSystemsAndLanes } from './systems';
 
@@ -12,7 +13,8 @@ import { generateSystemsAndLanes } from './systems';
  * 3. Star systems, planets, moons, nebulae, and connected hyperlane network
  * 4. Stellaris + Dwarf Fortress historical simulation (life, FTL, colonization, wars, legends)
  */
-export function generateGalaxy(config: GalaxyConfig): GalaxyData {
+export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): GalaxyData {
+  onProgress?.(0, 'Gathering stars');
   const rng = new PRNG(`${config.seed}:meta`);
   const name = generateGalaxyName(rng);
 
@@ -50,6 +52,8 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
     };
   });
 
+  onProgress?.(0.08, 'Charting systems');
+
   // 2. Watertight 5-tier spatial hierarchy
   const hierarchy = buildHierarchy(grav.particles, grav.radius, config);
 
@@ -61,7 +65,7 @@ export function generateGalaxy(config: GalaxyConfig): GalaxyData {
   );
 
   // 4. Procedural history simulation
-  const history = simulateHistory(systems, hyperlanes, config, hierarchy, nebulae);
+  const history = simulateHistory(systems, hyperlanes, config, hierarchy, nebulae, (done, text) => onProgress?.(0.12 + done * 0.88, text));
 
   return {
     name,

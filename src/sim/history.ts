@@ -1,3 +1,4 @@
+import type { OnProgress } from './progress';
 import type {
   Empire,
   EmpireDoctrine,
@@ -2046,7 +2047,8 @@ export function simulateHistory(
   hyperlanes: Hyperlane[],
   config: GalaxyConfig,
   regions: Omit<MapShape, 'hyperlanes'>,
-  nebulae: Nebula[] = []
+  nebulae: Nebula[] = [],
+  onProgress?: OnProgress
 ): HistorySimResult {
   const rng = new PRNG(`${config.seed}:history`);
   const adj = buildHyperlaneAdjacency(systems, hyperlanes);
@@ -2116,6 +2118,8 @@ export function simulateHistory(
   const maxYear = Math.max(200, config.historyYears);
   if (config.nationTarget) ctx.nationGoal = { count: maxNativeEmpires, lastYear: maxYear };
   for (let year = 0; year <= maxYear; year += EPOCH_YEARS) {
+    // Later years take longer, because there are more nations to follow
+    if (year % 100 === 0) onProgress?.((year / maxYear) ** 1.4, `Year ${year} of ${maxYear}`);
     stepSingleEpoch(ctx, year);
   }
 
@@ -2160,7 +2164,7 @@ function backfillMilestones(systems: StarSystem[], species: Species[], now: numb
  * Continues simulating an existing galaxy forward by `additionalYears` (in 25-year epochs),
  * preserving all current empires, federations, vassals, fleets, borders, populations, hyperlanes, custom edits, and chronicles!
  */
-export function advanceHistory(galaxy: GalaxyData, additionalYears: number): GalaxyData {
+export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onProgress?: OnProgress): GalaxyData {
   const epochs = Math.max(1, Math.round(additionalYears / 25));
 
   // Immutable clone of mutable simulation structures
@@ -2351,6 +2355,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number): Gal
   recallOfficials(ctx, year);
   for (let i = 0; i < epochs; i++) {
     year += 25;
+    onProgress?.(i / epochs, `Year ${year}`);
     stepSingleEpoch(ctx, year);
   }
 

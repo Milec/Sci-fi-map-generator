@@ -1,5 +1,9 @@
-import { Pause, Play } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import { Globe2, Pause, Play } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { quickLook, drawBall, drawRings, moonLook, type BallView } from './planetLook';
+import { readyLook, wantLooks } from '../state/planetLooks';
+import { PRNG } from '../sim/prng';
+import { surfaceKey } from '../sim/surface';
 import { isSharedSystem } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import type { GalaxyData, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
@@ -42,6 +46,8 @@ interface SystemCanvas3DProps {
   selectedPlanetId: string | null;
   showNationHalos: boolean;
   onSelectPlanet: (planetId: string) => void;
+  /** Goes down to the surface of the selected world */
+  onLand: () => void;
 }
 
 interface Cam3D {
@@ -60,6 +66,32 @@ interface Proj3D {
 const FOCAL = 920;
 const DEFAULT_PITCH = 0.88; // ~50 deg 3D orrery angle
 const DEFAULT_YAW = 0.35;
+const MAX_ZOOM = 7;
+
+/** Radius of a planet at a zoom of 1, somewhat smaller where the orbits are packed */
+const bodyRadius = (p: Planet, maxOrbitR: number) =>
+  (6.5 + Math.min(16.5, (p.size / 36) * 15.5)) * Math.max(0.72, Math.min(1, maxOrbitR / 220));
+
+/** Which way the star lies. It leans toward the viewer, so that no planet turns its night side fully this way. */
+function sunFrom(star: Proj3D, at: Proj3D, zoom: number): BallView['sun'] {
+  const [x, y] = [star.sx - at.sx, star.sy - at.sy];
+  const flat = Math.hypot(x, y);
+  return [x, y, Math.max((star.depth - at.depth) * zoom, flat * -0.25) + flat * 0.78];
+}
+
+/** Pieces of a broken world, drifting around what is left of it. */
+function drawDebris(ctx: CanvasRenderingContext2D, p: Planet, v: BallView) {
+  const rng = new PRNG(`${p.id}|debris`);
+  for (let k = 0; k < 26; k++) {
+    const turn = rng.range(0, Math.PI * 2) + v.turn * 1.5, far = rng.range(1.12, 1.95) * v.radius;
+    const size = rng.range(0.02, 0.1) * v.radius;
+    const [x, y] = [v.x + Math.cos(turn) * far, v.y + Math.sin(turn) * far * 0.62];
+    ctx.fillStyle = rng.pick(['#6b4a44', '#4a3431', '#8d6458']);
+    ctx.beginPath();
+    for (let c = 0; c < 6; c++) ctx.lineTo(x + Math.cos(c * 1.05 + k) * size * rng.range(0.6, 1.2), y + Math.sin(c * 1.05 + k) * size * rng.range(0.6, 1.2));
+    ctx.fill();
+  }
+}
 
 function projectSys3D(
   wx: number,
@@ -121,6 +153,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
   selectedPlanetId,
   showNationHalos,
   onSelectPlanet,
+  onLand,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -137,6 +170,21 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
   camRef.current = cam;
 
   const simTimeRef = useRef(0);
+  /** What the view turns around: the star, or the selected planet once zoomed in */
+  const focusRef = useRef({ x: 0, y: 0, z: 0 });
+
+  // Stand-ins at once, and true surfaces as they are worked out, the selected planet first
+  const looks = useMemo(
+    () => system.planets.map((p) => ({ key: surfaceKey(p), quick: quickLook(p, PLANET_BIOME_PALETTE[p.biome] ?? PLANET_BIOME_PALETTE.Barren) })),
+    [system.planets]
+  );
+  const looksRef = useRef(looks);
+  looksRef.current = looks;
+  useEffect(() => {
+    wantLooks([...system.planets].sort((a, b) => Number(b.id === selectedPlanetId) - Number(a.id === selectedPlanetId) || b.populationBillions - a.populationBillions));
+  }, [system.planets, selectedPlanetId]);
+  useEffect(() => () => wantLooks([]), []);
+
   const hitTargetsRef = useRef<{ planetId: string; sx: number; sy: number; r: number }[]>([]);
 
   const dragRef = useRef<{
@@ -214,7 +262,24 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           const t = simTimeRef.current;
           const maxOrbitR = Math.min(W, H) * 0.44;
           const meta = SPECTRAL_META[system.spectralClass];
-          const proj = (x: number, y: number, z: number) => projectSys3D(x, y, z, c, W, H);
+          const focus = focusRef.current;
+          const picked = system.planets.findIndex((p) => p.id === selectedPlanetId);
+          const near = picked < 0 ? 0 : Math.max(0, Math.min(1, (c.zoom - 1.25) / 0.9));
+          const goal = { x: 0, y: 0, z: 0 };
+          if (near > 0) {
+            const o = getPlanetOrbitParams(system.planets[picked], picked, system.planets.length, maxOrbitR);
+            const at = orbitPos3D(o.orbitR, system.planets[picked].angle + t * o.omega, o.inclination, o.ascNode);
+            goal.x = at.x * near;
+            goal.y = at.y * near;
+            goal.z = at.z * near;
+          }
+          const ease = 1 - Math.exp(-dtSec * 7);
+          focus.x += (goal.x - focus.x) * ease;
+          focus.y += (goal.y - focus.y) * ease;
+          focus.z += (goal.z - focus.z) * ease;
+          const proj = (x: number, y: number, z: number) => projectSys3D(x - focus.x, y - focus.y, z - focus.z, c, W, H);
+          // Looking straight down shows the poles, and looking from the side shows the equator
+          const tilt = Math.max(0.12, (Math.PI / 2 - c.pitch) * 0.62);
 
           // 1. Deep-space backdrop
           ctx.fillStyle = '#050814';
@@ -249,7 +314,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
             const midR = (firstR + lastR) * 0.5;
             const bandW = Math.max(24, lastR - firstR + 28);
             ctx.save();
-            ctx.strokeStyle = 'rgba(16, 185, 129, 0.11)';
+            ctx.strokeStyle = `rgba(16, 185, 129, ${0.11 - near * 0.08})`;
             ctx.lineWidth = bandW * c.zoom * Math.max(0.35, Math.cos(c.pitch));
             ctx.beginPath();
             for (let i = 0; i <= 64; i++) {
@@ -280,7 +345,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
             ctx.lineWidth = isSel ? 1.5 : 1;
             ctx.setLineDash(p.habitability >= 50 || isSel ? [] : [4, 5]);
             ctx.beginPath();
-            const steps = 60;
+            const steps = near > 0 ? 180 : 60;
             for (let s = 0; s <= steps; s++) {
               const a = (s / steps) * Math.PI * 2;
               const op = orbitPos3D(params.orbitR, a, params.inclination, params.ascNode);
@@ -380,9 +445,18 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           // Planets & Moons
           for (const st of planetStates) {
             const { planet: p, pos3, projP, isSel } = st;
-            const baseR = 5.2 + Math.min(13.5, (p.size / 36) * 12.5);
+            // Up close the others draw back, so that they do not crowd out the selected planet
+            const baseR = bodyRadius(p, maxOrbitR) * (isSel ? 1 : 1 - near * 0.6);
             const pr = Math.max(4, baseR * projP.scale);
-            const palette = PLANET_BIOME_PALETTE[p.biome] ?? PLANET_BIOME_PALETTE.Barren;
+            const ball: BallView = {
+              x: projP.sx,
+              y: projP.sy,
+              radius: pr,
+              sun: sunFrom(starProj, projP, c.zoom),
+              tilt,
+              turn: (t * 0.09 + p.angle + c.yaw) / (2 * Math.PI) + st.idx * 0.37,
+              lean: (((st.idx * 53) % 17) / 17 - 0.5) * 0.7,
+            };
             const colEmp = p.colonyEmpireId
               ? galaxy.empires.find((e) => e.id === p.colonyEmpireId)
               : null;
@@ -401,11 +475,8 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
               drawables.push({
                 depth: mp.depth,
                 draw: () => {
-                  const mr = Math.max(1.8, 2.3 * mp.scale);
-                  ctx.fillStyle = m.biome === 'Ice' ? '#bae6fd' : m.biome === 'Volcanic' ? '#fb923c' : '#cbd5e1';
-                  ctx.beginPath();
-                  ctx.arc(mp.sx, mp.sy, mr, 0, Math.PI * 2);
-                  ctx.fill();
+                  const radius = Math.max(1.8, (1.9 + Math.min(1.6, m.radiusKm / 1600)) * mp.scale);
+                  drawBall(ctx, moonLook(m.biome), { x: mp.sx, y: mp.sy, radius, sun: sunFrom(starProj, mp, c.zoom), tilt, turn: mi * 0.3 + t * 0.03, lean: 0 }, dpr);
                 },
               });
             });
@@ -425,32 +496,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                   ctx.stroke();
                 }
 
-                const drawRingHalf = (front: boolean) => {
-                  if (!p.hasRings) return;
-                  ctx.save();
-                  ctx.translate(projP.sx, projP.sy);
-                  ctx.rotate(-0.26);
-                  ctx.strokeStyle =
-                    p.biome === 'IceGiant'
-                      ? 'rgba(165, 243, 252, 0.52)'
-                      : 'rgba(253, 230, 138, 0.5)';
-                  ctx.lineWidth = Math.max(1.6, pr * 0.26);
-                  ctx.beginPath();
-                  ctx.ellipse(
-                    0,
-                    0,
-                    pr * 1.95,
-                    Math.max(2, pr * 0.62 * Math.max(0.28, Math.sin(c.pitch))),
-                    0,
-                    front ? 0 : Math.PI,
-                    front ? Math.PI : Math.PI * 2
-                  );
-                  ctx.stroke();
-                  ctx.restore();
-                };
-
-                // Back half of 3D planetary rings (behind planet)
-                drawRingHalf(false);
+                if (p.hasRings) drawRings(ctx, p, ball, false);
 
                 // Selection reticle & Nation Colony Halo (always shown in shared multi-nation systems!)
                 if ((showNationHalos || systemIsShared) && colEmp) {
@@ -471,40 +517,13 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
                   ctx.setLineDash([]);
                 }
 
-                // 3D Star-Lit Sphere Shading (lit side faces the central star!)
-                const lx = starProj.sx - projP.sx;
-                const ly = starProj.sy - projP.sy;
-                const llen = Math.hypot(lx, ly) || 1;
-                const hlX = projP.sx + (lx / llen) * pr * 0.36;
-                const hlY = projP.sy + (ly / llen) * pr * 0.36;
-
-                const sphereGrad = ctx.createRadialGradient(hlX, hlY, pr * 0.12, projP.sx, projP.sy, pr);
-                sphereGrad.addColorStop(0, palette.stroke);
-                sphereGrad.addColorStop(0.5, palette.fill);
-                sphereGrad.addColorStop(1, palette.shade);
-
-                ctx.fillStyle = sphereGrad;
-                ctx.beginPath();
-                ctx.arc(projP.sx, projP.sy, pr, 0, Math.PI * 2);
-                ctx.fill();
-
-                // Ecumenopolis glowing city-lights lattice (shines across the whole globe!)
-                if (p.biome === 'Ecumenopolis') {
-                  ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-                  ctx.lineWidth = 1;
-                  ctx.setLineDash([2, 2]);
-                  ctx.beginPath();
-                  ctx.arc(projP.sx, projP.sy, pr * 0.62, 0, Math.PI * 2);
-                  ctx.stroke();
-                  ctx.setLineDash([]);
-                  ctx.fillStyle = '#fef9c3';
-                  ctx.beginPath();
-                  ctx.arc(projP.sx, projP.sy, Math.max(1.5, pr * 0.2), 0, Math.PI * 2);
-                  ctx.fill();
-                }
-
-                // Front half of 3D planetary rings (wrapping in front of planet!)
-                drawRingHalf(true);
+                // The stand-in shows until the true surface is ready, then fades into it
+                const ready = readyLook(looksRef.current[st.idx].key);
+                const fade = ready ? Math.min(1, (ts - ready.since) / 700) : 0;
+                if (fade < 1) drawBall(ctx, looksRef.current[st.idx].quick, ball, dpr);
+                if (ready && fade > 0) drawBall(ctx, ready.look, { ...ball, alpha: fade }, dpr);
+                if (p.biome === 'Shattered') drawDebris(ctx, p, ball);
+                if (p.hasRings) drawRings(ctx, p, ball, true);
 
                 // Planet Name Label (+ owner indicator pip in shared systems)
                 ctx.font = `${isSel ? '700 ' : '500 '}10px "Exo 2", sans-serif`;
@@ -532,7 +551,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
             let tetherTarget: Proj3D | null = null;
 
             if (targetState) {
-              const pBaseR = 5.2 + Math.min(13.5, (targetState.planet.size / 36) * 12.5);
+              const pBaseR = bodyRadius(targetState.planet, maxOrbitR);
               const localDist = pBaseR + 14 + (si % 3) * 4.5;
               const localTheta = st.angle + t * 1.15;
               pos3 = {
@@ -618,12 +637,15 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
     if (best) onSelectPlanet(best.planetId);
   };
 
+  const inward = useRef(0);
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
+    // Zooming in past the closest view goes down to the selected world
+    inward.current = e.deltaY < 0 && camRef.current.zoom >= MAX_ZOOM ? inward.current + 1 : 0;
+    if (inward.current > 4) return onLand();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     setCam((prev) => ({
       ...prev,
-      zoom: Math.max(0.55, Math.min(2.6, prev.zoom * factor)),
+      zoom: Math.max(0.55, Math.min(MAX_ZOOM, prev.zoom * factor)),
     }));
   };
 
@@ -705,7 +727,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
       );
       const nextZoom = Math.max(
         0.55,
-        Math.min(2.6, pinchRef.current.startZoom * (dist / pinchRef.current.startDist))
+        Math.min(MAX_ZOOM, pinchRef.current.startZoom * (dist / pinchRef.current.startDist))
       );
       setCam((prev) => ({ ...prev, zoom: nextZoom }));
     }
@@ -753,9 +775,15 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
       {/* Top-left 3D Hint Pill */}
       <div className="hud-top-left" style={{ top: 8, left: 8 }}>
         <div className="hud-pill" style={{ fontSize: 10, padding: '4px 8px' }}>
-          <span>Drag to rotate · Select a planet to inspect it</span>
+          <span>Drag to rotate · Zoom in on the selected planet</span>
         </div>
       </div>
+
+      {selectedPlanetId && (
+        <button className="btn btn-primary land-button" onClick={onLand}>
+          <Globe2 size={14} /> Map of {system.planets.find((p) => p.id === selectedPlanetId)?.name}
+        </button>
+      )}
 
       {/* Floating 3D / Orbit Motion / Zoom Controls */}
       <div className="canvas-zoom-controls" style={{ top: 8, right: 8 }}>
@@ -785,7 +813,7 @@ export const SystemCanvas3D: React.FC<SystemCanvas3DProps> = ({
           className="btn btn-icon"
           title="Zoom in"
           aria-label="Zoom in"
-          onClick={() => setCam((prev) => ({ ...prev, zoom: Math.min(2.6, prev.zoom * 1.25) }))}
+          onClick={() => setCam((prev) => ({ ...prev, zoom: Math.min(MAX_ZOOM, prev.zoom * 1.25) }))}
         >
           +
         </button>

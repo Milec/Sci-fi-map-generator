@@ -98,6 +98,10 @@ export const possessive = (name: string) => `${name}${name.endsWith('s') ? "'" :
 export const deathToll = (billions: number) =>
   billions >= 1 ? `${Math.round(billions)} billion` : 'hundreds of millions of';
 
+/** How many people live somewhere, in words: "336 billion" or "1.4 trillion". */
+export const headcount = (billions: number) =>
+  billions >= 1000 ? `${(billions / 1000).toFixed(1)} trillion` : billions >= 1 ? `${Math.round(billions)} billion` : `${Math.max(1, Math.round(billions * 1000))} million`;
+
 export const WAR_EPITHETS = [
   'Crimson', 'Shattered', 'Iron', 'Starfire', 'Ashen', 'Hollow', 'Burning', 'Black Sun', 'Silent',
   'Broken Crown', 'Thousand Ships', 'Long Night', 'Red Lantern', 'Winter', 'Glass', 'Orphan',

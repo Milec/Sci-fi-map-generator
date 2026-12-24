@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   BookOpen,
+  BookText,
+  Clapperboard,
   Compass,
   Eye,
   FastForward,
@@ -20,13 +22,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { regenerateHistory } from './edit/regenerate';
 import { rerollNames } from './edit/names';
 import {
   addMarker, addSystem, createNation, deleteMarker, deleteNation, deleteSystem, isProtected, moveSystem, newId, paintSystems, patchMarker,
 } from './edit/operations';
 import { playerView } from './edit/playerView';
-import { openShared, readShareHash } from './export/share';
+import { finishShared, readShareHash, type SharedMap } from './export/share';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
 import type { Remake } from './components/EditorPanels';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
@@ -51,11 +52,17 @@ import { generateNationEmblem } from './render/emblem';
 import { count } from './components/format';
 import { isLens } from './render/lenses';
 import { MARKER_ICONS } from './render/markers';
+import { CodexWindow } from './components/Codex';
+import { StoryPlayer } from './components/StoryPlayer';
+import { buildStory, type Story, type StoryBeat } from './sim/story';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
-import { generateGalaxy, getSnapshotForYear } from './sim/generator';
+import { getSnapshotForYear } from './sim/generator';
 import { runGravitySimulation } from './sim/gravity';
 import { advanceHistory } from './sim/history';
+import { Cancelled, cancelSim, runSim } from './state/simClient';
+import type { SimJob } from './state/simJobs';
+import { ProgressCard, type Work } from './components/BusyVeil';
 import { computePrimarySystemOwner } from './sim/ownership';
 import { findRoute } from './sim/routing';
 import { generateRandomSeed } from './sim/prng';
@@ -78,6 +85,10 @@ interface AppProps {
   initialWorkingId: string;
   initialNotice?: string;
 }
+
+/** The page behind a scene: the war, the nation, or the star it happened at. */
+const codexKeyOf = (b: StoryBeat, story: Story): string =>
+  b.id.startsWith('w-') ? `war:${b.id}` : b.empireId ?? story.empireId ? `nation:${b.empireId ?? story.empireId}` : b.systemId ? `system:${b.systemId}` : '';
 
 /** Maps from before wild space existed have none, but the next galaxy made from the controls should. */
 const controlsFor = (c: GalaxyConfig): GalaxyConfig => (c.wildSpace === undefined ? { ...c, wildSpace: DEFAULT_GALAXY_CONFIG.wildSpace } : c);
@@ -155,32 +166,33 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setPaintEmpireId(nextGalaxy.empires[0]?.id ?? null);
   };
 
-  const [busy, setBusy] = useState<string | null>(null);
-  /** Shows a message before work that keeps the page from responding for a few seconds. */
-  const whileBusy = (message: string, work: () => void) => {
-    setBusy(message);
-    // One frame to draw the message, and a timer so that the drawing is finished before the work begins
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        try {
-          work();
-        } catch (err) {
-          setNotice((err as Error).message);
-        } finally {
-          setBusy(null);
-        }
-      })
-    );
+  const [work, setWork] = useState<Work | null>(null);
+  /** Work in the background holds a copy of the map, so nothing may change until it is done */
+  const working = useRef(false);
+  /** Runs long work in the background and hands over the result, unless it is cancelled. */
+  const simulate = async (title: string, job: SimJob, use: (made: GalaxyData) => void) => {
+    if (working.current) return;
+    working.current = true;
+    setIsLiveSimulating(false);
+    setWork({ title, done: 0, text: 'Starting' });
+    try {
+      use(await runSim(job, (done, text) => setWork({ title, done, text })));
+    } catch (err) {
+      if (!(err instanceof Cancelled)) setNotice((err as Error).message);
+    } finally {
+      working.current = false;
+      setWork(null);
+    }
   };
 
   const handleGenerate = (nextConfig: GalaxyConfig) =>
-    whileBusy('Charting a new galaxy…', () =>
-      openGalaxy('New galaxy', { ...generateGalaxy(nextConfig), style: full.style, travel: full.travel })
+    simulate('Charting a new galaxy…', { kind: 'generate', config: nextConfig }, (made) =>
+      openGalaxy('New galaxy', { ...made, style: full.style, travel: full.travel })
     );
 
   const timeTravel = (type: 'undo' | 'redo') => {
     const target = type === 'undo' ? history.past[history.past.length - 1]?.galaxy : history.future[0]?.galaxy;
-    if (!target || isPlayerView) return;
+    if (!target || isPlayerView || working.current) return;
     setIsLiveSimulating(false);
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
@@ -196,6 +208,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         setTool('select');
         setShowNations(false);
         setShowChronicle(false);
+        setStory(null);
         setMobileSheet('map');
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -210,17 +223,21 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const openGalaxyRef = useRef(openGalaxy);
-  openGalaxyRef.current = openGalaxy;
+  const openLink = (shared: SharedMap) =>
+    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config }, (made) => {
+      const opened = finishShared(shared, made);
+      openGalaxy('Open shared map', opened.galaxy);
+      setNotice(opened.notice ?? null);
+    });
+  const openLinkRef = useRef(openLink);
+  openLinkRef.current = openLink;
   // A share link pasted into a tab that already has Aether open only changes the part after the #
   useEffect(() => {
     const onHash = () => {
       const shared = readShareHash(window.location.hash);
       if (!shared) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      const opened = openShared(shared);
-      openGalaxyRef.current('Open shared map', opened.galaxy);
-      setNotice(opened.notice ?? null);
+      void openLinkRef.current(shared);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -230,7 +247,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     setReplayYear(null);
-    whileBusy(`Simulating ${years} years…`, () => edit(`Simulate ${years} years`, (prev) => advanceHistory(prev, years)));
+    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+    void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next));
   };
 
   // Live continuous forward simulation loop (+25 years per tick)
@@ -450,8 +468,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleRegenerate = (what: Remake) =>
-    whileBusy(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', () => {
-      const next = regenerateHistory(galaxy, generateRandomSeed(), what === 'worlds');
+    simulate(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', {
+      kind: 'regenerate', galaxy, seed: generateRandomSeed(), newWorlds: what === 'worlds',
+    }, (next) => {
       setReplayYear(null);
       setIsLiveSimulating(false);
       edit(what === 'worlds' ? 'Regenerate worlds' : 'Regenerate history', () => next);
@@ -813,6 +832,54 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     }
   };
 
+  const [story, setStory] = useState<Story | null>(null);
+  /** The codex page to open first, or null while the codex is closed */
+  const [codexAt, setCodexAt] = useState<string | null>(null);
+  const yearTimer = useRef(0);
+
+  const playStory = (empireId: string | null) => {
+    setIsPlayingHistory(false);
+    setIsLiveSimulating(false);
+    setFormationFrameIndex(null);
+    setTool('select');
+    setShowChronicle(false);
+    setShowNations(false);
+    setShowTables(false);
+    setCodexAt(null);
+    setMobileSheet('map');
+    setStory(buildStory(galaxy, empireId));
+  };
+  const closeStory = () => {
+    window.clearInterval(yearTimer.current);
+    setStory(null);
+  };
+
+  /** Runs the calendar to a scene while the camera glides there. */
+  const showBeat = (beat: StoryBeat) => {
+    window.clearInterval(yearTimer.current);
+    const from = displayYear;
+    const steps = Math.min(6, Math.abs(beat.year - from) / 25);
+    let n = 0;
+    const tick = () => {
+      n++;
+      setDisplayYear(n >= steps ? beat.year : from + Math.round(((beat.year - from) * n) / steps / 25) * 25);
+      if (n >= steps) window.clearInterval(yearTimer.current);
+    };
+    if (steps > 1) yearTimer.current = window.setInterval(tick, 220);
+    tick();
+    const systemId = beat.systemId ?? galaxy.empires.find((e) => e.id === beat.empireId)?.capitalSystemId;
+    const star = galaxy.systems.find((s) => s.id === systemId);
+    setSelection(star ? { type: 'system', id: star.id } : null);
+    canvasRef.current?.flyTo(star ? { x: star.x, y: star.y, zoom: 620 / galaxy.radius } : null, window.innerHeight * 0.14);
+  };
+  useEffect(() => () => window.clearInterval(yearTimer.current), []);
+  // Scenes are chosen from one version of history, so a changed map ends the tour
+  const storyOf = useRef(galaxy);
+  useEffect(() => {
+    if (storyOf.current !== galaxy) closeStory();
+    storyOf.current = galaxy;
+  }, [galaxy]);
+
   const togglePlayerView = () => {
     setIsPlayerView((v) => !v);
     setTool('select');
@@ -880,9 +947,18 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           </button>
 
           <button
+            className={`btn ${story ? 'btn-active' : ''}`}
+            title="Watch the history of this galaxy, told scene by scene"
+            onClick={() => (story ? closeStory() : playStory(null))}
+          >
+            <Clapperboard size={13} /> Story
+          </button>
+
+          <button
             className={`btn ${formationFrameIndex !== null ? 'btn-active' : ''}`}
             disabled={!!galaxy.playerCopy}
-            title="Watch the gravity vector simulation coalesce the galaxy"
+            aria-label={formationFrameIndex !== null ? 'Stop replay' : 'Replay gravity formation'}
+            title="Watch gravity shape the galaxy"
             onClick={() => {
               if (formationFrameIndex !== null) {
                 setFormationFrameIndex(null);
@@ -902,9 +978,6 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <Sparkles size={13} />
             <span className="hide-mobile">
               {formationFrameIndex !== null ? 'Stop Replay' : 'Replay Gravity Formation'}
-            </span>
-            <span className="show-mobile-inline">
-              {formationFrameIndex !== null ? 'Stop' : 'Replay'}
             </span>
           </button>
 
@@ -937,6 +1010,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             }}
           >
             <BookOpen size={13} /> Chronicle ({galaxy.events.length})
+          </button>
+
+          <button className="btn" title="Read about every nation, ruler, war, and place" onClick={() => setCodexAt('')}>
+            <BookText size={13} /> Codex
           </button>
 
           <button className="btn" onClick={() => setShowTables(true)}>
@@ -1067,8 +1144,18 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             />
           )}
 
+          {story && (
+            <StoryPlayer
+              story={story}
+              held={codexAt !== null || openSystemId !== null || openCoreId !== null || showMaps || showTables || work !== null}
+              onBeat={showBeat}
+              onReadMore={(b) => setCodexAt(codexKeyOf(b, story))}
+              onClose={closeStory}
+            />
+          )}
+
           {/* Mobile Quick Selection Pill */}
-          {selectionSummary && mobileSheet === 'map' && !showChronicle && !showNations && (
+          {selectionSummary && !story && mobileSheet === 'map' && !showChronicle && !showNations && (
             <div className="mobile-selection-pill">
               <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                 <span style={{ fontSize: 10, color: 'var(--accent)', textTransform: 'uppercase' }}>
@@ -1125,6 +1212,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               onChangeEmpireColor={handleChangeEmpireColor}
               onRerollEmblem={handleRerollEmpireEmblem}
               edit={edit}
+              onPlayStory={playStory}
+              onReadCodex={(id) => setCodexAt(`nation:${id}`)}
               onClose={() => setShowNations(false)}
             />
           )}
@@ -1138,6 +1227,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 handleJumpToEvent(ev);
                 setShowChronicle(false);
               }}
+              onPlayStory={() => playStory(null)}
+              onOpenCodex={() => setCodexAt('')}
               onClose={() => setShowChronicle(false)}
             />
           )}
@@ -1251,6 +1342,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setMobileSheet('map');
               setOpenSystemId(sid);
             }}
+            onReadCodex={setCodexAt}
             onOpenCoreModal={(cid) => {
               setMobileSheet('map');
               setOpenCoreId(cid);
@@ -1350,9 +1442,32 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         </button>
       </nav>
 
-      {busy && (
-        <div className="busy-veil" role="status">
-          <span>{busy}</span>
+      {codexAt !== null && (
+        <CodexWindow
+          galaxy={galaxy}
+          start={codexAt || null}
+          onShowSystem={(id) => {
+            setCodexAt(null);
+            setShowNations(false);
+            setShowChronicle(false);
+            closeStory();
+            handleSelectAndFocus({ type: 'system', id });
+          }}
+          onShowEvent={(ev) => {
+            setCodexAt(null);
+            setShowNations(false);
+            setShowChronicle(false);
+            closeStory();
+            handleJumpToEvent(ev);
+          }}
+          onPlayStory={playStory}
+          onClose={() => setCodexAt(null)}
+        />
+      )}
+
+      {work && (
+        <div className="busy-veil">
+          <ProgressCard work={work} onCancel={cancelSim} />
         </div>
       )}
 

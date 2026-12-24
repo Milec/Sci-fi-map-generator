@@ -45,7 +45,7 @@ export interface GalacticWar {
   deathsBillions?: number;
 }
 
-const isAnnexation = (ev: HistoryEvent) =>
+export const isAnnexation = (ev: HistoryEvent) =>
   ev.category === 'catastrophe' && ev.title.includes('Total Annexation of');
 const isSubjugation = (ev: HistoryEvent) =>
   ev.battle?.result === 'subjugation' || ev.title.includes('Subjugation of');
@@ -226,7 +226,7 @@ function inferWars(src: ChronicleSource, uptoYear: number): GalacticWar[] {
 
 // ---------------------------------------------------------------- territory
 
-function systemCounts(snap: HistorySnapshot): Map<string, number> {
+export function systemCounts(snap: HistorySnapshot): Map<string, number> {
   const counts = new Map<string, number>();
   for (const [sid, owner] of Object.entries(snap.systemOwners)) {
     const holders = snap.systemCoOwners?.[sid] ?? (owner ? [owner] : []);
@@ -458,28 +458,30 @@ export function buildEras(
   });
 }
 
+/** How much an event changed the galaxy, from 0 to 10. */
+export function importanceOf(e: HistoryEvent): number {
+  if (/^(Galactic Imperium|Galactic Hegemon|Rise of a Superpower)/.test(e.title)) return 10;
+  if (isAnnexation(e)) return 8;
+  if (e.category === 'schism') return 8;
+  if (isIndependence(e)) return 7;
+  if (isSubjugation(e)) return 6;
+  if (e.title.includes('Federation Founded')) return 6;
+  if (e.category === 'formation') return 5;
+  if (e.title === 'The First Starflight') return 9;
+  if (e.category === 'crisis') return / (Arrives|Awakens)$|^Defeat of /.test(e.title) ? 9 : 2;
+  if (e.title.startsWith('Passing of') || / Divides$/.test(e.title)) return 5;
+  if (e.title.startsWith('Vault of the')) return 5;
+  if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
+  if (e.title.includes('The Great Silence')) return 4;
+  if (e.category === 'ftl') return 3;
+  if (e.title.startsWith('Sapience Dawns')) return 2;
+  return 0;
+}
+
 /** The few events in an era that most changed the galaxy, in date order. */
 function pickHighlights(evs: HistoryEvent[]): HistoryEvent[] {
-  const weight = (e: HistoryEvent): number => {
-    if (/^(Galactic Imperium|Galactic Hegemon|Rise of a Superpower)/.test(e.title)) return 10;
-    if (isAnnexation(e)) return 8;
-    if (e.category === 'schism') return 8;
-    if (isIndependence(e)) return 7;
-    if (isSubjugation(e)) return 6;
-    if (e.title.includes('Federation Founded')) return 6;
-    if (e.category === 'formation') return 5;
-    if (e.title === 'The First Starflight') return 9;
-    if (e.category === 'crisis') return / (Arrives|Awakens)$|^Defeat of /.test(e.title) ? 9 : 2;
-    if (e.title.startsWith('Passing of') || / Divides$/.test(e.title)) return 5;
-    if (e.title.startsWith('Vault of the')) return 5;
-    if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
-    if (e.title.includes('The Great Silence')) return 4;
-    if (e.category === 'ftl') return 3;
-    if (e.title.startsWith('Sapience Dawns')) return 2;
-    return 0;
-  };
   return evs
-    .map((e, i) => ({ e, i, w: weight(e) }))
+    .map((e, i) => ({ e, i, w: importanceOf(e) }))
     .filter((x) => x.w > 1)
     .sort((a, b) => b.w - a.w || a.i - b.i)
     .slice(0, 4)

@@ -7,8 +7,10 @@ import {
   Globe2,
   Handshake,
   Landmark,
+  BookText,
   MapPin,
   Orbit,
+  Play,
   Search,
   Shield,
   Users,
@@ -93,6 +95,8 @@ interface NationsDrawerProps {
   onChangeEmpireColor: (empireId: string, color: string) => void;
   onRerollEmblem: (empireId: string) => void;
   edit: (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
+  onPlayStory: (empireId: string) => void;
+  onReadCodex: (empireId: string) => void;
   onClose: () => void;
 }
 
@@ -126,6 +130,8 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   onChangeEmpireColor,
   onRerollEmblem,
   edit,
+  onPlayStory,
+  onReadCodex,
   onClose,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Living' | 'Fallen'>('All');
@@ -443,6 +449,12 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     >
                       <Dice5 size={12} /> Emblem
                     </button>
+                    {!activeNation.empire.crisisId && (
+                      <>
+                        <button className="btn btn-sm" onClick={() => onPlayStory(activeNation.empire.id)}><Play size={12} /> Story</button>
+                        <button className="btn btn-sm" onClick={() => onReadCodex(activeNation.empire.id)}><BookText size={12} /> Codex</button>
+                      </>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                     <span
