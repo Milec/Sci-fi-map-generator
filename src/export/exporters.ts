@@ -185,7 +185,7 @@ export function buildGalaxySVG(
         <stop offset="38%" stop-color="#b4a8e6" stop-opacity="0.14" />
         <stop offset="100%" stop-color="#040711" stop-opacity="0" />
       </radialGradient>
-    </defs>`
+    ${galaxy.focus ? '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="38" /></filter>' : ''}</defs>`
   );
   // Drawn rather than set as a CSS background, which most vector editors ignore
   lines.push(`<rect x="${left}" y="${top}" width="${r * 2}" height="${r * 2}" fill="${look.sky ? look.backgroundEdge : look.background}" />`);
@@ -215,10 +215,12 @@ export function buildGalaxySVG(
     );
   }
 
+  const soft = galaxy.focus ? ' filter="url(#soft)"' : '';
   // Gravity-simulated galactic dust clouds
   if (look.sky && layers.galacticDust && galaxy.dustClouds && galaxy.dustClouds.length > 0) {
     const dustToneHex = ['#ffe0ae', '#9cc6ff', '#8894ec', '#ec8ac4', '#060a18'];
-    lines.push('<g id="galactic-dust">');
+    // Seen from close by, clouds need soft edges
+    lines.push(`<g id="galactic-dust"${soft}>`);
     for (let i = 0; i < galaxy.dustClouds.length; i += 2) {
       const d = galaxy.dustClouds[i];
       const deg = ((d.angle * 180) / Math.PI).toFixed(1);
@@ -233,7 +235,7 @@ export function buildGalaxySVG(
 
   // Nebulae
   if (layers.nebulae) {
-    lines.push('<g id="nebulae">');
+    lines.push(`<g id="nebulae"${soft}>`);
     for (const neb of galaxy.nebulae) {
       lines.push(
         `  <circle cx="${neb.x.toFixed(1)}" cy="${neb.y.toFixed(1)}" r="${neb.radius.toFixed(
@@ -524,16 +526,17 @@ export function buildGalaxySVG(
 
   // A page that shows one region has room for the name of every star, and tells where its roads lead
   if (galaxy.focus && mapMode !== 'regions') {
+    const size = (galaxy.systems.length <= 40 ? 34 : 22) * u;
     const halo = `stroke="${look.labelHalo}" paint-order="stroke"`;
-    lines.push(`<g id="star-names" text-anchor="middle" font-size="${(17 * u).toFixed(2)}" fill="${look.labelColor}" ${halo} stroke-width="${(3 * u).toFixed(2)}">`);
+    lines.push(`<g id="star-names" text-anchor="middle" font-size="${size.toFixed(2)}" fill="${look.labelColor}" ${halo} stroke-width="${(3 * u).toFixed(2)}">`);
     for (const s of layers.stars && galaxy.systems.length <= 160 ? galaxy.systems : []) {
-      lines.push(`  <text x="${s.x.toFixed(1)}" y="${(s.y + s.radius + 18 * u).toFixed(1)}">${escapeXml(s.name)}</text>`);
+      lines.push(`  <text x="${s.x.toFixed(1)}" y="${(s.y + s.radius * Math.max(u, 0.35) + size * 1.05).toFixed(1)}">${escapeXml(s.name)}</text>`);
     }
     lines.push('</g>');
   }
   const exits = exitsOf(galaxy);
   if (exits.length && mapMode !== 'regions') {
-    lines.push(`<g id="ways-out" font-size="${(19 * u).toFixed(2)}" font-style="italic" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(3 * u).toFixed(2)}" paint-order="stroke">`);
+    lines.push(`<g id="ways-out" font-size="${((galaxy.focus ? 26 : 34) * u).toFixed(2)}" font-style="italic" fill="${look.labelColor}" stroke="${look.labelHalo}" stroke-width="${(3 * u).toFixed(2)}" paint-order="stroke">`);
     for (const { from, x, y, name } of exits) {
       const angle = Math.atan2(y - from.y, x - from.x);
       const reach = Math.min(Math.hypot(x - from.x, y - from.y), 110 * Math.max(0.4, u));

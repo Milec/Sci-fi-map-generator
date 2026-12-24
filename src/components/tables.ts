@@ -1,3 +1,4 @@
+import { tierNames } from '../sim/focus';
 import { FEATURES, LIFE_STATE, MYSTERIES, PHENOMENA } from '../sim/features';
 import { describeTechnology, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from '../sim/technology';
 import { administrationOf, holderText, SUCCESSIONS, type Division } from '../sim/administration';
@@ -200,7 +201,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id: 'systems', label: 'Systems',
-        columns: ['Name', 'Star', 'Owner', 'Sector', 'Quadrant', 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Best lane', 'Traffic', 'Square', 'Notes'],
+        columns: ['Name', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Best lane', 'Traffic', 'Square', 'Notes'],
         rows: g.systems.map((s) => ({
           key: s.id,
           target: { type: 'system', id: s.id },

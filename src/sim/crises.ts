@@ -142,7 +142,9 @@ function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: number)
   } else {
     // Comes in from the rim
     const rim = ctx.systems.filter((s) => !ctx.wild.has(s.id)).sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y)).slice(0, 24);
-    const start = rng.pick(rim);
+    // Where lanes lead out of the map, that is where they come from
+    const gates = (ctx.map.gateways ?? []).flatMap((g) => ctx.systemById.get(g.systemId) ?? []).filter((s) => !ctx.wild.has(s.id));
+    const start = rng.pick(gates.length ? gates : rim);
     const capitals = new Set(nations.map((e) => e.capitalSystemId));
     seeds = spreadFrom(ctx, start.id, 5, (s) => !capitals.has(s.id) && !ctx.wild.has(s.id));
   }

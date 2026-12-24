@@ -1104,8 +1104,25 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
     });
   }
 
+  return {
+    particles,
+    cores: finalCores,
+    dustClouds,
+    radius: GALAXY_RADIUS,
+    formationFrames,
+    gravityField: sampleGravityField(config, particles, finalCores),
+  };
+}
+
+export function sampleGravityField(
+  config: GalaxyConfig,
+  particles: SimulatedParticle[],
+  finalCores: SimulatedCoreOutput[]
+): GravityFieldSample[] {
   // Sample gravitational acceleration vector field from ALL galactic core black holes + N-body stars!
   const gravityField: GravityFieldSample[] = [];
+  const n = particles.length;
+  const spaceRatio = GALAXY_RADIUS / SIM_RADIUS;
   const sampleStep = 210;
   const eps2 = (SOFTENING_NBODY * spaceRatio) ** 2;
   const gNbody = config.clumpingGravity * 14.0 * spaceRatio * spaceRatio;
@@ -1139,10 +1156,10 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
 
       if (gNbody > 0.001) {
         for (let i = 0; i < n; i += 2) {
-          const dx = px[i] - sx;
-          const dy = py[i] - sy;
+          const dx = particles[i].x - sx;
+          const dy = particles[i].y - sy;
           const d2 = dx * dx + dy * dy + eps2;
-          const inv = (gNbody * pm[i] * 2) / (d2 * Math.sqrt(d2));
+          const inv = (gNbody * particles[i].mass * 2) / (d2 * Math.sqrt(d2));
           fx += dx * inv;
           fy += dy * inv;
         }
@@ -1150,13 +1167,5 @@ export function runGravitySimulation(config: GalaxyConfig): GravitySimulationRes
       gravityField.push({ x: sx, y: sy, ax: fx, ay: fy });
     }
   }
-
-  return {
-    particles,
-    cores: finalCores,
-    dustClouds,
-    radius: GALAXY_RADIUS,
-    formationFrames,
-    gravityField,
-  };
+  return gravityField;
 }

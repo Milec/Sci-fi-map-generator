@@ -326,7 +326,7 @@ export interface Administration {
 }
 
 /** The parts of the map that history does not move */
-export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices'>;
+export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices' | 'gateways'>;
 type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'> & { focus?: MapFocus };
 
 interface Land {

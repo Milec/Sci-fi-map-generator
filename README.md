@@ -20,9 +20,13 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Gravitational Vector Galaxy Formation (`src/sim/gravity.ts`)**
   - Simulates 3D proto-star orbits under a central supermassive black hole (with luminous core clearance), dark matter halo potential, density-wave spiral/bar/ring perturbations, and local particle-mesh self-gravity clumping.
   - Supports **Grand Spiral**, **Barred Spiral**, **Resonant Ring**, **Elliptical Halo**, and **Colliding Galaxies** presets, plus a **Replay Gravity Formation** animation and **Gravity Vector Field** overlay.
+- **More Shapes & Smaller Maps (`src/sim/reshape.ts`, `src/sim/beyond.ts`)**
+  - **Satellite Galaxies**, **Twin Cores**, **Tidal Tail**, **Irregular**, and **Shattered Islands**, each with its own frontiers and chokepoints, or **Draw Your Own** outline and let stars fill it.
+  - **Scope** maps a whole galaxy, one quadrant, or one sector. Smaller maps have lanes that lead off the edge to trade leagues, old empires, war zones, and frontiers, which send trade, technology, refugees, and raiders.
 - **Watertight 5-Tier Galactic Hierarchy (`src/sim/hierarchy.ts`)**
   - **Galaxy → 4 Quadrants → Super Sectors → Sectors → Sub-Sectors → Star Systems** via Sutherland–Hodgman half-plane clipping and spatial clustering.
   - Zoom-adaptive Level of Detail (LOD) borders/labels and a collapsible **5-Tier Galactic Atlas** tree.
+- **Focus (`src/sim/focus.ts`, `src/components/FocusBar.tsx`)**: turns any quadrant, sector, or sub-sector into a map of its own. The views, nations, Chronicle, tables, story, and image exports then cover only that region.
 - **Stellaris-Style Systems & Editable Hyperlane Density (`src/sim/systems.ts`)**
   - Scientifically classifies habitable worlds (`Continental`, `Ocean`, `Desert`, `Arctic`, `Gaia`, `Relic`, `Tomb`, `Ecumenopolis`, etc.) and deposit-bearing uninhabitable worlds (`GasGiant`, `IceGiant`, `Molten`, `Barren`, `Shattered`, etc.) with natural moons.
   - **Hyperlane Density** slider (`0%` pure MST chokepoints → `100%` dense open web) guarantees 100% galaxy-wide connectivity. Every generator control includes an inline **`(i)` info button** explaining its effect.
@@ -172,6 +176,9 @@ src/
 │   ├── gravity.ts        # 3D N-body gravitational formation & morphology presets
 │   ├── hierarchy.ts      # Watertight 5-tier Voronoi spatial subdivision
 │   ├── systems.ts        # Stars, Stellaris planets, moons & hyperlane density network
+│   ├── reshape.ts        # Shapes gravity does not make, drawn shapes, quadrant & sector maps
+│   ├── beyond.ts         # Lanes that leave a smaller map, and what comes in along them
+│   ├── focus.ts          # One region as a map of its own
 │   ├── ownership.ts      # Multi-nation shared star system ownership & border shares
 │   ├── politics.ts       # 6x3 ethics-aligned governments & -100..+100 bilateral diplomacy
 │   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
@@ -234,6 +241,8 @@ src/
 │   ├── AdministrationPanel.tsx# Divisions, officeholders & their relations
 │   ├── WildPanel.tsx     # What lives in a wild region & what it takes to settle it
 │   ├── StoryPlayer.tsx   # Story mode controls & captions
+│   ├── FocusBar.tsx      # Steps between regions of a focused map
+│   ├── ShapePainter.tsx  # Drawing of a custom galaxy shape
 │   ├── Codex.tsx         # Codex search & pages
 │   ├── SurfaceView.tsx   # Planet map with its views & places
 │   ├── WorldPanel.tsx    # A world's features, powers, mystery, wildlife & history

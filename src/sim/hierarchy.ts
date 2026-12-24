@@ -331,6 +331,8 @@ export function buildHierarchy(
   const particles = rawParticles.map((p) => ({ ...p }));
   const allIndices = particles.map((_, i) => i);
 
+  // On a map that is itself part of a galaxy, the largest regions are not quadrants
+  const outsider = config.scope && config.scope !== 'galaxy' ? new PRNG(`${config.seed}:regions`) : null;
   const quadrants: Quadrant[] = [];
   const superSectors: SuperSector[] = [];
   const sectors: Sector[] = [];
@@ -371,12 +373,12 @@ export function buildHierarchy(
       id: `quad-${q}`,
       tier: 'quadrant',
       index: q,
-      name: meta.name,
+      name: outsider ? generateSuperSectorName(outsider) : meta.name,
       polygon: qPoly,
       centroid: qCentroid,
       color: meta.color,
       superSectorIds: [],
-      lore: `Cardinal quadrant grouping ${qGroup.length} nearby star systems.`,
+      lore: outsider ? `One of the four main parts of this map, with ${qGroup.length} star systems.` : `Cardinal quadrant grouping ${qGroup.length} nearby star systems.`,
     };
     quadrants.push(quad);
 

@@ -489,6 +489,31 @@ select {
   color: var(--text-primary);
 }
 
+.shape-painter canvas {
+  width: 100%;
+  max-width: 240px;
+  display: block;
+  margin: 0 auto;
+  background: rgba(4, 7, 17, 0.8);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.shape-tools {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.shape-painter p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .focus-check {
   display: inline-flex;
   align-items: center;

@@ -1,4 +1,4 @@
-import type { GalaxyData, HistorySnapshot, MapExit, MapFocus, RegionTier, SelectionTarget, StarSystem, Vec2 } from '../types/galaxy';
+import type { GalaxyConfig, GalaxyData, HistorySnapshot, MapExit, MapFocus, MapScope, RegionTier, SelectionTarget, StarSystem, Vec2 } from '../types/galaxy';
 import { partitionEmpires } from './chronicle';
 import { pointInPolygon } from './hierarchy';
 import { getSystemEmpires } from './ownership';
@@ -137,7 +137,8 @@ export function focusOn(g: GalaxyData, ref: RegionRef): GalaxyData {
   const events = g.events.filter((e) => (e.systemId ? inside.has(e.systemId) : inside.has(homes.get(e.empireId ?? '') ?? '')));
   const fought = new Set(events.map((e) => e.warId));
   const focus: MapFocus = {
-    ...ref, name: region.name, x, y, radius, whole: g, exits,
+    ...ref, name: region.name, x, y, radius, whole: g,
+    exits: [...exits, ...(g.gateways ?? []).filter((e) => inside.has(e.systemId))],
     outside: g.systems.filter((s) => !inside.has(s.id)).map((s) => ({ x: s.x, y: s.y, z: s.z })),
     nations: g.empires.filter((e) => now.has(e.id) || (past.has(e.id) && fallen.includes(e.id))).map((e) => e.id),
     past: [...new Set([...past, ...now])],
@@ -212,3 +213,12 @@ export function canShow(view: GalaxyData, target: SelectionTarget): boolean {
     default: return false;
   }
 }
+
+const TIER_NAMES: Record<MapScope, Record<RegionTier, string>> = {
+  galaxy: { quadrant: 'Quadrant', superSector: 'Super Sector', sector: 'Sector', subSector: 'Sub-Sector' },
+  quadrant: { quadrant: 'Super Sector', superSector: 'Sector', sector: 'Sub-Sector', subSector: 'Cluster' },
+  sector: { quadrant: 'Sub-Sector', superSector: 'District', sector: 'Cluster', subSector: 'Pocket' },
+};
+
+/** What the levels of regions are called, which depends on how much of a galaxy the map covers. */
+export const tierNames = (config: Pick<GalaxyConfig, 'scope'>) => TIER_NAMES[config.scope ?? 'galaxy'] ?? TIER_NAMES.galaxy;

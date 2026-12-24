@@ -231,7 +231,7 @@ export function simulateDeepTime(
   log(
     -GALAXY_AGE,
     'Galactic Coalescence',
-    `Gas and dark matter fell together and the first stars of this ${config.preset} galaxy began to burn. No planets existed yet, because nothing heavier than helium did.`
+    `Gas and dark matter fell together and the first stars of this ${{ custom: 'oddly shaped', satellites: 'spiral', 'twin-cores': 'twin-hearted', 'tidal-tail': 'long-tailed' }[config.preset as string] ?? config.preset} galaxy began to burn. No planets existed yet, because nothing heavier than helium did.`
   );
   const byMicrobes = [...living].sort((a, b) => a.microbes - b.microbes);
   // Life needs rock to start on, so worlds form well before the oldest of them comes alive

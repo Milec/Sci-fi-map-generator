@@ -117,6 +117,7 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
   // New nations rise on the free stars alone, so nothing they do contradicts a locked nation
   const fresh = (l: Hyperlane): Hyperlane => ({ id: l.id, from: l.from, to: l.to, isMajor: l.isMajor });
   const roads = g.hyperlanes.filter((l) => openIds.has(l.from) && openIds.has(l.to)).map(fresh);
+  const gateways = g.gateways?.map((x) => ({ ...x, arrivals: 0, speciesId: undefined }));
   const h = simulateHistory(
     open,
     roads,
@@ -127,7 +128,7 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
       // Locked nations count toward the number asked for
       nationTarget: g.config.nationTarget ? Math.max(1, g.config.nationTarget - kept.empires.length) : 0,
     },
-    { superSectors: g.superSectors, sectors: g.sectors, subSectors: g.subSectors },
+    { superSectors: g.superSectors, sectors: g.sectors, subSectors: g.subSectors, gateways },
     g.nebulae,
     onProgress
   );
@@ -173,6 +174,7 @@ export function regenerateHistory(g: GalaxyData, seed: string, newWorlds: boolea
       ...(g.majorRoutes ?? []).filter((r) => r.systemIds.every((id) => land.has(id))).map((r) => ({ ...r, id: `kept-${r.id}` })),
     ],
     fleets: h.fleets,
+    ...(gateways && { gateways }),
     tradeRoutes: [],
     tradeFleets: [],
     currentYear: h.currentYear,

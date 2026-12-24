@@ -5,7 +5,16 @@ export type GalaxyPreset =
   | 'barred-spiral'
   | 'ring'
   | 'elliptical'
-  | 'colliding';
+  | 'colliding'
+  | 'satellites'
+  | 'irregular'
+  | 'shattered'
+  | 'twin-cores'
+  | 'tidal-tail'
+  | 'custom';
+
+/** How much of a galaxy the map covers */
+export type MapScope = 'galaxy' | 'quadrant' | 'sector';
 
 export interface GalaxyConfig {
   seed: string;
@@ -34,6 +43,10 @@ export interface GalaxyConfig {
   nationTarget: number; // Nations alive when generation ends; 0 lets history decide
   /** Share of the galaxy that stays unclaimed (0 to 0.6). Absent in older maps, which have no wild space */
   wildSpace?: number;
+  /** Absent on maps of a whole galaxy */
+  scope?: MapScope;
+  /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
+  shape?: string;
 }
 
 export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
@@ -960,6 +973,8 @@ export interface Empire {
   governance?: number;
   /** Share of output lost to pirates */
   raided?: number;
+  /** Extra output from trade with places beyond the edge of the map, as a share */
+  outsideTrade?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
@@ -1193,6 +1208,8 @@ export interface Gateway extends MapExit {
   kind: GatewayKind;
   /** People, ships, and raiders that have come through so far */
   arrivals: number;
+  /** The people who live beyond, once any of them have arrived */
+  speciesId?: string;
 }
 
 export type GatewayKind = 'Trade League' | 'Old Empire' | 'War Zone' | 'Frontier';
@@ -1201,6 +1218,8 @@ export interface GalaxyData {
   focus?: MapFocus;
   /** Present on maps of a single quadrant or sector */
   gateways?: Gateway[];
+  /** The galaxy that a map of a quadrant or sector is part of */
+  parentName?: string;
   name: string;
   config: GalaxyConfig;
   radius: number;

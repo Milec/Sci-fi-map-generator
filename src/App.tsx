@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { canShow, focusOn, isRegion, type RegionRef } from './sim/focus';
+import { canShow, focusOn, isRegion, tierNames, type RegionRef } from './sim/focus';
 import { FocusBar } from './components/FocusBar';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
@@ -61,7 +61,7 @@ import { buildStory, type Story, type StoryBeat } from './sim/story';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
 import { recomputeLiveEconomy } from './sim/economy';
 import { getSnapshotForYear } from './sim/generator';
-import { runGravitySimulation } from './sim/gravity';
+import { layStars } from './sim/reshape';
 import { advanceHistory } from './sim/history';
 import { Cancelled, cancelSim, runSim } from './state/simClient';
 import type { SimJob } from './state/simJobs';
@@ -346,19 +346,19 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     }
     if (selection.type === 'quadrant') {
       const q = galaxy.quadrants.find((x) => x.id === selection.id);
-      return q ? { label: q.name, badge: 'Quadrant', systemId: null, coreId: null } : null;
+      return q ? { label: q.name, badge: tierNames(galaxy.config).quadrant, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'superSector') {
       const ss = galaxy.superSectors.find((x) => x.id === selection.id);
-      return ss ? { label: ss.name, badge: 'Super Sector', systemId: null, coreId: null } : null;
+      return ss ? { label: ss.name, badge: tierNames(galaxy.config).superSector, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'sector') {
       const sec = galaxy.sectors.find((x) => x.id === selection.id);
-      return sec ? { label: sec.name, badge: 'Sector', systemId: null, coreId: null } : null;
+      return sec ? { label: sec.name, badge: tierNames(galaxy.config).sector, systemId: null, coreId: null } : null;
     }
     if (selection.type === 'subSector') {
       const sub = galaxy.subSectors.find((x) => x.id === selection.id);
-      return sub ? { label: sub.name, badge: 'Sub-Sector', systemId: null, coreId: null } : null;
+      return sub ? { label: sub.name, badge: tierNames(galaxy.config).subSector, systemId: null, coreId: null } : null;
     }
     return null;
   }, [galaxy, picked]);
@@ -992,7 +992,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 setShowChronicle(false);
                 // Stored maps leave the replay out, since the settings recreate it exactly
                 if (galaxy.formationFrames.length === 0) {
-                  const { formationFrames } = runGravitySimulation(galaxy.config);
+                  const { formationFrames } = layStars(galaxy.config);
                   dispatch({ type: 'patch', update: (g) => ({ ...g, formationFrames }) });
                 }
                 setFormationFrameIndex(0);

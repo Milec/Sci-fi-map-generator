@@ -1104,7 +1104,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       const activeRenderCores: RenderCoreSpec[] =
-        replayFrame && replayFrame.cores && replayFrame.cores.length > 0
+        replayFrame && replayFrame.cores
           ? replayFrame.cores.map((rc, idx) => ({
               id: galaxyCores[idx]?.id,
               x: rc.x,
@@ -1222,7 +1222,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       }
 
       // 3D micro-starlight dust specks swirling inside each luminous galactic core bulge
-      for (let dIdx = 0; look.sky && dIdx < sky.coreDust.length; dIdx++) {
+      for (let dIdx = 0; look.sky && activeRenderCores.length > 0 && dIdx < sky.coreDust.length; dIdx++) {
         const cd = sky.coreDust[dIdx];
         const host = activeRenderCores[dIdx % activeRenderCores.length];
         const rScale = host.clearanceRadius / GALACTIC_CORE_CLEARANCE;
@@ -3064,8 +3064,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
             extra:
               galaxyCores.length >= 2
                 ? hitCore.isPrimary
-                  ? 'Primary Colliding Nucleus'
-                  : 'Companion Colliding Nucleus'
+                  ? 'Primary Nucleus'
+                  : 'Companion Nucleus'
                 : 'Supermassive Galactic Nucleus',
             hint: 'Click to select · Double-click to inspect galaxy',
           });
@@ -3602,7 +3602,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                 {galaxyCores.length >= 2
                   ? selectedCore.isPrimary
                     ? 'Primary Core'
-                    : 'Colliding Core'
+                    : 'Companion Core'
                   : 'Galactic Core'}
               </span>
               <button

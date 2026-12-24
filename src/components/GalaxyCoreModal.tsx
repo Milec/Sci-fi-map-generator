@@ -21,6 +21,12 @@ const PRESET_LABELS: Record<GalaxyData['config']['preset'], string> = {
   ring: 'Ring Galaxy',
   elliptical: 'Elliptical Halo',
   colliding: 'Colliding Twin Galaxies',
+  satellites: 'Spiral with Satellites',
+  irregular: 'Irregular Galaxy',
+  shattered: 'Shattered Galaxy',
+  'twin-cores': 'Twin-Core Galaxy',
+  'tidal-tail': 'Galaxy with a Tidal Tail',
+  custom: 'Hand-Drawn Galaxy',
 };
 
 const BlackHoleVisualizer: React.FC<{
@@ -407,8 +413,8 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                 >
                   {allCores.length >= 2
                     ? core.isPrimary
-                      ? 'Primary Colliding SMBH'
-                      : 'Companion Colliding SMBH'
+                      ? 'Primary Black Hole'
+                      : 'Companion Black Hole'
                     : 'Supermassive Black Hole'}
                 </span>
               </div>
@@ -432,7 +438,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
             {allCores.length >= 2 && (
               <div className="section-card">
                 <div className="section-title">
-                  <span>Colliding Binary Nuclei ({allCores.length})</span>
+                  <span>Galactic Cores ({allCores.length})</span>
                   <Sparkles size={13} color="#fbbf24" />
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>

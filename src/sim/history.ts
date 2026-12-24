@@ -1,3 +1,4 @@
+import { stepBeyond } from './beyond';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
@@ -816,6 +817,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
+  stepBeyond(ctx, year);
   stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
@@ -2119,7 +2121,7 @@ export function simulateHistory(
   layWorlds(systems, config.seed);
 
   const wildRng = new PRNG(`${config.seed}:wilds`);
-  const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace);
+  const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace, regions.gateways?.map((g) => g.systemId));
 
   const ctx: HistoryContext = {
     rng,
@@ -2402,7 +2404,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     wild: new Map(),
     wildRng: new PRNG(`${galaxy.config.seed}:wilds:${galaxy.currentYear}`),
     worldRng: new PRNG(`${galaxy.config.seed}:worlds:${galaxy.currentYear}`),
-    map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices },
+    map: { hyperlanes, superSectors: galaxy.superSectors, sectors: galaxy.sectors, subSectors: galaxy.subSectors, offices: galaxy.offices, gateways: galaxy.gateways?.map((g) => ({ ...g })) },
     provinces: new Map(),
   };
 
@@ -2417,6 +2419,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
 
   return {
     ...galaxy,
+    ...(ctx.map.gateways && { gateways: ctx.map.gateways }),
     systems,
     species,
     empires,

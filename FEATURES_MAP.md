@@ -10,6 +10,7 @@ This document maps every simulation, rendering, and editing subsystem in **Aethe
 flowchart TD
     subgraph GEN["1. Galaxy Generation & Astrophysics"]
         GRAV["Gravity Vector N-Body Sim — (src/sim/gravity.ts)"]
+        SHAPE["Shapes, Drawings & Scope — (src/sim/reshape.ts)"]
         HIER["5-Tier Spatial Hierarchy — (src/sim/hierarchy.ts)"]
         SYS["Stars, Stellaris Planets & Moons — (src/sim/systems.ts)"]
         LANES["Hyperlane Network & Density — (src/sim/systems.ts)"]
@@ -59,7 +60,8 @@ flowchart TD
     end
 
     %% Generation feeds
-    GRAV -->|"3D star positions & core clearance"| HIER
+    GRAV -->|"3D star positions & core clearance"| SHAPE
+    SHAPE --> HIER
     GRAV -->|"Formation replay frames & vectors"| CANVAS
     HIER -->|"Quadrants, Sectors, Sub-Sectors"| SYS
     SYS -->|"Habitable worlds & deposit capacities"| LIFE
@@ -340,6 +342,8 @@ flowchart LR
 | Subsystem | Source Module | Primary Inputs | Outputs & Downstream Consumers |
 | --- | --- | --- | --- |
 | **Gravity Formation** | [`src/sim/gravity.ts`](src/sim/gravity.ts) | `preset`, `coreMass`, `darkMatterHalo`, `armCount`, `armStrength`, `clumpingGravity` | 3D star coordinates, galactic core clearance, formation replay frames, gravity vector field → `hierarchy.ts`, `GalaxyCanvas.tsx` |
+| **Shapes & Scope** | [`src/sim/reshape.ts`](src/sim/reshape.ts) | Gravity result, `preset`, `shape`, `scope` | Star, dust, and core positions for the other shapes, drawn shapes, and quadrant or sector maps → `hierarchy.ts` |
+| **Beyond the Map** | [`src/sim/beyond.ts`](src/sim/beyond.ts) | Gateways at the edge of a quadrant or sector map | Outside trade, technology, refugees, raids → `economy.ts`, `population.ts`, `technology.ts`, `crises.ts` |
 | **5-Tier Spatial Hierarchy** | [`src/sim/hierarchy.ts`](src/sim/hierarchy.ts) | Gravity-simulated star positions, subdivision counts | Watertight `Quadrant → SuperSector → Sector → SubSector` Voronoi polygons & centroids → `systems.ts`, `GalaxyCanvas.tsx`, `LeftSidebar.tsx` |
 | **Stars, Planets & Hyperlanes** | [`src/sim/systems.ts`](src/sim/systems.ts) | Hierarchy regions, `seed`, `hyperlaneDensity` | Spectral classes, Stellaris-classified planets, moons, deposit capacities, 100%-connected hyperlane graph → `economy.ts`, `history.ts`, `fleets.ts`, `politics.ts` |
 | **Shared Multi-Nation Ownership** | [`src/sim/ownership.ts`](src/sim/ownership.ts) | Per-planet colonies & per-station owners inside each system | Primary controller, co-owner lists, proportional border shares → `empireBorders.ts`, `history.ts`, `RightInspector.tsx`, `SystemModal.tsx` |
@@ -357,6 +361,7 @@ flowchart LR
 | **Wild Space** | [`src/sim/wilds.ts`](src/sim/wilds.ts) | `wildSpace`, nebulae, star types, expeditions, failed frontiers | Wild regions by year, raids, rewards → `history.ts`, `routing.ts`, `lenses.ts`, `drawWilds.ts`, `story.ts`, `codex.ts`, `WildPanel.tsx`, `tables.ts` |
 | **Chronicle & Wording** | [`src/sim/chronicle.ts`](src/sim/chronicle.ts), [`src/sim/narrative.ts`](src/sim/narrative.ts) | Event log, timeline snapshots | Named wars, major eras, fallen-empire epitaphs, event descriptions → `story.ts`, `codex.ts`, `ChronicleDrawer.tsx`, `NationsDrawer.tsx`, `RightInspector.tsx` |
 | **Story Mode & Codex** | [`src/sim/story.ts`](src/sim/story.ts), [`src/sim/codex.ts`](src/sim/codex.ts) | Chronicle, rulers, species, faiths, wild regions | Scenes with captions, linked pages → `StoryPlayer.tsx`, `Codex.tsx`, camera flights in `GalaxyCanvas.tsx` |
+| **Focus** | [`src/sim/focus.ts`](src/sim/focus.ts) | A region of any level | A cut-down galaxy for the map, lists, tables, story, and exports → `App.tsx`, `FocusBar.tsx`. Edits still go to the whole galaxy |
 | **Planet Surfaces** | [`src/sim/surface.ts`](src/sim/surface.ts), [`src/render/settlements.ts`](src/render/settlements.ts), [`src/render/surfacePaint.ts`](src/render/surfacePaint.ts) | Biome, water, temperature, deposits, people, prosperity, jobs, `placeNames` | Terrain, rivers, climate, cities, sites, and their pictures → `SurfaceView.tsx`, `planetLook.ts` |
 | **Planets from Orbit** | [`src/render/planetLook.ts`](src/render/planetLook.ts), [`src/state/planetLooks.ts`](src/state/planetLooks.ts) | Planet surfaces, atmosphere, rings, moons, star position | Lit, turning globes, worked out in `planet.worker.ts` → `SystemCanvas3D.tsx` |
 | **Borders, Emblems & 3D Rendering** | [`src/render/empireBorders.ts`](src/render/empireBorders.ts), [`src/render/emblem.ts`](src/render/emblem.ts), [`src/render/GalaxyCanvas.tsx`](src/render/GalaxyCanvas.tsx), [`src/render/SystemCanvas3D.tsx`](src/render/SystemCanvas3D.tsx) | `GalaxyData`, `displayYear`, `mapMode`, `layers`, `selection` | Marching-squares organic borders, cross-hatched contested zones, unified `Unions` bloc borders, auto-fitted procedural emblems/names, mode-aware space clicking, animated 3D warships & convoys, 3D orbital system view |

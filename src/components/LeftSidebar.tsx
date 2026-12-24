@@ -1,3 +1,6 @@
+import { ShapePainter } from './ShapePainter';
+import { tierNames } from '../sim/focus';
+import type { MapScope } from '../types/galaxy';
 import React, { useMemo, useState } from 'react';
 import { count, pressable } from './format';
 import {
@@ -81,21 +84,28 @@ const PRESETS: { id: GalaxyPreset; label: string }[] = [
   { id: 'ring', label: 'Resonant Ring' },
   { id: 'elliptical', label: 'Elliptical Halo' },
   { id: 'colliding', label: 'Colliding Galaxies' },
+  { id: 'satellites', label: 'Satellite Galaxies' },
+  { id: 'twin-cores', label: 'Twin Cores' },
+  { id: 'tidal-tail', label: 'Tidal Tail' },
+  { id: 'irregular', label: 'Irregular' },
+  { id: 'shattered', label: 'Shattered Islands' },
+  { id: 'custom', label: 'Draw Your Own' },
 ];
 
 const CONTROL_HELP: Record<string, string> = {
   seed: 'Deterministic text seed controlling star placement, species, ethics, governments, and every event in galactic history.',
-  preset: 'Initial proto-galactic structure before N-body gravity winds the stars into spiral arms, rings, ellipticals, or colliding disks.',
+  preset: 'The shape of the galaxy, which decides where its frontiers and chokepoints lie. Satellites and shattered islands hang by a few lanes, twin cores give two rival heartlands, and a tidal tail is one long frontier.',
+  scope: 'Maps a whole galaxy, or fills the map with one quadrant or sector of it. Smaller maps have lanes that lead off the edge, and trade, refugees, ideas, and raiders come in along them.',
   coreMass: 'Gravitational pull of the central supermassive black hole & galactic bulge. Higher values accelerate inner orbital winding.',
   darkMatterHalo: 'Outer dark matter gravity well keeping outer-rim orbital velocities flat and cohesive.',
   armCount: 'Number of primordial molecular filaments that shear into sweeping spiral arms (applies to Spiral presets).',
   armStrength: 'Fraction of stars seeded into dense spiral arm filaments versus the smooth background halo disk.',
   clumpingGravity: 'Strength of mutual N-body self-gravity between stars, pulling nearby systems into organic clusters and star-bridges.',
   hyperlaneDensity: 'Controls how many hyperlanes link neighboring star systems. Low values create narrow strategic chokepoints; high values form an open interconnected web with few bottlenecks.',
-  superSectors: 'Number of Tier-2 Super Sectors clustered inside each of the 4 cardinal Quadrants.',
-  sectors: 'Number of Tier-3 Sectors clustered inside each Super Sector.',
-  subSectors: 'Number of Tier-4 Sub-Sectors clustered inside each Sector.',
-  systemsPerSub: 'Average number of star systems per Sub-Sector. Raises total star count across the galaxy.',
+  superSectors: 'How many regions of the second level each of the 4 largest regions is split into.',
+  sectors: 'How many regions of the third level each second-level region is split into.',
+  subSectors: 'How many of the smallest regions each third-level region is split into.',
+  systemsPerSub: 'Average number of star systems in each of the smallest regions. Raises the number of stars on the map.',
   nationTarget: 'How many nations should be alive when generation ends. History still decides who they are and how large they grow. Set to Automatic, it decides the number too.',
   historyYears: 'Years simulated after the first starflight, which is Year 0. The billions of years before it are covered by the Deep Time page of the Chronicle.',
   lifeProbability: 'Share of habitable worlds where life arose, and how many went on to evolve thinking species.',
@@ -173,7 +183,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const defaults: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, seed: config.seed };
   const isDefault = (Object.keys(defaults) as (keyof GalaxyConfig)[]).every(
     (key) => (config[key] ?? defaults[key]) === defaults[key]
-  );
+  ) && !config.scope;
+  /** What the levels are called on the map to be made, and on the one being shown */
+  const tiers = tierNames(config);
+  const shown = tierNames(galaxy.config);
   const nationTarget = config.nationTarget ?? 0;
   const mostNations = Math.min(30, nationLimit(estimatedSystems, config.wildSpace));
 
@@ -292,6 +305,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                       {p.label}
                     </option>
                   ))}
+                </select>
+              </div>
+              {config.preset === 'custom' && (
+                <ShapePainter shape={config.shape} onChange={(shape) => onConfigChange({ ...config, shape })} />
+              )}
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Scope</span>
+                    {renderInfoBtn('scope', 'Scope')}
+                  </span>
+                </div>
+                {renderInfoBox('scope')}
+                <select
+                  aria-label="Scope"
+                  className="select"
+                  value={config.scope ?? 'galaxy'}
+                  onChange={(e) => {
+                    const scope = e.target.value as MapScope;
+                    onConfigChange({ ...config, scope: scope === 'galaxy' ? undefined : scope });
+                  }}
+                >
+                  <option value="galaxy">Whole galaxy</option>
+                  <option value="quadrant">One quadrant</option>
+                  <option value="sector">One sector</option>
                 </select>
               </div>
             </div>
@@ -445,19 +483,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <span className="field-val">~{estimatedSystems} stars</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Every galaxy has 4 quadrants
+                {config.scope && config.scope !== 'galaxy' ? `This map has 4 ${tiers.quadrant.toLowerCase()}s` : 'Every galaxy has 4 quadrants'}
               </div>
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Super Sectors / Quadrant</span>
-                    {renderInfoBtn('superSectors', 'Super Sectors / Quadrant')}
+                    <span>{`${tiers.superSector}s / ${tiers.quadrant}`}</span>
+                    {renderInfoBtn('superSectors', `${tiers.superSector}s / ${tiers.quadrant}`)}
                   </span>
                   <span className="field-val">{config.superSectorsPerQuadrant}</span>
                 </div>
                 {renderInfoBox('superSectors')}
                 <input
-                  aria-label="Super Sectors / Quadrant"
+                  aria-label={`${tiers.superSector}s / ${tiers.quadrant}`}
                   type="range"
                   className="range-slider"
                   min={2}
@@ -475,14 +513,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Sectors / Super Sector</span>
-                    {renderInfoBtn('sectors', 'Sectors / Super Sector')}
+                    <span>{`${tiers.sector}s / ${tiers.superSector}`}</span>
+                    {renderInfoBtn('sectors', `${tiers.sector}s / ${tiers.superSector}`)}
                   </span>
                   <span className="field-val">{config.sectorsPerSuperSector}</span>
                 </div>
                 {renderInfoBox('sectors')}
                 <input
-                  aria-label="Sectors / Super Sector"
+                  aria-label={`${tiers.sector}s / ${tiers.superSector}`}
                   type="range"
                   className="range-slider"
                   min={2}
@@ -500,14 +538,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Sub-Sectors / Sector</span>
-                    {renderInfoBtn('subSectors', 'Sub-Sectors / Sector')}
+                    <span>{`${tiers.subSector}s / ${tiers.sector}`}</span>
+                    {renderInfoBtn('subSectors', `${tiers.subSector}s / ${tiers.sector}`)}
                   </span>
                   <span className="field-val">{config.subSectorsPerSector}</span>
                 </div>
                 {renderInfoBox('subSectors')}
                 <input
-                  aria-label="Sub-Sectors / Sector"
+                  aria-label={`${tiers.subSector}s / ${tiers.sector}`}
                   type="range"
                   className="range-slider"
                   min={2}
@@ -525,14 +563,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Avg Systems / Sub-Sector</span>
-                    {renderInfoBtn('systemsPerSub', 'Avg Systems / Sub-Sector')}
+                    <span>{`Avg Systems / ${tiers.subSector}`}</span>
+                    {renderInfoBtn('systemsPerSub', `Avg Systems / ${tiers.subSector}`)}
                   </span>
                   <span className="field-val">{config.systemsPerSubSector}</span>
                 </div>
                 {renderInfoBox('systemsPerSub')}
                 <input
-                  aria-label="Avg Systems / Sub-Sector"
+                  aria-label={`Avg Systems / ${tiers.subSector}`}
                   type="range"
                   className="range-slider"
                   min={2}
@@ -763,7 +801,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </button>
               </div>
               <label className="toggle-row">
-                <span>4 Quadrants</span>
+                <span>4 {shown.quadrant}s</span>
                 <input
                   type="checkbox"
                   checked={layers.quadrants}
@@ -771,7 +809,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
-                <span>Super Sectors ({galaxy.superSectors.length})</span>
+                <span>{shown.superSector}s ({galaxy.superSectors.length})</span>
                 <input
                   type="checkbox"
                   checked={layers.superSectors}
@@ -779,7 +817,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
-                <span>Sectors ({galaxy.sectors.length})</span>
+                <span>{shown.sector}s ({galaxy.sectors.length})</span>
                 <input
                   type="checkbox"
                   checked={layers.sectors}
@@ -787,7 +825,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
-                <span>Sub-Sectors ({galaxy.subSectors.length})</span>
+                <span>{shown.subSector}s ({galaxy.subSectors.length})</span>
                 <input
                   type="checkbox"
                   checked={layers.subSectors}

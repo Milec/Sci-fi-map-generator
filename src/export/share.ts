@@ -1,4 +1,5 @@
 import { generateGalaxy } from '../sim/generator';
+import { isShape, STARTING_SHAPE } from '../sim/reshape';
 import { hashString } from '../sim/prng';
 import { MAX_WILD } from '../sim/wilds';
 import { MAP_STYLES } from '../render/mapStyle';
@@ -9,10 +10,10 @@ import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyP
  * this way; the link carries a checksum so the reader is told if theirs came out differently.
  */
 
-const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding'];
+const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding', 'satellites', 'irregular', 'shattered', 'twin-cores', 'tidal-tail', 'custom'];
 
 /** Allowed range of each setting, so a crafted link cannot ask for a galaxy that hangs the browser. */
-const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset'>, [min: number, max: number, whole?: boolean]> = {
+const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape'>, [min: number, max: number, whole?: boolean]> = {
   coreMass: [0.4, 2.2],
   darkMatterHalo: [0.2, 1.8],
   angularMomentum: [0.2, 2],
@@ -51,6 +52,8 @@ export function shareHash(g: GalaxyData): string | null {
   if (g.edited || g.playerCopy) return null;
   const q = new URLSearchParams({ seed: g.config.seed });
   if (g.config.preset !== DEFAULT_GALAXY_CONFIG.preset) q.set('preset', g.config.preset);
+  if (g.config.scope && g.config.scope !== 'galaxy') q.set('scope', g.config.scope);
+  if (g.config.preset === 'custom') q.set('shape', g.config.shape ?? STARTING_SHAPE);
   for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
     // Maps saved before a setting existed have no value for it
     if ((g.config[key] ?? DEFAULT_GALAXY_CONFIG[key]) !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
@@ -75,6 +78,10 @@ export function readShareHash(hash: string): SharedMap | null {
   const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, seed };
   const preset = q.get('preset') as GalaxyPreset;
   if (PRESETS.includes(preset)) config.preset = preset;
+  const scope = q.get('scope');
+  if (scope === 'quadrant' || scope === 'sector') config.scope = scope;
+  const shape = q.get('shape');
+  if (preset === 'custom' && isShape(shape)) config.shape = shape;
   for (const [key, [min, max, whole]] of Object.entries(LIMITS) as [keyof typeof LIMITS, [number, number, boolean?]][]) {
     const raw = q.get(key);
     const n = raw === null || raw === '' ? NaN : Number(raw);
