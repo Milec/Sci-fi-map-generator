@@ -1,5 +1,6 @@
 import { paintMark } from './worldMarks';
-import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type Surface } from '../sim/surface';
+import { paintSprawl, paintWork } from './workMarks';
+import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type SiteKind, type Surface } from '../sim/surface';
 import type { RGB } from '../sim/features';
 import type { PlanetBiome } from '../types/galaxy';
 
@@ -186,8 +187,12 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
     });
   }
 
+  // The one task of a world spreads over its open land
+  const { craft } = appearance;
+  if (craft && biome !== 'Ecumenopolis') paintSprawl({ put, shine, dice, smooth, ground, landAt }, surface, craft);
+
   // Fields first, so that no field covers a street
-  if (dev > 0.05 && biome !== 'Ecumenopolis') {
+  if (dev > 0.05 && !['garden', 'forge', 'hive', 'nexus', 'brood'].includes(craft?.kind ?? '') && biome !== 'Ecumenopolis') {
     for (const { at, reach } of towns) {
       const wide = reach * (1.35 + surface.farming * 1.6) + 0.5;
       around(at, wide, (i, dx, dy, x, y) => {
@@ -332,6 +337,8 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
         });
         break;
       }
+      default:
+        paintWork(brush, p, p.kind as SiteKind);
     }
   }
   return { rgba, glow, tone, tones };

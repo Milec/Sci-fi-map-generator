@@ -1,4 +1,5 @@
 import { tierNames } from '../sim/focus';
+import { specialtyName } from '../sim/specialties';
 import { FEATURES, LIFE_STATE, MYSTERIES, PHENOMENA } from '../sim/features';
 import { describeTechnology, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from '../sim/technology';
 import { administrationOf, holderText, SUCCESSIONS, type Division } from '../sim/administration';
@@ -81,14 +82,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'People (B)', 'Faith', 'Known as', 'Features', 'Happening now', 'Local powers', 'Wildlife', 'Mystery', 'Anomaly'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'People (B)', 'Specialty', 'Faith', 'Known as', 'Features', 'Happening now', 'Local powers', 'Wildlife', 'Mystery', 'Anomaly'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
             target: { type: 'system' as const, id: s.id },
             cells: [
               p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, owner(p.colonyEmpireId),
-              round(p.populationBillions, 2), (p.faithId && faith.get(p.faithId)) || '', p.character?.renown?.title ?? '',
+              round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', p.character?.renown?.title ?? '',
               p.character?.features.map((x) => FEATURES[x].name).join(', ') ?? '', p.character?.phenomenon ? PHENOMENA[p.character.phenomenon.kind].name : '',
               p.character?.powers?.map((w) => w.name).join(', ') ?? '', p.character?.life ? `${p.character.life.name} (${LIFE_STATE[p.character.life.state].toLowerCase()})` : '',
               p.character?.mystery ? `${MYSTERIES[p.character.mystery.kind].name} (${p.character.mystery.answer ? 'solved' : 'unsolved'})` : '', p.anomaly ?? '',

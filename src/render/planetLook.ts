@@ -366,6 +366,29 @@ export function drawOrbiters(ctx: CanvasRenderingContext2D, planet: Planet, v: B
       ctx.arc(top.x, top.y, Math.max(1.2, v.radius * 0.045), 0, Math.PI * 2);
       ctx.arc((foot.x + top.x) / 2, (foot.y + top.y) / 2, Math.max(0.8, v.radius * 0.022), 0, Math.PI * 2);
       ctx.fill();
+    } else if (kind === 'docks') {
+      // Open slips strung along two thin rails, with a hull in most of them
+      const far = 1.27 * v.radius;
+      ctx.strokeStyle = 'rgba(150, 176, 206, 0.8)';
+      ctx.lineWidth = Math.max(0.5, v.radius * 0.01);
+      for (const r of [far * 0.985, far * 1.035]) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, r * Math.abs(flat), 0, flat < 0 === near ? Math.PI : 0, flat < 0 === near ? Math.PI * 2 : Math.PI);
+        ctx.stroke();
+      }
+      for (let k = 0; k < 22; k++) {
+        const p = at(k / 22 - v.turn * 0.55, 1.283);
+        if (!p.here) continue;
+        const s = Math.max(1, v.radius * 0.045);
+        ctx.fillStyle = '#3d4a5e';
+        ctx.fillRect(p.x - s, p.y - s * 0.75, s * 2, s * 1.5);
+        if (k % 4 !== 1) {
+          ctx.fillStyle = '#e4edf8';
+          ctx.fillRect(p.x - s * 0.7, p.y - s * 0.26, s * 1.4, s * 0.52);
+        }
+        ctx.fillStyle = k % 2 ? '#8fd0ff' : '#ffd38a';
+        ctx.fillRect(p.x - s, p.y - s * 0.75, Math.max(0.7, s * 0.3), Math.max(0.7, s * 0.3));
+      }
     } else if (kind === 'mirrors') {
       for (let k = 0; k < 6; k++) {
         const p = at(k / 6 - v.turn * 0.7, 1.46);

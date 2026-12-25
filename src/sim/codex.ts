@@ -1,3 +1,4 @@
+import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
@@ -179,7 +180,9 @@ export function buildCodex(g: GalaxyData): Codex {
     const local = customsOf(p);
     const home = systems.get(p.systemId)!;
     const told = g.events.filter((e) => e.systemId === p.systemId && (e.title.includes(p.name) || e.description.includes(p.name)));
+    const trade = p.specialty;
     const bold: Fact[] = [
+      ...(trade ? [[specialtyName(trade.kind, p.biome), `${SPECIALTIES[trade.kind].what} ${DEPTHS[trade.depth].word}, since Year ${trade.since}. (${[describeEffects(SPECIALTIES[trade.kind].fx, DEPTHS[trade.depth].by), ...specialtyExtras(trade.kind, trade.depth)].join(', ')})${trade.trouble ? ` ${trade.trouble.name} since Year ${trade.trouble.since}.` : ''}`] as Fact] : []),
       ...(c.phenomenon ? [['Happening now', `${PHENOMENA[c.phenomenon.kind].name}, since Year ${c.phenomenon.since}. ${PHENOMENA[c.phenomenon.kind].what}`] as Fact] : []),
       ...c.features.map((id): Fact => [FEATURES[id].name.replace(/^The /, ''), `${FEATURES[id].note} (${describeEffects(FEATURES[id].fx)})`]),
       ...(c.life ? [['Wildlife', `${upper(c.life.name)}. ${LIFE[c.life.kind].what}. ${LIFE_STATE[c.life.state]}${c.life.year !== undefined ? ` in Year ${c.life.year}` : ''}.`] as Fact] : []),

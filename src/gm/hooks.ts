@@ -6,13 +6,31 @@ import { shortNationName } from '../sim/narrative';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
 import { wildSystems } from '../sim/wilds';
-import type { GalaxyData, StarSystem } from '../types/galaxy';
+import type { GalaxyData, SpecialtyKind, StarSystem } from '../types/galaxy';
 import { peopleOf } from './cast';
 import { the } from './encounters';
 
 /** Adventures for a group of players, taken from what is happening on the map. */
 
 export type HookKind = 'Underworld' | 'Intrigue' | 'War' | 'Exploration' | 'Disaster' | 'Trade';
+/** Stories that only a world with one task can tell. # is the world and @ its nation. */
+const WORK_HOOKS: Partial<Record<SpecialtyKind, [HookKind, [string, string][]]>> = {
+  agri: ['Trade', [['The empty silos', 'The granaries on # are full on paper. One of them has been opened, and there was nothing in it but dust. @ must not find out before the next harvest.']]],
+  forge: ['Intrigue', [['A flaw in the steel', 'Every hull plate cast on # in the past ten years has the same hidden crack. One foundry clerk in @ knows who ordered it, and is running.']]],
+  shipyard: ['Intrigue', [['One hull too many', 'The docks above # have launched fifty ships and been paid for forty-nine. @ would like to know where the other one went, and who is aboard.']]],
+  arsenal: ['Underworld', [['Missing from the inventory', 'A crate has vanished from the deep magazines on #. The label says spare parts. The guards who signed for it have all been moved to other planets.']]],
+  penal: ['Underworld', [['The wrong prisoner', 'Somebody on # is serving a sentence under another person’s name. The other person is a minister of @, and would like it to stay that way.'], ['One way in', 'The only person who knows the way through a sealed frontier is a prisoner on #. @ says that no such prisoner exists.']]],
+  fortress: ['War', [['The gate that opens', 'A gate in the lower forts of # opens by itself, once a month, from the outside. @ wants it watched by people who are not on the payroll.']]],
+  university: ['Exploration', [['The withdrawn thesis', 'A student on # proved something, and then every copy was withdrawn. The examiners will not discuss it. The student has booked passage to the frontier.']]],
+  hospital: ['Intrigue', [['Patient zero', 'A patient on # carries the cure for something that has not broken out yet. Two nations want the patient moved. The doctors want to know how they found out.']]],
+  shrine: ['Intrigue', [['The second relic', 'The holiest relic on # has turned up for sale two systems away. The one in the temple is still there. The priests of @ want both, and no questions.']]],
+  pleasure: ['Underworld', [['The house always knows', 'Someone very important lost something very secret at the tables on #. It has to be won back by midnight, by people nobody would recognize.']]],
+  market: ['Trade', [['The buyer from nowhere', 'One buyer has taken every auction on # for a week and collected none of the goods. The brokers of @ would like to know what is being hidden behind the noise.']]],
+  chancery: ['Intrigue', [['A dead clerk’s signature', 'Orders are still leaving # under the seal of a clerk who died last spring. @ has been obeying them.']]],
+  memorial: ['Exploration', [['A name too many', 'There is a new name on the oldest wall on #. The person it belongs to is alive, and has asked for protection.']]],
+  mining: ['Exploration', [['The level that is not on the plans', 'Drills on # have broken into a tunnel that somebody else dug. The crews of @ will not go back down until it has been walked to the end.']]],
+};
+
 export const HOOK_KINDS: HookKind[] = ['Underworld', 'Intrigue', 'War', 'Exploration', 'Disaster', 'Trade'];
 
 export interface Hook {
@@ -96,6 +114,16 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
         pool.push(jobs[w.kind] ?? jobs.crime);
         return rng.pick(pool);
       });
+    }
+    if (p.specialty && people) {
+      const { kind: work, trouble, depth } = p.specialty;
+      const job = WORK_HOOKS[work];
+      const holder = nation.get(p.colonyEmpireId ?? '')?.name ?? 'Its nation';
+      if (job && depth > 1) add(`work:${p.id}`, job[0], s.id, 1.5 + depth * 0.5, (rng) => {
+        const [title, text] = rng.pick(job[1]);
+        return [title, text.replace(/#/g, p.name).replace(/@/g, holder)];
+      });
+      if (trouble) add(`trouble:${p.id}`, 'Disaster', s.id, 3, (rng) => [`${trouble.name} on ${p.name}`, `${p.name} feeds, arms, or supplies half of ${holder}, and since Year ${trouble.since} it has done none of that. ${rng.pick(['Somebody caused this, and is still there.', 'A relief convoy needs an escort, and nobody will say what from.', 'The report on what happened has gone missing, along with the person who wrote it.'])}`]);
     }
     if (c.mystery && c.mystery.step < 3) {
       const m = MYSTERIES[c.mystery.kind];

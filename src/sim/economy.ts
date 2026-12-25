@@ -22,6 +22,7 @@ import type {
 import { bestTiers, indexLanes, laneBetween, type LaneIndex, tierOf } from './roads';
 import { techEffects, type TechEffects } from './technology';
 import { worldEffects } from './features';
+import { specialtyOutput } from './specialties';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import {
   buildTradeFleetsFromRoutes,
@@ -413,11 +414,12 @@ export function simulateEconomyTick(
       }
       const own = worldEffects(p);
       const land = p.economy.capacity;
+      const craft = specialtyOutput(p);
       // Most worlds have something in their favor, so a plain one yields a little less
       land.food = round2(land.food * (PLAIN + own.food));
       land.ore = round2(land.ore * (PLAIN + own.ore));
       land.energy = round2(land.energy * (PLAIN + own.energy));
-      for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) land[good] = round2(land[good] * (1 + own.industry));
+      for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) land[good] = round2(land[good] * Math.max(0.2, 1 + own.industry + (craft ? (craft.goods?.[good] ?? 0) * craft.by : 0)));
       if (emp?.governance || emp?.raided || emp?.outsideTrade) {
         const kept = (emp.governance ?? 1) * (1 - (emp.raided ?? 0)) * (1 + (emp.outsideTrade ?? 0));
         const cap = p.economy.capacity;

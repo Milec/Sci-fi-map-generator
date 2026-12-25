@@ -1,4 +1,4 @@
-import type { Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, StarSystem, WorldCharacter, WorldFeatureId } from '../types/galaxy';
+import type { Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind, StarSystem, WorldCharacter, WorldFeatureId } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
@@ -8,6 +8,7 @@ import {
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
 import { generateSyllableName, hashString, PRNG } from './prng';
+import { SPECIALTIES, specialtyName, specialtyOutput } from './specialties';
 import { toldLately } from './technology';
 
 /**
@@ -81,7 +82,7 @@ export const featuresFor = (c: WorldCharacter, biome: Planet['biome']): WorldCha
 // ---------------------------------------------------------------- telling
 
 const KEPT = 18;
-function note(p: Planet, year: number, text: string) {
+export function note(p: Planet, year: number, text: string) {
   const c = p.character!;
   c.annals = [...c.annals, { year, text }];
   // The founding is always remembered; after that, the oldest is forgotten first
@@ -92,7 +93,7 @@ function note(p: Planet, year: number, text: string) {
 const quietFor = (p: Planet, like: RegExp, year: number, gap: number) => !p.character!.annals.some((a) => year - a.year < gap && like.test(a.text));
 
 /** Puts a local matter in the Chronicle, unless something like it was told not long ago. */
-function tell(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp?: Empire): boolean {
+export function tell(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp?: Empire): boolean {
   let now = 0;
   for (let i = ctx.events.length - 1; i >= 0 && ctx.events[i].year > year - 50; i--) if (ctx.events[i].category === 'worlds') now++;
   if (now >= 3 || toldLately(ctx, like, year, gap)) return false;
@@ -115,7 +116,7 @@ export function fitWorlds(systems: StarSystem[], year: number) {
 
 export function stepWorlds(ctx: HistoryContext, actions: EpochActions, year: number) {
   fitWorlds(ctx.systems, year);
-  for (const emp of ctx.empires) if (isNation(emp)) emp.landmarks = { research: 0, calm: 0 };
+  for (const emp of ctx.empires) if (isNation(emp)) emp.landmarks = { research: 0, calm: 0, care: 0, rule: 0 };
   for (const sys of ctx.systems) {
     for (const p of sys.planets) {
       const c = p.character;
@@ -134,6 +135,11 @@ export function stepWorlds(ctx: HistoryContext, actions: EpochActions, year: num
         holder.landmarks!.research += fx.research;
         // A troubled village is not a troubled nation
         holder.landmarks!.calm += fx.calm * Math.min(1, p.populationBillions / 6);
+        const craft = nation && specialtyOutput(p);
+        if (craft) {
+          holder.landmarks!.care! += craft.care;
+          holder.landmarks!.rule! += craft.rule;
+        }
       }
       if (nation && p.populationBillions > 0.5) stepLife(ctx, p, nation, year);
     }
@@ -146,6 +152,8 @@ export function stepWorlds(ctx: HistoryContext, actions: EpochActions, year: num
     emp.landmarks = {
       research: Math.round(clamp((emp.landmarks.research / n - 0.9) * 0.05, -0.04, 0.06) * 1000) / 1000,
       calm: Math.round(clamp((emp.landmarks.calm / n) * 4.5, -3, 2) * 10) / 10,
+      care: Math.round(Math.min(0.08, emp.landmarks.care!) * 1000) / 1000,
+      rule: Math.round(Math.min(0.08, emp.landmarks.rule!) * 1000) / 1000,
     };
     if (emp.authority !== 'Gestalt') addUnrest(emp, -emp.landmarks.calm);
     nameWorlds(ctx, emp, worlds, year);
@@ -281,6 +289,8 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   const c = p.character!;
   if (p.populationBillions < 2) return void (c.powers = undefined);
   const soil = fertile(p, emp);
+  const bred = p.specialty && SPECIALTIES[p.specialty.kind].breeds;
+  if (bred) soil[bred] += 0.9;
   const list = c.powers ?? [];
   if (list.length < (p.populationBillions > 25 ? 3 : 2) && rng.chance(0.045)) {
     const free = POWER_KINDS.filter((k) => soil[k] > 0 && !list.some((w) => w.kind === k));
@@ -549,26 +559,36 @@ const CURSE: Partial<Record<PhenomenonKind, string>> = {
 };
 
 /** The first name that fits becomes the one that sticks. */
+const TITLES: Partial<Record<SpecialtyKind, string>> = {
+  shipyard: 'Slipway', arsenal: 'Powder Keg', penal: 'Oubliette', market: 'Purse', chancery: 'Quill', hospital: 'Sickbed', nexus: 'Afterthought',
+  shrine: 'Altar', pleasure: 'Playground', garden: 'Garden', memorial: 'Graveyard', hive: 'Anthill', brood: 'Nursery', reactor: 'Lamp', factory: 'Workshop',
+};
+
 function nameWorlds(ctx: HistoryContext, emp: Empire, worlds: Planet[], year: number) {
   const short = shortNationName(emp.name);
   const roles = new Map<Planet, { title: string; why: string }>();
   if (worlds.length >= 5) {
-    const best = (title: string, why: string, score: (p: Planet) => number) => {
+    const best = (title: string, why: string, score: (p: Planet) => number, kind?: SpecialtyKind) => {
       let top: Planet | undefined, most = 0;
       for (const p of worlds) {
         if (roles.has(p) || p.populationBillions < 1) continue;
-        const s = score(p);
+        const s = score(p) * (kind && p.specialty?.kind === kind ? 2.5 : 1);
         if (s > most) [top, most] = [p, s];
       }
       if (top) roles.set(top, { title, why });
     };
-    best(`Breadbasket of ${short}`, 'It grows more food than any other world of its nation.', (p) => p.economy.production.food - p.economy.consumption.food);
-    best(`Forge of ${short}`, 'No other world of its nation makes as much alloy.', (p) => p.economy.production.alloys);
+    best(`Breadbasket of ${short}`, 'It grows more food than any other world of its nation.', (p) => p.economy.production.food - p.economy.consumption.food, 'agri');
+    best(`Forge of ${short}`, 'No other world of its nation makes as much alloy.', (p) => p.economy.production.alloys, 'forge');
     if (worlds.length >= 8) {
-      best(`School of ${short}`, 'Its people are the best taught in the nation.', (p) => societyOf(p).education * Math.min(1, p.populationBillions / 8));
-      best(`Quarry of ${short}`, 'It digs more ore than any other world of its nation.', (p) => p.economy.production.ore);
+      best(`School of ${short}`, 'Its people are the best taught in the nation.', (p) => societyOf(p).education * Math.min(1, p.populationBillions / 8), 'university');
+      best(`Quarry of ${short}`, 'It digs more ore than any other world of its nation.', (p) => p.economy.production.ore, 'mining');
     }
-    if (worlds.length >= 12) best(`Shield of ${short}`, 'Half the fleet was born there.', (p) => societyOf(p).jobs.military * p.populationBillions * (p.systemId === emp.capitalSystemId ? 0 : 1));
+    if (worlds.length >= 12) best(`Shield of ${short}`, 'Half the fleet was born there.', (p) => societyOf(p).jobs.military * p.populationBillions * (p.systemId === emp.capitalSystemId ? 0 : 1), 'fortress');
+  }
+  // The most settled world of each other trade gives its name to the whole of it
+  for (const kind of Object.keys(TITLES) as SpecialtyKind[]) {
+    const top = worlds.filter((p) => p.specialty?.kind === kind && p.specialty.depth > 1 && !roles.has(p)).sort((a, b) => b.specialty!.depth - a.specialty!.depth || a.specialty!.since - b.specialty!.since)[0];
+    if (top) roles.set(top, { title: `${TITLES[kind]} of ${short}`, why: SPECIALTIES[kind].what });
   }
   for (const p of worlds) {
     const c = p.character;
@@ -632,18 +652,19 @@ export function customsOf(p: Planet): { custom: string; exported: string } | nul
     return from[Math.floor(roll / 10) % from.length][0];
   };
   const life = p.character?.life;
-  return { custom: choose(CUSTOMS, 'custom'), exported: life?.state === 'tamed' && hashString(p.id) % 2 ? `Trained ${life.name}` : choose(EXPORTS, 'export') };
+  const trade = p.specialty && SPECIALTIES[p.specialty.kind].exports;
+  return { custom: choose(CUSTOMS, 'custom'), exported: trade ? trade[hashString(p.id) % trade.length] : life?.state === 'tamed' && hashString(p.id) % 2 ? `Trained ${life.name}` : choose(EXPORTS, 'export') };
 }
 
 /** One line about a world, for lists. */
 export function worldNote(p: Planet): string {
   const c = p.character;
   if (!c) return biomeLabel(p.biome);
-  return c.renown?.title ?? (c.features.map((id) => FEATURES[id].name).join(', ') || biomeLabel(p.biome));
+  return c.renown?.title ?? (p.specialty ? specialtyName(p.specialty.kind, p.biome) : undefined) ?? (c.features.map((id) => FEATURES[id].name).join(', ') || biomeLabel(p.biome));
 }
 /** How much there is to say about a world. */
 export const interestOf = (p: Planet): number => {
   const c = p.character;
   if (!c) return 0;
-  return c.features.length + (c.phenomenon ? 4 : 0) + (c.powers?.length ?? 0) * 1.5 + (c.mystery ? 3 + c.mystery.step : 0) + (c.life ? 1 : 0) + c.annals.length * 0.5 + Math.min(8, p.populationBillions / 6) + (p.isHomeworld ? 3 : 0);
+  return c.features.length + (c.phenomenon ? 4 : 0) + (c.powers?.length ?? 0) * 1.5 + (c.mystery ? 3 + c.mystery.step : 0) + (c.life ? 1 : 0) + c.annals.length * 0.5 + Math.min(8, p.populationBillions / 6) + (p.isHomeworld ? 3 : 0) + (p.specialty?.depth ?? 0) * 2;
 };

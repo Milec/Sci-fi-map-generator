@@ -85,7 +85,7 @@ describe('planet surfaces', () => {
 
   it('paints far more city on a crowded, rich world than on a small, poor one', () => {
     // Ruins and wonders may glow with nobody there, so the comparison is made on a world without any
-    const planet = { ...made.get('Continental')!.planet, anomaly: undefined, character: undefined };
+    const planet = { ...made.get('Continental')!.planet, anomaly: undefined, character: undefined, specialty: undefined };
     const society = planet.society!;
     const amount = (p: Planet) => paintSettlements(buildSurface(p), p.biome).glow.reduce((n, v) => n + v, 0);
     const rich = amount({ ...planet, populationBillions: 40, society: { ...society, prosperity: 1 } });
@@ -99,6 +99,6 @@ describe('planet surfaces', () => {
     const { planet, surface } = made.get('Continental')!;
     const empty = buildSurface({ ...planet, populationBillions: 0, nativeSpeciesId: null });
     expect(empty.terrain).toEqual(surface.terrain);
-    expect(empty.places.map((p) => p.name)).toEqual(surface.places.filter((p) => !/^(city|site)-/.test(p.id)).map((p) => p.name));
+    expect(empty.places.map((p) => p.name)).toEqual(surface.places.filter((p) => !/^(city|site|work)-/.test(p.id)).map((p) => p.name));
   });
 });

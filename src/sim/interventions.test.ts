@@ -11,7 +11,8 @@ describe('changing history', () => {
   const g = generateGalaxy(config);
   const YEAR = 1000;
   const nations = nationsIn(g, YEAR);
-  const [first, second] = nations.map((n) => n.nation);
+  const first = nations[0].nation;
+  const second = nations.slice(1).find((n) => !foesIn(g, first.id, YEAR).includes(n.nation.id))!.nation;
   const change = (iv: Intervention) => generateGalaxy(withIntervention(config, iv));
 
   it('leaves everything before the change alone and lets the rest follow from it', () => {

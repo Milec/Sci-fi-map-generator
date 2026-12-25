@@ -3043,6 +3043,51 @@ button.chip.is-on {
   border-top: 1px solid rgba(110, 148, 224, 0.12);
 }
 
+.world-trouble {
+  color: #fdba74;
+}
+.specialty-list {
+  display: grid;
+  gap: 2px;
+}
+.specialty-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.specialty-head i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.specialty-head .life-dim {
+  margin-left: auto;
+}
+.specialty-open {
+  padding: 0 0 6px 20px;
+  font-size: 12px;
+}
+.specialty-open ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.6;
+}
+@media (pointer: coarse) {
+  .specialty-head {
+    min-height: 40px;
+  }
+}
 .world-effect::first-letter {
   text-transform: uppercase;
 }

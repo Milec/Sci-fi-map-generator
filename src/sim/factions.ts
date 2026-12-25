@@ -1,4 +1,5 @@
 import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
+import { SPECIALTIES } from './specialties';
 import { chronicleSeries, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
@@ -105,6 +106,8 @@ function leanings(emp: Empire, p: Planet, sys: StarSystem, capital: StarSystem |
   };
   // Local powers speak for a side, and some places put ideas in people's heads
   for (const w of p.character?.powers ?? []) lean[POWERS[w.kind].side] += w.strength * 0.011;
+  const side = p.specialty && SPECIALTIES[p.specialty.kind].lean;
+  if (side) lean[side] += 0.35;
   for (const id of p.character?.features ?? []) if (FEATURES[id]?.lean) lean[FEATURES[id].lean!] += 0.2;
   // No two towns vote alike
   for (const k of FACTION_KIND_IDS) lean[k] *= 0.55 + unit(`${p.id}:${k}`) * 0.9;

@@ -305,6 +305,20 @@ export interface Planet {
   settledYear?: number;
   /** What makes this world unlike others; absent in older saves until their history goes on */
   character?: WorldCharacter;
+  /** The one task its nation has given the whole world over to */
+  specialty?: WorldSpecialty;
+}
+
+export type SpecialtyKind =
+  | 'agri' | 'mining' | 'reactor' | 'forge' | 'factory' | 'shipyard' | 'arsenal' | 'fortress' | 'penal' | 'market' | 'chancery'
+  | 'university' | 'hospital' | 'nexus' | 'shrine' | 'pleasure' | 'garden' | 'memorial' | 'hive' | 'brood';
+export interface WorldSpecialty {
+  kind: SpecialtyKind;
+  since: number;
+  /** 1 while it is new, 3 once it is known for it far away */
+  depth: 1 | 2 | 3;
+  /** Relying on one thing goes wrong sooner or later */
+  trouble?: { name: string; since: number; until: number };
 }
 
 export type WorldFeatureId =
@@ -936,7 +950,7 @@ export interface NationAge {
 export interface Empire {
   id: string;
   /** What the character of its worlds adds to research, and how much unrest it calms */
-  landmarks?: { research: number; calm: number };
+  landmarks?: { research: number; calm: number; care?: number; rule?: number };
   name: string;
   color: string;
   emblem?: EmpireEmblem;
@@ -1387,7 +1401,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 
