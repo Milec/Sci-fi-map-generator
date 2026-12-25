@@ -101,7 +101,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Plays a guided camera recap across the key turning points of the galaxy or a single nation, with playback controls, keyboard stepping, and direct links to Codex entries.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: vector portraits for species, rulers, family members, and officials, drawn from species, family, age, and office.
-  - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or a nation's **Rulers & Society** card.
+  - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or the page of a nation.
   - Cross-linked reference covering every nation, ruler, ruling house, war, species, faith, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
 ### Star Systems & Planets
@@ -219,7 +219,9 @@ src/
 │   ├── finance.ts        # Taxes, debt, inflation, inequality, crashes & defaults
 │   ├── goods.ts          # Regional goods, their deposits & trade
 │   ├── causes.ts         # Reasons behind events & tracing them
-│   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
+│   ├── history.ts        # Runs history step by step: setup, order of phases & advanceHistory
+│   ├── epoch/            # The phases of one step: emergence, expansion, neighbors, realm & unions
+│   ├── util.ts           # Small shared helpers (clamp, percent, population figures)
 │   ├── deepTime.ts       # Prehistory before Year 0: abiogenesis, sapience & precursors
 │   ├── leaders.ts        # Rulers, traits, successions & coups
 │   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
@@ -287,9 +289,12 @@ src/
 │   └── party.ts          # Party position, travel log & fog-of-war discovery state
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
-│   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
-│   ├── NationsDrawer.tsx # Filterable nations list, itemized upkeep & bilateral diplomacy
-│   ├── NationLife.tsx    # Rulers, demographics, state faith, wars & technologies
+│   ├── RightInspector.tsx# Shows the inspector for whatever is selected
+│   ├── inspector/        # One file each: overview, system, nation, fleet, convoy, federation, core & region
+│   ├── NationsDrawer.tsx # Filterable nations list beside the chosen nation's page
+│   ├── nation/           # The nation page and its tabs, plus the short summary in the inspector
+│   ├── ResourceLedger.tsx# Resource table, upkeep costs & shipments for nations and worlds
+│   ├── FinancePanel.tsx  # A nation's money and trade, and a world's economy
 │   ├── PopulationPanel.tsx# Age distribution, workforce, prosperity & population history
 │   ├── AdministrationPanel.tsx# Divisions, officeholders & chain of command
 │   ├── WildPanel.tsx     # Wild space region details & settlement barriers

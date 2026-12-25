@@ -3,12 +3,12 @@ import { mapChart, newsDays, remotenessOf } from '../sim/distance';
 import { classesOf, gapOn } from '../sim/finance';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { describeEffects } from '../sim/technology';
-import { count, percent } from './format';
+import { count, formatPeople, percent } from './format';
+import { ResourceLedger, Shipments } from './ResourceLedger';
 import { Shares } from './Shares';
 import { LineHistory } from './LineHistory';
-import type { Empire, GalaxyData, Planet, ResourceBundle, ResourceType, StarSystem } from '../types/galaxy';
+import type { Empire, GalaxyData, Planet, StarSystem } from '../types/galaxy';
 
-const LABEL: Record<ResourceType, string> = { food: 'Food', ore: 'Ore', energy: 'Energy', alloys: 'Alloys', munitions: 'Munitions', consumerGoods: 'Consumer goods' };
 /** Trillions of credits, such as "840T" or "12.5Q" for quadrillions */
 const money = (t: number) => (t >= 1000 ? `${(t / 1000).toFixed(1)}Q` : `${Math.round(t)}T`);
 const day = (n: number) => (n < 1 ? 'under a day' : count(Math.round(n), 'day'));
@@ -22,21 +22,6 @@ const Wealth: React.FC<{ gap: number; prosperity: number }> = ({ gap, prosperity
   );
 };
 
-/** What goods cost, against a normal price of 100. */
-const Prices: React.FC<{ prices: ResourceBundle }> = ({ prices }) => (
-  <div>
-    <div className="life-dim">Prices (100 is normal)</div>
-    <dl className="price-list">
-      {(Object.keys(LABEL) as ResourceType[]).map((r) => (
-        <div key={r}>
-          <dt>{LABEL[r]}</dt>
-          <dd>{prices[r]}{prices[r] >= 160 ? <span className="price-dear"> scarce</span> : prices[r] <= 75 ? <span className="life-dim"> cheap</span> : null}</dd>
-        </div>
-      ))}
-    </dl>
-  </div>
-);
-
 const MEASURES = {
   output: { label: 'Yearly output', format: money },
   debt: { label: 'State debt', format: (n: number) => (n < 0 ? `${percent(-n)} saved` : `${percent(n)} of output`) },
@@ -44,14 +29,13 @@ const MEASURES = {
 };
 
 /** A nation's money, what it trades in, and how far its capital can reach. */
-export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displayYear: number; compact?: boolean }> = ({ galaxy, empire, displayYear, compact }) => {
+export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displayYear: number }> = ({ galaxy, empire, displayYear }) => {
   const [measure, setMeasure] = useState<keyof typeof MEASURES>('output');
   const far = useMemo(() => {
     const owned = galaxy.systems.filter((s) => s.empireId === empire.id);
     return owned.length > 1 && owned.some((s) => s.id === empire.capitalSystemId) ? remotenessOf(mapChart(galaxy), empire, owned) : null;
   }, [galaxy, empire]);
   const f = empire.finance;
-  const prices = empire.economy?.prices;
   if (empire.status !== 'Active' || (!f && !empire.goods)) return null;
 
   const market = f?.marketId && galaxy.systems.flatMap((s) => s.planets).find((p) => p.id === f.marketId)?.name;
@@ -73,10 +57,10 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
   return (
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
-        <span>{f ? 'Money & Trade' : 'Supply'}</span>
+        <span>{f ? 'Money & Trade' : 'Regional Goods'}</span>
         {displayYear < galaxy.currentYear ? <span className="chip">As of Year {galaxy.currentYear}</span> : state && <span className={`chip ${state === 'Credit boom' ? '' : 'chip-danger'}`}>{state}</span>}
       </div>
-      {f && points.length >= 3 && !compact && (
+      {f && points.length >= 3 && (
         <div>
           <select className="input chart-pick" aria-label="Chart" value={measure} onChange={(e) => setMeasure(e.target.value as typeof measure)}>
             {Object.entries(MEASURES).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
@@ -90,7 +74,6 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
         </dl>
       )}
       {f && <Wealth gap={f.inequality} prosperity={empire.population?.prosperity ?? 0.5} />}
-      {prices && <Prices prices={prices} />}
       {empire.goods && (
         <div>
           <div className="life-dim">Regional goods</div>
@@ -117,22 +100,26 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
   );
 };
 
-/** What life costs on one world, who can afford it, and how far away the government is. */
-export const WorldMarket: React.FC<{ galaxy: GalaxyData; system: StarSystem; planet: Planet }> = ({ galaxy, system, planet }) => {
+/** What one world makes, uses, ships and pays, who can afford it, and how far away the government is. */
+export const WorldEconomy: React.FC<{ galaxy: GalaxyData; system: StarSystem; planet: Planet }> = ({ galaxy, system, planet }) => {
   const owner = galaxy.empires.find((e) => e.id === planet.colonyEmpireId);
   const good = planet.deposit ? GOODS[planet.deposit] : null;
   const lived = !!owner && planet.populationBillions > 0;
   const days = useMemo(() => (owner && system.id !== owner.capitalSystemId ? newsDays(mapChart(galaxy), owner, system.id) : 0), [galaxy, owner, system.id]);
-  if (!good && !(lived && planet.economy.prices)) return null;
+  const eco = planet.economy;
   return (
-    <div className="section-card" style={{ gap: 8 }}>
-      <div className="section-title"><span>Trade & Cost of Living</span></div>
+    <div className="section-card" style={{ gap: 9 }}>
+      <div className="section-title">
+        <span>Economy</span>
+        <span className="chip" title="People its own farms can feed">Feeds {formatPeople(eco.foodSustainedPop)}</span>
+      </div>
+      <ResourceLedger capacity={eco.capacity} production={eco.production} consumption={eco.consumption} tradeNet={eco.tradeNet} prices={lived ? eco.prices : undefined} />
       {good && (
         <div className="life-note"><strong>{good.name}</strong> found here. {good.about}. {owner || system.stations.some((st) => st.targetPlanetId === planet.id && st.empireId) ? '' : 'Nobody extracts it yet.'}</div>
       )}
-      {lived && planet.economy.prices && <Prices prices={planet.economy.prices} />}
       {lived && owner.finance && <Wealth gap={gapOn(planet, owner)} prosperity={planet.society?.prosperity ?? 0.5} />}
       {lived && days >= 1 && <div className="life-note">Orders from the capital of {owner.name} take {day(days)} to arrive.</div>}
+      <Shipments galaxy={galaxy} routes={galaxy.tradeRoutes.filter((r) => r.fromSystemId === system.id || r.toSystemId === system.id)} incoming={(r) => r.toSystemId === system.id} most={5} />
     </div>
   );
 };

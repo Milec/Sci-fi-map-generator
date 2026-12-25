@@ -152,6 +152,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const [isLiveSimulating, setIsLiveSimulating] = useState(false);
   const [showChronicle, setShowChronicle] = useState(false);
   const [showNations, setShowNations] = useState(false);
+  /** The nation whose page is open in the Nations window */
+  const [nationAt, setNationAt] = useState<string | null>(null);
 
   // Gravity formation replay state
   const [formationFrameIndex, setFormationFrameIndex] = useState<number | null>(null);
@@ -446,6 +448,14 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setMobileSheet('map');
     closeStory();
   };
+
+  const openNation = (id: string | null) => {
+    setNationAt(id);
+    setShowChronicle(false);
+    setMobileSheet('map');
+    setShowNations(true);
+  };
+  const toggleNations = () => (showNations ? setShowNations(false) : openNation(selection?.type === 'empire' ? selection.id : null));
 
   const handleSelectAndFocus = (target: SelectionTarget) => {
     setSelection(target);
@@ -1075,7 +1085,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             className={`btn ${showNations ? 'btn-active' : ''}`}
             onClick={() => {
               setShowChronicle(false);
-              setShowNations((v) => !v);
+              toggleNations();
             }}
           >
             <Flag size={13} /> Nations ({view.focus ? view.focus.nations.length : galaxy.empires.filter((e) => e.status !== 'Extinct').length})
@@ -1300,18 +1310,22 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               galaxy={galaxy}
               region={view.focus}
               displayYear={displayYear}
-              initialEmpireId={selection?.type === 'empire' ? selection.id : null}
-              onFocusSystem={(sid) => handleSelectAndFocus({ type: 'system', id: sid })}
-              onOpenSystem={(sid) => setOpenSystemId(sid)}
-              onJumpToEvent={handleJumpToEvent}
-              onRenameEmpire={(empId, name) =>
-                handleRenameEntity({ type: 'empire', id: empId }, name)
-              }
+              selectedId={nationAt}
+              onNation={setNationAt}
+              onSelect={(target) => {
+                setShowNations(false);
+                handleSelectAndFocus(target);
+              }}
+              onOpenSystem={setOpenSystemId}
+              onJumpToEvent={(ev) => {
+                setShowNations(false);
+                handleJumpToEvent(ev);
+              }}
+              onRenameEmpire={(id, name) => handleRenameEntity({ type: 'empire', id }, name)}
               onChangeEmpireColor={handleChangeEmpireColor}
               onRerollEmblem={handleRerollEmpireEmblem}
               edit={edit}
               onPlayStory={playStory}
-              onReadCodex={(id) => setCodexAt(`nation:${id}`)}
               onRead={setCodexAt}
               onClose={() => setShowNations(false)}
             />
@@ -1463,6 +1477,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setOpenSystemId(sid);
             }}
             onReadCodex={setCodexAt}
+            onOpenNation={openNation}
             onOpenCoreModal={(cid) => {
               setMobileSheet('map');
               setOpenCoreId(cid);
@@ -1525,7 +1540,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           onClick={() => {
             setMobileSheet('map');
             setShowChronicle(false);
-            setShowNations((v) => !v);
+            toggleNations();
           }}
         >
           <Flag size={16} />

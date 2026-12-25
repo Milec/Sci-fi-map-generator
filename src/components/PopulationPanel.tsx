@@ -19,17 +19,14 @@ const JOBS: { key: WorkSector; label: string; color: string }[] = [
   { key: 'military', label: 'Military', color: '#0aac23' },
 ];
 
-export type PopulationPoint = HistoryPoint;
-
 interface PopulationPanelProps {
   society: Society | NationPopulation;
   total: number;
-  history?: PopulationPoint[];
-  compact?: boolean;
+  history?: HistoryPoint[];
 }
 
 /** Age, work, living conditions, and the crews a population can raise. */
-export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, total, history, compact }) => {
+export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, total, history }) => {
   const growth = useMemo(
     () => ((s.births - s.deaths + s.migration) / 25 / Math.max(0.1, total)) * 100,
     [s, total]
@@ -50,7 +47,7 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
       { label: 'In service', value: formatPeople(nation.inService), title: `${percent(nation.mobilization)} of working-age adults are mobilized, reducing the civilian workforce` },
       { label: 'Reserves', value: percent(nation.reserves), title: 'Available manpower pool. Low reserves shrink fleet capacity and weaken crews' }
     );
-    if (!compact) facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : formatPeople(nation.warDead), title: 'Total military casualties since founding' });
+    facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : formatPeople(nation.warDead), title: 'Total military casualties since founding' });
   }
   return (
     <>

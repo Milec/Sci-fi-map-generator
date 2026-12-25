@@ -486,7 +486,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <span>Regions</span>
                 <span className="field-val">~{estimatedSystems} stars</span>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              <div className="life-dim">
                 {config.scope && config.scope !== 'galaxy' ? `This map has 4 ${tiers.quadrant.toLowerCase()}s` : 'Every galaxy has 4 quadrants'}
               </div>
               <div className="field-row">
