@@ -6,6 +6,7 @@ import { formatYear } from '../sim/narrative';
 import { count } from './format';
 import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
 import { FactionsPanel } from './FactionsPanel';
+import { SpecialtiesPanel } from './SpecialtiesPanel';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
 import type { Empire, GalaxyData, Ruler } from '../types/galaxy';
 
@@ -92,6 +93,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
       </div>
     )}
     <FactionsPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
+    <SpecialtiesPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Rulers & Society</span>

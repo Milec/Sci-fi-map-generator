@@ -16,6 +16,7 @@ import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
 import { WorldPanel } from './WorldPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
+import { SPECIALTIES, specialtyName } from '../sim/specialties';
 import { PopulationPanel } from './PopulationPanel';
 import { worldBacking } from '../sim/factions';
 import type { GalaxyData, Planet } from '../types/galaxy';
@@ -252,6 +253,11 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     >
                       {PLANET_BIOME_PALETTE[selectedPlanet.biome]?.label ?? selectedPlanet.biome}
                     </span>
+                    {selectedPlanet.specialty && (
+                      <span className="chip" style={{ borderColor: `rgb(${SPECIALTIES[selectedPlanet.specialty.kind].hue.join()})` }}>
+                        {specialtyName(selectedPlanet.specialty.kind, selectedPlanet.biome)}
+                      </span>
+                    )}
                   </div>
                   <input
                     aria-label="World name"
@@ -650,7 +656,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
               </>
             )}
 
-            <WorldEditCard system={sys} planet={selectedPlanet} edit={edit} year={galaxy.currentYear} onSelectPlanet={setSelectedPlanetId} />
+            <WorldEditCard system={sys} planet={selectedPlanet} owner={galaxy.empires.find((e) => e.id === selectedPlanet?.colonyEmpireId)} edit={edit} year={galaxy.currentYear} onSelectPlanet={setSelectedPlanetId} />
 
             <div className="section-card">
               <div className="section-title">

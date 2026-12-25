@@ -1,4 +1,5 @@
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
+import { SPECIALTIES } from './specialties';
 import { worldEffect } from './features';
 import { bestTiers } from './roads';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
@@ -126,7 +127,8 @@ export function assignWork(planet: Planet, emp: Empire): { farming: number; extr
   const s = societyOf(planet);
   const pop = Math.max(0.25, planet.populationBillions);
   const service = emp.population?.mobilization ?? PEACE_SERVICE;
-  const scholars = 0.03 + s.education * 0.09 + (emp.ethics.includes('Materialist') ? 0.03 : 0);
+  const trade = planet.specialty && SPECIALTIES[planet.specialty.kind];
+  const scholars = 0.03 + s.education * 0.09 + (trade?.scholars ?? 0) + (emp.ethics.includes('Materialist') ? 0.03 : 0);
 
   // Skilled, well-kept workers do more; a typical society does one person's work per person
   const skill = 0.82 + s.education * 0.36;
@@ -136,7 +138,8 @@ export function assignWork(planet: Planet, emp: Empire): { farming: number; extr
 
   // Thinking machines take over some of the work, which is only good news where people are scarce
   const posts = Math.max(4, planet.size * 0.68) * (hasTech(emp, 'syntheticMinds') ? 0.88 : 1) * (hasTech(emp, 'autonomousFoundries') ? 0.93 : 1);
-  const need = { farming: posts * 0.25, extraction: posts * 0.3, industry: posts * 0.45 };
+  const want = trade?.work ?? { farming: 1, extraction: 1, industry: 1 };
+  const need = { farming: posts * 0.25 * want.farming, extraction: posts * 0.3 * want.extraction, industry: posts * 0.45 * want.industry };
   let left = labour;
   const fill = { farming: 0, extraction: 0, industry: 0 };
   for (const k of ['farming', 'extraction', 'industry'] as const) {
@@ -208,7 +211,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
   const restraint = gestalt || traits.machine ? 0.15 : (education + prosperity) * 0.38;
   const room = Math.max(-0.35, 1 - crowding);
   const fertility =
-    retire * (0.94 + room * 3.1 * (1 - restraint) * (traits.prolific ? 1.2 : 1)) * (emp.population?.natalism ?? 1) * (1 + fx.growth);
+    retire * (0.94 + room * 3.1 * (1 - restraint) * (traits.prolific ? 1.2 : 1)) * (emp.population?.natalism ?? 1) * (1 + fx.growth + (emp.landmarks?.care ?? 0));
 
   const [c, a, e] = [s.children * pop, s.adults * pop, s.elders * pop];
   const births = a * Math.max(0.1, fertility);

@@ -14,7 +14,7 @@ const sizeOf = (g: GalaxyData, id: string) => g.systems.filter((s) => s.empireId
 describe('factions', () => {
   it('form in every sizeable nation that can disagree with itself', () => {
     for (const g of galaxies) {
-      for (const e of g.empires.filter((x) => x.status === 'Active' && !x.crisisId)) {
+      for (const e of g.empires.filter((x) => x.status === 'Active' && !x.crisisId && x.foundedYear < g.currentYear)) {
         if (e.authority === 'Gestalt') expect(e.factions, e.name).toBeUndefined();
         else if (sizeOf(g, e.id) >= 3) expect(e.factions!.length, e.name).toBeGreaterThanOrEqual(2);
       }

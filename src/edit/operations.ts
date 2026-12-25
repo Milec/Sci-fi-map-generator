@@ -1,3 +1,4 @@
+import { SPECIALTIES } from '../sim/specialties';
 import { rollCharacter } from '../sim/worlds';
 import { generateNationEmblem } from '../render/emblem';
 import { pointInEvenOddLoops } from '../render/empireBorders';
@@ -394,7 +395,7 @@ export function addPlanet(g: GalaxyData, systemId: string, planetId: string, bio
 
 export function updatePlanet(
   g: GalaxyData, systemId: string, planetId: string,
-  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character'>>
+  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character' | 'specialty'>>
 ): GalaxyData {
   return editPlanets(g, systemId, (s) => ({
     ...s,
@@ -402,6 +403,7 @@ export function updatePlanet(
       if (p.id !== planetId) return p;
       const base = patch.biome && patch.biome !== p.biome ? withBiome(p, patch.biome) : p;
       const next = { ...base, ...patch };
+      if (next.specialty && !SPECIALTIES[next.specialty.kind].on.includes(next.biome)) next.specialty = undefined;
       return patch.size ? { ...next, economy: createInitialPlanetEconomy(next) } : next;
     }),
   }));

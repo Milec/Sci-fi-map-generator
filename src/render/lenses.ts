@@ -1,6 +1,7 @@
 import { borderFrame } from '../sim/focus';
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { FACTION_KIND_IDS, FACTION_KINDS, worldBacking } from '../sim/factions';
+import { SPECIALTIES, SPECIALTY_GROUPS, specialtyName, type SpecialtyGroup } from '../sim/specialties';
 import { getSystemEmpires } from '../sim/ownership';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { FactionKind, GalaxyData, MapLens, StarSystem } from '../types/galaxy';
@@ -12,6 +13,7 @@ export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
   { id: 'faith', label: 'Faiths', describes: 'Creed followed by most people in each system' },
   { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
+  { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
   { id: 'population', label: 'Population', describes: 'People living in each system' },
   { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
   { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
@@ -44,6 +46,8 @@ export interface LensMap {
 const CATEGORICAL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 /** Each kind of faction keeps its color in every nation and every galaxy */
 export const FACTION_COLORS = Object.fromEntries(FACTION_KIND_IDS.map((k, i) => [k, CATEGORICAL[i]])) as Record<FactionKind, string>;
+/** Food, digging, industry, trade, learning, war, spirit, people */
+const SPECIALTY_COLORS = [5, 3, 1, 0, 6, 7, 4, 2].map((i) => CATEGORICAL[i]);
 const OTHER = '#94a3b8';
 /** Dark to light, so that "more" stands out against dark space */
 const SCALE = ['#1757ac', '#2370cd', '#519ced', '#84b9f3', '#cce3fd'];
@@ -214,7 +218,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
   if (lens === 'divisions') return buildDivisions(galaxy);
   const keyBySystem = new Map<string, string>();
   let legend: Omit<LegendEntry, 'systems'>[];
-  const named = lens === 'species' || lens === 'faith' || lens === 'factions';
+  const named = lens === 'species' || lens === 'faith' || lens === 'factions' || lens === 'specialties';
 
   if (lens === 'factions') {
     const nations = new Map(galaxy.empires.map((e) => [e.id, e]));
@@ -227,6 +231,13 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
       if (key) keyBySystem.set(s.id, key);
     }
     legend = FACTION_KIND_IDS.map((k) => ({ key: k, label: FACTION_KINDS[k].label, color: FACTION_COLORS[k] }));
+  } else if (lens === 'specialties') {
+    for (const s of galaxy.systems) {
+      // The most settled trade speaks for its system, however few people it needs
+      const key = tally(s, (p, add) => p.specialty && add(SPECIALTIES[p.specialty.kind].group, p.specialty.depth * 10 + Math.min(9, p.populationBillions / 5)));
+      if (key) keyBySystem.set(s.id, key);
+    }
+    legend = (Object.keys(SPECIALTY_GROUPS) as SpecialtyGroup[]).map((k, i) => ({ key: k, label: SPECIALTY_GROUPS[k].label, color: SPECIALTY_COLORS[i] }));
   } else if (named) {
     const counts = new Map<string, number>();
     for (const s of galaxy.systems) {
@@ -303,6 +314,7 @@ export function lensReadout(galaxy: GalaxyData, lens: MapLens, map: LensMap, sys
   const key = map.keyBySystem.get(sys.id);
   const title = LENSES.find((l) => l.id === lens)!.label;
   if (!key) return getSystemEmpires(sys).length ? `${title}: none` : `${title}: uninhabited`;
+  if (lens === 'specialties') return `${title}: ${[...new Set(sys.planets.flatMap((p) => (p.specialty ? [specialtyName(p.specialty.kind, p.biome)] : [])))].join(', ')}`;
   if (map.named) return `${title}: ${map.legend.find((l) => l.key === key)?.label ?? 'Unknown'}`;
   const scale = scaleFor(galaxy, lens);
   const label = map.legend.find((l) => l.key === key)?.label;

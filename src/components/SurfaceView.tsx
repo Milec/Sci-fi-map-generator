@@ -232,6 +232,7 @@ const GROUPS: [string, Place['kind'][]][] = [
   ['Outposts', ['outpost']],
   ['Cities', ['capital', 'city']],
   ['Local powers', ['stronghold']],
+  ['Works', ['foundry', 'plant', 'dock', 'depot', 'prison', 'market', 'archive', 'ward', 'core', 'temple', 'resort', 'graves', 'nest', 'silo']],
   ['Sites', ['spaceport', 'mine', 'power', 'lab', 'base']],
   ['Lands', ['continent', 'island', 'region', 'mountain']],
   ['Seas', ['ocean', 'sea']],

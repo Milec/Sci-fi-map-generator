@@ -15,7 +15,7 @@ const MIN_FREE_SYSTEMS = 12;
 
 /** The world as it was before anyone lived there. */
 function untouched(p: Planet): Planet {
-  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, character, ...rest } = p;
+  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, specialty: _w, character, ...rest } = p;
   // Cities and dead worlds are the marks of a history that no longer happened
   const biome = p.biome === 'Ecumenopolis' || p.biome === 'Tomb' ? 'Continental' : p.biome;
   const world: Planet = {

@@ -46,6 +46,8 @@ import { reconcileGalaxyMilitaryFleets } from './fleets';
 import type { MapShape } from './administration';
 import { applyGovernance, defenceOf, DISLOYAL, landName, likelyRebel, personOf, type Province, rebelLand, rebelLeader, recallOfficials, sentence, stepDefections, stepOfficials } from './officials';
 import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
+import { wallsOf } from './specialties';
+import { endLostSpecialties, prizeOf, stepSpecialties } from './specialize';
 import { currentRuler, endReign, enthrone, rulerHas, seatFounders, stepLeaders } from './leaders';
 import {
   battleTitle,
@@ -827,6 +829,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
   stepBeyond(ctx, year);
+  stepSpecialties(ctx, year);
   stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
@@ -1391,7 +1394,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 s +
                 (hungryForFood ? p.economy.capacity.food * 3 : 0) +
                 (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
-                p.habitability * 0.5,
+                p.habitability * 0.5 +
+                prizeOf(p),
               roadValue(a)
             );
             const valB = b.planets.reduce(
@@ -1399,7 +1403,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                 s +
                 (hungryForFood ? p.economy.capacity.food * 3 : 0) +
                 (hungryForOre ? p.economy.capacity.ore * 2 : 0) +
-                p.habitability * 0.5,
+                p.habitability * 0.5 +
+                prizeOf(p),
               roadValue(b)
             );
             return valB - valA;
@@ -1409,7 +1414,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (contested) {
             battleSystemIds.push(contested.id);
             const atkStrength = myEff * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack);
-            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense);
+            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + wallsOf(contested, other.id));
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
@@ -2184,6 +2189,7 @@ export function simulateHistory(
     if (year % 100 === 0) onProgress?.((year / maxYear) ** 1.4, `Year ${year} of ${maxYear}`);
     stepSingleEpoch(ctx, year);
   }
+  endLostSpecialties(ctx);
   fitWorlds(ctx.systems, config.historyYears);
 
   return {
@@ -2424,6 +2430,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     onProgress?.(i / epochs, `Year ${year}`);
     stepSingleEpoch(ctx, year);
   }
+  endLostSpecialties(ctx);
   fitWorlds(systems, year);
 
   return {

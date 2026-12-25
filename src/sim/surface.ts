@@ -1,4 +1,4 @@
-import type { Planet, PlanetBiome } from '../types/galaxy';
+import type { Planet, PlanetBiome, SpecialtyKind } from '../types/galaxy';
 import { appearanceOf, elevatorLon, type Appearance, type Mark, type MarkLook, type RGB } from './features';
 import { generateSyllableName, PRNG } from './prng';
 
@@ -47,7 +47,30 @@ export const TERRAIN_KEYS = Object.keys(TERRAINS) as Terrain[];
 const T = Object.fromEntries(TERRAIN_KEYS.map((k, i) => [k, i])) as Record<Terrain, number>;
 
 export type PlaceKind = 'capital' | 'city' | 'continent' | 'island' | 'ocean' | 'sea' | 'region' | 'mountain' | 'storm' | 'ruin' | SiteKind | Mark['kind'];
-export type SiteKind = 'spaceport' | 'mine' | 'power' | 'lab' | 'base';
+export type SiteKind =
+  | 'spaceport' | 'mine' | 'power' | 'lab' | 'base'
+  | 'foundry' | 'plant' | 'dock' | 'depot' | 'prison' | 'market' | 'archive' | 'ward' | 'core' | 'temple' | 'resort' | 'graves' | 'nest' | 'silo';
+/** What a world builds everywhere once it lives for one task. */
+const WORKS: Partial<Record<SpecialtyKind, { kind: SiteKind; titles: string[]; note: string; reach: number; many: number }>> = {
+  agri: { kind: 'silo', titles: ['Granaries', 'Silos', 'Stores'], note: 'Granaries and packing houses', reach: 1.5, many: 2 },
+  mining: { kind: 'mine', titles: ['Pit', 'Mines', 'Diggings', 'Cut'], note: 'Open-pit mine', reach: 2.6, many: 3 },
+  reactor: { kind: 'power', titles: ['Array', 'Power Fields', 'Collectors'], note: 'Power collectors', reach: 3, many: 3 },
+  forge: { kind: 'foundry', titles: ['Foundry', 'Furnaces', 'Smelters', 'Ironworks'], note: 'Foundry complex', reach: 2.5, many: 3 },
+  factory: { kind: 'plant', titles: ['Works', 'Assembly', 'Mills', 'Lines'], note: 'Factory district', reach: 2.5, many: 3 },
+  shipyard: { kind: 'dock', titles: ['Slips', 'Yards', 'Drydock'], note: 'Hull works', reach: 2.6, many: 2 },
+  arsenal: { kind: 'depot', titles: ['Magazine', 'Depot', 'Bunkers'], note: 'Munitions store', reach: 2.1, many: 3 },
+  fortress: { kind: 'base', titles: ['Bastion', 'Redoubt', 'Citadel', 'Battery'], note: 'Fortress', reach: 2, many: 3 },
+  penal: { kind: 'prison', titles: ['Block', 'Camp', 'Compound'], note: 'Prison camp', reach: 1.8, many: 3 },
+  market: { kind: 'market', titles: ['Exchange', 'Bazaar', 'Fair', 'Scales'], note: 'Trading fields', reach: 2.1, many: 2 },
+  chancery: { kind: 'archive', titles: ['Archive', 'Registry', 'Courts'], note: 'Government archive', reach: 2, many: 2 },
+  university: { kind: 'lab', titles: ['Faculty', 'College', 'Institute', 'Schools'], note: 'University campus', reach: 1.8, many: 3 },
+  hospital: { kind: 'ward', titles: ['Wards', 'Hospice', 'Sanatorium'], note: 'Hospital town', reach: 2, many: 3 },
+  nexus: { kind: 'core', titles: ['Core', 'Lattice', 'Junction'], note: 'Thinking machinery', reach: 2, many: 3 },
+  shrine: { kind: 'temple', titles: ['Basilica', 'Sanctuary', 'Tomb', 'Steps'], note: 'Place of pilgrimage', reach: 2, many: 2 },
+  pleasure: { kind: 'resort', titles: ['Sands', 'Baths', 'Palms', 'Riviera'], note: 'Resort', reach: 2, many: 3 },
+  memorial: { kind: 'graves', titles: ['Field', 'Rows', 'Rest'], note: 'War graves', reach: 2.4, many: 3 },
+  brood: { kind: 'nest', titles: ['Chambers', 'Mounds', 'Warrens'], note: 'Brood chambers', reach: 2.3, many: 3 },
+};
 
 export interface Place {
   /** Stays the same while the world does, so a place can be renamed */
@@ -223,6 +246,7 @@ export const surfaceKey = (planet: Planet): string =>
   JSON.stringify([
     planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
     planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
+    planet.specialty && [planet.specialty.kind, planet.specialty.depth],
     planet.character && [planet.character.features, planet.character.phenomenon?.kind, planet.character.scars, planet.character.powers?.filter((w) => w.strength >= 30).map((w) => [w.name, w.chief, Math.round(w.strength / 12)]), planet.character.mystery, planet.character.life, planet.character.base],
   ]);
 
@@ -732,7 +756,7 @@ function buildSites(planet: Planet, cities: Place[], height: Float32Array, terra
   const block = (p: Place) => land.forEach((i, k) => (free[k] = Math.min(free[k], degreesApart(p, spot(i)) - (p.reach ?? 0) * 1.1)));
   cities.forEach(block);
   const sites: Place[] = [];
-  const site = (kind: SiteKind, title: string, note: string, reach: number, score: (i: number) => number) => {
+  const site = (kind: SiteKind, title: string, note: string, reach: number, score: (i: number) => number, id = `site-${kind}`) => {
     const name = `${generateSyllableName(rng)} ${title}`;
     // Clear of the streets, but near enough to a city to be of use
     let best = -1, most = -Infinity;
@@ -742,7 +766,7 @@ function buildSites(planet: Planet, cities: Place[], height: Float32Array, terra
       if (s > most) [best, most] = [i, s];
     });
     if (best < 0) return;
-    const made: Place = { id: `site-${kind}`, kind, name, note, reach, weight: 50 - sites.length, ...spot(best) };
+    const made: Place = { id, kind, name, note, reach, weight: 50 - sites.length, ...spot(best) };
     sites.push(made);
     block(made);
   };
@@ -752,6 +776,18 @@ function buildSites(planet: Planet, cities: Place[], height: Float32Array, terra
   if (planet.energy >= 5) site('power', rng.pick(['Solar Fields', 'Array', 'Power Fields']), 'Solar power fields', 1.3 + planet.energy * 0.08, (i) => (terrain[i] === T.desert ? 1.5 : terrain[i] === T.scrub ? 1 : 0) - height[i]);
   if ((jobs?.research ?? 0) >= 0.09) site('lab', rng.pick(['Observatory', 'Institute', 'Laboratories']), 'Research complex', 1.1, (i) => height[i] * 1.5);
   if ((jobs?.military ?? 0) >= 0.05) site('base', rng.pick(['Garrison', 'Fortress', 'Barracks']), 'Military base', 1.2, (i) => -height[i]);
+  const works = planet.specialty && WORKS[planet.specialty.kind];
+  if (works) {
+    const { depth, kind } = planet.specialty!;
+    const own = new PRNG(`${planet.id}|works`);
+    const reach = works.reach * (0.7 + depth * 0.15);
+    const high = kind === 'mining' || kind === 'fortress' || kind === 'university', shoreward = kind === 'pleasure';
+    for (let k = 0; k < works.many + depth * 2; k++) {
+      const near = cities[k % cities.length];
+      site(works.kind, own.pick(works.titles), works.note, reach * own.range(0.75, 1.1),
+        (i) => -degreesApart(near, spot(i)) / 9 + (high ? Math.min(0.6, height[i]) * 2 : -height[i] * 2) - (shoreward ? shore[i] / 6 : 0), `work-${k}`);
+    }
+  }
   return sites;
 }
 
@@ -862,7 +898,8 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
     ? { Stone: 'Camp', Bronze: 'Walled town', Industrial: 'Industrial city' }[planet.techAge as string] ?? 'City'
     : '';
   const comfort = 0.7 + (planet.society?.prosperity ?? 0.5) * 0.45;
-  const size = (n: number) => clamp((1.3 + 6 * n ** 0.5) * comfort, 0.7, 14) * (planet.biome === 'Ecumenopolis' ? 0.42 : 1);
+  const crowd = ({ hive: 1.4, garden: 0.55, memorial: 0.7, penal: 0.7 } as Partial<Record<SpecialtyKind, number>>)[planet.specialty?.kind as SpecialtyKind] ?? 1;
+  const size = (n: number) => clamp((1.3 + 6 * n ** 0.5) * comfort * crowd, 0.7, 14) * (planet.biome === 'Ecumenopolis' ? 0.42 : 1);
   const rank = (n: number) => (planet.biome === 'Ecumenopolis' ? 'City district' : n >= 0.8 ? 'Megacity' : n >= 0.15 ? 'Metropolis' : n >= 0.02 ? 'City' : 'Outpost');
   return picked.map((i, k): Place => {
     const mine = natives ? 0 : (people * share[k]) / total;

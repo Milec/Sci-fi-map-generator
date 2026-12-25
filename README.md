@@ -9,7 +9,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 **At a glance**
 - Grow a galaxy from gravity, then simulate billions of years of life and up to 10,000 years of empires, officials, factions, wars, faiths, and crises.
 - Watch its history as a narrated **story**, or read it in the **codex** and the **Chronicle**.
-- Zoom from the whole galaxy to a star system, and down to the cities on a planet's surface. Every world has its own wonders, disasters, local powers, and reputation.
+- Zoom from the whole galaxy to a star system, and down to the cities on a planet's surface. Every world has its own wonders, disasters, local powers, and reputation, and some live for a single task: forge worlds, agri-worlds, fortress worlds, and more.
 - **Change history** in any year and compare what follows with the original.
 - Run a campaign with the **game master tools**: adventures, encounter tables, characters, and a party tracker.
 - Change anything in the **editor**, restyle the map, and export or share it.
@@ -79,11 +79,11 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Both military warships and merchant freighters animate live along 3D hyperlanes on the galaxy map and can be hovered or clicked to inspect their rosters, upkeep, and highlighted routes.
 
 ### Map Views, Styles & Export
-- **3D Galaxy Canvas, 5 Map Modes & 9 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 10 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - Smooth 3D pan/zoom/orbit camera, multi-layer parallax skybox, marching-squares organic empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural heraldic emblems** + names.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** map modes with **mode-aware space clicking**.
   - **Regions**, a flat atlas page: settled space in nested regions from the Deep Core to the Outer Rim, numbered trade routes, outlying powers, and a lettered grid with a scale (`src/render/regions.ts`). Regions grow with history and bulge along main roads.
-  - *Color by* divisions, species, faith, factions, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
+  - *Color by* divisions, species, faith, factions, specialties, population, wealth, technology, resources or danger, with a legend (`src/render/lenses.ts`).
   - Five **map styles** (deep space, naval chart, old parchment, hologram, clean print) with your own fonts, colors and borders (`src/render/mapStyle.ts`). Styles also apply to PNG and SVG exports.
 
 ### Story Mode & Codex
@@ -106,6 +106,11 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Moons have maps of their own, and features, disasters, and local powers show on the surface: violet forests, frozen seas, glowing craters, rings, and elevators.
   - From the orbital view, zoom down to any world as a globe or flat map with land, seas, rivers, climate, ruins, and cities. Cities sprawl by population and wealth, with fields, suburbs, and roads between them; spaceports, mines, power fields, laboratories, bases, ruins, and peaks are drawn too (`src/render/settlements.ts`). View terrain, temperature, elevation, or night lights, rename places, and save the map as an image.
   - Stories, codex pages, and surfaces are worked out from the galaxy when opened, so they never change what a seed produces. Only the names you give to places are saved.
+- **Specialized worlds (`src/sim/specialties.ts`, `src/sim/specialize.ts`)**
+  - Nations with at least four worlds give up to about half of them to a single task. There are 20 kinds: agri, mining, reactor, forge, factory, shipyard, arsenal, fortress, penal, market, chancery, university, hospital, shrine, pleasure, garden, memorial, and hive worlds, plus nexus and brood worlds for hive and machine minds. Some have local names, such as fishery or solar worlds.
+  - A nation chooses by what it is short of, what it believes, and what suits the world. Each kind does one thing far better and others worse, and changes the nation's fleets, battles, births, research, factions, or faith.
+  - Worlds grow from young to established to great over the centuries. Along the way they suffer strikes, blights, mutinies, and mined-out seams, and great forges can ruin their own climate.
+  - The work shows on the ground and from orbit: fields from coast to coast, strip mines, glowing foundries, dock rings, and seas of towers (`src/render/workMarks.ts`).
 - **City maps (`src/render/cityPlan.ts`)**: streets, districts, and landmarks of any city, laid out from its coast, climate, people, faith, local powers, and past.
 - **Stations and moon bases (`src/render/stationPlan.ts`)**: numbered deck plans for each kind of station and base.
 - **Ships (`src/render/shipDesign.ts`)**: every nation has six ship classes in the style of the species that builds them, armed with the technologies it knows. Plans and ships can be saved as images.
@@ -208,6 +213,8 @@ src/
 │   ├── administration.ts # Territorial divisions, offices & succession laws for each government
 │   ├── factions.ts       # Parties & movements: followers, grievances, strikes, purges, plots & civil wars
 │   ├── features.ts       # Catalog of world features, phenomena, local powers, mysteries, wildlife & moon uses
+│   ├── specialties.ts    # Catalog of specialized worlds, with what each gives & costs
+│   ├── specialize.ts     # How nations give worlds a task & how that goes over the centuries
 │   ├── worlds.ts         # The life of each world: disasters, powers, discoveries, reputations & moons
 │   ├── officials.ts      # Loyalty, ties, rebellions, coups & defections of top officials
 │   ├── wilds.ts          # Wild regions, expeditions, raids & lost frontiers
@@ -247,6 +254,7 @@ src/
 │   ├── planetLook.ts     # Planets as lit, turning globes with clouds, air & rings
 │   ├── surfacePaint.ts   # Paints a world's surface as a globe or flat map
 │   ├── worldMarks.ts     # Draws wonders, disasters, strongholds & herds on a world
+│   ├── workMarks.ts      # Draws fields, foundries, docks & other work on specialized worlds
 │   ├── settlements.ts    # Cities, fields, roads, sites & night lights
 │   ├── plan.ts           # Shapes, building styles & export shared by all plans
 │   ├── cityPlan.ts       # Street plans of cities

@@ -11,6 +11,7 @@ import type {
   TradeFleet,
   TradeRoute,
 } from '../types/galaxy';
+import { specialtyOutput } from './specialties';
 import { crewBase } from './population';
 import { techEffects } from './technology';
 
@@ -204,7 +205,9 @@ export function computeEmpireNavalCapacity(
 ): number {
   let starports = 0;
   let citadels = 0;
+  let yards = 0;
   for (const s of ownedSystems) {
+    for (const p of s.planets) if (p.specialty && p.colonyEmpireId === emp.id) yards += specialtyOutput(p)!.crews;
     for (const st of s.stations) {
       if (st.empireId !== emp.id) continue;
       if (st.type === 'Starport') starports++;
@@ -219,6 +222,7 @@ export function computeEmpireNavalCapacity(
     Math.pow(Math.max(0, crewBase(emp, totalPopBillions)), 0.72) * 1.95 +
     starports * 14 +
     citadels * 10 +
+    yards +
     emp.techLevel * 2.5;
 
   if (emp.ethics.includes('Militarist')) cap *= 1.1;

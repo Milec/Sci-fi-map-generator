@@ -26,6 +26,7 @@ flowchart TD
         DIPLO["Bilateral Relations (-100..+100) — (src/sim/politics.ts)"]
         ADMIN["Territorial Divisions & Offices — (src/sim/administration.ts)"]
         FACTIONS["Factions: Followers, Grievances & Power — (src/sim/factions.ts)"]
+        SPECIAL["Specialized Worlds — (src/sim/specialize.ts, src/sim/specialties.ts)"]
         WORLDS["Worlds: Features, Phenomena & Local Powers — (src/sim/worlds.ts, src/sim/features.ts)"]
         OFFICIALS["Officials: Loyalty, Ties & Ambition — (src/sim/officials.ts)"]
         UNIONS["Vassals, Overlords & Federations — (src/sim/history.ts)"]
@@ -131,6 +132,10 @@ flowchart TD
     FACTIONS -->|"Members' loyalty"| OFFICIALS
     WORLDS -->|"Unions, cults & unrest"| FACTIONS
     WORLDS -->|"Yields"| PROD
+    PROD -->|"Shortages"| SPECIAL
+    SPECIAL -->|"Specialized output"| PROD
+    SPECIAL -->|"Support & strikes"| FACTIONS
+    SPECIAL -->|"Fields, forges & docks"| SURFACE
     WORLDS -->|"Looks & landmarks"| SURFACE
     GOV -->|"Rule for dividing land & succession laws"| ADMIN
     LANES -->|"Junctions & branches shape divisions"| ADMIN
@@ -329,7 +334,26 @@ flowchart LR
     PAR -->|"Hides the undiscovered"| PV["Player View & Copy"]
 ```
 
-### H. Live Editor & Timeline Reactivity Loop
+### H. Specialized Worlds Loop
+
+```mermaid
+flowchart LR
+    NEED["What the Nation Is Short Of"] --> PICK["A World Is Given One Task"]
+    WHO["Values, Government, Wars & Borders"] --> PICK
+    LAND["Climate, Deposits, Ports & Faith"] --> PICK
+    PICK --> YOUNG["Young World"] -->|"About 175 years"| SET["Established World"] -->|"About 750 years"| GREAT["Great World"]
+    SET --> GIVES["Output, Fleets, Defense, Research & Births"]
+    GREAT --> GIVES
+    GIVES --> NEED
+    SET --> BAD["Strikes, Blights, Mutinies & Collapses"]
+    GREAT --> BAD
+    BAD -->|"Unrest & shortages"| NEED
+    BAD -->|"Sometimes for good"| END["Task Abandoned"]
+    GREAT -->|"Mined out or choked in smoke"| LAND
+    WAR["Conquest"] -->|"One step back, or closed"| YOUNG
+```
+
+### I. Live Editor & Timeline Reactivity Loop
 
 Every manual edit propagates immediately through the real simulation pipelines without regenerating the galaxy. Generating, regenerating, and jumping ahead by 100 or 500 years run in a web worker; edits and continuous **Run** work on the page itself.
 
@@ -364,6 +388,7 @@ flowchart LR
 | **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`breakthroughs.ts`](src/sim/breakthroughs.ts), [`ages.ts`](src/sim/ages.ts), [`crises.ts`](src/sim/crises.ts) | History state for the current step, `crisisFactor` | Rulers, wars and treaties, population mixes, faiths, technologies, galaxy-wide threats → `chronicle.ts`, `NationLife.tsx` |
 | **Administration** | [`src/sim/administration.ts`](src/sim/administration.ts) | Government sub-type, borders, lanes, populations, faiths, fleet bases | Divisions, officeholders at every level, succession laws → `officials.ts`, `history.ts`, `lenses.ts`, `AdministrationPanel.tsx`, `SystemModal.tsx`, `SystemSheet.tsx`, `tables.ts`, `exporters.ts` |
 | **Factions** | [`src/sim/factions.ts`](src/sim/factions.ts) | Living conditions, faiths, wars, rulers, values, officials | Support, approval, party in power, lost stability, strikes, bans, coups, civil wars → `officials.ts`, `leaders.ts`, `economy.ts`, `FactionsPanel.tsx`, `lenses.ts` |
+| **Specialized Worlds** | [`src/sim/specialties.ts`](src/sim/specialties.ts), [`src/sim/specialize.ts`](src/sim/specialize.ts), [`src/render/workMarks.ts`](src/render/workMarks.ts) | Shortages, values, wars, borders, climate, deposits, ports, faiths | Output, jobs, naval capacity, defense, births, government cost, support for factions, local powers, climate damage → `economy.ts`, `population.ts`, `fleets.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `surface.ts`, `SpecialtiesPanel.tsx`, `lenses.ts` |
 | **World Character** | [`src/sim/worlds.ts`](src/sim/worlds.ts), [`src/sim/features.ts`](src/sim/features.ts), [`src/render/worldMarks.ts`](src/render/worldMarks.ts) | Biome, people, conquest, crises, faiths, moons | Features, phenomena, scars, local powers, mysteries, wildlife, moon uses, reputations and timelines → `economy.ts`, `population.ts`, `factions.ts`, `history.ts`, `surface.ts` |
 | **Officials** | [`src/sim/officials.ts`](src/sim/officials.ts) | Largest divisions, rulers, faiths, open wars | Loyalty, ties, governance, rebellions, usurpers, defections → `history.ts`, `leaders.ts`, `AdministrationPanel.tsx` |
 | **Wild Space** | [`src/sim/wilds.ts`](src/sim/wilds.ts) | `wildSpace`, nebulae, star types, expeditions, failed frontiers | Wild regions by year, raids, rewards → `history.ts`, `routing.ts`, `lenses.ts`, `drawWilds.ts`, `story.ts`, `codex.ts`, `WildPanel.tsx`, `tables.ts` |
@@ -393,7 +418,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-LOD 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Nested regions of settled space, lanes by class, numbered trade routes, outlying powers, grid | Owning Empire |
-| **Color by…** | One of nine data views: divisions, species, faith, factions, population, wealth, technology, resources, or danger | Owning Empire |
+| **Color by…** | One of ten data views: divisions, species, faith, factions, specialties, population, wealth, technology, resources, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
 
 Wild regions are drawn as dotted outlines with their names wherever the **Wild space** layer is on. Double-click a star for its orbital view, and zoom in on a planet there to reach its surface map.

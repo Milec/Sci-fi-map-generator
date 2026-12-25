@@ -1,8 +1,9 @@
 import React from 'react';
 import { CloudLightning, Eye, Landmark, PawPrint, Sparkles } from 'lucide-react';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, lifeEffects, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
+import { SpecialtyRow } from './SpecialtiesPanel';
 import { customsOf } from '../sim/worlds';
-import type { Planet } from '../types/galaxy';
+import type { Planet, WorldCharacter } from '../types/galaxy';
 
 const Row: React.FC<{ icon: React.ReactNode; title: React.ReactNode; note?: string; children?: React.ReactNode }> = ({ icon, title, note, children }) => (
   <div className="life-row">
@@ -17,15 +18,16 @@ const Row: React.FC<{ icon: React.ReactNode; title: React.ReactNode; note?: stri
 
 /** What makes a world unlike any other, and what has happened there. */
 export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
-  const c = planet.character;
+  const c = planet.character ?? (planet.specialty ? { features: [], annals: [] } : undefined) as WorldCharacter | undefined;
   if (!c) return null;
   const local = customsOf(planet);
   const { phenomenon: now, mystery, life } = c;
-  if (!c.features.length && !now && !mystery && !life && !c.powers?.length && !c.annals.length && !local) return null;
+  if (!planet.specialty && !c.features.length && !now && !mystery && !life && !c.powers?.length && !c.annals.length && !local) return null;
   return (
     <div className="section-card world-card">
       <div className="section-title"><span>Character</span></div>
       {c.renown && <div className="world-renown" title={c.renown.why}>“{c.renown.title}”</div>}
+      <SpecialtyRow planet={planet} />
       {now && (
         <Row icon={<CloudLightning size={14} color="#fb923c" />} title={`${PHENOMENA[now.kind].name}, since Year ${now.since}`} note={PHENOMENA[now.kind].what}>
           <div className="world-effect">{describeEffects(PHENOMENA[now.kind].fx)}</div>

@@ -236,6 +236,9 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
     if (c.empire.stateFaithId) p *= c.empire.stateFaithId === faith ? 3 : 0.5;
     if (rulerHas(src.empire, 'Zealot')) p *= 1.6;
     if (ruledBy(src.empire, 'Faithful')) p *= 1.3;
+    // Pilgrims come home changed, and a holy world is the last to change its mind
+    if (src.planet.specialty?.kind === 'shrine') p *= 1.8;
+    if (c.planet.specialty?.kind === 'shrine') p *= 0.15;
     // Preachers take the same roads as merchants
     const lane = laneBetween(ctx.lanes, src.system.id, c.system.id);
     if (lane) p *= 0.85 + 0.15 * tierOf(lane);

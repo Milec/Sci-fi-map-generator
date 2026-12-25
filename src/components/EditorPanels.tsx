@@ -1,5 +1,6 @@
 import { clash, FEATURE_IDS, FEATURES, PHENOMENA, PHENOMENON_KINDS } from '../sim/features';
-import type { PhenomenonKind, WorldCharacter, WorldFeatureId } from '../types/galaxy';
+import { canBe, SPECIALTY_KINDS, specialtyName } from '../sim/specialties';
+import type { PhenomenonKind, SpecialtyKind, WorldCharacter, WorldFeatureId } from '../types/galaxy';
 import { LANE_TIERS, tierOf } from '../sim/roads';
 import { setLaneClass } from '../edit/operations';
 import type { LaneTier } from '../types/galaxy';
@@ -190,8 +191,8 @@ export const NationEditCard: React.FC<{
   </div>
 );
 
-export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | undefined; edit: Edit; year: number; onSelectPlanet: (id: string) => void }> = ({
-  system, planet, edit, year, onSelectPlanet,
+export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | undefined; owner?: Empire; edit: Edit; year: number; onSelectPlanet: (id: string) => void }> = ({
+  system, planet, owner, edit, year, onSelectPlanet,
 }) => {
   const [kind, setKind] = useState<PlanetBiome>('Continental');
   const biomes = (Object.keys(WORLD_PROFILES) as PlanetBiome[]).map((b) => (
@@ -239,6 +240,18 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
             <option value="">Add a feature…</option>
             {FEATURE_IDS.filter((id) => FEATURES[id].on.includes(planet.biome) && !planet.character?.features.includes(id)).map((id) => <option key={id} value={id}>{FEATURES[id].name}</option>)}
           </select>
+          {planet.colonyEmpireId && planet.populationBillions > 0 && (
+            <label className="style-row">
+              <span>Specialty</span>
+              <select
+                className="select" aria-label="Specialty" value={planet.specialty?.kind ?? ''}
+                onChange={(e) => change({ specialty: e.target.value ? { kind: e.target.value as SpecialtyKind, since: year, depth: 2 } : undefined })}
+              >
+                <option value="">None</option>
+                {SPECIALTY_KINDS.filter((k) => k === planet.specialty?.kind || canBe(k, planet.biome, owner)).map((k) => <option key={k} value={k}>{specialtyName(k, planet.biome)}</option>)}
+              </select>
+            </label>
+          )}
           <label className="style-row">
             <span>Phenomenon</span>
             <select

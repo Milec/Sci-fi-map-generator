@@ -1,8 +1,9 @@
 import type {
-  FactionKind, LifeKind, LifeState, LocalPowerKind, Moon, MoonUse, MysteryKind, PhenomenonKind, Planet, PlanetBiome, WorldFeatureId,
+  FactionKind, LifeKind, LifeState, LocalPowerKind, Moon, MoonUse, MysteryKind, PhenomenonKind, Planet, PlanetBiome, SpecialtyKind, WorldFeatureId,
 } from '../types/galaxy';
 
 import { PRNG } from './prng';
+import { eachSpecialtyEffect } from './specialties';
 
 /**
  * What can make one world unlike another. Everything here is data: what a thing is called, where it
@@ -398,7 +399,8 @@ const CLAMPED = new Set<keyof WorldEffects>(['food', 'ore', 'energy', 'industry'
 const clamped = (k: keyof WorldEffects, n: number) => (CLAMPED.has(k) ? Math.max(-0.6, Math.min(0.8, n)) : n);
 
 /** Calls back with each thing that a world's character does, and how strongly. */
-function eachEffect(p: Pick<Planet, 'character' | 'moons'>, add: (fx: Fx, by: number) => void) {
+function eachEffect(p: Pick<Planet, 'character' | 'moons' | 'specialty'>, add: (fx: Fx, by: number) => void) {
+  eachSpecialtyEffect(p, add);
   const c = p.character;
   if (!c) return;
   for (const id of c.features) if (FEATURES[id]) add(FEATURES[id].fx, 1);
@@ -409,7 +411,7 @@ function eachEffect(p: Pick<Planet, 'character' | 'moons'>, add: (fx: Fx, by: nu
 }
 
 /** Everything that a world's character does for it, added up. */
-export function worldEffects(p: Pick<Planet, 'character' | 'moons'>): WorldEffects {
+export function worldEffects(p: Pick<Planet, 'character' | 'moons' | 'specialty'>): WorldEffects {
   const sum = { ...NOTHING };
   eachEffect(p, (fx, by) => { for (const k in fx) sum[k as keyof WorldEffects] += fx[k as keyof WorldEffects]! * by; });
   for (const k of CLAMPED) sum[k] = clamped(k, sum[k]);
@@ -417,7 +419,7 @@ export function worldEffects(p: Pick<Planet, 'character' | 'moons'>): WorldEffec
 }
 
 /** Only one of those sums, for the parts of the simulation that ask thousands of times. */
-export function worldEffect(p: Pick<Planet, 'character' | 'moons'>, key: keyof WorldEffects): number {
+export function worldEffect(p: Pick<Planet, 'character' | 'moons' | 'specialty'>, key: keyof WorldEffects): number {
   let sum = 0;
   eachEffect(p, (fx, by) => { const n = fx[key]; if (n) sum += n * by; });
   return clamped(key, sum);
@@ -452,7 +454,7 @@ export function moonWorld(m: Moon, p: Planet): Planet {
     temperatureK: { Barren: Math.min(400, p.temperatureK), Ice: 110, Volcanic: 620, Oceanic: 284, Toxic: 420 }[m.biome],
     hydrospherePct: { Barren: 0, Ice: 60, Volcanic: 0, Oceanic: 88, Toxic: 0 }[m.biome],
     atmosphere: m.biome === 'Toxic' ? 'Toxic' : m.biome === 'Oceanic' ? 'Breathable' : 'None',
-    populationBillions: 0, nativeSpeciesId: null, techAge: 'None', biosphere: 'None', colonyEmpireId: null, anomaly: undefined, society: undefined, isHomeworld: false,
+    populationBillions: 0, nativeSpeciesId: null, techAge: 'None', biosphere: 'None', colonyEmpireId: null, anomaly: undefined, society: undefined, specialty: undefined, isHomeworld: false,
     placeNames: m.placeNames,
     character: { features: m.feature ? [m.feature] : [], annals: [], base: m.use && { use: m.use, name: m.useName ?? MOON_USES[m.use].label } },
   };
@@ -485,13 +487,24 @@ export interface Appearance {
   haze?: [...RGB, number];
   shine: { flora?: boolean; sea?: boolean; poles?: boolean; sky?: boolean };
   misty: boolean;
-  orbit: NonNullable<Look['orbit']>[];
+  orbit: (NonNullable<Look['orbit']> | 'docks')[];
   marks: Mark[];
+  /** The task the whole world is given over to, and how far that shows */
+  craft?: { kind: SpecialtyKind; depth: 1 | 2 | 3 };
 }
 
 /** Everything about the character of a world that can be seen on it. */
-export function appearanceOf(p: Pick<Planet, 'character'>): Appearance {
+export function appearanceOf(p: Pick<Planet, 'character' | 'specialty'>): Appearance {
   const a: Appearance = { chill: 0, water: 1, wet: 0, locked: false, shine: {}, misty: false, orbit: [], marks: [] };
+  if (p.specialty) {
+    const { kind, depth } = p.specialty;
+    a.craft = { kind, depth };
+    if (kind === 'forge') a.haze = [112, 82, 64, 0.08 + depth * 0.06];
+    if (kind === 'hive') a.haze = [150, 142, 138, 0.04 + depth * 0.03];
+    if (kind === 'garden') a.wet += 0.06;
+    if (kind === 'shipyard') a.orbit.push('docks');
+    if (kind === 'reactor' && depth > 1) a.orbit.push('mirrors');
+  }
   const c = p.character;
   if (!c) return a;
   const wear = (l: Look) => {
