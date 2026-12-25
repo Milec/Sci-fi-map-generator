@@ -412,7 +412,7 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
     const emp = ctx.empireById.get(id)!;
     const land = ctx.empireSystems.get(id)!.size;
     emp.raided = Math.round(Math.min(0.15, (emp.raided ?? 0) + ((0.015 * size) / Math.sqrt(Math.max(1, land / 8))) * (1 - Math.min(0.6, techEffects(emp).warding))) * 1000) / 1000;
-    if (rng.chance(0.3)) addUnrest(emp, 1.5);
+    if (rng.chance(0.3)) addUnrest(emp, 1.5, 'Raiders in the shipping lanes');
   }
   if (!rng.chance(0.045)) return;
   const emp = ctx.empireById.get(rng.pick([...near.keys()]))!;
@@ -445,7 +445,7 @@ function overrun(ctx: HistoryContext, actions: EpochActions, w: WildRegion, near
   if (!w.systemIds.includes(s.id)) w.systemIds.push(s.id);
   delete w.until[s.id];
   ctx.wild.set(s.id, w);
-  if (settled) addUnrest(emp, 2);
+  if (settled) addUnrest(emp, 2, 'Colonies lost to the wild');
   // Not every failed outpost gets a line in the history books
   if (!rng.chance(settled ? 0.7 : 0.25)) return true;
   const name = w.name.replace(/^The /, 'the ');

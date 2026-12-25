@@ -1,15 +1,7 @@
 import type { HTMLAttributes, KeyboardEvent } from 'react';
 import type { Empire } from '../types/galaxy';
 
-/** A number of people given in billions, such as 640M, 7.2B, or 9.38T. */
-export const formatPeople = (billions: number): string =>
-  billions >= 1000
-    ? `${(billions / 1000).toFixed(2)}T`
-    : billions >= 10
-    ? `${Math.round(billions)}B`
-    : billions >= 1 || billions <= 0
-    ? `${Number(billions.toFixed(1))}B`
-    : `${Math.max(1, Math.round(billions * 1000))}M`;
+export { formatPeople, percent } from '../sim/util';
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 

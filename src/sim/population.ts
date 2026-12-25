@@ -7,6 +7,7 @@ import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
 import { hasTech, techEffects } from './technology';
 import { isOpen } from './warfare';
+import { clamp, round2, round3 } from './util';
 
 /**
  * How people live, work, move, and die.
@@ -21,10 +22,6 @@ const SECTORS: WorkSector[] = ['farming', 'extraction', 'industry', 'research', 
 /** Share of adults in uniform in peacetime, and the adult share of a stable population. */
 const PEACE_SERVICE = 0.04;
 const TYPICAL_ADULTS = 0.46;
-
-const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The society of a world, or a typical one for worlds from before any of this was tracked. */
 export function societyOf(planet: Planet): Society {
@@ -353,9 +350,10 @@ export function stepPopulation(ctx: HistoryContext, year: number) {
     };
 
     if (emp.authority !== 'Gestalt') {
-      addUnrest(emp, clamp((0.5 - p.prosperity) * 9, -1, 3) + Math.min(3, Math.max(0, p.unemployment - 0.08) * 14));
+      addUnrest(emp, clamp((0.5 - p.prosperity) * 9, -1, 3), 'Poverty');
+      addUnrest(emp, Math.min(3, Math.max(0, p.unemployment - 0.08) * 14), 'Too few jobs');
       // Many young adults, few posts for them
-      if (p.children > 0.36 && p.unemployment > 0.06) addUnrest(emp, 1.5);
+      if (p.children > 0.36 && p.unemployment > 0.06) addUnrest(emp, 1.5, 'Too few jobs');
     }
     resettle(worlds.get(emp.id)!, ports);
   }

@@ -3,9 +3,9 @@ import { ChevronDown, ChevronRight, Factory } from 'lucide-react';
 import { describeEffects } from '../sim/features';
 import { DEPTHS, SPECIALTIES, SPECIALTY_KINDS, specialtyExtras, specialtyName } from '../sim/specialties';
 import type { Empire, GalaxyData, Planet } from '../types/galaxy';
+import { upper } from '../sim/util';
 
 const rgb = (c: number[]) => `rgb(${c.join()})`;
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The one task a world is given over to, and what that does for its nation. */
 export const SpecialtyRow: React.FC<{ planet: Planet }> = ({ planet }) => {

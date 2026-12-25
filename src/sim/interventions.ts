@@ -1,7 +1,8 @@
 import type { Empire, GalaxyConfig, GalaxyData, Intervention, InterventionKind } from '../types/galaxy';
 import { beginDarkAge, beginGoldenAge, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { activeInvasion, beginInvasion, beginPlague } from './crises';
 import { currentRuler, endReign, enthrone } from './leaders';
 import { heirOf } from './dynasties';
@@ -112,7 +113,7 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       const heir = heirOf(ctx, emp, old, year);
       endReign(ctx, emp, year, 'Assassinated');
       const next = enthrone(ctx, emp, year, null, undefined, heir);
-      addUnrest(emp, 16);
+      addUnrest(emp, 16, 'Agitators in the provinces');
       pushEvent(ctx, year, 'dynasty', `The Night ${old.title} ${old.name} Died`, ctx.phrases.pick('changed-ruler', [
         `${old.name} died of an apparent cardiac arrest in Year ${year}; autopsy records were sealed. ${next.title} ${next.name} assumed control of ${emp.name} the same morning.`,
         `${old.name} died from a fast-acting toxin at a state reception in Year ${year}. Security forces locked down the capital while ${next.name} was sworn in as ${next.title} of ${emp.name}.`,

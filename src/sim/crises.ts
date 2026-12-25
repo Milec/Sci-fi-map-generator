@@ -2,7 +2,8 @@ import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '..
 import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { generateNationEmblem } from '../render/emblem';
 import { deathToll, plural } from './narrative';
 import { killPeople } from './population';
@@ -80,6 +81,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
     const owner = ctx.empireById.get(ctx.systemById.get(id)?.empireId ?? '');
     return owner ? 1 - techEffects(owner).quarantine : 1;
   };
+  const outbreak = ctx.events.find((e) => e.category === 'crisis' && e.title.includes(c.name.replace(/^The /, '')))?.id;
   for (const id of infected) {
     const sys = ctx.systemById.get(id);
     if (!sys) continue;
@@ -90,7 +92,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
       const toll = rng.range(0.25, 0.55) * (1 - techEffects(emp).medicine);
       const dead = killPeople(p, p.populationBillions * toll, 'hardship');
       c.deathsBillions += dead;
-      addUnrest(emp, 0.8);
+      addUnrest(emp, 0.8, c.name, outbreak);
     }
     for (const nid of ctx.adj.get(id) ?? []) {
       if (!infected.has(nid) && ctx.systemById.get(nid)?.empireId && rng.chance((0.5 + 0.12 * tierOf(laneBetween(ctx.lanes, id, nid)!)) * exposed(nid))) next.add(nid);
@@ -196,7 +198,7 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
       ? `Relay stations around ${seeds[0].name} went dark in sequence. The incoming swarm overran ${seeds.length} systems before naval intelligence confirmed its biological origin.`
       : `Across ${seeds.length} systems of ${host!.name}, networked synthetic units severed command links simultaneously and seized orbital defense grids. ${seeds[0].name} fell within hours.`) +
       (returned ? ` Decrypted logs from a ${old} vault matched the same threat profile.` : ''),
-    { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId }
+    { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId, ...(kind !== 'Swarm' && { causes: [{ text: 'Machines built to think and never asked' }] }) }
   );
 
   // Rivals put their quarrels aside

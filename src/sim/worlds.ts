@@ -1,9 +1,12 @@
-import type { Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind, StarSystem, WorldCharacter, WorldFeatureId } from '../types/galaxy';
+import type {
+  Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
+  StarSystem, WorldCharacter, WorldFeatureId,
+} from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
-  clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES, MYSTERIES, MYSTERY_KINDS,
-  PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
+  clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES,
+  MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
 } from './features';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
@@ -11,6 +14,7 @@ import { hashString, PRNG } from './prng';
 import { speak } from './tongue';
 import { SPECIALTIES, specialtyName, specialtyOutput } from './specialties';
 import { toldLately } from './technology';
+import { clamp, upper } from './util';
 
 /**
  * The character of single worlds and how it changes: features and wildlife that were always there,
@@ -19,10 +23,8 @@ import { toldLately } from './technology';
  */
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A name that can follow a preposition: "The Quiet Hand" to "the Quiet Hand". */
 const inText = (name: string) => name.replace(/^The /, 'the ');
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 /** A plain name, without the second words that suit regions of space. */
 const shortName = (rng: PRNG, p?: Planet) => speak(rng, p?.tongue, 'family');
 
@@ -317,7 +319,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     change(lost, -30);
     change(won, 8);
     const dead = killPeople(p, p.populationBillions * rng.range(0.002, 0.012), 'war');
-    addUnrest(emp, 1.5);
+    addUnrest(emp, 1.5, 'Street wars');
     if (quietFor(p, / in the streets, and won/, year, 500)) note(p, year, `${won.name} fought ${inText(lost.name)} in the streets, and won.`);
     if (p.populationBillions > 6) {
       tell(ctx, year, p, `Street War on ${p.name}`, /^Street War on /, 350, ctx.phrases.pick('street-war', [
@@ -335,7 +337,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   if (POWERS[top.kind].fx.calm! < 0 && rng.chance(crackdown)) {
     change(top, -48);
     killPeople(p, p.populationBillions * 0.004, 'war');
-    addUnrest(emp, 2);
+    addUnrest(emp, 2, 'Troops used against its own people');
     if (quietFor(p, / sent troops to break /, year, 500)) note(p, year, `${emp.name} sent troops to break ${inText(top.name)}.`);
     tell(ctx, year, p, `Breaking of ${top.name}`, /^Breaking of /, 300, ctx.phrases.pick('crackdown', [
       `For a generation, major contracts on ${p.name} had required clearance from ${inText(top.name)}. ${emp.name} deployed three infantry regiments and a military tribunal to dismantle its hold.`,
@@ -351,7 +353,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     // Nobody can afford to stop work every generation
     if (c.annals.some((a) => a.text.startsWith(`${top.name} stopped`) && year - a.year < 250)) return;
     emp.strikeYear = year;
-    addUnrest(emp, 4);
+    addUnrest(emp, 4, `${top.name} on strike`);
     change(top, -12);
     note(p, year, `${top.name} stopped all work, and the strike spread to other worlds.`);
     tell(ctx, year, p, `The ${p.name} Strike`, /^The .* Strike$/, 300, ctx.phrases.pick('local-strike', [
@@ -360,7 +362,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `Cargo lifts out of ${p.name} halted for a full year as ${top.name} sustained strikers from stockpiled union warehouses.`,
     ]) + link, emp);
   } else if (top.kind === 'cult') {
-    addUnrest(emp, 2.5);
+    addUnrest(emp, 2.5, `The following of ${inText(top.name)}`);
     if (c.annals.some((a) => a.text.startsWith('Pilgrims') && year - a.year < 300)) return;
     note(p, year, `Pilgrims came from other worlds to join ${inText(top.name)}.`);
     tell(ctx, year, p, `Rise of ${top.name}`, /^Rise of (Children|The|Those)/, 350, ctx.phrases.pick('cult', [
@@ -369,7 +371,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `${top.name} held no formal charter on ${p.name}, yet its adherents controlled municipal councils and labor halls across the planet.`,
     ]) + link, emp);
   } else {
-    addUnrest(emp, POWERS[top.kind].fx.calm! < 0 ? 1.5 : 0);
+    addUnrest(emp, POWERS[top.kind].fx.calm! < 0 ? 1.5 : 0, 'Worlds run by local powers');
     if (c.annals.some((a) => a.text.startsWith(top.name) && a.text.includes('real government'))) return;
     note(p, year, `${top.name} became the real government of the planet.`);
     tell(ctx, year, p, `${top.name} Takes Over ${p.name}`, / Takes Over /, 300, ctx.phrases.pick('takeover', [
@@ -421,7 +423,7 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
       ]);
       break;
     case 'warning':
-      addUnrest(emp, 5);
+      addUnrest(emp, 5, `The warning found on ${p.name}`);
       answer = 'Contained a hazard warning; the translation remains classified.';
       text = ctx.phrases.pick('m-warn', [
         `Once linguists translated the central record in ${what} on ${p.name}, security officers of ${emp.name} sealed the facility and classified the report, fueling widespread rumors across the capital.`,
@@ -444,7 +446,7 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
     }
     case 'fever':
       beginPhenomenon(ctx, p, 'vaultFever', year);
-      addUnrest(emp, 3);
+      addUnrest(emp, 3, `An outbreak on ${p.name}`);
       answer = 'Released an unknown pathogen sealed inside the containment chamber.';
       text = `Breaching ${what} on ${p.name} exposed excavation crews to a dormant pathogen. By the time ${emp.name} enforced orbital quarantine, infected freighters had already departed.`;
       break;

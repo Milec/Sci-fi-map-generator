@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { count, pressable } from './format';
 import { BookOpen, BookText, ChevronDown, ChevronRight, Play, Search, X } from 'lucide-react';
+import { EventTrace, isTraced } from './EventTrace';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
 import { formatYear } from '../sim/narrative';
 import type { GalaxyData, HistoryCategory, HistoryEvent } from '../types/galaxy';
@@ -33,6 +34,7 @@ const CATEGORY_STYLE: Record<HistoryCategory, { bg: string; fg: string; label: s
   wilds: { bg: 'rgba(79, 207, 159, 0.18)', fg: '#8ce8c6', label: 'Wild space' },
   worlds: { bg: 'rgba(96, 165, 250, 0.2)', fg: '#a9cdff', label: 'Worlds' },
   trade: { bg: 'rgba(148, 163, 184, 0.24)', fg: '#e2e8f0', label: 'Trade' },
+  economy: { bg: 'rgba(163, 230, 53, 0.18)', fg: '#bef264', label: 'Economy' },
 };
 
 const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
@@ -53,6 +55,7 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'wilds',
   'worlds',
   'trade',
+  'economy',
 ];
 
 type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';
@@ -71,22 +74,33 @@ const warYears = (w: GalacticWar) =>
     ? `Yr ${w.startYear}`
     : `Yr ${w.startYear}–${w.endYear}`;
 
-const EventRow: React.FC<{ event: HistoryEvent; onJump: (ev: HistoryEvent) => void }> = ({
+const EventRow: React.FC<{ galaxy: GalaxyData; event: HistoryEvent; onJump: (ev: HistoryEvent) => void }> = ({
+  galaxy,
   event: ev,
   onJump,
 }) => {
+  const [open, setOpen] = useState(false);
   const st = CATEGORY_STYLE[ev.category];
   return (
-    <div {...pressable} className="event-row" onClick={() => onJump(ev)}>
+    <>
+    <div className="event-row" onClick={() => onJump(ev)}>
       <span className="event-year">Yr {ev.year}</span>
       <span className="event-tag" style={{ background: st.bg, color: st.fg }}>
         {st.label}
       </span>
-      <div style={{ flex: 1 }}>
+      {/* The row takes clicks from anywhere on it; this part takes them from the keyboard, beside the button */}
+      <div {...pressable} style={{ flex: 1 }}>
         <strong style={{ color: '#fff' }}>{ev.title}</strong>{' '}
         <span style={{ color: 'var(--text-secondary)' }}>— {ev.description}</span>
       </div>
+      {isTraced(galaxy, ev) && (
+        <button type="button" className="btn btn-sm trace-toggle" aria-expanded={open} aria-label={`Causes of ${ev.title}`} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
+          Why?
+        </button>
+      )}
     </div>
+    {open && <EventTrace galaxy={galaxy} event={ev} />}
+    </>
   );
 };
 
@@ -189,7 +203,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         {isOpen && (
           <div className="war-battles">
             {w.events.map((ev) => (
-              <EventRow key={ev.id} event={ev} onJump={onJumpToEvent} />
+              <EventRow key={ev.id} galaxy={galaxy} event={ev} onJump={onJumpToEvent} />
             ))}
           </div>
         )}
@@ -371,7 +385,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
               No events match this filter up to Year {displayYear}.
             </div>
           ) : (
-            filtered.map((ev) => <EventRow key={ev.id} event={ev} onJump={onJumpToEvent} />)
+            filtered.map((ev) => <EventRow key={ev.id} galaxy={galaxy} event={ev} onJump={onJumpToEvent} />)
           )}
         </div>
       )}

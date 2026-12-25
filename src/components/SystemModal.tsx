@@ -4,16 +4,12 @@ import { formatPeople, holdingText, nationOption } from './format';
 import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
-import {
-  ALL_RESOURCES,
-  getPlanetHarvesters,
-  isUninhabitablePlanet,
-  RESOURCE_META,
-} from '../sim/economy';
+import { getPlanetHarvesters, isUninhabitablePlanet } from '../sim/economy';
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
+import { WorldEconomy } from './FinancePanel';
 import { WorldPanel } from './WorldPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
 import { SPECIALTIES, specialtyName } from '../sim/specialties';
@@ -266,7 +262,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     value={selectedPlanet.name}
                     onChange={(e) => onRenamePlanet(sys.id, selectedPlanet.id, e.target.value)}
                   />
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  <div className="life-dim">
                     Orbit {selectedPlanet.orbitRadiusAU} AU · Size {selectedPlanet.size}
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
                   </div>
@@ -306,7 +302,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                                 : 'Station Required'}
                             </span>
                           </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          <div className="life-dim">
                             Deposits: <strong style={{ color: '#f97316' }}>{selectedPlanet.economy.capacity.ore.toFixed(1)} Ore</strong> ·{' '}
                             <strong style={{ color: '#facc15' }}>{selectedPlanet.economy.capacity.energy.toFixed(1)} Energy</strong>
                             {activeHarvesters.length === 0
@@ -463,7 +459,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
 
                   {selectedPlanet.colonyEmpireId && selectedPlanet.demographics && (
-                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                    <div className="life-dim">
                       People:{' '}
                       {Object.entries(selectedPlanet.demographics)
                         .sort((a, b) => b[1] - a[1])
@@ -496,119 +492,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
 
                 <WorldPanel planet={selectedPlanet} />
 
-                {/* Planetary Economy & Food Sustainability Table */}
-                {selectedPlanet.economy && (
-                  <div className="section-card" style={{ gap: 6 }}>
-                    <div className="section-title">
-                      <span>Planetary Economy</span>
-                      <span style={{ fontSize: 11, color: '#4ade80' }}>
-                        Food Cap: {selectedPlanet.economy.foodSustainedPop.toFixed(1)}B
-                      </span>
-                    </div>
-                    <table
-                      style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                        fontSize: 11,
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
-                      <thead>
-                        <tr style={{ color: 'var(--text-muted)', textAlign: 'right', fontSize: 11 }}>
-                          <th style={{ textAlign: 'left', paddingBottom: 4 }}>Resource</th>
-                          <th style={{ paddingBottom: 4 }}>Cap</th>
-                          <th style={{ paddingBottom: 4 }}>Prod</th>
-                          <th style={{ paddingBottom: 4 }}>Cons</th>
-                          <th style={{ paddingBottom: 4 }}>Trade</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {ALL_RESOURCES.map((res) => {
-                          const metaRes = RESOURCE_META[res];
-                          const cap = selectedPlanet.economy.capacity[res];
-                          const prod = selectedPlanet.economy.production[res];
-                          const cons = selectedPlanet.economy.consumption[res];
-                          const tr = selectedPlanet.economy.tradeNet[res];
-                          return (
-                            <tr
-                              key={res}
-                              style={{ borderTop: '1px solid rgba(110,148,224,0.12)' }}
-                            >
-                              <td
-                                style={{
-                                  padding: '3px 0',
-                                  color: metaRes.color,
-                                  fontFamily: 'var(--font-sans)',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {metaRes.short}
-                              </td>
-                              <td style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
-                                {cap.toFixed(1)}
-                              </td>
-                              <td style={{ textAlign: 'right', color: '#e6eefc' }}>
-                                {prod.toFixed(1)}
-                              </td>
-                              <td style={{ textAlign: 'right', color: '#fca5a5' }}>
-                                {cons > 0 ? `-${cons.toFixed(1)}` : '0.0'}
-                              </td>
-                              <td
-                                style={{
-                                  textAlign: 'right',
-                                  color: tr > 0.05 ? '#4ade80' : tr < -0.05 ? '#fbbf24' : 'var(--text-muted)',
-                                }}
-                              >
-                                {tr > 0.05 ? `+${tr.toFixed(1)}` : tr < -0.05 ? tr.toFixed(1) : '—'}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-
-                    {/* Hyperlane Trade Routes linked to this Star System */}
-                    {(() => {
-                      const sysRoutes = galaxy.tradeRoutes.filter(
-                        (tr) => tr.fromSystemId === sys.id || tr.toSystemId === sys.id
-                      );
-                      if (sysRoutes.length === 0) return null;
-                      return (
-                        <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                            Active Hyperlane Shipments ({sysRoutes.length})
-                          </div>
-                          {sysRoutes.slice(0, 5).map((tr) => {
-                            const incoming = tr.toSystemId === sys.id;
-                            const peerId = incoming ? tr.fromSystemId : tr.toSystemId;
-                            const peer = galaxy.systems.find((s) => s.id === peerId);
-                            const rm = RESOURCE_META[tr.resource];
-                            const hops = Math.max(1, (tr.path?.length ?? 2) - 1);
-                            return (
-                              <div
-                                key={tr.id}
-                                style={{
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  fontSize: 11,
-                                  color: 'var(--text-secondary)',
-                                }}
-                              >
-                                <span style={{ color: rm.color, fontWeight: 600 }}>
-                                  {incoming ? '← +' : '→ -'}
-                                  {tr.amount.toFixed(1)} {rm.short}
-                                </span>
-                                <span>
-                                  {incoming ? 'from' : 'to'} {peer?.name ?? peerId} ({hops}h)
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
+                {selectedPlanet.economy && <WorldEconomy galaxy={galaxy} system={sys} planet={selectedPlanet} />}
 
                 <div className="section-card">
                   <div className="section-title">
@@ -616,7 +500,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     <Globe2 size={12} />
                   </div>
                   {selectedPlanet.moons.length === 0 ? (
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>No natural satellites</div>
+                    <div className="life-dim">No natural satellites</div>
                   ) : (
                     selectedPlanet.moons.map((m) => (
                       <div key={m.id} className="moon-row">
@@ -670,7 +554,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </button>
               </div>
               {sys.stations.length === 0 ? (
-                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                <div className="life-dim">
                   No orbital stations. Add one to establish a multi-nation enclave or outpost.
                 </div>
               ) : (
@@ -714,7 +598,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         </span>
                       </div>
                       {targetPl && (
-                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        <div className="life-dim">
                           Orbiting <strong>{targetPl.name}</strong> ({biomeLabel(targetPl.biome)}) ·{' '}
                           <span style={{ color: '#f97316' }}>
                             +{targetPl.economy.production.ore.toFixed(1)} Ore

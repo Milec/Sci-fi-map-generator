@@ -1,27 +1,12 @@
 import type {
-  BattleRecord,
-  DeepTime,
-  Empire,
-  Faith,
-  Federation,
-  GalacticCrisis,
-  GalaxyConfig,
-  HistoryCategory, House,
-  HistoryEvent,
-  HistorySnapshot,
-  Hyperlane,
-  MajorRoute,
-  MilitaryFleet,
-  Planet,
-  Species,
-  StarSystem,
-  TradeFleet,
-  TradeRoute,
-  WarRecord,
-  WildRegion,
+  BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
+  HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
+  TradeRoute, WarRecord, WildRegion,
 } from '../types/galaxy';
 import type { MapShape } from './administration';
 import type { Province } from './officials';
+import { blame } from './causes';
+import type { Chart } from './distance';
 import { ordinalName, Phrasebook } from './narrative';
 import type { PRNG } from './prng';
 
@@ -84,6 +69,8 @@ export interface HistoryContext {
   map: MapShape;
   /** The largest divisions of each nation, as they stood when the last epoch closed */
   provinces: Map<string, Province[]>;
+  /** Lanes as ships travel them this epoch, with the journeys already worked out */
+  chart?: Chart;
 }
 
 /** Actions that touch several parts of the simulation at once, provided by the epoch loop. */
@@ -101,10 +88,6 @@ export interface EpochActions {
   breakTies(a: Empire, b: Empire): void;
 }
 
-export function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
 export function pushEvent(
   ctx: HistoryContext,
   year: number,
@@ -118,21 +101,26 @@ export function pushEvent(
     quadrantId?: string;
     battle?: BattleRecord;
     warId?: string;
+    causes?: Cause[];
   }
-) {
+): string {
+  const id = `evt-${ctx.eventCounter++}`;
+  if (extra?.causes?.length === 0) extra = { ...extra, causes: undefined };
   ctx.events.push({
-    id: `evt-${ctx.eventCounter++}`,
+    id,
     year,
     category,
     title: ordinalName(title, ctx.usedTitles),
     description,
     ...extra,
   });
+  return id;
 }
 
-/** 45 is enough to bring down any government, and no more is ever counted. */
-export function addUnrest(emp: Empire, amount: number) {
+/** 45 is enough to bring down any government, and no more is ever counted. `why` is remembered as long as the anger is. */
+export function addUnrest(emp: Empire, amount: number, why?: string, event?: string) {
   emp.unrest = Math.max(0, Math.min(45, Math.round(((emp.unrest ?? 0) + amount) * 10) / 10));
+  if (why && amount > 0) blame(emp, why, amount, event);
 }
 
 /** Nations proper: neither fallen, stagnant, nor a crisis wearing a border. */

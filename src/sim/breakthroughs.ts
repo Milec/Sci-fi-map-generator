@@ -1,6 +1,7 @@
 import type { Empire, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { biomeLabel, deathToll, withArticle } from './narrative';
 import { killPeople, worldsOf } from './population';
 import { hasTech, toldLately } from './technology';
@@ -63,8 +64,8 @@ export function shatterWorld(ctx: HistoryContext, actions: EpochActions, emp: Em
   ruin(p);
   actions.syncSystem(s);
   actions.markBattle(s.id);
-  addUnrest(foe, 8);
-  addUnrest(emp, 4);
+  addUnrest(foe, 8, 'A world destroyed by the enemy');
+  addUnrest(emp, 4, 'Shame at destroying a world');
   for (const other of ctx.empires) {
     if (other === emp || !isNation(other)) continue;
     const key = pairKey(emp.id, other.id);

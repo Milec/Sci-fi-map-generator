@@ -42,7 +42,7 @@ describe('game master tools', () => {
       for (const r of t.rows) {
         expect(r.from).toBe(next);
         expect(r.to).toBeGreaterThanOrEqual(r.from);
-        expect(r.text).not.toMatch(/undefined|null|the the/i);
+        expect(r.text).not.toMatch(/undefined|null|\bthe the\b/i);
         next = r.to + 1;
       }
       expect(next).toBe(21);

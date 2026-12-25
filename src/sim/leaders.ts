@@ -1,5 +1,7 @@
 import type { Empire, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
+import { reasons } from './causes';
+import { ills } from './finance';
 import { chronicleSeries } from './ages';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
@@ -273,7 +275,7 @@ function familyCoup(ctx: HistoryContext, emp: Empire, year: number): boolean {
   endReign(ctx, emp, when, 'Assassinated');
   const next = enthrone(ctx, emp, when, null, undefined, killer);
   for (const p of heirs) if (ctx.houseRng.chance(0.6)) die(ctx, house, p, when, `Killed by order of ${next.name}`);
-  addUnrest(emp, 9);
+  addUnrest(emp, 9, 'A murder in the ruling family');
   const kin = killer.person.parents?.includes(top.id) ? 'child' : 'sibling';
   pushEvent(ctx, year, 'dynasty', `Murder of ${old.title} ${old.name}`, ctx.phrases.pick('kinslaying', [
     `${old.name} of ${emp.name} was found dead in Year ${when}. ${next.title} ${next.name}, a ${kin}, took the throne the same day${heirs.length ? ' and had the rest of the immediate family detained' : ''}.`,
@@ -347,6 +349,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
         const rising = houseOf(ctx, next.houseId);
         if (rising) openFeud(ctx, fallen, rising, when, `the fall of ${old.title} ${old.name}`);
       }
+      const causes = reasons(scheme > 0 && { text: `A plot by the ${plot!.faction.name}` }, ills(emp));
       addUnrest(emp, -14);
       let change = '';
       const ethic = emp.ethics.find((e): e is keyof typeof FLIP => e in FLIP);
@@ -377,7 +380,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           `Strikes, ration riots, and officer defections brought down ${old.name} in Year ${when}. ${next.name} took control of ${emp.name} as ${next.title}.${change}`,
           `After ${when - old.accededYear < 2 ? 'less than a year' : `${when - old.accededYear} years`} in office, ${old.name} lost the backing of the capital garrison and home fleet of ${emp.name}. ${next.title} ${next.name} took power.${change}`,
         ]),
-        at
+        { ...at, causes }
       );
       continue;
     }
@@ -405,7 +408,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           const victor = houseOf(ctx, next.houseId);
           if (line && victor && kind === 'hereditary') openFeud(ctx, line, victor, when, `the succession of Year ${when} in ${emp.name}`);
           const passed = heir && heir.person !== taker?.person ? heir : null;
-          addUnrest(emp, 14);
+          addUnrest(emp, 14, 'A disputed succession');
           const splitLately = ctx.events.some((e) => e.empireId === emp.id && e.secondaryEmpireId && year - e.year < 500 && e.title.includes('Succession Crisis in'));
           const rebel = size >= 12 && !splitLately && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
             ? actions.secede(emp, 0.35, 'Civil War')
@@ -486,6 +489,6 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
     }
 
     const has = (t: RulerTrait) => rulerHas(emp, t);
-    addUnrest(emp, (has('Reformer') ? -4 : 0) + (has('Tyrant') ? 3 : 0) + (has('Inept') ? 3 : 0));
+    addUnrest(emp, (has('Reformer') ? -4 : 0) + (has('Tyrant') ? 3 : 0) + (has('Inept') ? 3 : 0), has('Tyrant') ? 'A tyrant in power' : 'An inept ruler');
   }
 }

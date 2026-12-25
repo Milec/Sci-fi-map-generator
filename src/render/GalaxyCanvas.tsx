@@ -14,24 +14,15 @@ import { tierIn } from '../sim/roads';
 import { drawRegionBase, drawRegionTop } from './drawRegions';
 import { BANDS, buildRegions, gridRef } from './regions';
 import { galaxyInYear } from '../sim/administration';
-import { buildLens, isLens, lensReadout, LENSES } from './lenses';
+import { buildLens, isLens, lensReadout, LENS_GROUPS, LENSES } from './lenses';
 import { drawMarker, MARKER_ICONS } from './markers';
 import { drawWildAreas, drawWildNames, wildAreas } from './drawWilds';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { Box } from './labelLayout';
 import { DEEP_SPACE, drawTexture, fade, isLight, resolveStyle } from './mapStyle';
 import type {
-  EditorTool,
-  Empire,
-  GalacticCore,
-  GalaxyData,
-  LayerVisibility,
-  MapMode,
-  MilitaryFleet,
-  SelectionTarget,
-  StarSystem,
-  TradeFleet,
-  Vec2,
+  EditorTool, Empire, GalacticCore, GalaxyData, LayerVisibility, MapMode, MilitaryFleet, SelectionTarget, StarSystem,
+  TradeFleet, Vec2,
 } from '../types/galaxy';
 
 export interface GalaxyCanvasHandle {
@@ -3569,10 +3560,10 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               onChange={(e) => onSelectMapMode((e.target.value || 'political') as MapMode)}
             >
               <option value="">Color by…</option>
-              {LENSES.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
+              {LENS_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.lenses.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                </optgroup>
               ))}
             </select>
             {/* On phones one list holds every view, which leaves the space to the map */}
@@ -3590,13 +3581,11 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Color by">
-                {LENSES.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.label}
-                  </option>
-                ))}
-              </optgroup>
+              {LENS_GROUPS.map((g) => (
+                <optgroup key={g.label} label={`Color by: ${g.label.toLowerCase()}`}>
+                  {g.lenses.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                </optgroup>
+              ))}
             </select>
             {(regionMap || lensMap) && (
               <button

@@ -1,23 +1,11 @@
 import type {
-  Empire,
-  Ethic,
-  FleetRole,
-  FleetShipComposition,
-  FleetStatus,
-  MilitaryFleet,
-  ResourceBundle,
-  ResourceType,
-  StarSystem,
-  TradeFleet,
-  TradeRoute,
+  Empire, Ethic, FleetRole, FleetShipComposition, FleetStatus, MilitaryFleet, ResourceBundle, ResourceType, StarSystem,
+  TradeFleet, TradeRoute,
 } from '../types/galaxy';
 import { specialtyOutput } from './specialties';
 import { crewBase } from './population';
 import { techEffects } from './technology';
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+import { round2 } from './util';
 
 function emptyBundle(): ResourceBundle {
   return {
@@ -428,7 +416,8 @@ export function reconcileGalaxyMilitaryFleets(params: {
     const affordableByMun = (prodMun * Math.min(0.92, militaryBudgetShare + 0.22)) / (0.41 * techUpkeepMult);
     const econSupportedNaval = Math.max(
       6,
-      Math.min(affordableByAlloys, affordableByEnergy, affordableByMun)
+      // A state that cannot borrow or is in a slump pays for fewer ships
+      Math.min(affordableByAlloys, affordableByEnergy, affordableByMun) * (emp.finance?.means ?? 1)
     );
 
     // Aggressive empires may stretch slightly past naval cap (~115%), paying heavy surcharges; peaceful stay under cap

@@ -1,3 +1,4 @@
+import { rootOf, tracerOf } from './causes';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
 import { FACTION_KINDS } from './factions';
@@ -15,6 +16,7 @@ import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, 
 import { getSystemEmpires } from './ownership';
 import { describeTechnology, hasTech, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from './technology';
 import { WILD_KINDS, wildSystems } from './wilds';
+import { upper } from './util';
 
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
@@ -69,7 +71,6 @@ export interface Codex {
 }
 
 const EVENTS_SHOWN = 24;
-const upper = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const and = (names: string[]) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`);
 const some = (names: string[], most = 8) => (names.length > most ? `${names.slice(0, most).join(', ')}, and ${names.length - most} more` : and(names));
 const reign = (from: number, to: number | null) => (to === null ? `since Year ${from}` : from === to ? `in Year ${from}` : `from Year ${from} to ${to}`);
@@ -221,6 +222,7 @@ export function buildCodex(g: GalaxyData): Codex {
     };
   };
 
+  const tracer = tracerOf(g);
   const nationPage = (e: Empire): Omit<CodexPage, 'entry'> => {
     const ruler = currentRuler(e);
     const people = species.get(e.speciesId);
@@ -250,6 +252,13 @@ export function buildCodex(g: GalaxyData): Codex {
     }
     const heirs = g.events.filter((x) => x.category === 'schism' && x.secondaryEmpireId === e.id && x.empireId).map((x) => x.empireId!);
     const sections: CodexSection[] = [{ title: 'History', events: pick(mine) }];
+    // The last thing that happened to it with reasons on record, followed back to where it started
+    const end = gone && [...mine].reverse().find((x) => x.empireId === e.id && tracer.why(x).length > 0 && x.year >= (e.collapsedYear ?? 0) - 100);
+    if (end) {
+      const why = tracer.why(end).map((c) => c.text.charAt(0).toLowerCase() + c.text.slice(1));
+      const line = [...rootOf(tracer, end).map((x) => x.event), end];
+      sections.unshift({ title: 'Why it fell', paragraphs: [`Reasons on record for its last days: ${why.join('; ')}.`], events: { shown: line, total: line.length } });
+    }
     if (e.rulers?.length) sections.push({ title: 'Rulers', entries: keysOf('ruler', e.rulers.map((r) => r.id).reverse()) });
     const fought = warsOf(e.id);
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id).reverse()) });

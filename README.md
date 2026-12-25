@@ -81,12 +81,19 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Active trade corridors spawn physical **Trade Convoys** carrying cargo tonnage with freighter hull counts and fuel upkeep.
   - Both fleets and convoys animate along 3D hyperlanes and can be clicked to inspect rosters, upkeep, and routes.
 
+### Distance, Money & Causes
+- **Distance and Delay (`src/sim/distance.ts`)**: journey times along the hyperlanes decide how old news is when it reaches a capital. Distant provinces decide more for themselves, pay less tax, and drift from the center; settlers avoid remote outposts, and fleets weaken at the end of long supply lines. Battles can be fought after peace is signed.
+  - **Ship Speed** (slow, standard, fast) and **Messages** (courier ships, relay stations, instant) are set in **Create** and kept in share links.
+- **Public Finance (`src/sim/finance.ts`)**: output, taxes, spending, debt, interest, inflation, and income inequality for every nation that uses money. Credit booms end in crashes, crashes spread along trade ties, and overborrowed states default.
+- **Prices & Regional Goods (`src/sim/economy.ts`, `src/sim/goods.ts`)**: each world has its own prices, set by supply and freight distance. Twelve regional goods occur only on certain kinds of world; nations trade, run short of, and go to war over them.
+- **Cause and Effect (`src/sim/causes.ts`)**: events record why they happened and link to the earlier events behind them. **Why?** in the Event Log traces them in both directions, and the Codex explains why extinct nations fell.
+
 ### Map Views, Styles & Export
-- **3D Galaxy Canvas, 5 Map Modes & 10 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 12 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - 3D pan/zoom/orbit camera, parallax skybox, marching-squares empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural nation emblems** and labels.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** modes with mode-aware hit testing.
   - **Regions**: flat atlas layout showing concentric regions from Deep Core to Outer Rim, numbered trade routes, outlying powers, and a coordinate grid (`src/render/regions.ts`).
-  - **Color by** data views: divisions, species, faith, factions, specialties, population, wealth, technology, resources, and danger, with an automatic legend (`src/render/lenses.ts`).
+  - **Color by** data views: divisions, species, faith, factions, specialties, population, wealth, cost of living, technology, distance from the capital, resources, and danger, with an automatic legend (`src/render/lenses.ts`).
   - Five **map styles** (Deep Space, Naval Chart, Parchment, Hologram, Clean Print) with customizable fonts, colors, and border weights (`src/render/mapStyle.ts`), preserved in PNG and SVG exports.
 
 ### Story Mode & Codex
@@ -94,7 +101,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Plays a guided camera recap across the key turning points of the galaxy or a single nation, with playback controls, keyboard stepping, and direct links to Codex entries.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: vector portraits for species, rulers, family members, and officials, drawn from species, family, age, and office.
-  - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or a nation's **Rulers & Society** card.
+  - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or the page of a nation.
   - Cross-linked reference covering every nation, ruler, ruling house, war, species, faith, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
 ### Star Systems & Planets
@@ -207,8 +214,14 @@ src/
 │   ├── ownership.ts      # Multi-nation shared star system ownership & border shares
 │   ├── politics.ts       # 6x3 ethics-aligned governments & -100..+100 bilateral diplomacy
 │   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
-│   ├── economy.ts        # 6-resource economy, blockaded routing & itemized state upkeep
-│   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
+│   ├── economy.ts        # 6-resource economy, blockaded routing, local prices & itemized state upkeep
+│   ├── distance.ts       # Travel and news delays, local decision-making & fleet supply
+│   ├── finance.ts        # Taxes, debt, inflation, inequality, crashes & defaults
+│   ├── goods.ts          # Regional goods, their deposits & trade
+│   ├── causes.ts         # Reasons behind events & tracing them
+│   ├── history.ts        # Runs history step by step: setup, order of phases & advanceHistory
+│   ├── epoch/            # The phases of one step: emergence, expansion, neighbors, realm & unions
+│   ├── util.ts           # Small shared helpers (clamp, percent, population figures)
 │   ├── deepTime.ts       # Prehistory before Year 0: abiogenesis, sapience & precursors
 │   ├── leaders.ts        # Rulers, traits, successions & coups
 │   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
@@ -276,9 +289,12 @@ src/
 │   └── party.ts          # Party position, travel log & fog-of-war discovery state
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
-│   ├── RightInspector.tsx# Overview, Empire, Federation, Fleet, Convoy, System & Region views
-│   ├── NationsDrawer.tsx # Filterable nations list, itemized upkeep & bilateral diplomacy
-│   ├── NationLife.tsx    # Rulers, demographics, state faith, wars & technologies
+│   ├── RightInspector.tsx# Shows the inspector for whatever is selected
+│   ├── inspector/        # One file each: overview, system, nation, fleet, convoy, federation, core & region
+│   ├── NationsDrawer.tsx # Filterable nations list beside the chosen nation's page
+│   ├── nation/           # The nation page and its tabs, plus the short summary in the inspector
+│   ├── ResourceLedger.tsx# Resource table, upkeep costs & shipments for nations and worlds
+│   ├── FinancePanel.tsx  # A nation's money and trade, and a world's economy
 │   ├── PopulationPanel.tsx# Age distribution, workforce, prosperity & population history
 │   ├── AdministrationPanel.tsx# Divisions, officeholders & chain of command
 │   ├── WildPanel.tsx     # Wild space region details & settlement barriers

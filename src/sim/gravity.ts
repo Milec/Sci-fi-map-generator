@@ -51,7 +51,7 @@ interface SimBlackHole {
 }
 
 const SIM_RADIUS = 1000;
-const GALAXY_RADIUS = 1520;
+export const GALAXY_RADIUS = 1520;
 export const GALACTIC_CORE_CLEARANCE = 290;
 const SOFTENING_CORE = 95;
 const SOFTENING_NBODY = 68;

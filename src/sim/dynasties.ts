@@ -1,7 +1,8 @@
 import type { Empire, House, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import type { HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { currentRuler, traitWeights } from './leaders';
 import { shortNationName } from './narrative';
 import { landName, personOf, provincesOf } from './officials';
@@ -54,7 +55,7 @@ export const HEIR_LAW: Record<string, string> = {
 };
 
 /** The living line of succession, closest first: children and their children, then brothers and sisters, then cousins. */
-export function lineOf(h: House, from: Person, year: number): Person[] {
+function lineOf(h: House, from: Person, year: number): Person[] {
   const line: Person[] = [], seen = new Set<string>([from.id]);
   const down = (p: Person) => {
     for (const c of childrenOf(h, p.id)) {
@@ -280,7 +281,7 @@ export function seat(ctx: HistoryContext, emp: Empire, ruler: Ruler, heir: Heir,
     const province = elder ? undefined : provincesOf(ctx, emp).find((p) => p.division.holder.name);
     ruler.regent = elder ? elder.name.split(' ')[0] : province ? personOf(province.division) : 'a council of ministers';
     ruler.regentUntil = person.born + Math.round(life * 0.18);
-    addUnrest(emp, 5);
+    addUnrest(emp, 5, 'A child on the throne');
     pushEvent(ctx, Math.ceil(year / 25) * 25, 'dynasty', `Regency in ${emp.name}`, ctx.phrases.pick('regency', [
       `${person.name} inherited the throne of ${emp.name} aged ${age}. ${elder ? `${ruler.regent}, ${parent ? 'a parent' : 'a close relative'},` : capital(ruler.regent)} governed as regent until Year ${ruler.regentUntil}.`,
       `The succession law of ${emp.name} put a ${age}-year-old on the throne in Year ${year}. ${capital(ruler.regent)} held the seals and the fleet codes during the minority of ${person.name}.`,
@@ -482,7 +483,7 @@ function returnOfTheLost(ctx: HistoryContext, emp: Empire, house: House, head: P
     p.died = year;
     p.until = year;
     p.fate = 'A claimant to the name was tried and executed';
-    addUnrest(emp, 8);
+    addUnrest(emp, 8, 'The execution of a claimant');
   }
   pushEvent(ctx, year, 'dynasty', `The ${p.name} Claimant`, accepted
     ? ctx.phrases.pick('claimant-yes', [
@@ -504,7 +505,7 @@ function stepFeuds(ctx: HistoryContext, year: number) {
       const b = houseOf(ctx, f.houseId)!;
       if (a.endedYear !== null || b.endedYear !== null || (year - f.since > 125 && rng.chance(0.15))) { closeFeud(a, b, year); continue; }
       const [ea, eb] = [ctx.empireById.get(a.empireId)!, ctx.empireById.get(b.empireId)!];
-      if (ea === eb) addUnrest(ea, a.status === 'Ruling' || b.status === 'Ruling' ? 2 : 0);
+      if (ea === eb) addUnrest(ea, a.status === 'Ruling' || b.status === 'Ruling' ? 2 : 0, 'Feuding houses');
       else {
         const key = pairKey(ea.id, eb.id);
         if (ctx.contactedPairs.has(key)) ctx.trustMap.set(key, Math.max(-25, (ctx.trustMap.get(key) ?? 0) - 4));
@@ -516,7 +517,7 @@ function stepFeuds(ctx: HistoryContext, year: number) {
       const victim = of.people.filter((p) => ofBlood(p) && presentAt(p, year) && p.id !== ruler?.personId && adult(p, lifeOf(ctx, of), year))[0];
       if (!victim || !isNation(nation)) continue;
       die(ctx, of, victim, year, `Killed on the orders of ${houseTitle(by)}`);
-      addUnrest(nation, 4);
+      addUnrest(nation, 4, 'Feuding houses');
       chronicleSeries(ctx, year, nation, {
         kind: 'feud', category: 'dynasty', systemId: nation.capitalSystemId,
         once: () => [`The Killing of ${victim.name} ${of.name}`, ctx.phrases.pick('feud', [

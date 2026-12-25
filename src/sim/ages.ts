@@ -1,6 +1,9 @@
-import type { Empire, HistoryCategory, NationAge, TechnologyId } from '../types/galaxy';
+import { blame, reasons } from './causes';
+import { ills } from './finance';
+import type { Cause, Empire, HistoryCategory, NationAge, TechnologyId } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { ordinalName, plural } from './narrative';
 import { movePeople, worldsOf } from './population';
 import { hasTech, TECH_IDS, TECHNOLOGIES } from './technology';
@@ -24,13 +27,16 @@ export function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
   emp.age = { kind: 'Dark', since: year, until: year + ctx.rng.int(4, 11) * 25 };
   const lost = forget(ctx, emp);
   const art = lost ? TECHNOLOGIES[lost].name : 'legacy industrial systems';
-  pushEvent(ctx, year, 'catastrophe', `Dark Age of ${emp.name}`, ctx.phrases.pick('dark-age', [
+  const after = emp.age?.kind === 'Golden' && emp.age.until === year && [...ctx.events].reverse().find((e) => e.empireId === emp.id && e.title.includes('Golden Age of'));
+  const causes = reasons(ills(emp), !!after && { text: 'A golden age that could not be paid for', event: after.id });
+  const id = pushEvent(ctx, year, 'catastrophe', `Dark Age of ${emp.name}`, ctx.phrases.pick('dark-age', [
     `The last senior technicians trained on ${art} in ${emp.name} died without funded apprenticeships to replace them. Maintenance backlogs spread from the shipyards to the civil grids.`,
     `Supply-chain attrition left ${emp.name} unable to manufacture replacement parts for ${art}. When the primary installations failed, local yards lacked both the tooling and the documentation to rebuild them.`,
     `Budget collapses across ${emp.name} forced the closure of technical archives, beginning with the manuals for ${art}. Outer sectors went decades without telemetry updates or spare-part shipments from the capital.`,
     `Inter-service disputes and treasury cuts paralyzed the maintenance corps of ${emp.name} until ${art} fell out of operational use across its core worlds.`,
     `Relay blackouts severed the outer provinces of ${emp.name} from central technical support. Within two generations, local crews could no longer service ${art} and cannibalized existing units for scrap.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes });
+  blame(emp, 'A dark age', 6, id);
 }
 
 export function beginGoldenAge(ctx: HistoryContext, emp: Empire, year: number) {
@@ -50,7 +56,7 @@ function turnAges(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   if (inAge(emp, 'Dark', year)) {
     emp.techLevel = Math.max(8, Math.floor(emp.techLevel * 0.96));
     if (rng.chance(0.6)) forget(ctx, emp);
-    addUnrest(emp, 4);
+    addUnrest(emp, 4, 'A dark age');
     const crowded = ctx.empires.filter(isNation).length >= ctx.maxNativeEmpires + 6;
     if (size >= 8 && !crowded && rng.chance(0.12)) actions.secede(emp, rng.range(0.2, 0.4), 'Secession');
     return;
@@ -114,7 +120,7 @@ function endEmpty(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     `The last census of ${emp.name} went unfiled after its final colonies evacuated. Neighboring port authorities formally struck the state from regional navigation registries.`,
     `Automated beacons continued broadcasting the registration codes of ${emp.name} until their radioisotope cells decayed. The last permanent residents had departed decades earlier.`,
     `With its remaining habitats depressurized and its last freighters departed, ${emp.name} ceased to function as an inhabited state. Its ${plural(held.length, 'system')} fell vacant.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: ills(emp) });
   for (const s of held) {
     for (const p of s.planets) if (p.colonyEmpireId === emp.id) p.colonyEmpireId = null;
     s.stations = s.stations.filter((st) => st.empireId !== emp.id);
@@ -151,6 +157,7 @@ function crumbleCities(ctx: HistoryContext, emp: Empire, year: number) {
   smallest.energy = 5;
   smallest.minerals = 7;
   chronicleSeries(ctx, year, emp, {
+    causes: reasons(inAge(emp, 'Dark', year) && { text: 'A dark age' }, (emp.economy?.net.food ?? 0) < 0 && { text: 'Too little food for so many people' }, ills(emp, 1)),
     kind: 'emptied', category: 'catastrophe', systemId: smallest.systemId,
     once: () => [`The Emptying of ${smallest.name}`, ctx.phrases.pick('city-falls', [
       `Grain freighters bound for ${smallest.name} cut their schedules as port dues went unpaid, then ran passenger evacuations only. Unmaintained lower tiers flooded and went feral.`,
@@ -226,32 +233,39 @@ interface Series {
   amount?: number;
   once: () => [title: string, description: string];
   many: (count: number, since: number, amount: number) => [title: string, description: string];
+  causes?: Cause[];
 }
 
 /** Years within which a repeat joins the entry already there, the longest such an entry runs, and how long the Chronicle then stays quiet. */
 const JOIN = 200, LONGEST = 500, QUIET = 500;
 
 /** Records something that happens to a nation again and again as one entry that grows, instead of dozens alike. */
-export function chronicleSeries(ctx: HistoryContext, year: number, emp: Empire, s: Series) {
+export function chronicleSeries(ctx: HistoryContext, year: number, emp: Empire, s: Series): string | undefined {
   for (let i = ctx.events.length - 1; i >= 0; i--) {
     const e = ctx.events[i];
     if (year - e.year > LONGEST + QUIET) break;
     if (e.empireId !== emp.id || e.series?.kind !== s.kind) continue;
     if (year - e.series.until <= JOIN && year - e.year <= LONGEST) {
       const series = { kind: s.kind, count: e.series.count + 1, until: year, amount: e.series.amount + (s.amount ?? 0) };
-      const [base, description] = s.many(series.count, e.year, series.amount);
+      const [base, told] = s.many(series.count, e.year, series.amount);
+      // Two in the same few years are not a period
+      const description = year > e.year ? told
+        : told.replace(new RegExp(`(between|from) Year ${year} (and|to) Year ${year}`, 'i'), (m) => `${m[0] === m[0].toUpperCase() ? 'In' : 'in'} Year ${year}`);
       // The grown entry keeps its own number if it already had this title
       const title = e.series.count > 1 ? e.title : ordinalName(base, ctx.usedTitles);
-      ctx.events[i] = { ...e, title, description, series };
-      return;
+      // The later reasons count as much as the first
+      const causes = reasons(e.causes, s.causes);
+      ctx.events[i] = { ...e, title, description, series, ...(causes.length && { causes }) };
+      return e.id;
     }
-    if (year - e.series.until < QUIET) return;
+    if (year - e.series.until < QUIET) return e.id;
     break;
   }
   const [title, description] = s.once();
-  pushEvent(ctx, year, s.category, title, description, {
-    empireId: emp.id, systemId: s.systemId, quadrantId: s.systemId ? ctx.systemById.get(s.systemId)?.quadrantId : undefined,
+  const id = pushEvent(ctx, year, s.category, title, description, {
+    causes: s.causes, empireId: emp.id, systemId: s.systemId, quadrantId: s.systemId ? ctx.systemById.get(s.systemId)?.quadrantId : undefined,
   });
   ctx.events[ctx.events.length - 1].series = { kind: s.kind, count: 1, until: year, amount: s.amount ?? 0 };
+  return id;
 }
 

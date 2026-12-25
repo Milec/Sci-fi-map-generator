@@ -7,6 +7,7 @@ import { bestTiers } from './roads';
 import { canBe, SPECIALTIES, SPECIALTY_KINDS, specialtyName, type SpecialtyDef } from './specialties';
 import { toldLately } from './technology';
 import { note, tell } from './worlds';
+import { clamp, upper } from './util';
 
 /**
  * How worlds are given a task, grow into it, suffer for it, and lose it. A nation picks what it is short
@@ -19,8 +20,6 @@ const FEWEST_WORLDS = 4;
 const GROWN = 175;
 const GREAT = 750;
 
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const fill = (text: string, p: Planet, emp: Empire) => upper(text.replace(/#/g, p.name).replace(/@/g, emp.name));
 const calls = (p: Planet) => specialtyName(p.specialty!.kind, p.biome);
 
@@ -93,7 +92,7 @@ function appeal({ ctx, emp, worlds, ports, atWar, mean }: Scene, p: Planet): Par
 }
 
 /** Gives one world a task. */
-export function dedicate(p: Planet, kind: SpecialtyKind, year: number) {
+function dedicate(p: Planet, kind: SpecialtyKind, year: number) {
   p.specialty = { kind, since: year, depth: 1 };
 }
 
@@ -173,7 +172,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   // The older the habit, the harder it breaks
   if (rng.chance(0.006 + s.depth * 0.006)) {
     p.specialty = { ...s, trouble: { name: ill.name, since: year, until: year + rng.pick([25, 50, 50, 75]) } };
-    if (def.trouble.unrest) addUnrest(emp, def.trouble.unrest * Math.min(1, 0.3 + p.populationBillions / 25));
+    if (def.trouble.unrest) addUnrest(emp, def.trouble.unrest * Math.min(1, 0.3 + p.populationBillions / 25), `${ill.name} on ${p.name}`);
     const dead = def.trouble.deadly ? killPeople(p, p.populationBillions * def.trouble.deadly * rng.range(1, 2), 'hardship') : 0;
     const what = fill(ctx.phrases.pick(`spt-${ill.name}`, ill.begin), p, emp);
     note(p, year, `${ill.name}. ${what}`);

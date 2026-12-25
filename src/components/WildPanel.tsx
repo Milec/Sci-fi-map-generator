@@ -91,7 +91,7 @@ export const WildList: React.FC<{ galaxy: GalaxyData; onSelect: (id: string) => 
             <span className="color-dot" style={{ background: WILD_KINDS[w.kind].color, width: 11, height: 11, flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, color: '#fff' }}>{w.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{WILD_KINDS[w.kind].label} · {count(ids.length, 'system')}</div>
+              <div className="life-dim">{WILD_KINDS[w.kind].label} · {count(ids.length, 'system')}</div>
             </div>
           </div>
         ))}

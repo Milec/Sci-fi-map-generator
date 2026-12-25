@@ -99,7 +99,7 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
       const source: Planet = { ...to, society: undefined, demographics: { [people.id]: 1 }, populationBillions: 100 };
       const came = movePeople(source, to, Math.max(0.05, Math.min(3, to.populationBillions * rng.range(0.05, 0.2))));
       gate.arrivals++;
-      if (owner.ethics.includes('Xenophobe')) addUnrest(owner, 5);
+      if (owner.ethics.includes('Xenophobe')) addUnrest(owner, 5, 'Refugees nobody wanted');
       pushEvent(ctx, year, 'population', `Refugees from ${gate.name}`, ctx.phrases.pick('beyond-refugees', [
         `${formatPeople(came)} ${people.name} came through ${system.name} in overloaded bulk haulers and stripped-down liners. ${owner.name} settled them on ${to.name}.`,
         `Refugee convoys from ${gate.name} queued at the ${system.name} transit buoys for months. ${formatPeople(came)} ${people.name} were processed and resettled on ${to.name}.`,
@@ -120,7 +120,7 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
       const guarded = ctx.fleets.some((f) => f.empireId === owner.id && near.some((s) => s.id === f.systemId));
       const dead = killPeople(target, target.populationBillions * (guarded ? 0.02 : rng.range(0.06, 0.18)), 'war');
       gate.arrivals++;
-      addUnrest(owner, guarded ? 1 : 6);
+      addUnrest(owner, guarded ? 1 : 6, guarded ? undefined : 'Raids from beyond the map');
       pushEvent(ctx, year, 'catastrophe', `Raid on ${system.name}`, guarded
         ? ctx.phrases.pick('beyond-repelled', [
             `Raiders from ${gate.name} came through at ${system.name} and met the fleet of ${owner.name}. Few of them went home.`,

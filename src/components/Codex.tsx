@@ -5,6 +5,7 @@ import type { GalaxyData, HistoryEvent } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { FamilyTree } from './FamilyTree';
 import { count } from './format';
+import { EventTrace, isTraced } from './EventTrace';
 import { Portrait } from './Portrait';
 
 interface CodexProps {
@@ -109,7 +110,9 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
                       {s.events.shown.map((e) => (
                         <li key={e.id}>
                           <button className="codex-year" title="Jump to this event on the map" onClick={() => onShowEvent(e)}>Year {e.year}</button>
-                          <div><strong>{e.title}.</strong> <Linked codex={codex} text={e.description} self={page.entry.key} onOpen={open} /></div>
+                          <div><strong>{e.title}.</strong> <Linked codex={codex} text={e.description} self={page.entry.key} onOpen={open} />
+                            {isTraced(galaxy, e) && <details className="trace-details"><summary>Why?</summary><EventTrace galaxy={galaxy} event={e} /></details>}
+                          </div>
                         </li>
                       ))}
                     </ol>

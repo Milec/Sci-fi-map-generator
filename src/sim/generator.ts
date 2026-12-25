@@ -1,7 +1,7 @@
 import type { GalacticCore, GalaxyConfig, GalaxyData } from '../types/galaxy';
 import { layStars } from './reshape';
 import { openGateways } from './beyond';
-import { DEFAULT_TRAVEL } from './routing';
+import { paceOf } from './distance';
 import { buildHierarchy } from './hierarchy';
 import { simulateHistory } from './history';
 import type { OnProgress } from './progress';
@@ -72,6 +72,7 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
 
   const gateways = scope === 'galaxy' ? undefined : openGateways(config.seed, systems, cores);
 
+  const pace = paceOf(config);
   // 4. Procedural history simulation
   const history = simulateHistory(systems, hyperlanes, config, { ...hierarchy, gateways }, nebulae, (done, text) => onProgress?.(0.12 + done * 0.88, text));
 
@@ -106,10 +107,11 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
     dustClouds: grav.dustClouds,
     formationFrames: grav.formationFrames,
     gravityField: grav.gravityField,
+    // The route planner starts from the speeds that history was simulated with
+    ...((gateways || (config.ships ?? 'standard') !== 'standard') && { travel: { radiusLy: pace.radiusLy, lyPerDay: pace.lyPerDay, hoursPerStop: pace.hoursPerStop } }),
     ...(gateways && {
       gateways,
       parentName: parent,
-      travel: { ...DEFAULT_TRAVEL, radiusLy: scope === 'quadrant' ? 35000 : 5000, lyPerDay: scope === 'quadrant' ? 250 : 100 },
     }),
   };
 }
