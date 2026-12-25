@@ -481,7 +481,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       vassalIds: [],
       subjectType: null,
       federationId: null,
-      lore: `Founded on ${planet.name} in Year ${year} as a ${authority} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
+      lore: `Founded on ${planet.name} in Year ${year} as ${withArticle(authority)} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
     };
     emp.emblem = generateNationEmblem(emp, sp, 0);
 
@@ -733,7 +733,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       vassalIds: [],
       subjectType: null,
       federationId: null,
-      lore: `Splintered from ${emp.name} in the Year ${year} ${claim === 'Civil War' ? 'civil war' : 'Secession Crisis'} as a ${rebAuth} ${rebSub}.`,
+      lore: `Splintered from ${emp.name} in the Year ${year} ${claim === 'Civil War' ? 'civil war' : 'Secession Crisis'} as ${withArticle(rebAuth)} ${rebSub}.`,
     };
     rebel.emblem = generateNationEmblem(rebel, rebelSp, 0);
     if (!emp.rivals.includes(rebelId)) emp.rivals.push(rebelId);
@@ -781,7 +781,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         ? ctx.phrases.pick('secession', [
             `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${seed.name} as its capital (${rebelSet.size} systems).`,
             `The governor at ${seed.name} stopped forwarding taxes to ${emp.name}, then stopped answering. ${rebelSet.size} systems followed, and called themselves the ${rebelName}.`,
-            `An assembly on ${seed.name} voted to leave ${emp.name}. The ${rebelName} it proclaimed was a ${rebSub} of ${rebelSet.size} systems.`,
+            `An assembly on ${seed.name} voted to leave ${emp.name}. The ${rebelName} it proclaimed was ${withArticle(rebSub)} of ${rebelSet.size} systems.`,
             `Garrisons across ${rebelSet.size} systems took down the flag of ${emp.name} on the same day. By the next, ${seed.name} was the capital of the ${rebelName}.`,
             `Orders from ${emp.name} had been arriving at ${seed.name} too late to matter for generations. The ${rebelName} made the distance official, taking ${rebelSet.size} systems with it.`,
             `${emp.name} raised its levies once too often. ${seed.name} refused, ${rebelSet.size - 1} neighboring ${rebelSet.size === 2 ? 'system' : 'systems'} joined it, and the ${rebelName} was born.`,
@@ -1826,7 +1826,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'diplomacy',
         `${small.name} Swears Fealty to ${bestPatron.name}`,
-        `Fearing expansionist rivals along its frontier, ${small.name} placed itself under the protection of ${bestPatron.name} as a ${small.subjectType}.`,
+        `Fearing expansionist rivals along its frontier, ${small.name} placed itself under the protection of ${bestPatron.name} as ${withArticle(small.subjectType!)}.`,
         { empireId: small.id, secondaryEmpireId: bestPatron.id, systemId: small.capitalSystemId }
       );
     }
@@ -1919,8 +1919,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             cohesion: Math.max(55, Math.min(95, Math.round(62 + avgOp * 0.45))),
             lore:
               sharedRival || sharedFear
-                ? `Forged in Year ${year} as a ${fedType} uniting ${founders.map((f) => f.name).join(', ')} in mutual defense against expansionist threats.`
-                : `Founded in Year ${year} as a ${fedType} binding ${founders.map((f) => f.name).join(', ')} in shared prosperity and collective security.`,
+                ? `Forged in Year ${year} as ${withArticle(fedType)} uniting ${founders.map((f) => f.name).join(', ')} in mutual defense against expansionist threats.`
+                : `Founded in Year ${year} as ${withArticle(fedType)} binding ${founders.map((f) => f.name).join(', ')} in shared prosperity and collective security.`,
           };
           ctx.federations.push(fed);
           for (const m of founders) {

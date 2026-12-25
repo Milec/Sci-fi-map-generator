@@ -66,7 +66,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     !Array.isArray(parsed.systems) ||
     !parsed.config
   ) {
-    throw new Error('Invalid galaxy JSON format');
+    throw new Error('The file is not a galaxy map.');
   }
   return {
     ...parsed,

@@ -203,7 +203,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       : 'Open Web';
 
   return (
-    <aside className="sidebar-left">
+    <aside className="sidebar-left" aria-label="Controls">
       <div className="sidebar-tabs" role="tablist">
         <button
           className={`sidebar-tab gm-only ${tab === 'generate' ? 'active' : ''}`}
@@ -244,7 +244,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <>
             <div className="section-card">
               <div className="section-title">
-                <span>Seed & Morphology</span>
+                <span>Seed & Shape</span>
                 <button
                   className="btn btn-sm"
                   disabled={isDefault}
@@ -479,7 +479,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             <div className="section-card">
               <div className="section-title">
-                <span>5-Tier Hierarchy</span>
+                <span>Regions</span>
                 <span className="field-val">~{estimatedSystems} stars</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -1060,7 +1060,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {tab === 'atlas' && (
           <div className="section-card" style={{ padding: '8px 6px' }}>
             <div className="section-title" style={{ padding: '0 6px' }}>
-              <span>5-Tier Galactic Atlas</span>
+              <span>Atlas</span>
             </div>
             {galaxy.quadrants.map((quad) => {
               const qOpen = !!expanded[quad.id];

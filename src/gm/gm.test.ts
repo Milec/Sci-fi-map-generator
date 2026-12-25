@@ -91,4 +91,19 @@ describe('game master tools', () => {
     const text = JSON.stringify(fogged);
     for (const s of unseen.slice(0, 40)) expect(text.includes(`"${s.id}"`)).toBe(false);
   });
+
+  it('writes clean sentences', () => {
+    const people = peopleOf(g);
+    const lines = [
+      ...hooksOf(g).flatMap((h) => [h.title, h.text]),
+      ...people.flatMap((p) => [p.role, ...p.facts, ...Object.values(personaOf(g, p))]),
+      ...g.empires.map((e) => e.lore),
+      ...g.events.map((e) => e.description),
+    ].filter((t): t is string => typeof t === 'string');
+    expect(lines.length).toBeGreaterThan(300);
+    // "a unified" and "a one-way" are right, so words with those sounds are left out
+    const wrong = /\ba (?!uni|use|one|eu)[aeiou]|\b(the|a|an|of|to|in) \1\b| {2}/i;
+    const broken = /\bundefined\b|\bNaN\b|\[object/;
+    expect(lines.filter((t) => wrong.test(t) || broken.test(t))).toEqual([]);
+  });
 });

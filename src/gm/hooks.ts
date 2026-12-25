@@ -1,12 +1,12 @@
 import { FACTION_KINDS } from '../sim/factions';
 import { GATEWAY_KINDS } from '../sim/beyond';
-import { LIFE, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
+import { LIFE, MYSTERIES, PHENOMENA } from '../sim/features';
 import { currentRuler } from '../sim/leaders';
 import { shortNationName } from '../sim/narrative';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
 import { wildSystems } from '../sim/wilds';
-import type { GalaxyData, Planet, StarSystem } from '../types/galaxy';
+import type { GalaxyData, StarSystem } from '../types/galaxy';
 import { peopleOf } from './cast';
 import { the } from './encounters';
 
@@ -120,14 +120,14 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
       const lost = w.lostExpeditions > 0 ? ` ${w.lostExpeditions === 1 ? 'One expedition has' : `${w.lostExpeditions} expeditions have`} gone in and not come out.` : '';
       switch (w.kind) {
         case 'Pirates': return taken && rng.chance(0.6)
-          ? ['A governor for ransom', `Pirates of ${w.name} have taken ${taken.name}, ${taken.role}. ${neighbor!.name} will not pay, at least not officially.`]
-          : ['Under the black flag', `A convoy vanished near ${w.name}. Its owners do not want the ships back. They want the one passenger who was aboard.`];
+          ? ['A governor for ransom', `Pirates of ${the(w.name)} have taken ${taken.name}, ${taken.role}. ${neighbor!.name} will not pay, at least not officially.`]
+          : ['Under the black flag', `A convoy vanished near ${the(w.name)}. Its owners do not want the ships back. They want the one passenger who was aboard.`];
         case 'Creatures': return rng.chance(0.5)
-          ? ['The great hunt', `${neighbor ? `${neighbor.name} offers a fortune` : 'There is a fortune on offer'} to whoever clears ${the(w.dweller)} from ${w.name}.${lost}`]
-          : ['Egg thieves', `Someone is smuggling the young of ${the(w.dweller)} out of ${w.name}, and the parents have begun to follow the ships.`];
-        case 'Guardians': return ['What they still protect', `${the(w.dweller).replace('the', 'The')} of ${w.name} let one ship pass last month, for the first time in history. Everyone wants to know what it was carrying.${lost}`];
-        case 'Dead Zone': return ['Three hours of air', `A signal repeats from inside ${w.name}, where nothing should be alive. The call sign belongs to a ship lost long ago.${lost}`];
-        default: return ['Lights in the cloud', `Ships in ${w.name} have reported running lights keeping pace with them, always just out of reach.${lost}`];
+          ? ['The great hunt', `${neighbor ? `${neighbor.name} offers a fortune` : 'There is a fortune on offer'} to whoever clears ${the(w.dweller)} from ${the(w.name)}.${lost}`]
+          : ['Egg thieves', `Someone is smuggling the young of ${the(w.dweller)} out of ${the(w.name)}, and the parents have begun to follow the ships.`];
+        case 'Guardians': return ['What they still protect', `${the(w.dweller).replace('the', 'The')} of ${the(w.name)} let one ship pass last month, for the first time in history. Everyone wants to know what it was carrying.${lost}`];
+        case 'Dead Zone': return ['Three hours of air', `A signal repeats from inside ${the(w.name)}, where nothing should be alive. The call sign belongs to a ship lost long ago.${lost}`];
+        default: return ['Lights in the cloud', `Ships in ${the(w.name)} have reported running lights keeping pace with them, always just out of reach.${lost}`];
       }
     }, w.kind === 'Creatures' ? BEASTS : undefined);
   }
@@ -220,6 +220,3 @@ export function nearestHooks(hooks: Hook[], far: Map<string, number>): Hook[] {
     .sort((a, b) => a.rank - b.rank)
     .map((x) => x.h);
 }
-
-export const worldOf = (s: StarSystem | undefined): Planet | undefined =>
-  s?.planets.reduce<Planet | undefined>((best, p) => (p.populationBillions > (best?.populationBillions ?? 0) ? p : best), undefined);

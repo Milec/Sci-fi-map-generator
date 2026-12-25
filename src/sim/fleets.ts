@@ -29,7 +29,7 @@ function emptyBundle(): ResourceBundle {
   };
 }
 
-export const SHIP_CLASS_SPECS = {
+const SHIP_CLASS_SPECS = {
   corvettes: {
     label: 'Corvette',
     navalWeight: 1,
@@ -94,7 +94,7 @@ function hashUnit(str: string): number {
  * Computes total hull count, naval usage, combat power, and real resource upkeep for a ship roster.
  * Higher-tier hulls carry stronger firepower AND higher reactor/ordnance maintenance costs.
  */
-export function computeFleetMetrics(
+function computeFleetMetrics(
   ships: FleetShipComposition,
   techLevel: number,
   status: FleetStatus
@@ -162,7 +162,7 @@ export function computeFleetMetrics(
 /**
  * Converts a target naval capacity budget into a realistic multi-class fleet composition.
  */
-export function allocateShipComposition(
+function allocateShipComposition(
   targetNavalUsage: number,
   techLevel: number,
   ethics: Ethic[]
@@ -237,7 +237,7 @@ export function computeEmpireNavalCapacity(
 /**
  * Finds the shortest hyperlane path between two systems within maxHops (optionally preferring owned systems).
  */
-export function findHyperlaneRoute(
+function findHyperlaneRoute(
   fromId: string,
   toId: string,
   adj: Map<string, string[]>,

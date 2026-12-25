@@ -14,7 +14,7 @@ import { isOpen } from './warfare';
  * advance once per 25-year epoch: children become adults, and some adults retire.
  */
 
-export const SECTORS: WorkSector[] = ['farming', 'extraction', 'industry', 'research', 'services', 'military'];
+const SECTORS: WorkSector[] = ['farming', 'extraction', 'industry', 'research', 'services', 'military'];
 
 /** Share of adults in uniform in peacetime, and the adult share of a stable population. */
 const PEACE_SERVICE = 0.04;
@@ -108,7 +108,7 @@ export function normalizeMix(mix: Record<string, number>): Record<string, number
 }
 
 /** How many people a world has room for, before counting the food to feed them. */
-export function livingSpace(planet: Planet): number {
+function livingSpace(planet: Planet): number {
   const room = 1 + worldEffect(planet, 'housing');
   return planet.biome === 'Ecumenopolis'
     ? Math.max(35, planet.size * 3.8) * room

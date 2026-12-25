@@ -6,7 +6,7 @@ import { BANDS, columnName, curve, gridOf, REALM, type RegionMap } from './regio
 type Project = (p: Vec2) => Vec2;
 
 /** Line width and opacity of each lane class on the atlas */
-export const LANE_LOOK: Record<LaneTier, { width: number; alpha: number }> = {
+const LANE_LOOK: Record<LaneTier, { width: number; alpha: number }> = {
   1: { width: 0.5, alpha: 0.13 },
   2: { width: 0.9, alpha: 0.5 },
   3: { width: 1.4, alpha: 0.8 },

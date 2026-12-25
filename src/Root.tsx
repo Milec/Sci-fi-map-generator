@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { App } from './App';
 import { ProgressCard, type Work } from './components/BusyVeil';
 import { finishShared, readShareHash, type SharedMap } from './export/share';
-import { claimWorkingCopy, listMaps, loadMap, newMapId, switchWorkingCopy } from './state/mapStore';
+import { CrashCard } from './components/CrashScreen';
+import { claimWorkingCopy, listMaps, loadMap, newMapId, switchWorkingCopy, takeFreshStart } from './state/mapStore';
 import { runSim } from './state/simClient';
 import { DEFAULT_GALAXY_CONFIG, type GalaxyData } from './types/galaxy';
 
@@ -28,6 +29,7 @@ const sharedGalaxy = async (shared: SharedMap, report: Report) =>
 async function start(report: Report): Promise<Start> {
   let shared: SharedMap | null = null;
   try {
+    if (takeFreshStart()) return { galaxy: await newGalaxy(report), workingId: switchWorkingCopy() };
     const claim = await claimWorkingCopy();
     shared = takeShareLink();
     // Work already in this tab keeps its own copy, and the shared map gets a new one
@@ -50,6 +52,7 @@ let onReport: Report = () => {};
 
 export function Root() {
   const [ready, setReady] = useState<Start | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const [work, setWork] = useState<Work | null>(null);
 
   useEffect(() => {
@@ -57,12 +60,13 @@ export function Root() {
     onReport = (done, text) => setWork({ title: 'Charting the galaxy…', done, text });
     starting ??= start((done, text) => onReport(done, text));
     let live = true;
-    void starting.then((s) => live && setReady(s));
+    starting.then((s) => live && setReady(s)).catch((e: unknown) => live && setFailure(e instanceof Error ? e : new Error(String(e))));
     return () => {
       live = false;
     };
   }, []);
 
+  if (failure) return <CrashCard error={failure} />;
   if (!ready) return <div className="app-loading">{work ? <ProgressCard work={work} /> : 'Charting the galaxy…'}</div>;
   return <App initialGalaxy={ready.galaxy} initialWorkingId={ready.workingId} initialNotice={ready.notice} />;
 }

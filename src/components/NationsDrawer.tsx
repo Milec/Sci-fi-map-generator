@@ -316,7 +316,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
       <div className="chronicle-header">
         <div className="drawer-title">
           <Flag size={15} color="var(--accent)" />
-          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{region ? `Nations in ${region.name}` : 'Galactic Nations'}</strong>
+          <h2 style={{ fontSize: 13, margin: 0, whiteSpace: 'nowrap' }}>{region ? `Nations in ${region.name}` : 'Galactic Nations'}</h2>
           <span className="chip" style={{ whiteSpace: 'nowrap' }}>
             {listed.length - listedFallen} living · {listedFallen} fallen
           </span>
@@ -446,7 +446,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <input
                       aria-label="Nation name"
                       className="input"
-                      style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 700 }}
+                      style={{ flex: 1, minWidth: 'min(100% - 32px, 215px)', fontSize: 15, fontWeight: 700 }}
                       value={activeNation.empire.name}
                       onChange={(e) => onRenameEmpire(activeNation.empire.id, e.target.value)}
                     />
@@ -623,7 +623,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     <span>{formatPeople(activeNation.populationBillions)}</span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {activeNation.colonizedWorlds} worlds · {activeNation.systemCount} systems
+                    {count(activeNation.colonizedWorlds, 'world')} · {count(activeNation.systemCount, 'system')}
                   </div>
                 </div>
 

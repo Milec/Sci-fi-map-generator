@@ -34,7 +34,7 @@ export const newId = (prefix: string) =>
  * Recomputes the economy and repairs what a change of territory leaves behind: a nation without
  * land falls, one that gains its first land rises, and a capital is always inside its nation.
  */
-export function settle(before: GalaxyData, after: GalaxyData): GalaxyData {
+function settle(before: GalaxyData, after: GalaxyData): GalaxyData {
   const held = (g: GalaxyData) => {
     const map = new Map<string, StarSystem[]>();
     for (const s of g.systems) {

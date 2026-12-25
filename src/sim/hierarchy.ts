@@ -35,31 +35,6 @@ const QUADRANT_DEFAULTS = [
   { name: 'Delta Quadrant', color: '#fbbf24' },
 ];
 
-export function computePolygonCentroid(poly: Vec2[]): Vec2 {
-  if (poly.length === 0) return { x: 0, y: 0 };
-  let area = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const cross = a.x * b.y - b.x * a.y;
-    area += cross;
-    cx += (a.x + b.x) * cross;
-    cy += (a.y + b.y) * cross;
-  }
-  if (Math.abs(area) < 1e-5) {
-    let sx = 0;
-    let sy = 0;
-    for (const p of poly) {
-      sx += p.x;
-      sy += p.y;
-    }
-    return { x: sx / poly.length, y: sy / poly.length };
-  }
-  return { x: cx / (3 * area), y: cy / (3 * area) };
-}
-
 export function pointInPolygon(pt: Vec2, poly: Vec2[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

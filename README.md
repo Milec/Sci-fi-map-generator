@@ -280,6 +280,8 @@ src/
 │   ├── PlanDialog.tsx    # City, station & base plans
 │   ├── ShipsPanel.tsx    # Ships of a nation
 │   ├── GameMasterDialog.tsx # Adventures, party, encounters & people
+│   ├── useModal.ts       # Escape, Tab & focus for every window
+│   ├── CrashScreen.tsx   # Way back when a screen fails
 │   ├── Tour.tsx          # Short tour on the first visit
 │   ├── TablesDialog.tsx  # Sortable tables & CSV
 │   ├── SystemSheet.tsx   # Printable page for one system

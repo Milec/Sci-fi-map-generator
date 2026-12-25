@@ -74,7 +74,10 @@ export const Tour: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useEffect(() => {
     card.current?.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') end.current();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        end.current();
+      }
       if (e.key === 'ArrowRight') setStep((s) => Math.min(STOPS.length - 1, s + 1));
       if (e.key === 'ArrowLeft') setStep((s) => Math.max(0, s - 1));
     };

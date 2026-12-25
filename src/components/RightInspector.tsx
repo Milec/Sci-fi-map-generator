@@ -1,7 +1,7 @@
 import { GATEWAY_KINDS } from '../sim/beyond';
 import { tierNames } from '../sim/focus';
 import React from 'react';
-import { count, formatPeople, holdingText, pressable } from './format';
+import { count, formatPeople, holdingText, nationOption, pressable } from './format';
 import {
   Crown,
   Dice5,
@@ -211,7 +211,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     );
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -340,7 +340,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600, color: '#fff' }}>{fed.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {fed.type} · {fed.memberEmpireIds.length} members · Cohesion {Math.round(fed.cohesion)}%
+                        {fed.type} · {count(fed.memberEmpireIds.length, 'member')} · Cohesion {Math.round(fed.cohesion)}%
                       </div>
                     </div>
                   </div>
@@ -450,7 +450,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       : null;
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -504,7 +504,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <div className="stat-value">{Math.round(core.clearanceRadius)} ly</div>
               </div>
               <div className="stat-box">
-                <div className="stat-label">Morphology</div>
+                <div className="stat-label">Shape</div>
                 <div className="stat-value" style={{ fontSize: 12 }}>
                   {galaxy.config.preset}
                 </div>
@@ -580,7 +580,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const marker = galaxy.markers?.find((m) => m.id === selection.id);
     if (!marker) return null;
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <MarkerInspector
             galaxy={galaxy}
@@ -608,7 +608,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const sysEvents = galaxy.events.filter((ev) => ev.systemId === sys.id).slice(-12).reverse();
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -652,7 +652,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <option value="">Unclaimed Frontier</option>
                 {galaxy.empires.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.name} ({e.status})
+                    {nationOption(e)}
                   </option>
                 ))}
               </select>
@@ -712,7 +712,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <ChainOfCommand galaxy={galaxy} system={sys} onGoTo={(id) => onSelect({ type: 'system', id })} />
 
           <div className="section-card">
-            <div className="section-title">Galactic Coordinates (5-Tier)</div>
+            <div className="section-title">Location</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
               {quad && (
                 <button
@@ -803,8 +803,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     ) : (
                       <>
                         {pEmp ? `${pEmp.name} · ` : ''}
-                        {p.biosphere !== 'None' ? `Life: ${p.biosphere} (${p.techAge})` : 'Lifeless'} ·{' '}
-                        {p.populationBillions > 0 ? `Pop ${formatPeople(p.populationBillions)}` : `${p.moons.length} moons`}
+                        {p.biosphere !== 'None' ? `Life: ${p.biosphere}${p.techAge !== 'None' ? ` (${p.techAge})` : ''}` : 'Lifeless'} ·{' '}
+                        {p.populationBillions > 0 ? `Pop ${formatPeople(p.populationBillions)}` : count(p.moons.length, 'moon')}
                       </>
                     )}
                   </div>
@@ -863,7 +863,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         : '#38bdf8';
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -1009,7 +1009,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -1175,7 +1175,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       fed.cohesion >= 70 ? '#4ade80' : fed.cohesion >= 45 ? '#fbbf24' : '#f87171';
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -1334,7 +1334,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       .reverse();
 
     return (
-      <aside className="sidebar-right">
+      <aside className="sidebar-right" aria-label="Inspector">
         <div className="sidebar-body">
           <div className="section-card">
             <div className="section-title">
@@ -1947,7 +1947,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   }
 
   return (
-    <aside className="sidebar-right">
+    <aside className="sidebar-right" aria-label="Inspector">
       <div className="sidebar-body">
         <div className="section-card">
           <div className="section-title">

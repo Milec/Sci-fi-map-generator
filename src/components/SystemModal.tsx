@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { formatPeople, holdingText } from './format';
+import { useModal } from './useModal';
+import { formatPeople, holdingText, nationOption } from './format';
 import { WorldEditCard, type Edit } from './EditorPanels';
 import { Crown, Globe2, Orbit, Pickaxe, Plus, Sparkles, X, Zap } from 'lucide-react';
 import { PLANET_BIOME_PALETTE, SystemCanvas3D } from '../render/SystemCanvas3D';
@@ -11,7 +12,7 @@ import {
 } from '../sim/economy';
 import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
-import { biomeLabel } from '../sim/narrative';
+import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
 import { WorldPanel } from './WorldPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
@@ -92,6 +93,9 @@ export const SystemModal: React.FC<SystemModalProps> = ({
     return city && body && surface ? cityPlan(galaxy, body, surface, city) : null;
   }, [galaxy, sys, body, surface, inside]);
 
+  // Escape first comes back up from a planet's surface
+  const box = useModal(() => (landed ? setLanded(false) : onClose()));
+
   if (!sys) return null;
 
   const land = (to: string | null = null) => {
@@ -138,13 +142,13 @@ export const SystemModal: React.FC<SystemModalProps> = ({
   return (
     <>
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-window" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal-window" role="dialog" aria-modal="true" aria-label={`${sys.name} system`} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Orbit size={18} color={meta.color} style={{ flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span>{sys.name} System</span>
+                <h2 className="dialog-title">{sys.name} System</h2>
                 {sys.isCapital && <Crown size={14} color="#fbbf24" />}
                 <span className="chip" style={{ color: meta.color }}>
                   {meta.label}
@@ -355,7 +359,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         <select
                           aria-label="Nation that holds this world"
                           className="select"
-                          style={{ flex: 1 }}
+                          style={{ flex: 1, minWidth: 0 }}
                           value={selectedPlanet.colonyEmpireId ?? ''}
                           onChange={(e) =>
                             onChangePlanetEmpire(sys.id, selectedPlanet.id, e.target.value || null)
@@ -364,7 +368,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           <option value="">Unclaimed / Independent</option>
                           {galaxy.empires.map((e) => (
                             <option key={e.id} value={e.id}>
-                              {e.name} ({e.status})
+                              {nationOption(e)}
                             </option>
                           ))}
                         </select>
@@ -699,7 +703,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                           <strong>{st.name}</strong>
                         </span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <span className="chip">{st.type}</span>
+                          <span className="chip">{splitWords(st.type)}</span>
                           <button className="btn btn-sm" aria-label={`Plan of ${st.name}`} onClick={() => setInside({ kind: 'station', id: st.id })}>Plan</button>
                         </span>
                       </div>

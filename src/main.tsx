@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { fontReady } from './render/font';
+import { CrashScreen } from './components/CrashScreen';
 import { Root } from './Root';
 import './index.css';
 
@@ -8,7 +9,9 @@ import './index.css';
 void fontReady.then(() =>
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <Root />
+      <CrashScreen>
+        <Root />
+      </CrashScreen>
     </React.StrictMode>
   )
 );

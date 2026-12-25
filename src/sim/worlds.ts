@@ -19,7 +19,7 @@ import { toldLately } from './technology';
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A name that can follow a preposition: "The Quiet Hand" to "the Quiet Hand". */
-export const inText = (name: string) => name.replace(/^The /, 'the ');
+const inText = (name: string) => name.replace(/^The /, 'the ');
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 /** A plain name, without the second words that suit regions of space. */
 const shortName = (rng: PRNG) => generateSyllableName(rng).split(' ')[0];
@@ -174,7 +174,7 @@ function changeHands(ctx: HistoryContext, p: Planet, emp: Empire | undefined, ye
 
 // ---------------------------------------------------------------- phenomena
 
-export function beginPhenomenon(ctx: HistoryContext, p: Planet, kind: PhenomenonKind, year: number) {
+function beginPhenomenon(ctx: HistoryContext, p: Planet, kind: PhenomenonKind, year: number) {
   const def = PHENOMENA[kind];
   const c = p.character!;
   c.phenomenon = { kind, since: year, until: year + Math.round(ctx.worldRng.range(...def.years) / 25) * 25, dead: 0 };
@@ -266,7 +266,7 @@ function fertile(p: Planet, emp: Empire): Record<LocalPowerKind, number> {
   };
 }
 
-export function raisePower(ctx: HistoryContext, p: Planet, kind: LocalPowerKind, year: number, strength: number): LocalPower {
+function raisePower(ctx: HistoryContext, p: Planet, kind: LocalPowerKind, year: number, strength: number): LocalPower {
   const rng = ctx.worldRng;
   const def = POWERS[kind];
   const own = kind === 'natives' ? ctx.species.find((s) => s.id === p.nativeSpeciesId)?.name : undefined;
@@ -534,7 +534,7 @@ function stepMoons(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     note(p, year, use === 'hidden' ? `Ships were seen landing on ${m.name}. ${emp.name} denied it.` : `${m.useName} was founded on ${m.name}: ${withArticle(lower(MOON_USES[use].label))}.`);
   }
 }
-export function settleMoon(m: Planet['moons'][number], use: MoonUse, year: number, rng: PRNG) {
+function settleMoon(m: Planet['moons'][number], use: MoonUse, year: number, rng: PRNG) {
   m.use = use;
   m.hasBase = true;
   m.useSince = year;

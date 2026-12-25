@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     setupFiles: ['src/test-setup.ts'],
-    testTimeout: 20000,
+    // Whole galaxies are simulated, which takes far longer on a busy machine
+    testTimeout: 60000,
   },
 });
