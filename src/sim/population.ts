@@ -320,7 +320,9 @@ const pressure = (p: Planet) => p.populationBillions / livingSpace(p);
 
 /** Settlers for a new world leave the most crowded old one. */
 export function sendSettlers(ctx: HistoryContext, emp: Empire, to: Planet, billions: number) {
-  const source = worldsOf(ctx, emp).filter((p) => p !== to).sort((a, b) => b.populationBillions * pressure(b) - a.populationBillions * pressure(a))[0];
+  const own = worldsOf(ctx, emp).filter((p) => p !== to);
+  const push = own.map((p) => p.populationBillions * pressure(p));
+  const source = own[push.indexOf(Math.max(...push))];
   if (source) movePeople(source, to, Math.min(billions, source.populationBillions * 0.12));
   // The first landing always leaves someone behind, however small the nation that sent it
   to.populationBillions = Math.max(0.1, to.populationBillions);
@@ -368,7 +370,8 @@ function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
   if (worlds.length < 2) return;
   // Work gathers where the ships stop, so people put up with more crowding on a main road
   const crowding = (p: Planet) => pressure(p) - 0.07 * ((ports.get(p.systemId) ?? 1) - 1);
-  const byPressure = [...worlds].sort((a, b) => crowding(b) - crowding(a));
+  const crowded = new Map(worlds.map((p) => [p, crowding(p)]));
+  const byPressure = [...worlds].sort((a, b) => crowded.get(b)! - crowded.get(a)!);
   const routes = Math.min(6, Math.ceil(worlds.length / 6));
   for (let i = 0; i < routes && i < byPressure.length - 1 - i; i++) {
     const [from, to] = [byPressure[i], byPressure[byPressure.length - 1 - i]];

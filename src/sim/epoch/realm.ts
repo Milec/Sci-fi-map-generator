@@ -99,6 +99,7 @@ export function raiseCityWorld(ep: Epoch, turn: Turn) {
         const { sys: esys, planet: epl } = candidate;
         const prevBiome = epl.biome, crowd = epl.populationBillions;
         epl.biome = 'Ecumenopolis';
+        epl.ecology = undefined;
         epl.habitability = 100;
         epl.atmosphere = 'Breathable';
         epl.energy = 10;

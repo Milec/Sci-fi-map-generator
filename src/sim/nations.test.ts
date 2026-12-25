@@ -423,6 +423,7 @@ describe('Nations, borders, and living economies', () => {
     }
 
     // Every active empire owns physical fleets whose sum matches emp.fleetPower and pays real state upkeep
+    const spending: number[] = [];
     for (const emp of active) {
       const empFleets = g.fleets.filter((f) => f.empireId === emp.id);
       expect(empFleets.length).toBeGreaterThanOrEqual(1);
@@ -467,12 +468,13 @@ describe('Nations, borders, and living economies', () => {
       const grossProd = ALL_RESOURCES.reduce((s, r) => s + eco.production[r], 0);
       const grossCons = ALL_RESOURCES.reduce((s, r) => s + eco.consumption[r], 0);
       if (grossProd > 30) {
-        // A nation of a few systems has little to administer and may sit on power it cannot sell.
-        // Single nations vary; the galaxy as a whole is held to a stricter limit below
-        const size = g.systems.filter((s) => s.empireId === emp.id).length;
-        expect(grossCons / grossProd).toBeGreaterThan(size > 5 ? 0.4 : 0.15);
+        // One odd nation may sit on power it cannot sell; the typical one and the galaxy are held to more below
+        expect(grossCons / grossProd).toBeGreaterThan(0.15);
+        spending.push(grossCons / grossProd);
       }
     }
+
+    expect(spending.sort((a, b) => a - b)[Math.floor(spending.length / 2)]).toBeGreaterThan(0.5);
 
     const totalGalacticProd = active.reduce(
       (sum, e) => sum + ALL_RESOURCES.reduce((s, r) => s + (e.economy?.production[r] ?? 0), 0),

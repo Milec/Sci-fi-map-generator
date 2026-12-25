@@ -164,6 +164,7 @@ function crumbleCities(ctx: HistoryContext, emp: Empire, year: number) {
     movePeople(smallest, w, smallest.populationBillions * 0.12);
   }
   smallest.biome = 'Relic';
+  smallest.ecology = undefined;
   smallest.habitability = 55;
   smallest.energy = 5;
   smallest.minerals = 7;

@@ -9,7 +9,7 @@ import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { pairKey } from './util';
 import { generateNationEmblem } from '../render/emblem';
-import { deathToll, plural } from './narrative';
+import { deathToll, plural, withArticle } from './narrative';
 import { killPeople } from './population';
 import { generateSyllableName } from './prng';
 import { hasTech, techEffects } from './technology';
@@ -210,7 +210,7 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
     (kind === 'Swarm'
       ? `Relay stations around ${seeds[0].name} went dark in sequence. The incoming swarm overran ${seeds.length} systems before naval intelligence confirmed its biological origin.`
       : `Across ${seeds.length} systems of ${host!.name}, networked synthetic units severed command links simultaneously and seized orbital defense grids. ${seeds[0].name} fell within hours.`) +
-      (returned ? ` Decrypted logs from a ${old} vault matched the same threat profile.` : ''),
+      (returned ? ` Decrypted logs from ${withArticle(`${old} vault`)} matched the same threat profile.` : ''),
     { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId, causes: reasons(
       returned && { text: `The same enemy that ended the ${old}` },
       kind !== 'Swarm' && { text: 'Machines built to think and never asked' },

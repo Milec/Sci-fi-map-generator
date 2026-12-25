@@ -78,11 +78,12 @@ export interface Sky {
   effects: Partial<WorldEffects>;
 }
 
-const skies = new WeakMap<PlanetMotion, Sky>();
+/** Kept with what they were worked out from, because seas and warmth change while the motion does not */
+const skies = new WeakMap<PlanetMotion, { sky: Sky; water: number; heat: number; bearable: boolean; size: number; gravity: number; moons: Planet['moons']; biome: Planet['biome'] }>();
 /** What the sky does to a world. */
 export function skyOf(p: Planet, m: PlanetMotion): Sky {
-  const known = skies.get(m);
-  if (known) return known;
+  const k = skies.get(m);
+  if (k && k.water === p.hydrospherePct && k.heat === p.temperatureK && k.bearable === p.habitability > 0 && k.size === p.size && k.gravity === p.gravityG && k.moons === p.moons && k.biome === p.biome) return k.sky;
   const moons = isGiant(p) || p.moons.length ? moonOrbits(p) : [];
   // The star pulls too, which only shows where the world turns under it
   const stellar = m.dayHours === null ? 0 : (m.dayHours > 200 ? 0.22 : 0.9) * (YEAR / m.yearDays) ** 2 * (radiusOf(p) ** 4 / Math.max(0.05, massOf(p)));
@@ -99,7 +100,7 @@ export function skyOf(p: Planet, m: PlanetMotion): Sky {
     if (tide >= 3 && tide < 20 && p.hydrospherePct > 30) add('food', 0.03);
   }
   const sky = { moons, tide, swing, effects };
-  skies.set(m, sky);
+  skies.set(m, { sky, water: p.hydrospherePct, heat: p.temperatureK, bearable: p.habitability > 0, size: p.size, gravity: p.gravityG, moons: p.moons, biome: p.biome });
   return sky;
 }
 

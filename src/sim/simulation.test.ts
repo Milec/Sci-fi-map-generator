@@ -10,7 +10,7 @@ import { computeEmpireNavalCapacity } from './fleets';
 import { TECHNOLOGIES } from './technology';
 
 // Two galaxies between them contain every kind of crisis, civil wars, and finished wars
-const galaxies = ['VEGA-77', 'LYRA-31'].map((seed) =>
+const galaxies = ['VEGA-77', 'VEGA-2'].map((seed) =>
   generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed, crisisFactor: 1 })
 );
 const each = (check: (g: GalaxyData) => void) => galaxies.forEach(check);

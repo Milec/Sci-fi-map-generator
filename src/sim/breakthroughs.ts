@@ -83,6 +83,7 @@ export function shatterWorld(ctx: HistoryContext, actions: EpochActions, emp: Em
 
 function ruin(p: Planet) {
   p.biome = 'Shattered';
+  p.ecology = undefined;
   p.habitability = 0;
   p.hydrospherePct = 0;
   p.atmosphere = 'None';
