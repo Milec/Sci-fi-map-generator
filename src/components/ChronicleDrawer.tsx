@@ -83,12 +83,13 @@ const EventRow: React.FC<{ galaxy: GalaxyData; event: HistoryEvent; onJump: (ev:
   const st = CATEGORY_STYLE[ev.category];
   return (
     <>
-    <div {...pressable} className="event-row" onClick={() => onJump(ev)}>
+    <div className="event-row" onClick={() => onJump(ev)}>
       <span className="event-year">Yr {ev.year}</span>
       <span className="event-tag" style={{ background: st.bg, color: st.fg }}>
         {st.label}
       </span>
-      <div style={{ flex: 1 }}>
+      {/* The row takes clicks from anywhere on it; this part takes them from the keyboard, beside the button */}
+      <div {...pressable} style={{ flex: 1 }}>
         <strong style={{ color: '#fff' }}>{ev.title}</strong>{' '}
         <span style={{ color: 'var(--text-secondary)' }}>— {ev.description}</span>
       </div>

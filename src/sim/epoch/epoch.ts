@@ -46,7 +46,7 @@ export function nextEmpireColor(ctx: HistoryContext): string {
 }
 
 /** How a province left, told through the people who took it. */
-export function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Province, allies: Province[], chief: Ruler, size: number): string {
+function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Province, allies: Province[], chief: Ruler, size: number): string {
   const { division: d } = lead;
   const land = landName(d);
   const who = sentence(personOf(d));
