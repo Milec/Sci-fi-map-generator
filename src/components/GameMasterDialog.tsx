@@ -1,6 +1,8 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Dices, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { addMarker, newId } from '../edit/operations';
+import { officialPortrait, rulerPortrait } from '../render/likeness';
+import { Portrait } from './Portrait';
 import { nationOf, peopleOf, personaOf, type Person } from '../gm/cast';
 import { DANGER_WORDS, encounterTable, type EncounterPlace } from '../gm/encounters';
 import { HOOK_KINDS, hooksOf, nearestHooks, type Hook, type HookKind } from '../gm/hooks';
@@ -334,6 +336,9 @@ const People: React.FC<Props> = ({ galaxy, start, edit, onGoTo }) => {
 
 const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; edit: Edit; onGoTo: (id: string) => void }> = ({ galaxy, person: p, place, edit, onGoTo }) => {
   const persona = personaOf(galaxy, p);
+  const nation = nationOf(galaxy, p.empireId) ?? undefined;
+  const reign = nation?.rulers?.find((r) => r.id === p.rulerId);
+  const likeness = nation && reign ? rulerPortrait(galaxy, nation, reign) : officialPortrait(galaxy, nation, p.name, p.trait);
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (open) first.current?.focus(); }, [open]);
@@ -344,9 +349,14 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
         <span><span className="color-dot" style={{ background: nationOf(galaxy, p.empireId)?.color ?? '#94a3b8' }} /> {p.kind === 'power' ? 'Local leader' : p.kind === 'ruler' ? 'Ruler' : 'Official'}</span>
         <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Done' : 'Edit'}</button>
       </div>
-      <strong>{p.name}</strong>
-      <p>{p.role}</p>
-      <p className="life-dim">{p.facts.join('. ')}.</p>
+      <div className="person-head">
+        <Portrait spec={likeness} size={64} />
+        <div>
+          <strong>{p.name}</strong>
+          <p>{p.role}</p>
+          <p className="life-dim">{p.facts.join('. ')}.</p>
+        </div>
+      </div>
       {rows.map(([key, label], i) => (
         <div key={key} className="hook-line">
           <b>{label}</b>

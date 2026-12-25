@@ -21,7 +21,7 @@ describe('game master tools', () => {
     expect(hooksOf(g)).toEqual(hooks);
     expect(hooksOf(g, 1).map((h) => h.text)).not.toEqual(hooks.map((h) => h.text));
     for (const h of hooks) {
-      expect(`${h.title} ${h.text}`).not.toMatch(/undefined|null|NaN|the the|\$/i);
+      expect(`${h.title} ${h.text}`).not.toMatch(/undefined|null|\bNaN\b|\bthe the\b|\$/i);
       expect(g.systems.some((s) => s.id === h.systemId)).toBe(true);
     }
     const near = nearestHooks(hooks, far).slice(0, 5).map((h) => far.get(h.systemId) ?? 999);

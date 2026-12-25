@@ -3509,3 +3509,266 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   margin: 0;
   font-size: 15px;
 }
+
+/* Portraits, families, and designed species */
+.portrait {
+  flex-shrink: 0;
+  display: block;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #0d1424;
+}
+
+.codex-portrait {
+  float: right;
+  margin: 0 0 12px 18px;
+  border-radius: 12px;
+}
+
+.codex-body article section {
+  clear: right;
+}
+
+.person-head {
+  display: flex;
+  gap: 10px;
+}
+
+.person-head p {
+  margin: 0;
+}
+
+.family {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.family-scroll {
+  overflow-x: auto;
+  padding: 10px;
+  color: rgba(148, 174, 226, 0.6);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle, rgba(110, 148, 224, 0.18));
+  border-radius: 10px;
+}
+
+.family-scroll > div > svg {
+  display: block;
+}
+
+.family-person {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-primary, #fff);
+  background: #121b30;
+  border: 1px solid rgba(110, 148, 224, 0.28);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.family-person strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.family-person span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.family-person.is-spouse {
+  background: transparent;
+}
+
+.family-person.is-lost {
+  border-style: dashed;
+}
+
+.family-person.is-lost .portrait {
+  opacity: 0.45;
+}
+
+.family-person:hover,
+.family-person[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.family-card {
+  display: flex;
+  gap: 14px;
+}
+
+.family-card > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.species-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.species-row > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.design-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  align-items: start;
+  gap: 20px;
+}
+
+.design-preview {
+  position: sticky;
+  top: 0;
+}
+
+.design-preview > .portrait {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.design-preview p {
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+
+.design-people {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.design-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.design-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.design-form legend {
+  padding: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.design-form legend .life-dim {
+  font-weight: 400;
+}
+
+.design-form p {
+  margin: 0;
+}
+
+.design-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+
+.design-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.design-field em {
+  font-style: normal;
+  color: var(--text-primary, #fff);
+}
+
+.design-chips,
+.design-colors,
+.design-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.design-line .design-field {
+  flex: 1 1 200px;
+}
+
+.design-color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.design-color input {
+  width: 38px;
+  height: 30px;
+  padding: 2px;
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .codex-portrait {
+    width: 96px;
+    height: auto;
+  }
+
+  .design-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .design-preview {
+    position: static;
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 0 12px;
+  }
+
+  .design-preview > .portrait {
+    grid-row: span 2;
+  }
+
+  .design-people {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Leaves the first row to the title and the close button */
+  .drawer-title > h2 {
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+  }
+}

@@ -28,6 +28,7 @@ import { nationLimit } from '../sim/history';
 import { MAX_WILD } from '../sim/wilds';
 import { generateRandomSeed } from '../sim/prng';
 import { NationEmblem } from './NationEmblem';
+import { SpeciesCard } from './SpeciesDesigner';
 import { StylePanel } from './StylePanel';
 import { MarkerList, NamesCard, RegenerateCard, type Remake } from './EditorPanels';
 import type { NameOptions } from '../edit/names';
@@ -183,7 +184,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const defaults: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, seed: config.seed };
   const isDefault = (Object.keys(defaults) as (keyof GalaxyConfig)[]).every(
     (key) => (config[key] ?? defaults[key]) === defaults[key]
-  ) && !config.scope;
+  ) && !config.scope && !config.customSpecies?.length;
   /** What the levels are called on the map to be made, and on the one being shown */
   const tiers = tierNames(config);
   const shown = tierNames(galaxy.config);
@@ -586,6 +587,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </div>
             </div>
+
+            <SpeciesCard
+              galaxy={galaxy} selection={selection} list={config.customSpecies ?? []}
+              onChange={(list) => onConfigChange({ ...config, customSpecies: list.length ? list : undefined })}
+            />
 
             <div className="section-card">
               <div className="section-title">Historical Simulation</div>

@@ -1451,7 +1451,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           {!emp.crisisId && <button className="btn btn-sm" onClick={() => onReadCodex(`nation:${emp.id}`)}>Open in Codex</button>}
-          <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
+          <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact onRead={onReadCodex} />
           {!isFallen && (
             <AdministrationPanel key={emp.id} galaxy={galaxy} empire={emp} edit={edit} onGoTo={(id) => onSelect({ type: 'system', id })} />
           )}

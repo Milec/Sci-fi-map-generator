@@ -1,6 +1,7 @@
 import type { Planet, PlanetBiome, SpecialtyKind } from '../types/galaxy';
 import { appearanceOf, elevatorLon, type Appearance, type Mark, type MarkLook, type RGB } from './features';
 import { generateSyllableName, PRNG } from './prng';
+import { speak } from './tongue';
 
 /**
  * The surface of a world: land and sea, climate, rivers, and cities. It is worked out from the
@@ -594,7 +595,7 @@ const awayFromPoles = (i: number, cos: Float32Array) => cos[Math.floor(i / SURFA
 
 function namePlaces({ planet, family, height, terrain, shore, isSea, cos, liquid, rng }: Naming): Place[] {
   const places: Place[] = [];
-  const name = () => generateSyllableName(rng);
+  const name = () => speak(rng, planet.tongue, 'place');
   const put = (id: string, kind: PlaceKind, label: string, note: string, i: number, weight: number) =>
     places.push({ id, kind, name: label, note, weight, ...spot(i) });
   const percent = (share: number) => (share >= 0.01 ? `${Math.round(share * 100)}% of the surface` : 'Under 1% of the surface');
@@ -757,7 +758,7 @@ function buildSites(planet: Planet, cities: Place[], height: Float32Array, terra
   cities.forEach(block);
   const sites: Place[] = [];
   const site = (kind: SiteKind, title: string, note: string, reach: number, score: (i: number) => number, id = `site-${kind}`) => {
-    const name = `${generateSyllableName(rng)} ${title}`;
+    const name = `${speak(rng, planet.tongue, 'place')} ${title}`;
     // Clear of the streets, but near enough to a city to be of use
     let best = -1, most = -Infinity;
     land.forEach((i, k) => {
@@ -907,7 +908,7 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
     return {
       id: `city-${k}`,
       kind: capital ? 'capital' : 'city',
-      name: generateSyllableName(rng) + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : ''),
+      name: speak(rng, planet.tongue, 'place') + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : ''),
       note: capital ? (natives ? 'Largest settlement' : `Capital, ${rank(mine).toLowerCase()}`) : natives ? word : rank(mine),
       ...spot(i),
       people: natives ? undefined : mine,

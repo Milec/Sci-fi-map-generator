@@ -6,7 +6,7 @@ import type {
   Federation,
   GalacticCrisis,
   GalaxyConfig,
-  HistoryCategory,
+  HistoryCategory, House,
   HistoryEvent,
   HistorySnapshot,
   Hyperlane,
@@ -68,6 +68,11 @@ export interface HistoryContext {
   usedWarNames: Set<string>;
   faiths: Faith[];
   crises: GalacticCrisis[];
+  houses: House[];
+  /** Houses ever recorded, for numbering */
+  houseCount: number;
+  /** Chance for births, marriages, and deaths */
+  houseRng: PRNG;
   wilds: WildRegion[];
   /** The wild region each untamed star belongs to; nobody can settle there */
   wild: Map<string, WildRegion>;

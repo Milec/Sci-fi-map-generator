@@ -3,7 +3,12 @@ import { tierNames } from './focus';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
 import { customsOf, interestOf, worldNote } from './worlds';
-import type { Empire, GalaxyData, HistoryEvent, Planet, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
+import { HEIR_LAW, houseTitle } from './dynasties';
+import { describeLook, describeOrigin, lookOf, NICHES } from './species';
+import { TONGUE_STYLES, tongueName, vocabulary } from './tongue';
+import { rulerPortrait, speciesPortrait } from '../render/likeness';
+import type { PortraitSpec } from '../render/portrait';
+import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
@@ -14,7 +19,7 @@ import { WILD_KINDS, wildSystems } from './wilds';
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
 export const CODEX_KINDS = {
-  nation: 'Nations', ruler: 'Rulers', war: 'Wars', species: 'Species', faith: 'Faiths', era: 'Eras',
+  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', faith: 'Faiths', era: 'Eras',
   technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', world: 'Worlds', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
@@ -48,6 +53,9 @@ export interface CodexPage {
   sections: CodexSection[];
   /** Where it is on the map */
   systemId?: string;
+  portrait?: PortraitSpec | null;
+  /** Set for families, whose tree is drawn on the page */
+  houseId?: string;
   /** Set when the entry has its own story to play */
   storyOf?: string;
 }
@@ -128,6 +136,11 @@ export function buildCodex(g: GalaxyData): Codex {
       add('ruler', r.id, rulerName(r), `${r.title}, ${shortNationName(e.name)}, ${r.endedYear === null ? `since ${r.accededYear}` : `${r.accededYear}–${r.endedYear}`}`, r.endedYear === null ? 1000 + (held.get(e.id) ?? 0) : Math.abs((r.systemsAtEnd ?? 0) - r.systemsAtStart));
     }
   }
+  const houses = new Map((g.houses ?? []).filter((h) => empires.has(h.empireId)).map((h) => [h.id, h]));
+  for (const h of houses.values()) {
+    const name = upper(houseTitle(h)), reigns = h.people.filter((p) => p.rulerId).length;
+    add('house', h.id, name, `${shortNationName(nameOf(h.empireId))}, ${h.status === 'Ruling' ? 'in power' : h.status.toLowerCase()}, ${plural(reigns, 'ruler')}`, (h.status === 'Ruling' ? 1000 : 0) + reigns);
+  }
   for (const e of eras.values()) add('era', e.id, e.title, `Year ${e.startYear}–${e.ongoing ? 'now' : e.endYear}`, -e.startYear);
   for (const r of regions.values()) add('region', r.id, r.name, r.tier, r.tier === tiers.quadrant ? 2 : r.tier === tiers.superSector ? 1 : 0);
   // Every world has a character, but only those with people or a riddle have a story
@@ -152,6 +165,7 @@ export function buildCodex(g: GalaxyData): Codex {
       names.set(short, `nation:${e.id}`);
     } else learn(short, `nation:${e.id}`);
   }
+  for (const h of houses.values()) if (h.kind !== 'royal') learn(houseTitle(h), `house:${h.id}`);
   const pattern = names.size
     ? new RegExp(`(?<![\\p{L}\\d-])(?:${[...names.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\d-])`, 'gu')
     : null;
@@ -263,7 +277,11 @@ export function buildCodex(g: GalaxyData): Codex {
       r.endedYear === null ? '' : change > 0 ? `The nation grew by ${plural(change, 'system')} in that time.` : change < 0 ? `The nation lost ${plural(-change, 'system')} in that time.` : 'Its borders held.',
     ].filter(Boolean).join(' ');
     const facts: Fact[] = [['Nation', e.name], ['Title', r.title]];
-    if (r.house) facts.push(['House', r.house]);
+    const h = houses.get(r.houseId ?? ''), p = h?.people.find((x) => x.id === r.personId);
+    if (h) facts.push(['Family', upper(houseTitle(h)), `house:${h.id}`]);
+    else if (r.house) facts.push(['House', r.house]);
+    if (p) facts.push(['Born', `Year ${p.born}${r.accededYear > p.born ? `, took office aged ${r.accededYear - p.born}` : ''}`]);
+    if (r.regent) facts.push(['Regent', `${upper(r.regent)}, until Year ${r.regentUntil}`]);
     if (r.faction) facts.push(['Faction', r.faction]);
     if (r.exit) facts.push(['End of reign', r.exit]);
     if (i > 0) facts.push(['Came after', rulerName(e.rulers![i - 1])]);
@@ -273,7 +291,36 @@ export function buildCodex(g: GalaxyData): Codex {
     if (r.traits.length) sections.push({ title: 'Character', facts: r.traits.map((t): Fact => [t, RULER_TRAIT_NOTES[t]]) });
     if (during.length) sections.push({ title: 'In those years', events: pick(during) });
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id)) });
-    return { lead, facts, sections };
+    return { lead, facts, sections, portrait: rulerPortrait(g, e, r) };
+  };
+
+  const housePage = (h: House): Omit<CodexPage, 'entry'> => {
+    const nation = empires.get(h.empireId)!, title = houseTitle(h);
+    const reigns = (nation.rulers ?? []).filter((r) => r.houseId === h.id);
+    const parent = houses.get(h.branchOf ?? ''), branches = [...houses.values()].filter((x) => x.branchOf === h.id);
+    const matches = h.people.filter((p) => p.kin && p.origin).map((p): Fact => [`Year ${p.wedYear}`, `${p.name}, ${p.origin}`, `house:${p.kin!.houseId}`]);
+    const missing = h.people.filter((p) => p.lost !== undefined && !p.origin);
+    const living = h.people.filter((p) => !p.origin && !p.moved && p.died === null && (p.lost === undefined || p.returned !== undefined)).length;
+    const law = HEIR_LAW[nation.governmentSubType ?? ''];
+    const told = g.events.filter((e) => e.empireId === h.empireId && (e.title.includes(`House ${h.name}`) || e.description.includes(`House ${h.name}`)));
+    const end = { Ruling: `It holds power today.`, 'Out of power': isGone(nation) ? `${nation.name} no longer exists, and the family rules nothing.` : `It lost power in Year ${h.outSince}, and still has a claim.`, Faded: `It was last a contender for power in Year ${h.endedYear}.`, Extinct: `Its line ended in Year ${h.endedYear}.` }[h.status];
+    return {
+      lead: `${upper(title)} ${parent ? `split from ${houseTitle(parent)} and ` : ''}came to power in ${nation.name} in Year ${h.foundedYear}. ${end}`,
+      facts: [
+        ['Nation', nation.name, `nation:${nation.id}`], ['Rulers', plural(reigns.length, 'reign')], ...(living ? [['Living members', `${living} on record`] as Fact] : []),
+        ...(h.kind === 'royal' && law ? [['Succession', law] as Fact] : []),
+        ...(species.has(h.speciesId) ? [['Species', species.get(h.speciesId)!.name, `species:${h.speciesId}`] as Fact] : []),
+      ],
+      houseId: h.id,
+      sections: [
+        ...(reigns.length ? [{ title: 'Rulers', entries: keysOf('ruler', reigns.map((r) => r.id).reverse()) }] : []),
+        ...(h.feuds.length ? [{ title: 'Feuds', facts: h.feuds.map((f): Fact => [`Year ${f.since}${f.endedYear !== undefined ? `–${f.endedYear}` : ' to now'}`, `${upper(houses.has(f.houseId) ? houseTitle(houses.get(f.houseId)!) : 'a forgotten house')}, over ${f.cause}`, houses.has(f.houseId) ? `house:${f.houseId}` : undefined]) }] : []),
+        ...(matches.length ? [{ title: 'Royal marriages', facts: matches }] : []),
+        ...(missing.length ? [{ title: 'Missing members', facts: missing.map((p): Fact => [p.name, `Disappeared in Year ${p.lost}.${p.claimant === undefined ? ' Never found.' : ` A claimant appeared in Year ${p.claimant} and was ${p.returned !== undefined ? 'accepted' : 'executed'}.`}`]) }] : []),
+        ...(branches.length ? [{ title: 'Branches', entries: keysOf('house', branches.map((x) => x.id)) }] : []),
+        ...(told.length ? [{ title: 'History', events: pick(told) }] : []),
+      ],
+    };
   };
 
   const warPage = (w: GalacticWar): Omit<CodexPage, 'entry'> => ({
@@ -301,9 +348,15 @@ export function buildCodex(g: GalaxyData): Codex {
     const facts: Fact[] = [['Kind', s.archetype], ['Traits', s.traits.join(', ') || 'None'], ['Values', s.ethics.join(', ')]];
     if (world) facts.push(['Homeworld', `${world.name}, ${withArticle(biomeLabel(world.biome).toLowerCase())} world`]);
     if (people > 0.05) facts.push(['Living today', headcount(people)]);
+    const look = lookOf(s), origin = describeOrigin(s);
+    if (s.niche) facts.push(['Way of life', NICHES[s.niche].label]);
+    if (s.climate) facts.push(['Preferred climate', biomeLabel(s.climate)]);
+    if (s.tongue) facts.push(['Language', `${tongueName(s.tongue)}. ${TONGUE_STYLES[s.tongue.style].note}`]);
     const kin = g.species.filter((x) => x.parentSpeciesId === id);
     const own = nations.filter((e) => e.speciesId === id);
-    const sections: CodexSection[] = [];
+    const sections: CodexSection[] = [{ title: 'Appearance', paragraphs: [describeLook(s.archetype, look)] }];
+    if (origin) sections.push({ title: 'Origin', paragraphs: [origin] });
+    if (s.tongue) sections.push({ title: `Some words of ${tongueName(s.tongue)}`, facts: vocabulary(s.tongue).map(([meaning, word]): Fact => [word, meaning]) });
     if (m && !parent) {
       const steps: [string, number | null][] = [['Microbes', m.microbes], ['Complex life', m.complexLife], ['First thoughts', m.sapience], ['Farming', m.agriculture], ['Industry', m.industry], ['The atom', m.atomic], ['Starflight', m.starflight]];
       sections.push({ title: 'The long road up', facts: steps.filter((x): x is [string, number] => x[1] !== null && x[1] <= g.currentYear).map(([label, year]): Fact => [label, upper(formatYear(year))]) });
@@ -314,7 +367,7 @@ export function buildCodex(g: GalaxyData): Codex {
       lead: parent
         ? `The ${s.name} descend from the ${parent.name}, and became a people of their own ${s.emergedYear >= 0 ? `in Year ${s.emergedYear}` : 'long ago'}.`
         : `The ${s.name} ${home ? `arose at ${home.name}` : 'arose on a world now forgotten'}${s.ftlYear !== null ? ` and reached the stars in Year ${s.ftlYear}` : ' and have never left it'}.`,
-      facts, sections, systemId: home?.id,
+      facts, sections, systemId: home?.id, portrait: speciesPortrait(s),
     };
   };
 
@@ -431,6 +484,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'nation': return nationPage(empires.get(id)!);
         case 'ruler': return rulerPage(id);
         case 'war': return warPage(wars.get(id)!);
+        case 'house': return housePage(houses.get(id)!);
         case 'species': return speciesPage(id);
         case 'faith': return faithPage(id);
         case 'era': return eraPage(eras.get(id)!);

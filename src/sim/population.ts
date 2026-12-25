@@ -1,4 +1,5 @@
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
+import { comfort } from './species';
 import { SPECIALTIES } from './specialties';
 import { worldEffect } from './features';
 import { bestTiers } from './roads';
@@ -170,7 +171,7 @@ export function assignWork(planet: Planet, emp: Empire): { farming: number; extr
 
 // ---------------------------------------------------------------- birth, age, death
 
-export interface GrowthTraits { longLived: boolean; prolific: boolean; machine: boolean }
+export interface GrowthTraits { longLived: boolean; prolific: boolean; machine: boolean; comfort?: number }
 
 /**
  * One generation passes. Families shrink as people grow richer, better educated, and more
@@ -180,7 +181,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
   const s = societyOf(planet);
   const pop = planet.populationBillions;
   const fx = techEffects(emp);
-  const space = Math.max(0.5, Math.min(livingSpace(planet) * (1 + fx.housing), foodCap));
+  const space = Math.max(0.5, Math.min(livingSpace(planet) * (traits.comfort ?? 1) * (1 + fx.housing), foodCap));
   const crowding = pop / space;
 
   const gestalt = emp.authority === 'Gestalt';
@@ -476,6 +477,7 @@ export function growthTraits(ctx: Pick<HistoryContext, 'species'>) {
       longLived: (sp?.traits.includes('Long-Lived') ?? false) || hasTech(emp, 'mindUpload'),
       prolific: sp?.traits.includes('Adaptive') || sp?.traits.includes('Hive-Minded') || false,
       machine: sp?.archetype === 'Machine',
+      comfort: comfort(sp, planet.biome),
     };
   };
 }

@@ -19,6 +19,8 @@ flowchart TD
     subgraph CIV["2. Civilizations, Governments & Politics"]
         LIFE["Prehistory: Life, Sapience & Precursors — (src/sim/deepTime.ts)"]
         RULERS["Rulers & Successions — (src/sim/leaders.ts)"]
+        DYN["Ruling Families — (src/sim/dynasties.ts)"]
+        TONGUE["Species Origins & Languages — (src/sim/species.ts, src/sim/tongue.ts)"]
         CULTURE["Migration, Speciation & Faiths — (src/sim/culture.ts)"]
         POP["Population: Demographics, Jobs, Migration & Manpower — (src/sim/population.ts)"]
         TECH["70 Technologies in 7 Fields — (src/sim/technology.ts, breakthroughs.ts)"]
@@ -56,6 +58,7 @@ flowchart TD
         CHRON["History: Major Eras & Named Wars — (src/sim/chronicle.ts)"]
         STORY["Story Mode — (src/sim/story.ts)"]
         CODEX["Codex — (src/sim/codex.ts)"]
+        FACES["Portraits & Family Trees — (src/render/portrait.ts, src/components/FamilyTree.tsx)"]
         SURFACE["Planet Surfaces & Cities — (src/sim/surface.ts, src/render/settlements.ts)"]
         ORBIT["Orbital Planet Globes — (src/render/planetLook.ts)"]
     end
@@ -112,6 +115,13 @@ flowchart TD
     %% Rulers, culture, technology & crises
     LIFE -->|"Species & first FTL dates"| CULTURE
     RULERS -->|"Traits modify war, unrest & research"| WARS
+    LIFE -->|"Body type & home climate"| TONGUE
+    TONGUE -->|"Names, climate preference"| CULTURE
+    TONGUE -->|"Names & lifespans"| DYN
+    DYN -->|"Heirs, regents & claimants"| RULERS
+    DYN -->|"Marriage claims & succession wars"| WARS
+    DYN -->|"Kinship, age & office"| FACES
+    FACES -->|"Portraits & trees"| CODEX
     RULERS -->|"Disputed successions split nations"| WARS
     CULTURE -->|"Shared faith & kinship (+/- opinion)"| DIPLO
     CULTURE -->|"Foreign rule & dissent raise unrest"| UPKEEP
@@ -386,6 +396,9 @@ flowchart LR
 | **Prehistory** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursor empire, first-FTL dates → `history.ts`, `ChronicleDrawer.tsx` |
 | **Population** | [`src/sim/population.ts`](src/sim/population.ts) | Food, consumer goods, habitability, technology, wars | Age groups, jobs, unemployment, education, prosperity, migration, manpower → `economy.ts`, `fleets.ts`, `history.ts`, `PopulationPanel.tsx` |
 | **Rulers, Culture, Technology & Crises** | [`leaders.ts`](src/sim/leaders.ts), [`warfare.ts`](src/sim/warfare.ts), [`culture.ts`](src/sim/culture.ts), [`technology.ts`](src/sim/technology.ts), [`breakthroughs.ts`](src/sim/breakthroughs.ts), [`ages.ts`](src/sim/ages.ts), [`crises.ts`](src/sim/crises.ts) | Epoch simulation state, `crisisFactor` | Rulers, wars and treaties, demographic mixes, faiths, technologies, galaxy-wide crises → `chronicle.ts`, `NationLife.tsx` |
+| **Ruling Families** | [`src/sim/dynasties.ts`](src/sim/dynasties.ts) | Rulers, governments, species lifespans, alliances, wars | Heirs, regents, claimants, feuds, royal marriages, cadet branches, succession wars → `leaders.ts`, `warfare.ts`, `codex.ts`, `FamilyTree.tsx` |
+| **Species Origins & Languages** | [`src/sim/species.ts`](src/sim/species.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/SpeciesDesigner.tsx`](src/components/SpeciesDesigner.tsx) | Body type, home climate, custom species from the designer | Appearance, ethics, climate comfort, names of people and places → `population.ts`, `culture.ts`, `leaders.ts` |
+| **Portraits** | [`src/render/portrait.ts`](src/render/portrait.ts), [`src/render/likeness.ts`](src/render/likeness.ts) | Species look, family, age, office | Portraits of species, rulers, relatives, officials → `Codex.tsx`, `NationLife.tsx`, `AdministrationPanel.tsx`, `GameMasterDialog.tsx` |
 | **Administration** | [`src/sim/administration.ts`](src/sim/administration.ts) | Government sub-type, borders, lanes, populations, faiths, fleet bases | Territorial divisions, officeholders at every level, succession laws → `officials.ts`, `history.ts`, `lenses.ts`, `AdministrationPanel.tsx`, `SystemModal.tsx`, `SystemSheet.tsx`, `tables.ts`, `exporters.ts` |
 | **Factions** | [`src/sim/factions.ts`](src/sim/factions.ts) | Living conditions, faiths, wars, rulers, ethics, officials | Support, approval, ruling faction, stability penalty, strikes, bans, coups, civil wars → `officials.ts`, `leaders.ts`, `economy.ts`, `FactionsPanel.tsx`, `lenses.ts` |
 | **Specialized Worlds** | [`src/sim/specialties.ts`](src/sim/specialties.ts), [`src/sim/specialize.ts`](src/sim/specialize.ts), [`src/render/workMarks.ts`](src/render/workMarks.ts) | Deficits, ethics, wars, borders, biome, deposits, ports, faiths | Output, jobs, naval capacity, defense, growth, admin cost, faction support, local powers, climate damage → `economy.ts`, `population.ts`, `fleets.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `surface.ts`, `SpecialtiesPanel.tsx`, `lenses.ts` |

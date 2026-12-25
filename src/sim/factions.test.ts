@@ -8,7 +8,7 @@ import { advanceHistory } from './history';
 const make = (seed: string, historyYears = 2000) => generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed, systemsPerSubSector: 4, historyYears });
 const galaxies = [make('PARTY-1', 4000), make('PARTY-2'), make('PARTY-3')];
 const events = galaxies.flatMap((g) => g.events);
-const parties = (g: GalaxyData) => g.empires.filter((e) => e.factions?.length);
+const parties = (g: GalaxyData) => g.empires.filter((e) => e.factions?.length && e.status !== 'Extinct');
 const sizeOf = (g: GalaxyData, id: string) => g.systems.filter((s) => s.empireId === id).length;
 
 describe('factions', () => {

@@ -7,7 +7,8 @@ import {
 } from './features';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
-import { generateSyllableName, hashString, PRNG } from './prng';
+import { hashString, PRNG } from './prng';
+import { speak } from './tongue';
 import { SPECIALTIES, specialtyName, specialtyOutput } from './specialties';
 import { toldLately } from './technology';
 
@@ -23,7 +24,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const inText = (name: string) => name.replace(/^The /, 'the ');
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 /** A plain name, without the second words that suit regions of space. */
-const shortName = (rng: PRNG) => generateSyllableName(rng).split(' ')[0];
+const shortName = (rng: PRNG, p?: Planet) => speak(rng, p?.tongue, 'family');
 
 // ---------------------------------------------------------------- how a world begins
 
@@ -278,7 +279,7 @@ function raisePower(ctx: HistoryContext, p: Planet, kind: LocalPowerKind, year: 
   const rng = ctx.worldRng;
   const def = POWERS[kind];
   const own = kind === 'natives' ? ctx.species.find((s) => s.id === p.nativeSpeciesId)?.name : undefined;
-  const made: LocalPower = { kind, name: rng.pick(own ? def.names.slice(0, 1) : def.names).replace('$', own ?? shortName(rng)), chief: `${rng.pick(def.chief)} ${shortName(rng)}`, since: year, strength };
+  const made: LocalPower = { kind, name: rng.pick(own ? def.names.slice(0, 1) : def.names).replace('$', own ?? shortName(rng, p)), chief: `${rng.pick(def.chief)} ${shortName(rng, p)}`, since: year, strength };
   p.character!.powers = [...(p.character!.powers ?? []), made];
   return made;
 }
@@ -302,7 +303,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   c.powers = c.powers.map((w) => ({
     ...w,
     strength: Math.round(clamp(w.strength + (soil[w.kind] / mean - 1) * 4 + (36 - w.strength) * 0.11 + rng.range(-11, 11), 0, 100)),
-    chief: rng.chance(0.4) ? `${rng.pick(POWERS[w.kind].chief)} ${shortName(rng)}` : w.chief,
+    chief: rng.chance(0.4) ? `${rng.pick(POWERS[w.kind].chief)} ${shortName(rng, p)}` : w.chief,
   }));
   for (const w of c.powers.filter((x) => x.strength < 5)) note(p, year, `${w.name} faded away after ${plural(year - w.since, 'year')}.`);
   c.powers = c.powers.filter((w) => w.strength >= 5);

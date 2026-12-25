@@ -3,7 +3,9 @@ import { ArrowLeft, ArrowRight, Home, MapPin, Play, Search } from 'lucide-react'
 import { buildCodex, CODEX_KINDS, type Codex as CodexData, type CodexKind, type Fact } from '../sim/codex';
 import type { GalaxyData, HistoryEvent } from '../types/galaxy';
 import { Dialog } from './Dialog';
+import { FamilyTree } from './FamilyTree';
 import { count } from './format';
+import { Portrait } from './Portrait';
 
 interface CodexProps {
   galaxy: GalaxyData;
@@ -22,9 +24,11 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
   const [trail, setTrail] = useState<{ pages: string[]; at: number }>({ pages: [start ?? ''], at: 0 });
   const here = trail.pages[trail.at];
   const page = useMemo(() => (here ? codex.page(here) : null), [codex, here]);
+  const house = page?.houseId ? galaxy.houses?.find((h) => h.id === page.houseId) : undefined;
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<CodexKind | null>(null);
   const [all, setAll] = useState(false);
+  const [member, setMember] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
 
   const open = (key: string) => {
@@ -75,6 +79,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
           </>
         ) : page ? (
           <article>
+            {page.portrait && <Portrait className="codex-portrait" spec={page.portrait} name={page.entry.name} size={148} />}
             <div className="codex-kind">{CODEX_KINDS[page.entry.kind]}</div>
             <h2>{page.entry.name}</h2>
             <div className="codex-actions">
@@ -83,6 +88,15 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
             </div>
             <p className="codex-lead"><Linked codex={codex} text={page.lead} self={page.entry.key} onOpen={open} /></p>
             <Facts codex={codex} facts={page.facts} self={page.entry.key} onOpen={open} />
+            {house && (
+              <section>
+                <h3>Family tree</h3>
+                <FamilyTree
+                  galaxy={galaxy} house={house} start={house.people.some((p) => p.id === member) ? member : undefined}
+                  onOpenRuler={(id) => open(`ruler:${id}`)} onOpenHouse={(id, person) => { setMember(person); open(`house:${id}`); }}
+                />
+              </section>
+            )}
             {page.sections.map((s) => (
               <section key={s.title}>
                 <h3>{s.title}</h3>

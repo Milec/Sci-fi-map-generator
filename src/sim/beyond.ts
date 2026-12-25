@@ -2,6 +2,8 @@ import type { Empire, GalacticCore, Gateway, GatewayKind, Planet, Species, Speci
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { killPeople, movePeople } from './population';
 import { generateSyllableName, PRNG } from './prng';
+import { designLook } from './species';
+import { pickTongue, speak } from './tongue';
 import { learnFromAfar } from './technology';
 import { formatPeople } from '../components/format';
 
@@ -48,8 +50,10 @@ function peopleOf(ctx: HistoryContext, gate: Gateway, rng: PRNG, year: number, h
   if (known) return known;
   const models = ctx.species.filter((s) => s.archetype !== 'Machine');
   const model = rng.pick(models.length ? models : ctx.species);
+  const tongue = model.tongue && pickTongue(rng, model.archetype);
   const species: Species = {
-    id: `sp-${ctx.species.length}`, name: generateSyllableName(rng), archetype: model.archetype,
+    id: `sp-${ctx.species.length}`, name: speak(rng, tongue, 'people'), archetype: model.archetype,
+    ...(tongue && { tongue, niche: model.niche, climate: model.climate, look: designLook(rng, model.archetype, model.climate) }),
     // Their real home is not on the map, so the star they came through stands in for it
     homeworldPlanetId: home.planets[0]?.id ?? '', homeSystemId: home.id,
     traits: [rng.pick(TRAITS)], ethics: [...model.ethics], emergedYear: year, ftlYear: year,

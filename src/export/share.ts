@@ -3,6 +3,7 @@ import { INTERVENTIONS } from '../sim/interventions';
 import { isShape, STARTING_SHAPE } from '../sim/reshape';
 import { hashString } from '../sim/prng';
 import { MAX_WILD } from '../sim/wilds';
+import { readCustomSpecies } from '../sim/species';
 import { MAP_STYLES } from '../render/mapStyle';
 import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type Intervention, type MapStyleId } from '../types/galaxy';
 
@@ -14,7 +15,7 @@ import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyP
 const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding', 'satellites', 'irregular', 'shattered', 'twin-cores', 'tidal-tail', 'custom'];
 
 /** Allowed range of each setting, so a crafted link cannot ask for a galaxy that hangs the browser. */
-const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions'>, [min: number, max: number, whole?: boolean]> = {
+const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions' | 'customSpecies'>, [min: number, max: number, whole?: boolean]> = {
   coreMass: [0.4, 2.2],
   darkMatterHalo: [0.2, 1.8],
   angularMomentum: [0.2, 2],
@@ -67,6 +68,7 @@ export function shareHash(g: GalaxyData): string | null {
   if (g.config.interventions?.length) {
     q.set('changes', g.config.interventions.map((x) => [x.year, x.kind, x.nation ?? '', x.target ?? ''].join('.')).join('~'));
   }
+  if (g.config.customSpecies?.length) q.set('species', JSON.stringify(g.config.customSpecies));
   if (g.advances?.length) q.set('further', g.advances.join('.'));
   if (g.style && g.style.preset !== 'deep-space') q.set('style', g.style.preset);
   q.set('check', fingerprint(g));
@@ -104,6 +106,12 @@ export function readShareHash(hash: string): SharedMap | null {
     return [{ year: Number(year), kind: kind as Intervention['kind'], nation: id(nation), target: id(target) }];
   });
   if (interventions.length) config.interventions = interventions;
+  try {
+    const species = readCustomSpecies(JSON.parse((q.get('species') ?? '[]').slice(0, 6000)));
+    if (species.length) config.customSpecies = species;
+  } catch {
+    // A damaged link still opens the galaxy, without the designed species; the checksum notice says it differs
+  }
   let left = MOST_FURTHER;
   const advances = (q.get('further') ?? '').split('.').slice(0, 500).map(Number).filter((n) => n >= 25 && n % 25 === 0 && (left -= n) >= 0);
   const style = q.get('style') as MapStyleId;

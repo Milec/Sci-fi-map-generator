@@ -119,6 +119,23 @@ export function buildTable(g: GalaxyData, id: string): Table {
         })),
       };
     }
+    case 'houses':
+      return {
+        id, label: 'Houses',
+        columns: ['Name', 'Nation', 'Kind', 'Status', 'Founded', 'Ended', 'Rulers', 'Living', 'Open Feuds', 'Missing'],
+        rows: (g.houses ?? []).map((h) => {
+          const seat = nation.get(h.empireId)?.capitalSystemId;
+          return {
+            key: h.id,
+            target: seat && g.systems.some((s) => s.id === seat) ? { type: 'system', id: seat } : null,
+            cells: [
+              h.name, owner(h.empireId), { royal: 'Royal', ruling: 'Ruling family', political: 'Political family' }[h.kind], h.status, h.foundedYear, h.endedYear ?? '',
+              h.people.filter((p) => p.rulerId).length, h.people.filter((p) => !p.origin && !p.moved && p.died === null && (p.lost === undefined || p.returned !== undefined)).length,
+              h.feuds.filter((f) => f.endedYear === undefined).length, h.people.filter((p) => p.lost !== undefined && p.returned === undefined).length,
+            ],
+          };
+        }),
+      };
     case 'routes': {
       const at = new Map(g.systems.map((s) => [s.id, s]));
       const ly = (g.travel ?? DEFAULT_TRAVEL).radiusLy / g.radius;
@@ -219,7 +236,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

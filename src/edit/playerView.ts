@@ -31,6 +31,8 @@ export function playerView(g: GalaxyData): GalaxyData {
         // Players may hear of ships landing on a moon, but not what is there
         moons: p.moons.map((m) => (m.use === 'hidden' ? { ...m, use: undefined, useName: undefined, useSince: undefined, hasBase: false, placeNames: undefined } : m)),
       })) })),
+    // Players may know that somebody vanished, but not where to look
+    houses: g.houses?.map((h) => (h.people.some((p) => p.secret) ? { ...h, people: h.people.map((p) => (p.secret ? { ...p, secret: undefined } : p)) } : h)),
     empires: g.empires.map((e) => (e.locked ? { ...e, locked: undefined } : e)),
   };
   if (!hidden.length) return open;
