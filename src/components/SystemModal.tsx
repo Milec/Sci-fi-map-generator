@@ -11,6 +11,7 @@ import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
 import { WorldEconomy } from './FinancePanel';
 import { WorldPanel } from './WorldPanel';
+import { SkyPanel } from './SkyPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
 import { SPECIALTIES, specialtyName } from '../sim/specialties';
 import { PopulationPanel } from './PopulationPanel';
@@ -491,6 +492,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </div>
 
                 <WorldPanel planet={selectedPlanet} />
+                <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
 
                 {selectedPlanet.economy && <WorldEconomy galaxy={galaxy} system={sys} planet={selectedPlanet} />}
 

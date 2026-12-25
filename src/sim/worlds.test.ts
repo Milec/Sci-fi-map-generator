@@ -30,7 +30,7 @@ describe('the character of worlds', () => {
   });
 
   it('lets features, disasters, and powers change what a world yields', () => {
-    const p = like('Continental');
+    const p = { ...like('Continental'), motion: undefined, climate: undefined, specialty: undefined, moons: [] };
     expect(worldEffects(wear(p, { features: ['worldTree'] })).food).toBeGreaterThan(0.3);
     expect(worldEffects(wear(p, { phenomenon: { kind: 'greatDrought', since: 0, until: 50, dead: 0 } })).food).toBeLessThan(-0.25);
     const union = (strength: number) => worldEffects(wear(p, { powers: [{ kind: 'union', name: 'x', chief: 'y', since: 0, strength }] })).prosperity;

@@ -1,3 +1,5 @@
+import { skyOf } from './astronomy';
+import { climateEffects } from './climate';
 import type {
   FactionKind, LifeKind, LifeState, LocalPowerKind, Moon, MoonUse, MysteryKind, PhenomenonKind, Planet, PlanetBiome, SpecialtyKind, WorldFeatureId,
 } from '../types/galaxy';
@@ -399,8 +401,12 @@ const CLAMPED = new Set<keyof WorldEffects>(['food', 'ore', 'energy', 'industry'
 const clamped = (k: keyof WorldEffects, n: number) => (CLAMPED.has(k) ? Math.max(-0.6, Math.min(0.8, n)) : n);
 
 /** Calls back with each thing that a world's character does, and how strongly. */
-function eachEffect(p: Pick<Planet, 'character' | 'moons' | 'specialty'>, add: (fx: Fx, by: number) => void) {
+type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'biome'>;
+function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   eachSpecialtyEffect(p, add);
+  if (p.motion) add(skyOf(p as Planet, p.motion).effects, 1);
+  const warm = p.climate && climateEffects(p);
+  if (warm) add(warm, 1);
   const c = p.character;
   if (!c) return;
   for (const id of c.features) if (FEATURES[id]) add(FEATURES[id].fx, 1);
@@ -411,7 +417,7 @@ function eachEffect(p: Pick<Planet, 'character' | 'moons' | 'specialty'>, add: (
 }
 
 /** Everything that a world's character does for it, added up. */
-export function worldEffects(p: Pick<Planet, 'character' | 'moons' | 'specialty'>): WorldEffects {
+export function worldEffects(p: Shaped): WorldEffects {
   const sum = { ...NOTHING };
   eachEffect(p, (fx, by) => { for (const k in fx) sum[k as keyof WorldEffects] += fx[k as keyof WorldEffects]! * by; });
   for (const k of CLAMPED) sum[k] = clamped(k, sum[k]);
@@ -419,7 +425,7 @@ export function worldEffects(p: Pick<Planet, 'character' | 'moons' | 'specialty'
 }
 
 /** Only one of those sums, for the parts of the simulation that ask thousands of times. */
-export function worldEffect(p: Pick<Planet, 'character' | 'moons' | 'specialty'>, key: keyof WorldEffects): number {
+export function worldEffect(p: Shaped, key: keyof WorldEffects): number {
   let sum = 0;
   eachEffect(p, (fx, by) => { const n = fx[key]; if (n) sum += n * by; });
   return clamped(key, sum);

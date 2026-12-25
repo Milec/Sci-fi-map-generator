@@ -1,6 +1,6 @@
 import type {
   Cause, Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
-  StarSystem, WorldCharacter, WorldFeatureId,
+  SpectralClass, StarSystem, WorldCharacter, WorldFeatureId,
 } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -8,6 +8,8 @@ import {
   clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES,
   MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
 } from './features';
+import { layMotions, lockRadius, strain } from './astronomy';
+import { warmthFactor, whyStruck } from './climate';
 import { reasons } from './causes';
 import { given, latest, whyPower } from './motives';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
@@ -33,17 +35,19 @@ const shortName = (rng: PRNG, p?: Planet) => speak(rng, p?.tongue, 'family');
 // ---------------------------------------------------------------- how a world begins
 
 /** Decides what a world is like before anyone lives there. The same world always gets the same answer. */
-export function rollCharacter(p: Planet, seed: string): WorldCharacter {
+export function rollCharacter(p: Planet, seed: string, star: SpectralClass = 'G'): WorldCharacter {
+  const near = p.orbitRadiusAU < lockRadius(star);
   const rng = new PRNG(`${seed}:world:${p.id}`);
   const features: WorldFeatureId[] = [];
   const known = p.anomaly ? FEATURE_OF_LABEL[p.anomaly] : undefined;
-  if (known && FEATURES[known].on.includes(p.biome)) features.push(known);
+  if (known && FEATURES[known].on.includes(p.biome) && (known !== 'tidalLock' || near)) features.push(known);
   // Dead rocks are mostly just that
   const many = rng.pickWeighted((p.habitability > 0 ? [16, 40, 30, 14] : [50, 38, 12, 0]).map((weight, value) => ({ value, weight })));
   while (features.length < many) {
-    const open = FEATURE_IDS.filter((id) => FEATURES[id].on.includes(p.biome) && !features.some((x) => clash(x, id)));
+    // Only a close star can stop a world from turning, and there it often has
+    const open = FEATURE_IDS.filter((id) => FEATURES[id].on.includes(p.biome) && !features.some((x) => clash(x, id)) && (id !== 'tidalLock' || near));
     if (!open.length) break;
-    features.push(rng.pickWeighted(open.map((value) => ({ value, weight: FEATURES[value].weight }))));
+    features.push(rng.pickWeighted(open.map((value) => ({ value, weight: FEATURES[value].weight * (value === 'tidalLock' ? 14 : 1) }))));
   }
   const c: WorldCharacter = { features, annals: [] };
   if (p.anomaly?.startsWith('Sealed vault of the ')) c.mystery = { kind: 'vault', step: 0 };
@@ -61,9 +65,9 @@ export function rollCharacter(p: Planet, seed: string): WorldCharacter {
 
 /** Gives a character to every world that has none, and small wonders to some moons. */
 export function layWorlds(systems: StarSystem[], seed: string) {
-  for (const p of systems.flatMap((s) => s.planets)) {
+  for (const s of systems) for (const p of s.planets) {
     if (!p.character) {
-      p.character = rollCharacter(p, seed);
+      p.character = rollCharacter(p, seed, s.spectralClass);
       // The old label has become a feature, unless the user wrote it
       if (p.anomaly && FEATURE_OF_LABEL[p.anomaly]) p.anomaly = undefined;
       p.character.owner = p.colonyEmpireId;
@@ -72,6 +76,7 @@ export function layWorlds(systems: StarSystem[], seed: string) {
       for (const m of p.moons) if (!m.feature && rng.chance(0.24)) m.feature = rng.pick(MOON_FEATURES);
     }
   }
+  layMotions(systems);
 }
 
 /** The character of a world with everything that people did to it taken away. */
@@ -200,16 +205,17 @@ function stepPhenomenon(ctx: HistoryContext, p: Planet, emp: Empire | undefined,
   const people = p.populationBillions;
   const word = (s: string) => upper(s.replace(/#/g, p.name).replace(/@/g, emp ? emp.name : 'the people there'));
   if (!c.phenomenon) {
-    if (people <= 0 || (emp === undefined && p.colonyEmpireId) || !rng.chance(0.0075)) return;
+    if (people <= 0 || (emp === undefined && p.colonyEmpireId) || !rng.chance(0.0075 * (1 + (p.climate?.warming ?? 0) * 0.12))) return;
     const kinds = PHENOMENON_KINDS.filter((k) => !PHENOMENA[k].special && PHENOMENA[k].on.includes(p.biome) && !(k === 'greatFlood' && p.hydrospherePct > 84));
     if (!kinds.length) return;
     // A place that was struck once is likely to be struck the same way again
-    const kind = rng.pickWeighted(kinds.map((value) => ({ value, weight: PHENOMENA[value].weight * (c.struck?.[value] ? 2.2 : 1) })));
+    const { ice, quake } = strain(p);
+    const kind = rng.pickWeighted(kinds.map((value) => ({ value, weight: PHENOMENA[value].weight * (c.struck?.[value] ? 2.2 : 1) * warmthFactor(p, value) * (value === 'iceAge' ? ice : value === 'quakes' || value === 'supervolcano' ? quake : 1) })));
     beginPhenomenon(ctx, p, kind, year);
     const def = PHENOMENA[kind];
     note(p, year, `${def.name}. ${def.what}`);
     if (people >= 7 || def.weight < 0.5) {
-      tell(ctx, year, p, `${def.name} on ${p.name}`, new RegExp(`^${def.name} on `), 700, `${word(ctx.phrases.pick(`ph-${kind}`, def.begin))} ${def.what}`, emp);
+      tell(ctx, year, p, `${def.name} on ${p.name}`, new RegExp(`^${def.name} on `), 700, `${word(ctx.phrases.pick(`ph-${kind}`, def.begin))} ${def.what}`, emp, whyStruck(ctx, p, kind, year));
     }
     return;
   }

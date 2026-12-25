@@ -1,4 +1,5 @@
 import { rootOf, tracerOf } from './causes';
+import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
 import { FACTION_KINDS } from './factions';
@@ -9,7 +10,7 @@ import { describeLook, describeOrigin, lookOf, NICHES } from './species';
 import { TONGUE_STYLES, tongueName, vocabulary } from './tongue';
 import { rulerPortrait, speciesPortrait } from '../render/likeness';
 import type { PortraitSpec } from '../render/portrait';
-import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, StarSystem, TechnologyId } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
@@ -84,6 +85,19 @@ function pick(events: HistoryEvent[]) {
     .sort((a, b) => a.i - b.i)
     .map((x) => x.e);
   return { shown, total: events.length };
+}
+
+/** How a world turns, and how its people count time. */
+function skyFacts(p: Planet, star: SpectralClass, year: number): Fact[] {
+  const m = motionOf(p, star);
+  const c = p.populationBillions > 0 ? calendarOf(p, star) : null;
+  return [
+    ['Day', dayText(m)], ['Year', duration(m.yearDays)], ['Axis tilt', `${m.tilt}°`], ['Seasons', seasonText(p, m)],
+    ...(p.hydrospherePct >= 8 ? [['Tides', tideText(skyOf(p, m).tide)] as Fact] : []),
+    ...((p.climate?.warming ?? 0) >= 1 ? [['Climate', `${p.climate!.warming.toFixed(1)}°C warmer than before its industry`] as Fact] : []),
+    ...(c ? [['Calendar', `${yearNote(c, year)}. ${c.basis}`] as Fact] : []),
+    ...(c?.months.length ? [['Months', c.months.map((x) => `${x.name} (${x.meaning})`).join(', ')] as Fact] : []),
+  ];
 }
 
 export function buildCodex(g: GalaxyData): Codex {
@@ -215,6 +229,7 @@ export function buildCodex(g: GalaxyData): Codex {
       ],
       sections: [
         ...(bold.length ? [{ title: 'World Details', facts: bold }] : []),
+        { title: 'Days & Seasons', facts: skyFacts(p, home.spectralClass, g.currentYear) },
         ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
         ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
         ...(told.length ? [{ title: 'Galactic Events', events: pick(told) }] : []),

@@ -277,7 +277,20 @@ export interface Moon {
   energy?: number;
 }
 
+/** How a world turns and travels, in standard days, hours, and degrees. */
+export interface PlanetMotion {
+  yearDays: number;
+  /** From one noon to the next; null when one side always faces the star */
+  dayHours: number | null;
+  tilt: number;
+  eccentricity: number;
+}
+
 export interface Planet {
+  /** Absent in older saves until their history goes on, when it is worked out from the orbit */
+  motion?: PlanetMotion;
+  /** Degrees its industry has warmed it by, and the year its people agreed to do something about it */
+  climate?: { warming: number; care?: number };
   /** Something found here and in few other regions; null once the world has been checked for one */
   deposit?: GoodId | null;
   id: string;

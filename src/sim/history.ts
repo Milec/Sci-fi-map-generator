@@ -1,5 +1,6 @@
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
+import { stepClimate } from './climate';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
@@ -219,6 +220,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepAges(ctx, actions, year, mustEndure);
   stepBeyond(ctx, year);
   stepSpecialties(ctx, year);
+  stepClimate(ctx, year);
   stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;

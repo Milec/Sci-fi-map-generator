@@ -1,3 +1,4 @@
+import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
 import { specialtyName } from '../sim/specialties';
@@ -13,7 +14,7 @@ import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
-import type { Empire, GalaxyData, SelectionTarget } from '../types/galaxy';
+import type { Empire, GalaxyData, Planet, SelectionTarget, SpectralClass } from '../types/galaxy';
 
 type Cell = string | number;
 
@@ -32,6 +33,11 @@ export interface Table {
 }
 
 const round = (n: number, d = 1) => Number(n.toFixed(d));
+
+const skyCells = (p: Planet, star: SpectralClass) => {
+  const m = motionOf(p, star);
+  return [m.dayHours === null ? 'No day' : round(m.dayHours, 1), round(m.yearDays, 1), m.tilt, skyOf(p, m).tide, round(p.climate?.warming ?? 0, 1)];
+};
 
 export function buildTable(g: GalaxyData, id: string): Table {
   const nation = new Map(g.empires.map((e) => [e.id, e]));
@@ -87,13 +93,13 @@ export function buildTable(g: GalaxyData, id: string): Table {
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Day (hours)', 'Year (days)', 'Axis Tilt', 'Tides (m)', 'Warming (K)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
             target: { type: 'system' as const, id: s.id },
             cells: [
-              p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, owner(p.colonyEmpireId),
+              p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, ...skyCells(p, s.spectralClass), owner(p.colonyEmpireId),
               round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', p.character?.renown?.title ?? '',
               p.character?.features.map((x) => FEATURES[x].name).join(', ') ?? '', p.character?.phenomenon ? PHENOMENA[p.character.phenomenon.kind].name : '',
               p.character?.powers?.map((w) => w.name).join(', ') ?? '', p.character?.life ? `${p.character.life.name} (${LIFE_STATE[p.character.life.state].toLowerCase()})` : '',

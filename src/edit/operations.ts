@@ -1,3 +1,4 @@
+import { underStar } from '../sim/astronomy';
 import { trimHouses } from '../sim/dynasties';
 import { SPECIALTIES } from '../sim/specialties';
 import { rollCharacter } from '../sim/worlds';
@@ -321,7 +322,9 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
 
 export function changeStar(g: GalaxyData, id: string, spectralClass: SpectralClass): GalaxyData {
   const meta = SPECTRAL_META[spectralClass];
-  return patchSystem(g, id, { spectralClass, luminosity: meta.luminositySolar, radius: meta.radius });
+  // Another star has another mass, so every year around it changes length
+  const planets = g.systems.find((s) => s.id === id)?.planets.map((p) => underStar(p, spectralClass)) ?? [];
+  return patchSystem(g, id, { spectralClass, luminosity: meta.luminositySolar, radius: meta.radius, planets });
 }
 
 export function patchSystem(g: GalaxyData, id: string, patch: Partial<StarSystem>): GalaxyData {
@@ -397,7 +400,7 @@ export function addPlanet(g: GalaxyData, systemId: string, planetId: string, bio
 
 export function updatePlanet(
   g: GalaxyData, systemId: string, planetId: string,
-  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character' | 'specialty'>>
+  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character' | 'specialty' | 'motion'>>
 ): GalaxyData {
   return editPlanets(g, systemId, (s) => ({
     ...s,
