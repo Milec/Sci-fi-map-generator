@@ -353,9 +353,10 @@ export function stepPopulation(ctx: HistoryContext, year: number) {
     };
 
     if (emp.authority !== 'Gestalt') {
-      addUnrest(emp, clamp((0.5 - p.prosperity) * 9, -1, 3) + Math.min(3, Math.max(0, p.unemployment - 0.08) * 14));
+      addUnrest(emp, clamp((0.5 - p.prosperity) * 9, -1, 3), 'Poverty');
+      addUnrest(emp, Math.min(3, Math.max(0, p.unemployment - 0.08) * 14), 'Too few jobs');
       // Many young adults, few posts for them
-      if (p.children > 0.36 && p.unemployment > 0.06) addUnrest(emp, 1.5);
+      if (p.children > 0.36 && p.unemployment > 0.06) addUnrest(emp, 1.5, 'Too few jobs');
     }
     resettle(worlds.get(emp.id)!, ports);
   }

@@ -8,13 +8,14 @@ import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
 import { generateSyllableName } from './prng';
 import { CLIMATES, driftLook } from './species';
-import { techEffects } from './technology';
+import { hasTech, techEffects } from './technology';
 
 const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc'];
 const MAX_FAITHS = 12;
 const MAX_SPECIES = 48;
 /** Years a colony must stand before its people can become a species of their own */
-const DRIFT_YEARS = 700;
+/** Evolution alone takes far longer than any nation lasts. Engineers who fit settlers to a world do it in a few centuries. */
+const DRIFT_YEARS = 5500, TAILORED_YEARS = 400;
 
 const RELIGIONS = [
   ['Church of the', ['Transit', 'First Crossing', 'Covenant', 'Living World', 'Fixed Star']],
@@ -97,13 +98,14 @@ export function stepCulture(ctx: HistoryContext, year: number) {
   weighRule(ctx, byEmpire);
 }
 
-/** Long isolation on an unfamiliar world turns colonists into something new. */
+/** Colonists on an unfamiliar world become something new: by design within centuries, or by themselves over thousands of years. */
 function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
   const { rng } = ctx;
   if (ctx.species.length >= MAX_SPECIES) return;
   for (const { planet, system, empire } of colonies) {
-    if (planet.isHomeworld || year - planet.settledYear! < DRIFT_YEARS || planet.populationBillions < 1) continue;
-    if (!rng.chance(0.004)) continue;
+    const tailored = hasTech(empire, 'geneTailoring') || hasTech(empire, 'adaptiveBodies');
+    if (planet.isHomeworld || year - planet.settledYear! < (tailored ? TAILORED_YEARS : DRIFT_YEARS) || planet.populationBillions < 1) continue;
+    if (!rng.chance(tailored ? (empire.ethics.includes('Materialist') ? 0.006 : empire.ethics.includes('Spiritualist') ? 0.001 : 0.003) : 0.004)) continue;
     const parentId = dominantSpecies(planet);
     const parent = ctx.species.find((s) => s.id === parentId);
     if (!parent || parent.parentSpeciesId || planet.demographics![parent.id] < 0.7) continue;
@@ -139,12 +141,16 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
       year,
       'culture',
       `A New People: The ${name}`,
-      ctx.phrases.pick('drift', [
+      tailored ? ctx.phrases.pick('tailored', [
+        `${empire.name} had licensed gene therapies that fitted settlers to the ${biomeLabel(planet.biome).toLowerCase()} climate of ${planet.name}. After ten generations of them, their descendants could no longer have children with unmodified ${parent.name}, and were registered as the ${name}.`,
+        `Colonial clinics on ${planet.name} edited every embryo for local gravity, air, and light. The program was meant to be reversible. The ${name} it produced voted not to reverse it.`,
+        `Engineers in ${empire.name} redesigned the settlers of ${planet.name} instead of the planet. Genetic registries now list the ${name} as a species of their own, marked by ${trait.toLowerCase()} adaptations.`,
+      ]) : ctx.phrases.pick('drift', [
         `After ${year - planet.settledYear!} years on the ${biomeLabel(planet.biome).toLowerCase()} world of ${planet.name}, local settlers were no longer reproductively compatible with baseline ${parent.name} populations and registered as the ${name}.`,
         `Medical boards on ${planet.name} abandoned baseline ${parent.name} reference charts generations ago. Genetic registries formally classified the ${name} as a distinct species, marked by ${trait.toLowerCase()} adaptations.`,
         `${year - planet.settledYear!} years of local gravity, radiation, and selective pressure on ${planet.name} separated its ${parent.name} colonists into a distinct species: the ${name}.`,
       ]),
-      { systemId: system.id, empireId: empire.id, quadrantId: system.quadrantId }
+      { systemId: system.id, empireId: empire.id, quadrantId: system.quadrantId, causes: [{ text: tailored ? 'Genetic engineering of settlers' : 'Thousands of years apart from their own kind' }] }
     );
     return;
   }
@@ -275,7 +281,9 @@ function weighRule(ctx: HistoryContext, byEmpire: Map<string, Colony[]>) {
       ? 3
       : 6;
     const size = ctx.empireSystems.get(id)?.size ?? 0;
-    addUnrest(emp, share * harshness * (1 - techEffects(emp).tolerance) + Math.min(6, size / 32));
+    addUnrest(emp, share * harshness * (1 - techEffects(emp).tolerance), 'Friction between its peoples');
+    // One capital can only follow so much
+    addUnrest(emp, Math.min(7, (emp.finance?.selfRule ?? 0) * 12) + Math.min(2, size / 90), 'Orders that arrive too late');
   }
 }
 
@@ -306,6 +314,6 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
     if (!emp.stateFaithId) continue;
     const dissent = homes.filter((c) => c.planet.faithId && c.planet.faithId !== emp.stateFaithId).length / homes.length;
     const tolerant = emp.ethics.includes('Xenophile') || emp.ethics.includes('Egalitarian');
-    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11) * (1 - techEffects(emp).tolerance));
+    addUnrest(emp, dissent < 0.12 ? -2 : dissent * (tolerant ? 5 : 11) * (1 - techEffects(emp).tolerance), 'Quarrels over faith');
   }
 }

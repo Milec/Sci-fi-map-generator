@@ -51,7 +51,13 @@ export interface GalaxyConfig {
   interventions?: Intervention[];
   /** Species designed by hand, which arise alongside the others */
   customSpecies?: CustomSpecies[];
+  /** How fast ships travel, and how news and orders do. Absent in older maps, which use the defaults */
+  ships?: ShipSpeed;
+  messages?: MessageRule;
 }
+
+export type ShipSpeed = 'slow' | 'standard' | 'fast';
+export type MessageRule = 'courier' | 'relay' | 'instant';
 
 export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
 
@@ -88,6 +94,8 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   crisisFactor: 0.5,
   nationTarget: 0,
   wildSpace: 0.2,
+  ships: 'standard',
+  messages: 'courier',
 };
 
 export interface GalacticCore {
@@ -207,6 +215,8 @@ export interface PlanetEconomy {
   consumption: ResourceBundle;
   tradeNet: ResourceBundle; // + imported, - exported
   foodSustainedPop: number; // Max population (billions) sustainable by local food + food imports
+  /** What each good costs here, where 100 is normal. Absent on worlds where nobody buys anything */
+  prices?: ResourceBundle;
 }
 
 export interface TradeRoute {
@@ -268,6 +278,8 @@ export interface Moon {
 }
 
 export interface Planet {
+  /** Something found here and in few other regions; null once the world has been checked for one */
+  deposit?: GoodId | null;
   id: string;
   systemId: string;
   name: string;
@@ -781,6 +793,7 @@ export type WarGoal =
   | 'Holy War'
   | 'Containment'
   | 'Trade Route'
+  | 'Resource'
   | 'Succession'
   | 'Independence'
   | 'Reunification';
@@ -1098,6 +1111,12 @@ export interface Empire {
   renewedYear?: number;
   /** 0..45 loss of stability from war weariness, disputed successions, and faith conflict */
   unrest?: number;
+  /** What the unrest is about. Weights fade as the unrest does */
+  grievances?: (Cause & { weight: number })[];
+  /** Public money and private wealth. Absent for minds that share everything */
+  finance?: NationFinance;
+  /** Regional goods a nation has a supply of */
+  goods?: Partial<Record<GoodId, GoodSupply>>;
   population?: NationPopulation;
   /** Loyalty (0..100) of whoever holds each of the largest divisions, by level and seat of the office */
   officials?: Record<string, { name: string; loyalty: number; faction?: string }>;
@@ -1158,8 +1177,59 @@ export interface Empire {
     /** Resources currently running a net deficit */
     deficitResources?: ResourceType[];
     stability: number; // 0..100 driven by food, consumer goods, energy & fiscal health
+    /** What each good costs across the nation, where 100 is normal */
+    prices?: ResourceBundle;
     munitionsRatio: number; // 0.45..1.25 combat supply readiness
   };
+}
+
+export interface NationFinance {
+  currency: string;
+  /** Yearly output, in trillions of credits */
+  gdp: number;
+  /** Shares of output: taxes levied, taxes received, and spending without interest */
+  tax: number;
+  revenue: number;
+  spending: number;
+  /** State debt in years of output; below zero it is savings */
+  debt: number;
+  /** Yearly interest on that debt */
+  rate: number;
+  /** 0..1; how much private lending has outrun the trade behind it */
+  credit: number;
+  /** Yearly rise in prices */
+  inflation: number;
+  /** 0..1; how unevenly income is shared (a Gini coefficient) */
+  inequality: number;
+  /** 0..1; share of decisions made far from the capital because orders take too long */
+  selfRule: number;
+  /** Multiplier on industry and mining from easy credit, slumps, and unstable money */
+  output: number;
+  /** Share of its navy that the treasury can keep paying for */
+  means: number;
+  /** Year in which the present slump ends */
+  slumpUntil?: number;
+  /** Year until which nobody lends to it, after a default */
+  shutOutUntil?: number;
+  /** Id of the event that brought on its troubles */
+  trouble?: string;
+  /** Id of the world through which most goods pass */
+  marketId?: string;
+  /** Year, output, debt, and the price of food (100 is normal), one entry an epoch */
+  log: [year: number, gdp: number, debt: number, food: number][];
+}
+
+export type GoodId =
+  | 'helium3' | 'superheavies' | 'rareEarths' | 'catalysts' | 'pressureCrystals' | 'neutronMatter'
+  | 'medicinals' | 'spices' | 'hardwoods' | 'reefProtein' | 'furs' | 'relics';
+
+export interface GoodSupply {
+  /** Worlds of its own that produce it */
+  own: number;
+  /** Nation that sells it, when there are none */
+  from?: string;
+  /** Price at its main market, where 100 is what it costs at the source */
+  price: number;
 }
 
 export type FiscalHealth = 'Surplus' | 'Balanced' | 'Strained' | 'Deficit';
@@ -1251,7 +1321,8 @@ export type HistoryCategory =
   | 'crisis'
   | 'wilds'
   | 'worlds'
-  | 'trade';
+  | 'trade'
+  | 'economy';
 
 export interface BattleRecord {
   /** Nation that opened the engagement (HistoryEvent.empireId is always the victor) */
@@ -1280,6 +1351,14 @@ export interface HistoryEvent {
   series?: { kind: string; count: number; until: number; amount: number };
   /** Set on what a person made happen */
   changed?: true;
+  /** Why it happened, the most important reason first. Absent where nothing in particular led to it */
+  causes?: Cause[];
+}
+
+export interface Cause {
+  text: string;
+  /** Id of the earlier event behind it, if one is on record */
+  event?: string;
 }
 
 export interface FederationSnapshot {
@@ -1520,7 +1599,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'technology' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

@@ -7,6 +7,7 @@ import { rulerPortrait } from '../render/likeness';
 import { count } from './format';
 import { Portrait } from './Portrait';
 import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
+import { FinancePanel } from './FinancePanel';
 import { FactionsPanel } from './FactionsPanel';
 import { SpecialtiesPanel } from './SpecialtiesPanel';
 import { PopulationPanel, type PopulationPoint } from './PopulationPanel';
@@ -36,7 +37,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
     () =>
       galaxy.snapshots.flatMap((s) =>
         s.year <= displayYear && s.empirePopulations?.[empire.id]
-          ? [{ year: s.year, total: s.empirePopulations[empire.id] }]
+          ? [{ year: s.year, value: s.empirePopulations[empire.id] }]
           : []
       ),
     [galaxy.snapshots, displayYear, empire.id]
@@ -97,6 +98,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         <PopulationPanel society={population} total={population.total} history={compact ? undefined : history} compact={compact} />
       </div>
     )}
+    <FinancePanel galaxy={galaxy} empire={empire} displayYear={displayYear} compact={compact} />
     <FactionsPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
     <SpecialtiesPanel galaxy={galaxy} empire={empire} displayYear={displayYear} />
     <div className="section-card" style={{ gap: 9 }}>

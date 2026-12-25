@@ -1,5 +1,7 @@
 import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
 import { SPECIALTIES } from './specialties';
+import { blame } from './causes';
+import { ills } from './finance';
 import { chronicleSeries, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
@@ -199,6 +201,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       break;
     case 'Populists':
       add(prosperity >= 0.6 ? 'Decent living standards' : 'Poor living standards', clamp((prosperity - 0.6) * 75, -22, 12));
+      if ((emp.finance?.inequality ?? 0) > 0.45) add('A wide gap between rich and poor', -Math.min(18, (emp.finance!.inequality - 0.42) * 110));
+      if ((emp.finance?.tax ?? 0) > 0.32) add('Heavy taxes', -8);
       if (unemployment > 0.06) add('Too few jobs', -Math.min(16, unemployment * 90));
       if (rulerHas(emp, 'Tyrant')) add('A tyrant rules', -13);
       if (rulerHas(emp, 'Reformer')) add('A reformer rules', 11);
@@ -220,7 +224,10 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (emp.economy?.fiscalHealth === 'Deficit') add('Empty treasury', -10);
       break;
     case 'Autonomists':
-      add('Ruled from far away', -Math.min(20, 6 + facts.size / 9));
+      {
+        const far = emp.finance?.selfRule ?? facts.size / 300;
+        add(far >= 0.12 ? 'Orders take too long to arrive' : 'Ruled from the capital', -Math.min(22, 4 + far * 45));
+      }
       if (emp.authority === 'Democratic') add('Provinces have a voice', 9);
       if (emp.authority === 'Imperial' || emp.authority === 'Dictatorial') add('Orders come from the throne', -7);
       if (foreign > 0.2) add('Governed by another species', -foreign * 16);
@@ -427,7 +434,7 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     const boss = rulingFaction(emp);
     if (boss) please(emp, boss, -12);
     chronicleSeries(ctx, year, emp, {
-      kind: 'concession', ...at,
+      kind: 'concession', ...at, causes: ills(emp),
       once: () => [`Concessions to the ${f.name}`, ctx.phrases.pick('concession', [
         `Mass demonstrations organized by the ${f.name} paralyzed the capital of ${emp.name} until ${who} opened negotiations, conceding key demands on ${wants}.${changed}`,
         `Despite prior pledges not to negotiate, ${who} met with delegates of the ${f.name} for six days of closed talks and enacted most of their platform.${changed}`,
@@ -443,10 +450,10 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   const harsh = emp.authority === 'Imperial' || emp.authority === 'Dictatorial' || rulerHas(emp, 'Tyrant');
   if (harsh && rng.chance(0.6)) {
     setFaction(emp, f.id, { bannedUntil: year + rng.int(3, 7) * 25 });
-    addUnrest(emp, 4 + power * 14);
+    addUnrest(emp, 4 + power * 14, `The ban on the ${f.name}`);
     const ally = foe.provinces[0];
     chronicleSeries(ctx, year, emp, {
-      kind: 'ban', ...at,
+      kind: 'ban', ...at, causes: ills(emp),
       once: () => [`Outlawing of the ${f.name}`, ctx.phrases.pick('ban', [
         `${sentence(who)} proscribed the ${f.name} as a seditious organization in ${emp.name}, sealing its offices overnight and driving its organizers underground.`,
         `After the ${f.name} pressed demands for ${wants}, ${who} suspended its charter and ordered the arrest of its steering committee.`,
@@ -458,9 +465,10 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   }
   // Paralysis is felt in the accounts of the same season
   emp.strikeYear = year;
-  addUnrest(emp, 3 + power * 16);
-  chronicleSeries(ctx, year, emp, {
-    kind: 'strike', ...at,
+  const causes = ills(emp);
+  addUnrest(emp, 3 + power * 16, `Strikes by the ${f.name}`);
+  const id = chronicleSeries(ctx, year, emp, {
+    kind: 'strike', ...at, causes,
     once: () => [ctx.phrases.pick('strike-title', [`General Strike in ${emp.name}`, `March of the ${f.name} in ${emp.name}`]), ctx.phrases.pick('strike', [
       `The ${f.name} called a coordinated walkout that halted docks, refineries, and shipyards across ${emp.name}. ${sentence(who)} declined to meet its strike committee.`,
       `For an entire fiscal quarter, freight and administrative operations across ${emp.name} stalled under pressure from the ${f.name}, which demanded ${wants} and settled only for formal legislative pledges.`,
@@ -469,6 +477,7 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     ])],
     many: (n, since) => [`Years of Protest in ${emp.name}`, `${emp.name} experienced ${n} major strikes and coordinated protests between Year ${since} and Year ${year}, most recently led by the ${f.name} over ${wants}.`],
   });
+  blame(emp, `Strikes by the ${f.name}`, 0, id);
 }
 
 /** Factions that all agree on nothing except the danger of going on like this. */
@@ -518,7 +527,7 @@ export function stepFactions(ctx: HistoryContext, actions: EpochActions, year: n
     reconcile(ctx, emp, year);
     if (ruledBy(emp, 'Populists')) addUnrest(emp, -1.5);
     emp.factionStrain = strainOf(emp, ctx.provinces.get(emp.id) ?? []);
-    addUnrest(emp, emp.factionStrain * 0.12);
+    addUnrest(emp, emp.factionStrain * 0.12, 'Factions at odds');
   }
 }
 

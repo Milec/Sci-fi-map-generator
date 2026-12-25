@@ -256,6 +256,9 @@ interface ColonyNode {
   isOrbitalHarvester: boolean;
   harvesterOreRatio: number;
   harvesterEnergyRatio: number;
+  /** What it could not make for itself, and goods bought times the lanes they crossed */
+  missing?: Partial<ResourceBundle>;
+  haul?: Partial<ResourceBundle>;
 }
 
 export function buildHyperlaneAdjacency(
@@ -351,6 +354,40 @@ const MOON_SUPPLY = 0.1;
  * 5. Routes surplus manufactured goods along safe hyperlanes.
  * 6. Enforces the hard food-sustained population cap & reports famines, stability, and munitions readiness.
  */
+/**
+ * What a good costs on one world, where 100 is normal. Plenty at home makes it cheap, freight adds a
+ * little for every lane it crossed, and whatever nobody could deliver drives the price up steeply.
+ */
+function priceAt(node: ColonyNode, peopled: boolean): ResourceBundle {
+  const { economy: eco } = node.planet;
+  const prices = emptyBundle();
+  for (const r of ALL_RESOURCES) {
+    const made = eco.production[r];
+    const bought = Math.max(0, eco.tradeNet[r]);
+    const missing = peopled ? node.missing?.[r] ?? 0 : 0;
+    const wanted = Math.max(missing + made, eco.consumption[r], 0.05);
+    const short = Math.max(0, missing - bought) / wanted;
+    const plenty = missing > 0.05 ? 1 : Math.max(0.55, (Math.max(0.05, eco.consumption[r]) / Math.max(0.05, made)) ** 0.2);
+    const haul = bought > 0 ? ((node.haul?.[r] ?? 0) / bought) * Math.min(1, bought / wanted) : 0;
+    prices[r] = Math.round(100 * plenty * (1 + short * 2.6 + Math.min(0.9, haul * 0.045)));
+  }
+  return prices;
+}
+
+/** Average of what people pay, pushed up when the state itself cannot find enough. */
+function nationalPrices(worlds: Planet[], wanted: ResourceBundle, made: ResourceBundle, traded: ResourceBundle): ResourceBundle | undefined {
+  const lived = worlds.filter((p) => p.economy.prices);
+  if (lived.length === 0) return undefined;
+  const people = lived.reduce((n, p) => n + p.populationBillions, 0) || 1;
+  const prices = emptyBundle();
+  for (const r of ALL_RESOURCES) {
+    const paid = lived.reduce((n, p) => n + p.economy.prices![r] * p.populationBillions, 0) / people;
+    const met = wanted[r] > 0 ? Math.min(1, Math.max(0, (made[r] + traded[r]) / wanted[r])) : 1;
+    prices[r] = Math.round(paid * (1 + (1 - met) * 0.9));
+  }
+  return prices;
+}
+
 export function simulateEconomyTick(
   systems: StarSystem[],
   empires: Empire[],
@@ -420,8 +457,8 @@ export function simulateEconomyTick(
       land.ore = round2(land.ore * (PLAIN + own.ore));
       land.energy = round2(land.energy * (PLAIN + own.energy));
       for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) land[good] = round2(land[good] * Math.max(0.2, 1 + own.industry + (craft ? (craft.goods?.[good] ?? 0) * craft.by : 0)));
-      if (emp?.governance || emp?.raided || emp?.outsideTrade) {
-        const kept = (emp.governance ?? 1) * (1 - (emp.raided ?? 0)) * (1 + (emp.outsideTrade ?? 0));
+      if (emp?.governance || emp?.raided || emp?.outsideTrade || emp?.finance) {
+        const kept = (emp.finance?.output ?? 1) * (emp.governance ?? 1) * (1 - (emp.raided ?? 0)) * (1 + (emp.outsideTrade ?? 0));
         const cap = p.economy.capacity;
         for (const good of ['ore', 'alloys', 'consumerGoods', 'munitions'] as const) cap[good] = round2(cap[good] * kept);
       }
@@ -540,6 +577,10 @@ export function simulateEconomyTick(
 
     const importers = colonies
       .map((node) => ({ node, need: getNeed(node) }))
+      .map((x) => {
+        if (x.need > 0) (x.node.missing ??= {})[res] = x.need;
+        return x;
+      })
       .filter((x) => x.need > 0.15)
       .sort((a, b) => b.need - a.need);
 
@@ -571,7 +612,7 @@ export function simulateEconomyTick(
           return b.exp.avail - a.exp.avail;
         });
 
-        for (const { exp } of candidates) {
+        for (const { exp, hops } of candidates) {
           if (imp.need <= 0.05) break;
           if (exp.avail <= 0.05) continue;
 
@@ -611,6 +652,7 @@ export function simulateEconomyTick(
             interEmpireTradeVolume.set(pk, round2((interEmpireTradeVolume.get(pk) ?? 0) + qty));
           }
 
+          (imp.node.haul ??= {})[res] = (imp.node.haul[res] ?? 0) + qty * hops;
           if (path.length >= 2) flows.push({ path, amount: qty });
           if (qty >= 0.75 && path.length >= 2) {
             tradeRoutes.push({
@@ -755,6 +797,7 @@ export function simulateEconomyTick(
     if (node.isOrbitalHarvester) continue;
     const { planet, system, empireId } = node;
     const eco = planet.economy;
+    if (planet.populationBillions > 0) eco.prices = priceAt(node, staffing.has(planet.id));
     const foodAvailable = round2(Math.max(0, eco.production.food + eco.tradeNet.food));
     eco.foodSustainedPop = foodAvailable;
 
@@ -1108,6 +1151,7 @@ export function simulateEconomyTick(
       deficitResources,
       stability,
       munitionsRatio,
+      prices: nationalPrices(worlds, totalCons, prod, tradeNet),
     };
   }
 

@@ -8,6 +8,7 @@ import { dominantSpecies } from './culture';
 import { type Appointee, rulerHas } from './leaders';
 import { plural, shortNationName } from './narrative';
 import { aggressorSide, defenderSide, isOpen } from './warfare';
+import { newsDays, selfRule } from './distance';
 import { techEffects } from './technology';
 
 /**
@@ -100,15 +101,6 @@ function ripple(emp: Empire, key: string, friends: number, rivals: number) {
   }
 }
 
-/** Steps along lanes from one star to every other. */
-function hopsFrom(adj: Map<string, string[]>, start: string): Map<string, number> {
-  const hops = new Map([[start, 0]]);
-  for (const id of hops.keys()) {
-    for (const n of adj.get(id) ?? []) if (!hops.has(n)) hops.set(n, hops.get(id)! + 1);
-  }
-  return hops;
-}
-
 /** The office is empty from `year` on, so somebody new appears in it. */
 function vacate(emp: Empire, p: Province, year: number) {
   emp.vacated = { ...emp.vacated, [p.key]: [...(emp.vacated?.[p.key] ?? []), year] };
@@ -121,10 +113,10 @@ function vacate(emp: Empire, p: Province, year: number) {
 }
 
 /** How loyal an official would become if nothing changed. */
-function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: number, share: number, faction?: string): number {
+function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, away: number, share: number, faction?: string): number {
   const trait = d.holder.trait;
   // Limbs of one mind do not plot against it, but they can lose touch
-  if (!trait) return clamp(88 - hops * 1.5, 25, 95);
+  if (!trait) return clamp(88 - away * 60, 25, 95);
 
   const species = new Map<string, number>();
   const faiths = new Map<string, number>();
@@ -152,7 +144,8 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, hops: num
   };
   return clamp(
     72 + character[trait] -
-      Math.min(20, hops * 1.4) -
+      // A governor who waits months for an answer learns to do without one
+      Math.min(28, away * 60) -
       (1 - kin) * 14 -
       (1 - faithful) * 8 +
       clamp(fortune * 45, -12, 8) -
@@ -197,7 +190,6 @@ export function stepOfficials(ctx: HistoryContext, year: number) {
       emp.ties = undefined;
       continue;
     }
-    const hops = hopsFrom(ctx.adj, emp.capitalSystemId);
     const total = divisions.reduce((n, d) => n + d.people, 0) || 1;
     const before = emp.officials ?? {};
     const keyOf = (d: Division) => d.id.slice(emp.id.length + 1);
@@ -207,7 +199,7 @@ export function stepOfficials(ctx: HistoryContext, year: number) {
       if (d.holder.crown) return { division: d, key, loyalty: null, people };
       const known = before[key];
       const faction = sideOf(emp, d, ctx.systemById, known ?? emp.officials?.[key]);
-      const aim = settledLoyalty(ctx, emp, d, hops.get(d.seatId) ?? 20, people, faction);
+      const aim = settledLoyalty(ctx, emp, d, selfRule(newsDays(ctx.chart!, emp, d.seatId)), people, faction);
       const law = d.tier.succession;
       const same = known?.name === d.holder.name;
       // A newcomer owes the job to whoever gave it, unless it came with the family name and its grudges
@@ -393,11 +385,11 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
       `${intro} ${l.holder.name} was assassinated during a diplomatic dinner; no charges were brought against ${w.holder.name}, and ${landName(l)} passed to a new ${l.holder.title}.`, at);
     ripple(emp, lost.key, -8, 4);
     vacate(emp, lost, year);
-    addUnrest(emp, 3);
+    addUnrest(emp, 3, 'Officials at war with each other');
     return true;
   }
   if (kind === 'fought') {
-    addUnrest(emp, 5);
+    addUnrest(emp, 5, 'Officials at war with each other');
     nudge(won, -4);
     nudge(lost, -10);
     pushEvent(ctx, year, 'dynasty', title,
@@ -434,7 +426,7 @@ function weighGovernance(emp: Empire, provinces: Province[], year?: number) {
     unrest += p.people * (t === 'Corrupt' || t === 'Cruel' ? 2.5 : t === 'Beloved' ? -2.5 : t === 'Able' ? -1 : 0);
   }
   emp.governance = Math.round(output * idle * (1 + (emp.landmarks?.rule ?? 0)) * 1000) / 1000;
-  addUnrest(emp, unrest);
+  addUnrest(emp, unrest, 'Corrupt and cruel officials');
 }
 
 /** Rulers who can remove an official they distrust sometimes do it in time. */
@@ -452,7 +444,7 @@ function dismissOne(ctx: HistoryContext, emp: Empire, provinces: Province[], yea
   const at = { empireId: emp.id, systemId: d.seatId };
   ripple(emp, worst.key, -12, 8);
   vacate(emp, worst, year);
-  addUnrest(emp, d.holder.trait === 'Beloved' ? 5 : 1);
+  addUnrest(emp, d.holder.trait === 'Beloved' ? 5 : 1, d.holder.trait === 'Beloved' ? 'The dismissal of a popular official' : undefined);
   // Minor posts change hands all the time; only a great one makes the chronicle
   if (worst.people >= 0.12) {
     const who = sentence(personOf(d));
@@ -581,7 +573,7 @@ export function stepDefections(ctx: HistoryContext, actions: EpochActions, year:
         actions.syncSystem(s);
       }
       war.score = clamp(war.score + (winner.id === war.aggressorId ? 12 : -12), -100, 100);
-      addUnrest(loser, 5);
+      addUnrest(loser, 5, 'Officials who went over to the enemy');
       ripple(loser, turncoat.key, -12, 5);
       const lost = plural(d.systemIds.length, 'system');
       pushEvent(ctx, year, 'schism', `The Defection of ${d.name}`,

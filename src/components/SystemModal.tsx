@@ -14,6 +14,7 @@ import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
+import { WorldMarket } from './FinancePanel';
 import { WorldPanel } from './WorldPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
 import { SPECIALTIES, specialtyName } from '../sim/specialties';
@@ -494,6 +495,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
                 </div>
 
+                <WorldMarket galaxy={galaxy} system={sys} planet={selectedPlanet} />
                 <WorldPanel planet={selectedPlanet} />
 
                 {/* Planetary Economy & Food Sustainability Table */}

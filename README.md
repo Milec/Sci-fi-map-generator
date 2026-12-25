@@ -81,12 +81,19 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Active trade corridors spawn physical **Trade Convoys** carrying cargo tonnage with freighter hull counts and fuel upkeep.
   - Both fleets and convoys animate along 3D hyperlanes and can be clicked to inspect rosters, upkeep, and routes.
 
+### Distance, Money & Causes
+- **Distance and Delay (`src/sim/distance.ts`)**: journey times along the hyperlanes decide how old news is when it reaches a capital. Distant provinces decide more for themselves, pay less tax, and drift from the center; settlers avoid remote outposts, and fleets weaken at the end of long supply lines. Battles can be fought after peace is signed.
+  - **Ship Speed** (slow, standard, fast) and **Messages** (courier ships, relay stations, instant) are set in **Create** and kept in share links.
+- **Public Finance (`src/sim/finance.ts`)**: output, taxes, spending, debt, interest, inflation, and income inequality for every nation that uses money. Credit booms end in crashes, crashes spread along trade ties, and overborrowed states default.
+- **Prices & Regional Goods (`src/sim/economy.ts`, `src/sim/goods.ts`)**: each world has its own prices, set by supply and freight distance. Twelve regional goods occur only on certain kinds of world; nations trade, run short of, and go to war over them.
+- **Cause and Effect (`src/sim/causes.ts`)**: events record why they happened and link to the earlier events behind them. **Why?** in the Event Log traces them in both directions, and the Codex explains why extinct nations fell.
+
 ### Map Views, Styles & Export
-- **3D Galaxy Canvas, 5 Map Modes & 10 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 12 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - 3D pan/zoom/orbit camera, parallax skybox, marching-squares empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural nation emblems** and labels.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** modes with mode-aware hit testing.
   - **Regions**: flat atlas layout showing concentric regions from Deep Core to Outer Rim, numbered trade routes, outlying powers, and a coordinate grid (`src/render/regions.ts`).
-  - **Color by** data views: divisions, species, faith, factions, specialties, population, wealth, technology, resources, and danger, with an automatic legend (`src/render/lenses.ts`).
+  - **Color by** data views: divisions, species, faith, factions, specialties, population, wealth, cost of living, technology, distance from the capital, resources, and danger, with an automatic legend (`src/render/lenses.ts`).
   - Five **map styles** (Deep Space, Naval Chart, Parchment, Hologram, Clean Print) with customizable fonts, colors, and border weights (`src/render/mapStyle.ts`), preserved in PNG and SVG exports.
 
 ### Story Mode & Codex
@@ -207,7 +214,11 @@ src/
 │   ├── ownership.ts      # Multi-nation shared star system ownership & border shares
 │   ├── politics.ts       # 6x3 ethics-aligned governments & -100..+100 bilateral diplomacy
 │   ├── fleets.ts         # Physical military fleets, naval capacity & trade convoys
-│   ├── economy.ts        # 6-resource economy, blockaded routing & itemized state upkeep
+│   ├── economy.ts        # 6-resource economy, blockaded routing, local prices & itemized state upkeep
+│   ├── distance.ts       # Travel and news delays, local decision-making & fleet supply
+│   ├── finance.ts        # Taxes, debt, inflation, inequality, crashes & defaults
+│   ├── goods.ts          # Regional goods, their deposits & trade
+│   ├── causes.ts         # Reasons behind events & tracing them
 │   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
 │   ├── deepTime.ts       # Prehistory before Year 0: abiogenesis, sapience & precursors
 │   ├── leaders.ts        # Rulers, traits, successions & coups

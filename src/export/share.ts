@@ -1,11 +1,12 @@
 import { recreate } from '../state/simJobs';
+import { MESSAGE_RULES, SHIP_SPEEDS } from '../sim/distance';
 import { INTERVENTIONS } from '../sim/interventions';
 import { isShape, STARTING_SHAPE } from '../sim/reshape';
 import { hashString } from '../sim/prng';
 import { MAX_WILD } from '../sim/wilds';
 import { readCustomSpecies } from '../sim/species';
 import { MAP_STYLES } from '../render/mapStyle';
-import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type Intervention, type MapStyleId } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyPreset, type Intervention, type MapStyleId, type MessageRule, type ShipSpeed } from '../types/galaxy';
 
 /**
  * Links that recreate a galaxy from its settings. Only a galaxy nobody has changed can be shared
@@ -15,7 +16,7 @@ import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyP
 const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding', 'satellites', 'irregular', 'shattered', 'twin-cores', 'tidal-tail', 'custom'];
 
 /** Allowed range of each setting, so a crafted link cannot ask for a galaxy that hangs the browser. */
-const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions' | 'customSpecies'>, [min: number, max: number, whole?: boolean]> = {
+const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions' | 'customSpecies' | 'ships' | 'messages'>, [min: number, max: number, whole?: boolean]> = {
   coreMass: [0.4, 2.2],
   darkMatterHalo: [0.2, 1.8],
   angularMomentum: [0.2, 2],
@@ -63,6 +64,8 @@ export function shareHash(g: GalaxyData): string | null {
     // Maps saved before a setting existed have no value for it
     if ((g.config[key] ?? DEFAULT_GALAXY_CONFIG[key]) !== DEFAULT_GALAXY_CONFIG[key]) q.set(key, String(g.config[key]));
   }
+  if (g.config.ships && g.config.ships !== 'standard') q.set('ships', g.config.ships);
+  if (g.config.messages && g.config.messages !== 'courier') q.set('messages', g.config.messages);
   // Always named, because links made before wild space existed must keep opening galaxies without it
   q.set('wildSpace', String(g.config.wildSpace ?? 0));
   if (g.config.interventions?.length) {
@@ -99,6 +102,9 @@ export function readShareHash(hash: string): SharedMap | null {
     const n = raw === null || raw === '' ? NaN : Number(raw);
     if (Number.isFinite(n)) config[key] = Math.max(min, Math.min(max, whole ? Math.round(n) : n));
   }
+  const [ships, messages] = [q.get('ships') ?? '', q.get('messages') ?? ''];
+  if (Object.hasOwn(SHIP_SPEEDS, ships)) config.ships = ships as ShipSpeed;
+  if (Object.hasOwn(MESSAGE_RULES, messages)) config.messages = messages as MessageRule;
   const interventions = (q.get('changes') ?? '').split('~').slice(0, 40).flatMap((part): Intervention[] => {
     const [year, kind, nation, target] = part.split('.');
     if (!/^\d{1,5}$/.test(year) || !Object.hasOwn(INTERVENTIONS, kind ?? '')) return [];

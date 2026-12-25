@@ -1,5 +1,6 @@
 import type { PRNG } from './prng';
-import type { Empire, Ethic, HistoryEvent, TechnologyId } from '../types/galaxy';
+import type { AdoptedTechnology, Empire, Ethic, GoodId, GoodSupply, HistoryEvent, TechnologyId } from '../types/galaxy';
+import { GOODS, IMPORTED } from './goods';
 import type { HistoryContext } from './context';
 import { pushEvent } from './context';
 import { isOpen } from './warfare';
@@ -54,6 +55,8 @@ export interface TechEffects {
   medicine: number;
   /** Share of plague infections prevented */
   quarantine: number;
+  /** Share of the time saved that news and orders take */
+  signals: number;
 }
 
 export const TECH_FIELDS = {
@@ -125,15 +128,15 @@ export const TECHNOLOGIES: Record<TechnologyId, TechnologyDef> = {
   realityAnchors: { name: 'Reality Anchors', field: 'warfare', minLevel: 15, requires: 'phasedLances', effects: { defense: 0.1, combat: 0.04, stability: 3 }, favoredBy: ['Authoritarian'], story: 'Metric-stabilizing field generators locked down local spacetime inside fortress perimeters, blocking jump ambushes and exotic munitions.' },
   starbreakers: { name: 'Starbreakers', field: 'warfare', minLevel: 16, requires: 'gravityLances', effects: { attack: 0.05, diplomacy: -5 }, favoredBy: ['Militarist'], shunnedBy: ['Pacifist', 'Xenophile', 'Egalitarian'], special: 'can shatter enemy worlds', story: 'Relativistic crust-cracking warheads proved capable of fracturing a terrestrial world beyond recovery during deep-space live-fire trials.' },
   foresightEngines: { name: 'Foresight Engines', field: 'warfare', minLevel: 21, requires: 'gravityLances', effects: { combat: 0.09, crews: 0.15 }, story: 'Predictive fire-control arrays modeled enemy burn vectors minutes ahead of engagement, allowing fleets to pre-sight kills before visual contact.' },
-  laneBeacons: { name: 'Lane Beacons', field: 'travel', minLevel: 3, effects: { roads: 0.12 }, story: 'Synchronized gravity-well buoys stabilized hyperlane entry vectors, cutting transit drift and reducing freighter losses.' },
+  laneBeacons: { name: 'Lane Beacons', field: 'travel', minLevel: 3, effects: { roads: 0.12, signals: 0.08 }, story: 'Synchronized gravity-well buoys stabilized hyperlane entry vectors, cutting transit drift and reducing freighter losses.' },
   coldSleep: { name: 'Cold Sleep', field: 'travel', minLevel: 4, effects: { expansion: 0.12 }, story: 'Low-mortality cryosuspension pods let colony transports carry hundreds of thousands of settlers across multi-year frontier crossings.' },
-  quantumCouriers: { name: 'Quantum Couriers', field: 'travel', minLevel: 5, effects: { stability: 3, expansion: 0.06, loyalty: 3 }, story: 'Entangled relay pairs cut sector-to-capital dispatch times from months to hours, tightening both logistics and central oversight.' },
+  quantumCouriers: { name: 'Quantum Couriers', field: 'travel', minLevel: 5, effects: { signals: 0.35, stability: 2, expansion: 0.06 }, story: 'Entangled relay pairs cut sector-to-capital dispatch times from months to hours, tightening both logistics and central oversight.' },
   deepSurvey: { name: 'Deep Survey', field: 'travel', minLevel: 6, effects: { frontier: 0.1 }, favoredBy: ['Xenophile'], story: 'Long-baseline gravimetric probes mapped uncharted hyperlane pockets and hazard zones prior to committing manned survey hulls.' },
   cargoCatapults: { name: 'Cargo Catapults', field: 'travel', minLevel: 7, requires: 'laneBeacons', effects: { roads: 0.12, freight: 0.2 }, story: 'Electromagnetic mass drivers launched uncrewed freight pods along beaconed corridors to automated catcher arrays, slashing bulk shipping costs.' },
   beastLore: { name: 'Beast Lore', field: 'travel', minLevel: 8, requires: 'deepSurvey', effects: { frontier: 0.1, medicine: 0.05 }, favoredBy: ['Xenophile'], story: 'Acoustic and behavioral telemetry from deep-space fauna let survey vessels route around feeding grounds and hunting corridors.' },
   hardLight: { name: 'Hard-Light Shelters', field: 'travel', minLevel: 11, requires: 'deepSurvey', effects: { frontier: 0.1, housing: 0.05 }, story: 'Coherent force-field domes established pressurized shelters on airless or irradiated worlds within hours of landing.' },
-  jumpGates: { name: 'Jump Gate Theory', field: 'travel', minLevel: 13, requires: 'quantumCouriers', effects: { expansion: 0.2, roads: 0.15, loyalty: 3 }, favoredBy: ['Xenophile'], story: 'Paired artificial wormhole apertures linked distant hubs directly, compressing multi-month transit chains into single jumps.' },
-  foldedCorridors: { name: 'Folded Corridors', field: 'travel', minLevel: 18, requires: 'jumpGates', effects: { admin: 0.08, roads: 0.15, attack: 0.04 }, story: 'Compressed transit conduits routed military and administrative traffic straight from the capital to outer sector command hubs.' },
+  jumpGates: { name: 'Jump Gate Theory', field: 'travel', minLevel: 13, requires: 'quantumCouriers', effects: { signals: 0.2, expansion: 0.2, roads: 0.15 }, favoredBy: ['Xenophile'], story: 'Paired artificial wormhole apertures linked distant hubs directly, compressing multi-month transit chains into single jumps.' },
+  foldedCorridors: { name: 'Folded Corridors', field: 'travel', minLevel: 18, requires: 'jumpGates', effects: { signals: 0.2, admin: 0.06, roads: 0.15, attack: 0.04 }, story: 'Compressed transit conduits routed military and administrative traffic straight from the capital to outer sector command hubs.' },
   neuralTutors: { name: 'Neural Tutors', field: 'mind', minLevel: 3, effects: { education: 0.06 }, story: 'Direct cortical-stimulation rigs compressed standard technical and literacy curricula from a decade into a few terms.' },
   latticeComputing: { name: 'Lattice Computing', field: 'mind', minLevel: 5, effects: { research: 0.03 }, favoredBy: ['Materialist'], story: 'Optical-crystal processor arrays solved complex fluid, cryptographic, and materials models in hours rather than years.' },
   deepCover: { name: 'Deep Cover', field: 'mind', minLevel: 7, effects: { loyalty: 2 }, favoredBy: ['Xenophobe'], shunnedBy: ['Pacifist'], special: 'steals technologies from other nations', story: 'Long-term intelligence networks embedded technical specialists inside foreign research ministries and dockyard contractors.' },
@@ -169,41 +172,53 @@ const WORDS: Record<keyof TechEffects, [label: string, kind: 'share' | 'saving' 
   freight: ['convoy upkeep', 'saving'], admin: ['cost of governing', 'saving'], stability: ['stability', 'points'], loyalty: ['loyalty of officials', 'points'],
   diplomacy: ['opinion of other nations', 'points'], tolerance: ['unrest among foreign peoples and faiths', 'saving'], prosperity: ['prosperity', 'share'],
   growth: ['births', 'share'], housing: ['room on each world', 'share'], care: ['survival in old age', 'share'],
-  medicine: ['plague deaths', 'saving'], quarantine: ['plague infections', 'saving'],
+  medicine: ['plague deaths', 'saving'], quarantine: ['plague infections', 'saving'], signals: ['time that news and orders take', 'saving'],
 };
 
 /** What a technology does, in words. */
 export function describeTechnology(id: TechnologyId): string {
   const def = TECHNOLOGIES[id];
   if (!def) return '';
-  const parts = (Object.entries(def.effects) as [keyof TechEffects, number][]).map(([key, n]) => {
+  return describeEffects(def.effects, def.special);
+}
+
+export function describeEffects(effects: Partial<TechEffects>, special?: string): string {
+  const parts = (Object.entries(effects) as [keyof TechEffects, number][]).map(([key, n]) => {
     const [label, kind] = WORDS[key];
     const size = kind === 'points' ? Math.abs(n) : `${Math.round(Math.abs(n) * 100)}%`;
     return `${label} ${(kind === 'saving') === n > 0 ? '−' : '+'}${size}`;
   });
-  return [...parts, ...(def.special ? [def.special] : [])].join(', ').replace(/^./, (c) => c.toUpperCase());
+  return [...parts, ...(special ? [special] : [])].join(', ').replace(/^./, (c) => c.toUpperCase());
 }
 
 /** However much a nation knows, some costs and dangers never go away entirely. */
-const MOST: Partial<TechEffects> = { medicine: 0.75, quarantine: 0.75, tolerance: 0.7, admin: 0.35, fleetUpkeep: 0.3, freight: 0.5, crews: 0.6, diplomacy: 10, stability: 14 };
+const MOST: Partial<TechEffects> = { medicine: 0.75, quarantine: 0.75, tolerance: 0.7, admin: 0.35, fleetUpkeep: 0.3, freight: 0.5, crews: 0.6, diplomacy: 10, stability: 14, signals: 0.8 };
 
 const EMPTY = Object.fromEntries(Object.keys(WORDS).map((k) => [k, 0])) as unknown as TechEffects;
-const sums = new WeakMap<object, { known: number; effects: TechEffects }>();
+const sums = new WeakMap<object, { known: number; goods: Empire['goods']; effects: TechEffects }>();
+const NONE: AdoptedTechnology[] = [];
 
-export function techEffects(emp: Pick<Empire, 'technologies'>): TechEffects {
-  const list = emp.technologies;
-  if (!list?.length) return EMPTY;
-  // Asked for constantly, and technologies are only ever added
-  const kept = sums.get(list);
-  if (kept?.known === list.length) return kept.effects;
+/** Everything that what a nation knows, and the regional goods it can get, do for it. */
+export function techEffects(emp: Pick<Empire, 'technologies'> & Partial<Pick<Empire, 'goods'>>): TechEffects {
+  const list = emp.technologies ?? NONE;
+  const { goods } = emp;
+  if (!list.length && !goods) return EMPTY;
+  // Asked for constantly. Technologies are only ever added, and the goods are replaced as a whole
+  const key = list.length ? list : goods!;
+  const kept = sums.get(key);
+  if (kept?.known === list.length && kept.goods === goods) return kept.effects;
   const sum = { ...EMPTY };
   for (const { id } of list) {
     const fx = TECHNOLOGIES[id]?.effects;
     if (!fx) continue;
     for (const key of Object.keys(fx) as (keyof TechEffects)[]) sum[key] += fx[key]!;
   }
+  for (const [id, supply] of Object.entries(goods ?? {}) as [GoodId, GoodSupply][]) {
+    const fx = GOODS[id]?.effects ?? {};
+    for (const k of Object.keys(fx) as (keyof TechEffects)[]) sum[k] += fx[k]! * (supply.own ? 1 : IMPORTED);
+  }
   for (const key of Object.keys(MOST) as (keyof TechEffects)[]) sum[key] = Math.min(MOST[key]!, sum[key]);
-  sums.set(list, { known: list.length, effects: sum });
+  sums.set(key, { known: list.length, goods, effects: sum });
   return sum;
 }
 

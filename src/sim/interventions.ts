@@ -112,7 +112,7 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       const heir = heirOf(ctx, emp, old, year);
       endReign(ctx, emp, year, 'Assassinated');
       const next = enthrone(ctx, emp, year, null, undefined, heir);
-      addUnrest(emp, 16);
+      addUnrest(emp, 16, 'Agitators in the provinces');
       pushEvent(ctx, year, 'dynasty', `The Night ${old.title} ${old.name} Died`, ctx.phrases.pick('changed-ruler', [
         `${old.name} died of an apparent cardiac arrest in Year ${year}; autopsy records were sealed. ${next.title} ${next.name} assumed control of ${emp.name} the same morning.`,
         `${old.name} died from a fast-acting toxin at a state reception in Year ${year}. Security forces locked down the capital while ${next.name} was sworn in as ${next.title} of ${emp.name}.`,

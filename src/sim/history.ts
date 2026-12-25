@@ -48,6 +48,10 @@ import type { MapShape } from './administration';
 import { applyGovernance, defenceOf, DISLOYAL, landName, likelyRebel, personOf, type Province, rebelLand, rebelLeader, recallOfficials, sentence, stepDefections, stepOfficials } from './officials';
 import { crewQuality, loseCrews, movePeople, sackWorlds, sendSettlers, stepPopulation, worldsOf } from './population';
 import { wallsOf } from './specialties';
+import { blame, forgive, reasons } from './causes';
+import { basesOf, chartOf, newsDays, selfRule, supplied, supplyDays } from './distance';
+import { ills, stepFinance, wants } from './finance';
+import { layDeposits } from './goods';
 import { endLostSpecialties, prizeOf, stepSpecialties } from './specialize';
 import { currentRuler, endReign, enthrone, rulerHas, seatFounders, stepLeaders } from './leaders';
 import {
@@ -769,6 +773,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     }
     const chief = rising ? enthrone(ctx, rebel, year, null, rebelLeader(lead!)) : null;
     battleSystemIds.push(seedId);
+    const days = Math.round(newsDays(ctx.chart!, emp, seedId));
+    const causes = reasons(ills(emp, 2), days >= 20 && { text: `Orders from the capital took ${days} days to arrive` }, ills(emp, 3));
     addUnrest(emp, -10);
     const war = declareWar(ctx, actions, emp, rebel, year, 'Reunification');
     const cause =
@@ -779,7 +785,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         : stability < 68
         ? 'Amid severe food and consumer-goods shortages, outer'
         : 'Outer';
-    pushEvent(
+    const event = pushEvent(
       ctx,
       year,
       'schism',
@@ -796,8 +802,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             `Emergency wartime levies by ${emp.name} triggered open refusal at ${seed.name}; ${rebelSet.size - 1} neighboring ${rebelSet.size === 2 ? 'system' : 'systems'} joined the breakaway ${rebelName}.`,
           ])
         : `${cause} provinces of ${emp.name} broke away in armed rebellion, forming ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
-      { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id }
+      { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id, causes }
     );
+    blame(emp, `The loss of ${rebelName}`, 5, event);
     return rebel;
   };
 
@@ -823,11 +830,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     },
   };
 
+  ctx.chart = chartOf(systems, ctx.lanes.values(), config, ctx.wild);
   applyInterventions(ctx, actions, year);
 
   for (const e of empires) {
     // Tempers cool on their own if nothing new provokes them
     if (e.unrest) addUnrest(e, -e.unrest * 0.3);
+    forgive(e, 0.7);
   }
   stepDynasties(ctx, year);
   stepLeaders(ctx, actions, year);
@@ -981,6 +990,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           if (needEnergy) sc += p.economy.capacity.energy * 2.0;
           if (sc > best) best = sc;
         }
+        // Every week of travel makes a colony harder to supply and to hold
+        best -= 60 * selfRule(newsDays(ctx.chart!, emp, s.id)) + Math.min(25, ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(s.id)!] / 25);
+        if (s.planets.some((p) => p.deposit && !emp.goods?.[p.deposit]?.own)) best += 12;
         // Settlers follow the main roads, and leave quiet branches for later
         best += 7 * (Math.max(1, ...(adj.get(s.id) ?? []).map((id) => ports.get(id) ?? 1)) - 1);
         // Even conquerors would rather not begin by governing billions of strangers
@@ -1001,6 +1013,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       for (let c = 0; c < Math.min(claimsToMake, uniqueTargets.length); c++) {
         const target = uniqueTargets[c];
         if (target.empireId !== null) continue;
+        // Outposts that would hear from home once a season attract few settlers
+        if (rng.chance(Math.min(0.85, 1.3 * selfRule(newsDays(ctx.chart!, emp, target.id))))) continue;
         target.empireId = emp.id;
         const firstVisit = target.discoveredYear === null;
         target.discoveredYear = target.discoveredYear ?? year;
@@ -1044,7 +1058,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           else bestPlanet.demographics ??= { [natives.id]: 1 };
           sendSettlers(ctx, emp, bestPlanet, rng.range(0.3, 1.8));
           if (natives) {
-            addUnrest(emp, 3);
+            addUnrest(emp, 3, 'Natives brought under its rule');
             pushEvent(
               ctx,
               year,
@@ -1361,7 +1375,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           (ruledBy(emp, 'Hawks') ? 1.35 : ruledBy(emp, 'Doves') ? 0.6 : 1) *
           // A nation already at war, or coming apart at home, thinks twice
           (openWarsOf(ctx, emp.id).length > 0 ? 0.35 : 1) *
-          ((emp.unrest ?? 0) >= 20 ? 0.6 : 1);
+          ((emp.unrest ?? 0) >= 20 ? 0.6 : 1) *
+          // Wars are paid for in advance, and some of them are about money
+          (emp.finance?.shutOutUntil ? 0.6 : 1) *
+          // and fought at the end of a supply line
+          supplied(ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(other.capitalSystemId) ?? -1] ?? 0) ** 1.5 * 1.3 *
+          (wants(emp, other) ? 1.4 : 1);
 
         const cornered = (empireSystems.get(other.id)?.size ?? 0) <= 3 && mustEndure();
         const fights = cornered
@@ -1399,7 +1418,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
           // Whoever holds a junction holds the traffic through it
           const roadValue = (s: StarSystem) =>
-            ((ports.get(s.id) ?? 1) - 1) * (war!.goal === 'Trade Route' ? 60 : 14);
+            ((ports.get(s.id) ?? 1) - 1) * (war!.goal === 'Trade Route' ? 60 : 14) +
+            (s.planets.some((p) => p.deposit && !emp.goods?.[p.deposit]?.own) ? (war!.goal === 'Resource' ? 90 : 10) : 0);
           borderTargets.sort((a, b) => {
             const valA = a.planets.reduce(
               (s, p) =>
@@ -1425,8 +1445,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
           if (contested) {
             battleSystemIds.push(contested.id);
-            const atkStrength = myEff * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack);
-            const defStrength = theirEff * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + wallsOf(contested, other.id));
+            // A fleet far from its docks fights with what it carried
+            const reachOf = (e: Empire, held: Set<string>) => supplied(supplyDays(ctx.chart!, e, contested.id, basesOf(e, [...held].map((id) => systemById.get(id)!))) / 0.6);
+            const atkStrength = myEff * reachOf(emp, owned) * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack);
+            const defStrength = theirEff * reachOf(other, otherOwned) * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + wallsOf(contested, other.id));
             const ratio = atkStrength / Math.max(1, defStrength);
 
             if (ratio > 1.0) {
@@ -1577,7 +1599,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                     `The final cabinet of ${other.name} signed its state out of existence at ${contested.name}, and its worlds became provinces of ${emp.name}.`,
                     `Following the surrender of ${contested.name}, the remaining vessels of ${other.name} dispersed into exile while ${emp.name} absorbed its archives and provincial administrations.`,
                   ]),
-                  { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId, warId: war.id }
+                  { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId, warId: war.id, causes: ills(other) }
                 );
               } else if (conquered.some((cs) => cs.id === other.capitalSystemId)) {
                 captureTechnology(ctx, emp, other, year);
@@ -1748,16 +1770,19 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const minSchismSize = Math.round(10 + consolidation * 14);
     // Past a third of the galaxy, no capital can govern everything it owns, however content its people
     const overstretch = isNation(emp) ? Math.max(0, owned.size / systems.length - 0.33) : 0;
-    if (overstretch > 0) addUnrest(emp, overstretch * 25);
+    if (overstretch > 0) addUnrest(emp, overstretch * 25, 'More territory than it could govern');
     // It takes someone to lead a rebellion, and one is likelier the less loyal the worst official is
     const rebel = isNation(emp) ? likelyRebel(ctx, emp) : null;
     const defiant = rebel && rebel.lead.loyalty! < DISLOYAL ? 0.055 * Math.min(1.6, consolidationSchismFactor + 0.3) : 0;
+    // Provinces that wait months for an answer end up answering for themselves
+    const remote = rebel ? Math.max(0, selfRule(newsDays(ctx.chart!, emp, rebel.lead.division.seatId)) - 0.2) * 0.12 : 0;
     if (
-      owned.size >= (defiant ? Math.min(12, minSchismSize) : minSchismSize) &&
+      owned.size >= (defiant || remote > 0.02 ? Math.min(12, minSchismSize) : minSchismSize) &&
       empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 5 &&
       rng.chance(
         0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor * (rebel?.pressure ?? 1) +
           defiant * config.aggressionFactor +
+          remote * Math.max(0.3, 1.5 - consolidation) +
           overstretch * 0.6 * Math.max(0.2, 1.4 - consolidation)
       )
     ) {
@@ -2081,6 +2106,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   seatFounders(ctx, year);
   applyGovernance(ctx, year);
+  stepFinance(ctx, actions, year);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
@@ -2093,7 +2119,16 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const famSys = systemById.get(fam.systemId);
     if (famEmp && famSys) {
       const lost = fam.lostPop.toFixed(1);
-      chronicleSeries(ctx, year, famEmp, {
+      const war = openWarsOf(ctx, famEmp.id)[0];
+      const opening = war && ctx.events.find((e) => e.warId === war.id);
+      const cost = famEmp.economy?.prices?.food ?? 100;
+      const id = chronicleSeries(ctx, year, famEmp, {
+        causes: reasons(
+          !!opening && { text: `Convoys cut by ${war.name.replace(/^The /, 'the ')}`, event: opening.id },
+          cost >= 140 && { text: `Food at ${cost}% of its normal price` },
+          !!famEmp.finance?.shutOutUntil && { text: 'A state too poor to buy grain', event: famEmp.finance.trouble },
+          (famEmp.economy?.net.food ?? 0) < 0 && { text: 'More people than its farms could feed' },
+        ),
         kind: 'famine', category: 'catastrophe', systemId: famSys.id, amount: fam.lostPop,
         once: () => [`Famine on ${fam.planetName}`, ctx.phrases.pick('famine', [
           `Disrupted freight corridors brought acute famine to ${fam.planetName}. ${famEmp.name} logged ${lost} billion dead or displaced.`,
@@ -2109,6 +2144,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           `Colonial population growth outstripped ${famEmp.name}'s bulk grain shipping. From Year ${since} to Year ${year}, ${n} famines claimed ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
         ])],
       });
+      addUnrest(famEmp, 2, 'Famine', id);
     }
   }
 
@@ -2147,6 +2183,7 @@ export function simulateHistory(
   const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires, named);
 
   layWorlds(systems, config.seed);
+  layDeposits(systems, config.seed);
 
   const wildRng = new PRNG(`${config.seed}:wilds`);
   const wilds = layWilds(wildRng, systems, adj, nebulae, species, deepTime, config.wildSpace, regions.gateways?.map((g) => g.systemId));
@@ -2312,6 +2349,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
           deficitResources: e.economy.deficitResources ? [...e.economy.deficitResources] : undefined,
           stability: e.economy.stability,
           munitionsRatio: e.economy.munitionsRatio,
+          prices: e.economy.prices,
         }
       : undefined,
   }));
@@ -2374,6 +2412,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
 
   const rng = new PRNG(`${galaxy.config.seed}:continue:${galaxy.currentYear}`);
   layWorlds(systems, galaxy.config.seed);
+  layDeposits(systems, galaxy.config.seed);
   backfillMilestones(systems, species, galaxy.currentYear, rng);
   const habitablePlanets: { planet: Planet; system: StarSystem }[] = [];
   for (const s of systems) {

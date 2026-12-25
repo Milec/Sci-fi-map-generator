@@ -173,7 +173,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   // The older the habit, the harder it breaks
   if (rng.chance(0.006 + s.depth * 0.006)) {
     p.specialty = { ...s, trouble: { name: ill.name, since: year, until: year + rng.pick([25, 50, 50, 75]) } };
-    if (def.trouble.unrest) addUnrest(emp, def.trouble.unrest * Math.min(1, 0.3 + p.populationBillions / 25));
+    if (def.trouble.unrest) addUnrest(emp, def.trouble.unrest * Math.min(1, 0.3 + p.populationBillions / 25), `${ill.name} on ${p.name}`);
     const dead = def.trouble.deadly ? killPeople(p, p.populationBillions * def.trouble.deadly * rng.range(1, 2), 'hardship') : 0;
     const what = fill(ctx.phrases.pick(`spt-${ill.name}`, ill.begin), p, emp);
     note(p, year, `${ill.name}. ${what}`);

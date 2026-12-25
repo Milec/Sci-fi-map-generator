@@ -1,3 +1,4 @@
+import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
 import { specialtyName } from '../sim/specialties';
 import { FEATURES, LIFE_STATE, MYSTERIES, PHENOMENA } from '../sim/features';
@@ -48,7 +49,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded', 'Output (T credits)', 'Tax %', 'Debt %', 'Inflation %', 'Inequality %', 'Local Decisions %', 'Regional Goods'],
         rows: g.empires.filter((e) => !g.focus || g.focus.nations.includes(e.id)).map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
@@ -58,6 +59,10 @@ export function buildTable(g: GalaxyData, id: string): Table {
             e.rulers?.find((r) => r.endedYear === null)?.name ?? '', e.factions?.find((f) => f.ruling)?.name ?? '', capital.get(e.capitalSystemId) ?? '',
             land.get(e.id) ?? 0, round(e.population?.total ?? 0), e.techLevel, Math.round(e.fleetPower),
             fallen.has(e.id) ? 0 : Math.round(e.economy?.stability ?? 0), e.foundedYear,
+            ...(e.finance && !fallen.has(e.id)
+              ? [Math.round(e.finance.gdp), round(e.finance.tax * 100), Math.round(e.finance.debt * 100), round(e.finance.inflation * 100), Math.round(e.finance.inequality * 100), Math.round(e.finance.selfRule * 100)]
+              : ['', '', '', '', '', '']),
+            fallen.has(e.id) ? '' : GOOD_IDS.filter((x) => e.goods?.[x]?.own).map((x) => GOODS[x].name).join(', '),
           ],
         })),
       };
@@ -82,7 +87,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
@@ -93,6 +98,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
               p.character?.features.map((x) => FEATURES[x].name).join(', ') ?? '', p.character?.phenomenon ? PHENOMENA[p.character.phenomenon.kind].name : '',
               p.character?.powers?.map((w) => w.name).join(', ') ?? '', p.character?.life ? `${p.character.life.name} (${LIFE_STATE[p.character.life.state].toLowerCase()})` : '',
               p.character?.mystery ? `${MYSTERIES[p.character.mystery.kind].name} (${p.character.mystery.answer ? 'solved' : 'unsolved'})` : '', p.anomaly ?? '',
+              p.deposit ? GOODS[p.deposit].name : '', p.economy.prices?.food ?? '',
             ],
           }))
         ),

@@ -1,6 +1,7 @@
 import { ShapePainter } from './ShapePainter';
 import { tierNames } from '../sim/focus';
 import type { MapScope } from '../types/galaxy';
+import { MESSAGE_RULES, SHIP_SPEEDS } from '../sim/distance';
 import React, { useMemo, useState } from 'react';
 import { count, pressable } from './format';
 import {
@@ -115,6 +116,8 @@ const CONTROL_HELP: Record<string, string> = {
   powerImbalance: 'Controls the size gap between Galactic Conquerors, Regional Powers, and Minor Powers.',
   crisisFactor: 'Frequency of galaxy-wide crises (plagues, machine revolts, extragalactic invasions). Set to 0% to disable.',
   wildSpace: 'Target share of the galaxy left untamed (nebulae, dead zones, nests, precursor guardians, pirate havens). Set to 0% to disable.',
+  ships: 'How fast ships cross the map. Slow ships keep nations small, make distant provinces hard to hold, and raise prices far from the source.',
+  messages: 'How news and orders travel. With courier ships, a governor may wait months for an answer and learns to decide alone. Relay stations are twelve times faster than freight, and instant messages remove the delay.',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -783,6 +786,30 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     onConfigChange({ ...config, wildSpace: Number(e.target.value) })
                   }
                 />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Ship Speed</span>
+                    {renderInfoBtn('ships', 'Ship Speed')}
+                  </span>
+                </div>
+                {renderInfoBox('ships')}
+                <select className="input" aria-label="Ship Speed" value={config.ships ?? 'standard'} onChange={(e) => onConfigChange({ ...config, ships: e.target.value as GalaxyConfig['ships'] })}>
+                  {Object.entries(SHIP_SPEEDS).map(([id, o]) => <option key={id} value={id}>{o.label}</option>)}
+                </select>
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Messages</span>
+                    {renderInfoBtn('messages', 'Messages')}
+                  </span>
+                </div>
+                {renderInfoBox('messages')}
+                <select className="input" aria-label="Messages" value={config.messages ?? 'courier'} onChange={(e) => onConfigChange({ ...config, messages: e.target.value as GalaxyConfig['messages'] })}>
+                  {Object.entries(MESSAGE_RULES).map(([id, o]) => <option key={id} value={id}>{o.label}</option>)}
+                </select>
               </div>
             </div>
 

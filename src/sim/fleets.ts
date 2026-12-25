@@ -428,7 +428,8 @@ export function reconcileGalaxyMilitaryFleets(params: {
     const affordableByMun = (prodMun * Math.min(0.92, militaryBudgetShare + 0.22)) / (0.41 * techUpkeepMult);
     const econSupportedNaval = Math.max(
       6,
-      Math.min(affordableByAlloys, affordableByEnergy, affordableByMun)
+      // A state that cannot borrow or is in a slump pays for fewer ships
+      Math.min(affordableByAlloys, affordableByEnergy, affordableByMun) * (emp.finance?.means ?? 1)
     );
 
     // Aggressive empires may stretch slightly past naval cap (~115%), paying heavy surcharges; peaceful stay under cap

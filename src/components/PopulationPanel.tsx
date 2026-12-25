@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { formatPeople } from './format';
+import { LineHistory, type HistoryPoint } from './LineHistory';
+import { percent, Shares } from './Shares';
 import type { NationPopulation, Society, WorkSector } from '../types/galaxy';
 
 const AGES = [
@@ -17,70 +19,7 @@ const JOBS: { key: WorkSector; label: string; color: string }[] = [
   { key: 'military', label: 'Military', color: '#0aac23' },
 ];
 
-const percent = (n: number) => (n > 0 && n < 0.01 ? '<1%' : `${Math.round(n * 100)}%`);
-
-const Shares: React.FC<{ title: string; parts: { label: string; color: string; share: number }[] }> = ({ title, parts }) => (
-  <div>
-    <div className="life-dim">{title}</div>
-    <div className="share-bar" aria-hidden="true">
-      {parts.map((p) => (
-        <span key={p.label} title={`${p.label}: ${percent(p.share)}`} style={{ flexGrow: p.share, background: p.color }} />
-      ))}
-    </div>
-    <div className="life-chips">
-      {parts.map((p) => (
-        <span key={p.label} className="life-key">
-          <span className="color-dot" style={{ background: p.color }} />
-          {p.label} {percent(p.share)}
-        </span>
-      ))}
-    </div>
-  </div>
-);
-
-export interface PopulationPoint { year: number; total: number }
-
-const W = 320;
-const H = 54;
-
-/** Population over time, read out by year on hover. */
-const PopulationHistory: React.FC<{ points: PopulationPoint[] }> = ({ points }) => {
-  const [at, setAt] = useState<number | null>(null);
-  const first = points[0].year;
-  const span = Math.max(1, points[points.length - 1].year - first);
-  const peak = points.reduce((a, b) => (b.total > a.total ? b : a));
-  const x = (p: PopulationPoint) => ((p.year - first) / span) * W;
-  const y = (p: PopulationPoint) => H - 3 - (p.total / peak.total) * (H - 8);
-  const shown = at === null ? null : points[Math.min(at, points.length - 1)];
-  return (
-    <div>
-      <div className="life-dim">
-        {shown ? `Year ${shown.year}: ${formatPeople(shown.total)}` : `Peak of ${formatPeople(peak.total)} in Year ${peak.year}`}
-      </div>
-      <svg
-        className="pop-history"
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`Population from Year ${first} to Year ${first + span}, peaking at ${formatPeople(peak.total)} in Year ${peak.year}`}
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          const year = first + ((e.clientX - box.left) / box.width) * span;
-          setAt(points.reduce((best, p, i) => (Math.abs(p.year - year) < Math.abs(points[best].year - year) ? i : best), 0));
-        }}
-        onPointerLeave={() => setAt(null)}
-      >
-        <line x1={0} x2={W} y1={H - 1} y2={H - 1} className="pop-axis" />
-        <polyline points={points.map((p) => `${x(p).toFixed(1)},${y(p).toFixed(1)}`).join(' ')} className="pop-line" />
-        {shown && <line x1={x(shown)} x2={x(shown)} y1={0} y2={H} className="pop-cursor" />}
-      </svg>
-      <div className="life-dim pop-range">
-        <span>Yr {first}</span>
-        <span>Yr {first + span}</span>
-      </div>
-    </div>
-  );
-};
+export type PopulationPoint = HistoryPoint;
 
 interface PopulationPanelProps {
   society: Society | NationPopulation;
@@ -115,7 +54,7 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
   }
   return (
     <>
-      {history && history.length >= 3 && <PopulationHistory points={history} />}
+      {history && history.length >= 3 && <LineHistory points={history} label="Population" format={formatPeople} />}
       <dl className="pop-facts">
         {facts.map((f) => (
           <div key={f.label} title={f.title}>

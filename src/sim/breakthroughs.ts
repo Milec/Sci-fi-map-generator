@@ -63,8 +63,8 @@ export function shatterWorld(ctx: HistoryContext, actions: EpochActions, emp: Em
   ruin(p);
   actions.syncSystem(s);
   actions.markBattle(s.id);
-  addUnrest(foe, 8);
-  addUnrest(emp, 4);
+  addUnrest(foe, 8, 'A world destroyed by the enemy');
+  addUnrest(emp, 4, 'Shame at destroying a world');
   for (const other of ctx.empires) {
     if (other === emp || !isNation(other)) continue;
     const key = pairKey(emp.id, other.id);

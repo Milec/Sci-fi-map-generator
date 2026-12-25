@@ -1,3 +1,4 @@
+import { mapChart } from '../sim/distance';
 import { borderFrame } from '../sim/focus';
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { FACTION_KIND_IDS, FACTION_KINDS, worldBacking } from '../sim/factions';
@@ -16,7 +17,9 @@ export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
   { id: 'population', label: 'Population', describes: 'People living in each system' },
   { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
+  { id: 'prices', label: 'Cost of living', describes: 'What food and everyday goods cost in each system, where 100 is normal' },
   { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
+  { id: 'distance', label: 'Distance', describes: 'Days by ship from the capital that governs each system' },
   { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
   { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
 ];
@@ -118,6 +121,29 @@ function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
         colors: SCALE,
         steps: [0.3, 0.5, 0.65, 0.8],
       };
+    case 'prices':
+      return {
+        value: (s) => {
+          const lived = s.planets.filter((p) => p.economy.prices && p.populationBillions > 0);
+          const total = lived.reduce((n, p) => n + p.populationBillions, 0);
+          return total ? lived.reduce((n, p) => n + ((p.economy.prices!.food * 2 + p.economy.prices!.consumerGoods + p.economy.prices!.energy) / 4) * p.populationBillions, 0) / total : null;
+        },
+        format: (n) => String(Math.round(n)),
+        colors: DANGER_SCALE,
+        steps: [75, 85, 95, 115],
+      };
+    case 'distance': {
+      const chart = mapChart(galaxy);
+      const capital = new Map(galaxy.empires.map((e) => [e.id, e.capitalSystemId]));
+      return {
+        value: (s) => {
+          const days = s.empireId ? chart.from(capital.get(s.empireId)!)[chart.at.get(s.id)!] : Infinity;
+          return Number.isFinite(days) ? days : null;
+        },
+        format: (n) => `${Math.round(n)} days`,
+        colors: SCALE,
+      };
+    }
     case 'technology':
       return {
         value: (s) => (s.empireId ? tech.get(s.empireId) ?? null : null),

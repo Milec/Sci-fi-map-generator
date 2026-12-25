@@ -190,6 +190,28 @@ flowchart TD
 
 ## 2. Core Simulation Feedback Loops
 
+### Distance, Money & Causes
+
+```mermaid
+graph TD
+    RULES["Ship Speed & Message Rules"] --> DELAY["Days for news and orders (distance.ts)"]
+    LANES["Hyperlanes, Nebulae, Signal Technologies"] --> DELAY
+    DELAY --> SELF["Local decision-making"]
+    DELAY --> SUPPLY["Fleet supply"]
+    DELAY --> PRICE["Prices & regional goods"]
+    SELF -->|"Less tax collected"| FIN["Public finance (finance.ts)"]
+    SELF --> LOYAL["Officials' loyalty, autonomists, cultural drift"]
+    PRICE --> FIN
+    WAR["Wars"] --> FIN
+    SUPPLY --> WAR
+    PRICE -->|"Wanted goods"| WAR
+    FIN -->|"Crashes, defaults, inflation, inequality"| UNREST["Unrest & grievances (causes.ts)"]
+    LOYAL --> UNREST
+    UNREST --> SPLIT["Secessions, coups, revolts"]
+    SPLIT --> WHY["Causes recorded on each event"]
+    WHY --> READ["Why? in the Event Log, Why it fell in the Codex"]
+```
+
 ### A. Economic, Trade Convoy & State Upkeep Loop
 
 Empires operate under binding resource constraints because every system, colony, orbital station, trade convoy, and military fleet draws continuous upkeep per epoch.
@@ -391,6 +413,10 @@ flowchart LR
 | **Shared Multi-Nation Ownership** | [`src/sim/ownership.ts`](src/sim/ownership.ts) | Per-planet colonies & per-station owners inside each system | Primary controller, co-owner lists, proportional border shares → `empireBorders.ts`, `history.ts`, `RightInspector.tsx`, `SystemModal.tsx` |
 | **6×3 Governments & Diplomacy** | [`src/sim/politics.ts`](src/sim/politics.ts) | Species ethics/archetype/traits, hyperlane borders, trade volume, conquests, war grievances, unions | 18 government sub-types, `internalDivisionStyle`, `-100..+100` opinions, 10 stances, vassal loyalty → `history.ts`, `economy.ts`, `emblem.ts`, `RightInspector.tsx`, `NationsDrawer.tsx` |
 | **6-Resource Economy & Upkeep** | [`src/sim/economy.ts`](src/sim/economy.ts) | Planet/moon capacities, orbital harvesters, hyperlanes, rivalries, physical fleets, stations, vassal treaties, government sprawl | Capacity-bounded extraction/manufacturing, blockade-respecting `TradeRoute`s, hard food pop caps/famines, itemized `EmpireUpkeepBreakdown`, `fiscalHealth`, `stability`, `munitionsRatio` → `fleets.ts`, `history.ts`, UI |
+| **Distance & Delay** | [`src/sim/distance.ts`](src/sim/distance.ts) | Hyperlane classes, nebulae, `ships`, `messages`, signal technologies | News delay, local decision-making, supply strength → `finance.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `warfare.ts`, `history.ts` |
+| **Public Finance** | [`src/sim/finance.ts`](src/sim/finance.ts) | Output, governance, news delay, wars, trade ties | Taxes, debt, inflation, inequality, crashes, defaults → `economy.ts`, `fleets.ts`, `factions.ts`, unrest |
+| **Regional Goods** | [`src/sim/goods.ts`](src/sim/goods.ts) | Biomes, dead stars, borders, distance | Technology-like bonuses, shortages, wars over resources → `technology.ts`, `warfare.ts` |
+| **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |
 | **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Colonization from Year 0 (first FTL), orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & event log → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
 | **Prehistory** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursor empire, first-FTL dates → `history.ts`, `ChronicleDrawer.tsx` |
@@ -431,7 +457,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-adaptive 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Concentric regions of settled space, tiered hyperlanes, numbered trade routes, outlying powers, coordinate grid | Owning Empire |
-| **Color by…** | Ten data views: divisions, species, faith, factions, specialties, population, wealth, technology, resources, or danger | Owning Empire |
+| **Color by…** | Twelve data views: divisions, species, faith, factions, specialties, population, wealth, cost of living, technology, distance, resources, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
 
 Wild regions render as dotted outlines with labels whenever the **Wild Space** layer is enabled. Double-click any star system to open its 3D orbital view, and zoom into a planet or moon to open its surface map.
