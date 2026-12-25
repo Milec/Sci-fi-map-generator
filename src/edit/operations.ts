@@ -1,3 +1,4 @@
+import { LIVING, wildEcology } from '../sim/ecology';
 import { underStar } from '../sim/astronomy';
 import { trimHouses } from '../sim/dynasties';
 import { SPECIALTIES } from '../sim/specialties';
@@ -365,7 +366,8 @@ export const WORLD_PROFILES: Record<PlanetBiome, WorldProfile> = {
 };
 
 const withBiome = (p: Planet, biome: PlanetBiome): Planet => {
-  const next = { ...p, biome, ...WORLD_PROFILES[biome] };
+  const next: Planet = { ...p, biome, ...WORLD_PROFILES[biome], ecology: undefined };
+  if (LIVING.has(biome)) next.ecology = wildEcology(next);
   return { ...next, economy: createInitialPlanetEconomy(next) };
 };
 
@@ -400,7 +402,7 @@ export function addPlanet(g: GalaxyData, systemId: string, planetId: string, bio
 
 export function updatePlanet(
   g: GalaxyData, systemId: string, planetId: string,
-  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character' | 'specialty' | 'motion'>>
+  patch: Partial<Pick<Planet, 'biome' | 'size' | 'populationBillions' | 'hasRings' | 'anomaly' | 'character' | 'specialty' | 'motion' | 'ecology'>>
 ): GalaxyData {
   return editPlanets(g, systemId, (s) => ({
     ...s,

@@ -1,3 +1,4 @@
+import { CHEMISTRY, foodWeb, healthWord, kinshipText } from './ecology';
 import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
@@ -22,7 +23,7 @@ import { upper } from './util';
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
 export const CODEX_KINDS = {
-  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', faith: 'Faiths', era: 'Eras',
+  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', faith: 'Faiths', crop: 'Crops', era: 'Eras',
   technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', world: 'Worlds', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
@@ -100,6 +101,19 @@ function skyFacts(p: Planet, star: SpectralClass, year: number): Fact[] {
   ];
 }
 
+/** What lives on a world and what its people eat. */
+function lifeFacts(p: Planet, g: GalaxyData): Fact[] {
+  const e = p.ecology!;
+  const crop = g.crops?.find((c) => c.id === e.crop);
+  return [
+    ['Native life', `${e.life ? `${healthWord(e)}. ` : ''}${kinshipText(p, g.species)}`],
+    ...(crop ? [['Staple crop', upper(crop.name)] as Fact] : []),
+    ...(e.fever ? [['Native disease', `${upper(e.fever.name)}, first seen in Year ${e.fever.year}`] as Fact] : []),
+    ...(e.invaders ?? []).map((x): Fact => ['Pest', `${x.name}, since Year ${x.since}`]),
+    ...foodWeb(p).map((r): Fact => [r.role, `${r.name}: ${r.what}`]),
+  ];
+}
+
 export function buildCodex(g: GalaxyData): Codex {
   const held = liveSystemCounts(g);
   const empires = new Map(g.empires.map((e) => [e.id, e]));
@@ -142,6 +156,12 @@ export function buildCodex(g: GalaxyData): Codex {
     const n = nations.filter((e) => e.stateFaithId === f.id && !isGone(e)).length;
     add('faith', f.id, f.name, n ? `${f.kind}, creed of ${plural(n, 'nation')}` : f.kind, n);
   }
+  const crops = new Map((g.crops ?? []).map((c) => [c.id, c]));
+  const fieldsOf = (id: string) => g.systems.flatMap((s) => s.planets).filter((p) => p.ecology?.crop === id && p.populationBillions > 0);
+  for (const c of crops.values()) {
+    const n = fieldsOf(c.id).length;
+    add('crop', c.id, upper(c.name), n ? `Grown on ${plural(n, 'world')}` : 'No longer grown', n);
+  }
   for (const s of species.values()) {
     const n = nations.filter((e) => e.speciesId === s.id && !isGone(e)).length;
     add('species', s.id, s.name, n ? `${s.archetype}, ${plural(n, 'nation')}` : s.archetype, n);
@@ -168,6 +188,7 @@ export function buildCodex(g: GalaxyData): Codex {
   const names = new Map<string, string>();
   const learn = (name: string, key: string) => name.length > 2 && !names.has(name) && names.set(name, key);
   for (const e of entries) if (e.kind !== 'era') learn(e.name, e.key);
+  for (const c of crops.values()) learn(c.name, `crop:${c.id}`);
   for (const e of nations) for (const r of e.rulers ?? []) learn(r.name, `ruler:${r.id}`);
   for (const e of entries) if (e.kind === 'war' || e.kind === 'wild' || e.kind === 'crisis') learn(e.name.replace(/^The /, 'the '), e.key);
   /** A people and the nation it founded often share a name */
@@ -230,6 +251,7 @@ export function buildCodex(g: GalaxyData): Codex {
       sections: [
         ...(bold.length ? [{ title: 'World Details', facts: bold }] : []),
         { title: 'Days & Seasons', facts: skyFacts(p, home.spectralClass, g.currentYear) },
+        ...(p.ecology && (p.ecology.life || p.ecology.crop) ? [{ title: 'Life & Food', facts: lifeFacts(p, g) }] : []),
         ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
         ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
         ...(told.length ? [{ title: 'Galactic Events', events: pick(told) }] : []),
@@ -410,6 +432,28 @@ export function buildCodex(g: GalaxyData): Codex {
     return { lead: `Founded in Year ${f.foundedYear} in the territory of ${nameOf(f.founderEmpireId)}. It teaches: “${f.tenet}”`, facts, sections, systemId: f.originSystemId };
   };
 
+  const cropPage = (id: string): Omit<CodexPage, 'entry'> => {
+    const c = crops.get(id)!;
+    const fields = fieldsOf(id), first = species.get(c.speciesId), home = systems.get(first?.homeSystemId ?? '');
+    const eaters = new Map<string, number>();
+    for (const p of fields) if (p.colonyEmpireId) eaters.set(p.colonyEmpireId, (eaters.get(p.colonyEmpireId) ?? 0) + 1);
+    const told = mentions(c.name);
+    return {
+      lead: `${upper(c.name)} fed the ${first?.name ?? 'first farmers'}${home ? ` of ${home.name}` : ''} long before they reached the stars.${c.spread !== undefined ? ` Other peoples took it up from Year ${c.spread}.` : ''}`,
+      facts: [
+        ...(first ? [['First grown by', first.name, `species:${first.id}`] as Fact] : []),
+        ['Grows best in', { dry: 'Dry climates', wet: 'Mild and wet climates', cold: 'Cold climates' }[c.climate]], ['Chemistry', CHEMISTRY[c.chemistry].note],
+        ['Grown on', plural(fields.length, 'world')], ['Feeds', headcount(fields.reduce((n, p) => n + p.populationBillions, 0))],
+        ...(c.blight ? [[c.blight.until > g.currentYear ? 'Blighted since' : 'Last blight', `Year ${c.blight.since}${c.blight.until > g.currentYear ? '' : `–${c.blight.until}`}`] as Fact] : []),
+      ],
+      sections: [
+        ...(told.length ? [{ title: 'History', events: pick(told) }] : []),
+        ...(eaters.size ? [{ title: 'Nations that grow it', entries: keysOf('nation', [...eaters].sort((a, b) => b[1] - a[1]).map(([x]) => x)) }] : []),
+      ],
+      systemId: home?.id,
+    };
+  };
+
   const mentions = (name: string) => {
     const bare = name.replace(/^The /, '');
     return g.events.filter((e) => e.title.includes(bare) || e.description.includes(bare));
@@ -511,6 +555,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'house': return housePage(houses.get(id)!);
         case 'species': return speciesPage(id);
         case 'faith': return faithPage(id);
+        case 'crop': return cropPage(id);
         case 'era': return eraPage(eras.get(id)!);
         case 'technology': return technologyPage(id as TechnologyId);
         case 'region': return regionPage(regions.get(id)!);

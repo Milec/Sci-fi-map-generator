@@ -1,3 +1,4 @@
+import { wildGerm } from './ecology';
 import { reasons } from './causes';
 import { ills } from './finance';
 import { because, given, latest, onsetOf } from './motives';
@@ -74,6 +75,7 @@ export function beginPlague(ctx: HistoryContext, year: number, originId?: string
     {
       systemId: origin.id, empireId: origin.empireId ?? undefined, quadrantId: origin.quadrantId,
       causes: reasons(
+        wildGerm(ctx, origin, year),
         returned && { text: `The plague that ended the ${ctx.deepTime!.precursor.name}` },
         ctx.latestTradeRoutes.some((r) => r.fromSystemId === origin.id || r.toSystemId === origin.id) && { text: 'A port with ships from everywhere' },
         because(latest(ctx, year, 100, (e) => e.systemId === origin.id && /^Famine|^Refugees|Exodus|Fever/.test(e.title)), 'A population already weakened'),

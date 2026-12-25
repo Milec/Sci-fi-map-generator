@@ -77,6 +77,7 @@ function keepNations(g: GalaxyData) {
     species: g.species.filter((s) => speciesIds.has(s.id)).map((s) => ({ ...s, parentSpeciesId: s.parentSpeciesId && speciesIds.has(s.parentSpeciesId) ? s.parentSpeciesId : undefined })),
     faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
     houses: trimHouses(g.houses, empires, g.currentYear) ?? [],
+    crops: (g.crops ?? []).filter((c) => land.some((s) => s.planets.some((p) => p.ecology?.crop === c.id))),
     land,
     events,
     /** Year by year, which of these nations held what */
@@ -96,7 +97,7 @@ function keepNations(g: GalaxyData) {
     })
   );
 
-  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.events]
+  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.crops, ...bundle.events]
     .map((x) => x.id)
     .filter((id) => !id.startsWith('kept-'));
   const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
@@ -173,6 +174,7 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     wars: h.wars,
     faiths: [...h.faiths, ...kept.faiths],
     houses: [...h.houses, ...kept.houses],
+    crops: [...h.crops, ...kept.crops],
     crises: h.crises,
     wilds: h.wilds,
     hyperlanes: g.hyperlanes.map((l) => lanes.get(l.id) ?? (land.has(l.from) && land.has(l.to) ? l : fresh(l))),

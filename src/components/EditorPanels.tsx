@@ -246,6 +246,12 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
             label="One side always faces the star" checked={motion!.dayHours === null}
             onChange={(on) => change({ motion: { ...motion!, dayHours: on ? null : 24 }, character: { ...own, features: own.features.filter((x) => on || x !== 'tidalLock') } })}
           />
+          {!!planet.ecology?.life && (
+            <label className="style-row">
+              <span>Health of nature ({planet.ecology.health})</span>
+              <input className="range-slider" type="range" min={3} max={100} value={planet.ecology.health} onChange={(e) => change({ ecology: { ...planet.ecology!, health: Number(e.target.value), fallen: Number(e.target.value) > 58 ? undefined : planet.ecology!.fallen } }, 'nature')} />
+            </label>
+          )}
           <Toggle label="Rings" checked={planet.hasRings} onChange={(hasRings) => change({ hasRings })} />
           <div className="life-chips">
             {(planet.character?.features ?? []).map((id) => (

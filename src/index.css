@@ -4208,3 +4208,36 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   padding-left: 22px;
   font-size: 12px;
 }
+
+.life-meter {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-subtle);
+}
+
+.life-meter span {
+  display: block;
+  height: 100%;
+}
+
+.web-list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.web-list > div {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+}
+
+.web-list dt {
+  color: var(--text-muted);
+}
+
+.web-list dd {
+  margin: 0;
+}

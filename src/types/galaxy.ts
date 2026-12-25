@@ -277,6 +277,39 @@ export interface Moon {
   energy?: number;
 }
 
+/** What life is built from. Only like can feed, or infect, like. */
+export type Chemistry = 'left' | 'right' | 'silicate';
+
+export interface Ecology {
+  /** 0 for a dead world, 1 for microbes, 2 for a full web of life */
+  life: 0 | 1 | 2;
+  /** Out of 100 */
+  health: number;
+  /** Crop that feeds its people */
+  crop?: string;
+  invaders?: { name: string; from: string; since: number }[];
+  /** The native disease that settlers met, and when */
+  fever?: { name: string; year: number };
+  /** Year in which its web of life came apart */
+  fallen?: number;
+  /** What all of this does for its people, worked out once a generation */
+  fx: { food?: number; research?: number; calm?: number };
+}
+
+export interface Crop {
+  id: string;
+  name: string;
+  /** The people who first grew it, and the world it comes from */
+  speciesId: string;
+  planetId: string;
+  climate: 'dry' | 'wet' | 'cold';
+  chemistry: Chemistry;
+  since: number;
+  /** Year in which another people took it up */
+  spread?: number;
+  blight?: { since: number; until: number; event: string };
+}
+
 /** How a world turns and travels, in standard days, hours, and degrees. */
 export interface PlanetMotion {
   yearDays: number;
@@ -291,6 +324,8 @@ export interface Planet {
   motion?: PlanetMotion;
   /** Degrees its industry has warmed it by, and the year its people agreed to do something about it */
   climate?: { warming: number; care?: number };
+  /** Only on worlds that can bear life */
+  ecology?: Ecology;
   /** Something found here and in few other regions; null once the world has been checked for one */
   deposit?: GoodId | null;
   id: string;
@@ -1486,6 +1521,8 @@ export interface GalaxyData {
   crises?: GalacticCrisis[];
   /** Families that hold or have held power */
   houses?: House[];
+  /** Plants that peoples live on */
+  crops?: Crop[];
   wilds?: WildRegion[];
   /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;
@@ -1612,7 +1649,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

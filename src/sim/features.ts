@@ -401,12 +401,13 @@ const CLAMPED = new Set<keyof WorldEffects>(['food', 'ore', 'energy', 'industry'
 const clamped = (k: keyof WorldEffects, n: number) => (CLAMPED.has(k) ? Math.max(-0.6, Math.min(0.8, n)) : n);
 
 /** Calls back with each thing that a world's character does, and how strongly. */
-type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'biome'>;
+type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'ecology' | 'biome'>;
 function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   eachSpecialtyEffect(p, add);
   if (p.motion) add(skyOf(p as Planet, p.motion).effects, 1);
   const warm = p.climate && climateEffects(p);
   if (warm) add(warm, 1);
+  if (p.ecology) add(p.ecology.fx, 1);
   const c = p.character;
   if (!c) return;
   for (const id of c.features) if (FEATURES[id]) add(FEATURES[id].fx, 1);
@@ -500,8 +501,10 @@ export interface Appearance {
 }
 
 /** Everything about the character of a world that can be seen on it. */
-export function appearanceOf(p: Pick<Planet, 'character' | 'specialty'>): Appearance {
-  const a: Appearance = { chill: 0, water: 1, wet: 0, locked: false, shine: {}, misty: false, orbit: [], marks: [] };
+export function appearanceOf(p: Pick<Planet, 'character' | 'specialty' | 'motion' | 'ecology'>): Appearance {
+  // Land whose web of life is failing goes bare
+  const bare = p.ecology && p.ecology.life > 0 && p.ecology.health < 45 ? (45 - p.ecology.health) * 0.006 : 0;
+  const a: Appearance = { chill: 0, water: 1, wet: -bare, locked: p.motion?.dayHours === null, shine: {}, misty: false, orbit: [], marks: [] };
   if (p.specialty) {
     const { kind, depth } = p.specialty;
     a.craft = { kind, depth };

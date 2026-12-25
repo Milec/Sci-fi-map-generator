@@ -247,7 +247,7 @@ export const surfaceKey = (planet: Planet): string =>
   JSON.stringify([
     planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
     planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
-    planet.specialty && [planet.specialty.kind, planet.specialty.depth],
+    planet.specialty && [planet.specialty.kind, planet.specialty.depth], planet.motion?.dayHours === null, planet.ecology && planet.ecology.life > 0 && Math.min(9, Math.floor(planet.ecology.health / 5)),
     planet.character && [planet.character.features, planet.character.phenomenon?.kind, planet.character.scars, planet.character.powers?.filter((w) => w.strength >= 30).map((w) => [w.name, w.chief, Math.round(w.strength / 12)]), planet.character.mystery, planet.character.life, planet.character.base],
   ]);
 
