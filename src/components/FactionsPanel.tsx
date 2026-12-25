@@ -4,8 +4,8 @@ import { administrationOf, holderText } from '../sim/administration';
 import { FACTION_KINDS } from '../sim/factions';
 import { FACTION_COLORS } from '../render/lenses';
 import type { Empire, GalaxyData } from '../types/galaxy';
+import { percent } from '../sim/util';
 
-const percent = (n: number) => (n > 0 && n < 0.01 ? '<1%' : `${Math.round(n * 100)}%`);
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 const standing = (n: number) => (n < 25 ? 'Furious' : n < 40 ? 'Angry' : n < 55 ? 'Uneasy' : n < 72 ? 'Content' : 'Devoted');
 

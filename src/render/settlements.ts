@@ -3,6 +3,7 @@ import { paintSprawl, paintWork } from './workMarks';
 import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type SiteKind, type Surface } from '../sim/surface';
 import type { RGB } from '../sim/features';
 import type { PlanetBiome } from '../types/galaxy';
+import { clamp } from '../sim/util';
 
 /**
  * Paints what people have built, and what the land itself has raised: streets, suburbs, fields, ports,
@@ -24,7 +25,6 @@ export interface Settlements {
   tones: RGB[];
 }
 
-const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 /** A fixed random number in 0..1 for a point. */
 export function dice(x: number, y: number, salt: number): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(salt, 2246822519);

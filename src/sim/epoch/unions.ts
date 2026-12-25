@@ -1,5 +1,6 @@
 import type { Empire, Federation } from '../../types/galaxy';
-import { pairKey, pushEvent, type HistoryContext } from '../context';
+import { pushEvent, type HistoryContext } from '../context';
+import { pairKey } from '../util';
 import { currentRuler } from '../leaders';
 import { withArticle } from '../narrative';
 import { FEDERATION_COLORS, generateFederationName, pickFederationType } from '../politics';

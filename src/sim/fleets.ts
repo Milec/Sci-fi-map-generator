@@ -1,23 +1,11 @@
 import type {
-  Empire,
-  Ethic,
-  FleetRole,
-  FleetShipComposition,
-  FleetStatus,
-  MilitaryFleet,
-  ResourceBundle,
-  ResourceType,
-  StarSystem,
-  TradeFleet,
-  TradeRoute,
+  Empire, Ethic, FleetRole, FleetShipComposition, FleetStatus, MilitaryFleet, ResourceBundle, ResourceType, StarSystem,
+  TradeFleet, TradeRoute,
 } from '../types/galaxy';
 import { specialtyOutput } from './specialties';
 import { crewBase } from './population';
 import { techEffects } from './technology';
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+import { round2 } from './util';
 
 function emptyBundle(): ResourceBundle {
   return {

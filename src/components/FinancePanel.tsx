@@ -3,8 +3,8 @@ import { mapChart, newsDays, remotenessOf } from '../sim/distance';
 import { classesOf, gapOn } from '../sim/finance';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { describeEffects } from '../sim/technology';
-import { count } from './format';
-import { percent, Shares } from './Shares';
+import { count, percent } from './format';
+import { Shares } from './Shares';
 import { LineHistory } from './LineHistory';
 import type { Empire, GalaxyData, Planet, ResourceBundle, ResourceType, StarSystem } from '../types/galaxy';
 

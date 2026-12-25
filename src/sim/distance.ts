@@ -1,7 +1,7 @@
 import { wildSystems } from './wilds';
 import type { Empire, GalaxyConfig, GalaxyData, Hyperlane, MessageRule, ShipSpeed, StarSystem, WildRegion } from '../types/galaxy';
 import { GALAXY_RADIUS } from './gravity';
-import { arcsOf, LANE_TIERS, quickestFrom, tierOf } from './roads';
+import { arcsOf, LANE_TIERS, quickestFrom, tierOf, type Arc } from './roads';
 import { techEffects } from './technology';
 
 /**
@@ -43,6 +43,12 @@ export interface Chart {
   from(systemId: string): Float64Array;
 }
 
+/** How much longer each star's lanes take: ships feel their way through a nebula at half speed. */
+export const dragOf = (systems: StarSystem[], wild: Map<string, WildRegion>) => systems.map((s) => (wild.get(s.id)?.kind === 'Nebula' ? 2 : 1));
+
+/** Time along one lane, as the length of local lane that would take as long. */
+export const laneTime = (a: Arc, from: number, drag: number[]) => (a.length * ((drag[from] + drag[a.to]) / 2)) / LANE_TIERS[tierOf(a.lane)].speed;
+
 /** Works out journeys on demand and keeps them, since most questions are about the same few capitals. */
 export function chartOf(
   systems: StarSystem[], lanes: Iterable<Hyperlane>, config: Pick<GalaxyConfig, 'scope' | 'ships' | 'messages'>, wild: Map<string, WildRegion> = new Map()
@@ -50,7 +56,7 @@ export function chartOf(
   const { radiusLy, lyPerDay, hoursPerStop, news } = paceOf(config);
   const at = new Map(systems.map((s, i) => [s.id, i]));
   const arcs = arcsOf(systems, lanes);
-  const slow = systems.map((s) => (wild.get(s.id)?.kind === 'Nebula' ? 2 : 1));
+  const drag = dragOf(systems, wild);
   const perUnit = radiusLy / GALAXY_RADIUS / lyPerDay;
   const known = new Map<string, Float64Array>();
   return {
@@ -61,7 +67,7 @@ export function chartOf(
         const start = at.get(id);
         days = start === undefined
           ? new Float64Array(systems.length).fill(Infinity)
-          : quickestFrom(start, arcs, (a, from) => (a.length * perUnit * ((slow[from] + slow[a.to]) / 2)) / LANE_TIERS[tierOf(a.lane)].speed + hoursPerStop / 24).time;
+          : quickestFrom(start, arcs, (a, from) => laneTime(a, from, drag) * perUnit + hoursPerStop / 24).time;
         known.set(id, days);
       }
       return days;

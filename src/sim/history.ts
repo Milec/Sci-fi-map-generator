@@ -9,7 +9,8 @@ import type {
 } from '../types/galaxy';
 import { indexLanes, stepRoads } from './roads';
 import { buildHyperlaneAdjacency, simulateEconomyTick } from './economy';
-import { addUnrest, isNation, pairKey, type HistoryContext } from './context';
+import { addUnrest, isNation, type HistoryContext } from './context';
+import { pairKey } from './util';
 import { buildWars } from './chronicle';
 import { activeInvasion, stepCrises } from './crises';
 import { stepCulture } from './culture';
@@ -132,10 +133,53 @@ function nationCap(config: GalaxyConfig, systemCount: number): number {
   return Math.max(4, Math.min(18, Math.round((systemCount / 36) * (0.6 + config.lifeProbability * 0.9))));
 }
 
+/** Opinions, stances and rivalries as they stand now. */
+function refreshDiplomacy(ctx: HistoryContext) {
+  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor });
+}
+
+/** Records the worst famines of the last few years. */
+function tellFamines(ctx: HistoryContext, famines: ReturnType<typeof simulateEconomyTick>['famineColonies'], year: number) {
+  const { empireById, systemById } = ctx;
+  for (const fam of famines.filter((f) => !empireById.get(f.empireId)?.crisisId).slice(0, 2)) {
+    const famEmp = empireById.get(fam.empireId);
+    const famSys = systemById.get(fam.systemId);
+    if (famEmp && famSys) {
+      const lost = fam.lostPop.toFixed(1);
+      const war = openWarsOf(ctx, famEmp.id)[0];
+      const opening = war && ctx.events.find((e) => e.warId === war.id);
+      const cost = famEmp.economy?.prices?.food ?? 100;
+      const id = chronicleSeries(ctx, year, famEmp, {
+        causes: reasons(
+          !!opening && { text: `Convoys cut by ${war.name.replace(/^The /, 'the ')}`, event: opening.id },
+          cost >= 140 && { text: `Food at ${cost}% of its normal price` },
+          !!famEmp.finance?.shutOutUntil && { text: 'A state too poor to buy grain', event: famEmp.finance.trouble },
+          (famEmp.economy?.net.food ?? 0) < 0 && { text: 'More people than its farms could feed' },
+        ),
+        kind: 'famine', category: 'catastrophe', systemId: famSys.id, amount: fam.lostPop,
+        once: () => [`Famine on ${fam.planetName}`, ctx.phrases.pick('famine', [
+          `Disrupted freight corridors brought acute famine to ${fam.planetName}. ${famEmp.name} logged ${lost} billion dead or displaced.`,
+          `Scheduled grain convoys to ${fam.planetName} failed to arrive, leaving ${lost} billion residents of ${famEmp.name} dead of starvation or evacuated.`,
+          `Emergency rationing collapsed on ${fam.planetName} in the ${famSys.name} system, reducing the ${famEmp.name} colony population by ${lost} billion.`,
+          `Crop blight wiped out the local harvest on ${fam.planetName} before relief shipments from ${famEmp.name} could clear transit; ${lost} billion people perished.`,
+          `Auditors found the strategic grain reserves of ${fam.planetName} far below reported tonnage; ${famEmp.name} lost ${lost} billion colonists before emergency imports arrived.`,
+          `Food riots broke out across ${fam.planetName} as depot stocks ran dry. By the time ${famEmp.name} stabilized supply lines, ${lost} billion people were dead or gone.`,
+        ])],
+        many: (n, since, total) => [`Hungry Years of ${famEmp.name}`, ctx.phrases.pick('famines', [
+          `Between Year ${since} and Year ${year}, famine struck the worlds of ${famEmp.name} ${n} times, costing ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
+          `${n} severe famines in ${year - since || 25} years cost ${famEmp.name} ${Math.round(total)} billion people, with the latest supply collapse hitting ${fam.planetName}.`,
+          `Colonial population growth outstripped ${famEmp.name}'s bulk grain shipping. From Year ${since} to Year ${year}, ${n} famines claimed ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
+        ])],
+      });
+      addUnrest(famEmp, 2, 'Famine', id);
+    }
+  }
+}
+
 /** One step of history: natives wake, every nation takes its turn, unions shift, and the books are closed. */
 function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const ep = openEpoch(ctx, year);
-  const { rng, config, systems, adj, systemById, species, empires, empireById, empireSystems, contactedPairs, battleSystemIds, battleLossMult, mustEndure, actions } = ep;
+  const { rng, config, systems, adj, species, empires, empireSystems, battleSystemIds, battleLossMult, mustEndure, actions } = ep;
   awakenNatives(ep);
 
   // Decay war grievances & recent conquest threat each epoch, then refresh bilateral diplomacy
@@ -150,19 +194,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     else ctx.recentConquests.set(k, next);
   }
 
-  evaluateAllDiplomacy({
-    empires,
-    federations: ctx.federations,
-    systems,
-    adj,
-    empireSystems,
-    contactedPairs,
-    prevTradeVolume: ctx.prevTradeVolume,
-    warGrievances: ctx.warGrievances,
-    trustMap: ctx.trustMap,
-    recentConquests: ctx.recentConquests,
-    aggressionFactor: config.aggressionFactor,
-  });
+  refreshDiplomacy(ctx);
 
   // 2. SPACEFARING EMPIRE EXPANSION, COLONIZATION, DIPLOMACY, WARS & LEGENDS
   const activeEmpires = empires.filter((e) => e.status === 'Active');
@@ -230,19 +262,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   // 5. REFRESH DIPLOMACY, RECONCILE PHYSICAL MILITARY FLEETS & RUN HYPERLANE ECONOMY WITH REAL UPKEEP
   // Refresh bilateral -100..+100 diplomacy first so trade routing respects all wars, federations, and vassals from this epoch
-  evaluateAllDiplomacy({
-    empires,
-    federations: ctx.federations,
-    systems,
-    adj,
-    empireSystems,
-    contactedPairs,
-    prevTradeVolume: ctx.prevTradeVolume,
-    warGrievances: ctx.warGrievances,
-    trustMap: ctx.trustMap,
-    recentConquests: ctx.recentConquests,
-    aggressionFactor: config.aggressionFactor,
-  });
+  refreshDiplomacy(ctx);
 
   ctx.fleets = reconcileGalaxyMilitaryFleets({
     empires,
@@ -264,40 +284,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepRoads(ctx, ecoRes.flows, battleSystemIds, year);
   stepOfficials(ctx, year);
 
-  for (const fam of ecoRes.famineColonies.filter((f) => !empireById.get(f.empireId)?.crisisId).slice(0, 2)) {
-    const famEmp = empireById.get(fam.empireId);
-    const famSys = systemById.get(fam.systemId);
-    if (famEmp && famSys) {
-      const lost = fam.lostPop.toFixed(1);
-      const war = openWarsOf(ctx, famEmp.id)[0];
-      const opening = war && ctx.events.find((e) => e.warId === war.id);
-      const cost = famEmp.economy?.prices?.food ?? 100;
-      const id = chronicleSeries(ctx, year, famEmp, {
-        causes: reasons(
-          !!opening && { text: `Convoys cut by ${war.name.replace(/^The /, 'the ')}`, event: opening.id },
-          cost >= 140 && { text: `Food at ${cost}% of its normal price` },
-          !!famEmp.finance?.shutOutUntil && { text: 'A state too poor to buy grain', event: famEmp.finance.trouble },
-          (famEmp.economy?.net.food ?? 0) < 0 && { text: 'More people than its farms could feed' },
-        ),
-        kind: 'famine', category: 'catastrophe', systemId: famSys.id, amount: fam.lostPop,
-        once: () => [`Famine on ${fam.planetName}`, ctx.phrases.pick('famine', [
-          `Disrupted freight corridors brought acute famine to ${fam.planetName}. ${famEmp.name} logged ${lost} billion dead or displaced.`,
-          `Scheduled grain convoys to ${fam.planetName} failed to arrive, leaving ${lost} billion residents of ${famEmp.name} dead of starvation or evacuated.`,
-          `Emergency rationing collapsed on ${fam.planetName} in the ${famSys.name} system, reducing the ${famEmp.name} colony population by ${lost} billion.`,
-          `Crop blight wiped out the local harvest on ${fam.planetName} before relief shipments from ${famEmp.name} could clear transit; ${lost} billion people perished.`,
-          `Auditors found the strategic grain reserves of ${fam.planetName} far below reported tonnage; ${famEmp.name} lost ${lost} billion colonists before emergency imports arrived.`,
-          `Food riots broke out across ${fam.planetName} as depot stocks ran dry. By the time ${famEmp.name} stabilized supply lines, ${lost} billion people were dead or gone.`,
-        ])],
-        many: (n, since, total) => [`Hungry Years of ${famEmp.name}`, ctx.phrases.pick('famines', [
-          `Between Year ${since} and Year ${year}, famine struck the worlds of ${famEmp.name} ${n} times, costing ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
-          `${n} severe famines in ${year - since || 25} years cost ${famEmp.name} ${Math.round(total)} billion people, with the latest supply collapse hitting ${fam.planetName}.`,
-          `Colonial population growth outstripped ${famEmp.name}'s bulk grain shipping. From Year ${since} to Year ${year}, ${n} famines claimed ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
-        ])],
-      });
-      addUnrest(famEmp, 2, 'Famine', id);
-    }
-  }
-
+  tellFamines(ctx, ecoRes.famineColonies, year);
   snapshotState(ctx, year, battleSystemIds, ctx.latestTradeRoutes);
 }
 

@@ -1,25 +1,7 @@
 import type {
-  BattleRecord,
-  Cause,
-  DeepTime,
-  Empire,
-  Faith,
-  Federation,
-  GalacticCrisis,
-  GalaxyConfig,
-  HistoryCategory, House,
-  HistoryEvent,
-  HistorySnapshot,
-  Hyperlane,
-  MajorRoute,
-  MilitaryFleet,
-  Planet,
-  Species,
-  StarSystem,
-  TradeFleet,
-  TradeRoute,
-  WarRecord,
-  WildRegion,
+  BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
+  HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
+  TradeRoute, WarRecord, WildRegion,
 } from '../types/galaxy';
 import type { MapShape } from './administration';
 import type { Province } from './officials';
@@ -104,10 +86,6 @@ export interface EpochActions {
   markBattle(systemId: string): void;
   /** Ends any alliance or overlordship between two nations */
   breakTies(a: Empire, b: Empire): void;
-}
-
-export function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
 export function pushEvent(

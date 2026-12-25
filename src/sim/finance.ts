@@ -1,5 +1,6 @@
 import type { Cause, Empire, GovernmentSubType, NationFinance, Planet, ResourceBundle } from '../types/galaxy';
-import { addUnrest, isNation, pairKey, pushEvent, type EpochActions, type HistoryContext } from './context';
+import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
+import { pairKey } from './util';
 import { chronicleSeries } from './ages';
 import { blame, reasons, troublesOf } from './causes';
 import { remotenessOf } from './distance';
@@ -7,6 +8,7 @@ import { coveted, GOODS, supplyGoods } from './goods';
 import { possessive, shortNationName } from './narrative';
 import { hashString } from './prng';
 import { openWarsOf } from './warfare';
+import { clamp } from './util';
 
 /**
  * Public money and private wealth. Nations tax what they can reach, spend what they feel they must,
@@ -14,7 +16,6 @@ import { openWarsOf } from './warfare';
  * trading partners too. Figures are shares of yearly output unless they say otherwise.
  */
 
-const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const cut = (n: number, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
 
 /** What a unit of each good is worth at normal prices. */
@@ -43,10 +44,10 @@ const habitsOf = (e: Empire) => HABITS[e.governmentSubType!] ?? { tax: 0.21, gap
 const UNITS = ['crown', 'mark', 'talent', 'standard', 'florin', 'ducat', 'dinar', 'scrip', 'note', 'credit', 'solar', 'thaler'];
 const currencyOf = (e: Empire) => `${shortNationName(e.name)} ${UNITS[hashString(`${e.id}:${e.name}:money`) % UNITS.length]}`;
 
-export const hasMoney = (e: Empire) => isNation(e) && e.authority !== 'Gestalt';
+const hasMoney = (e: Empire) => isNation(e) && e.authority !== 'Gestalt';
 
 /** Yearly output of a nation, in trillions of credits: goods made, and everything people do for each other. */
-export function outputOf(e: Empire): number {
+function outputOf(e: Empire): number {
   const made = e.economy?.production;
   const goods = made ? (Object.keys(WORTH) as (keyof ResourceBundle)[]).reduce((n, r) => n + made[r] * WORTH[r], 0) : 0;
   const people = e.population?.total ?? 1;

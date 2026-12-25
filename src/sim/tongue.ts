@@ -1,5 +1,6 @@
 import type { Archetype, Tongue, TongueStyle } from '../types/galaxy';
 import { generateSyllableName, hashString, PRNG } from './prng';
+import { upper } from './util';
 
 /** Languages. Each has its own sounds, and every name in it is made from those sounds. */
 
@@ -121,7 +122,6 @@ function root(rng: PRNG, t: Tongue, least = 1): string {
   }
 }
 
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Joins an ending without doubling its vowel. */
 const join = (word: string, ending: string) => (/[aeiou]$/.test(word) && /^[aeiou]/.test(ending) ? word.replace(/[aeiou]+$/, '') : word) + ending;
 

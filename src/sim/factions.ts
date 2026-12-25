@@ -11,6 +11,7 @@ import { plural } from './narrative';
 import { landName, personOf, type Province, provincesOf, sentence } from './officials';
 import { hashString } from './prng';
 import { aggressorSide, openWarsOf } from './warfare';
+import { clamp } from './util';
 
 /**
  * Parties, sects, and cliques within a nation.
@@ -81,7 +82,6 @@ const OFFICIAL_SIDE: Record<OfficialTrait, Partial<Record<FactionKind, number>>>
 /** What a faction thinks of a government that does nothing for it or against it. Nobody founds a party because they are satisfied. */
 const BASE = 44;
 
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const unit = (key: string) => (hashString(key) % 1000) / 1000;
 const opposed = (a: FactionKind, b: FactionKind) => FACTION_KINDS[a].opposes.includes(b);
 

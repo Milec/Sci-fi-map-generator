@@ -1,5 +1,6 @@
 import type { Empire, GoodId, GoodSupply, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
-import { isNation, pairKey, type HistoryContext } from './context';
+import { isNation, type HistoryContext } from './context';
+import { pairKey } from './util';
 import { hashString } from './prng';
 import type { TechEffects } from './technology';
 
@@ -60,7 +61,7 @@ export function layDeposits(systems: StarSystem[], seed: string) {
 }
 
 /** The good a world produces for whoever holds it: a colony, or a station over a world nobody can live on. */
-export const producerOf = (s: StarSystem, p: Planet): string | null =>
+const producerOf = (s: StarSystem, p: Planet): string | null =>
   !p.deposit ? null : p.colonyEmpireId ?? s.stations.find((st) => st.targetPlanetId === p.id)?.empireId ?? null;
 
 /** Where every nation gets each good from this epoch, and what it pays. */

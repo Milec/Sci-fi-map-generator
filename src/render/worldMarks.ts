@@ -1,5 +1,6 @@
 import type { Place } from '../sim/surface';
 import type { RGB } from '../sim/features';
+import { clamp } from '../sim/util';
 
 /** Paints wonders, disasters, wildlife, and strongholds: whatever makes one world unlike the next. */
 
@@ -17,7 +18,6 @@ export interface Brush {
 
 const times = (c: RGB, by: number): RGB => [c[0] * by, c[1] * by, c[2] * by];
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 
 export function paintMark(b: Brush, p: Place) {
   const { around, put, shine, firm, dice, smooth, perDegree } = b;

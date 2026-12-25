@@ -1,7 +1,8 @@
 import type { Empire, GalaxyConfig, GalaxyData, Intervention, InterventionKind } from '../types/galaxy';
 import { beginDarkAge, beginGoldenAge, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { activeInvasion, beginInvasion, beginPlague } from './crises';
 import { currentRuler, endReign, enthrone } from './leaders';
 import { heirOf } from './dynasties';

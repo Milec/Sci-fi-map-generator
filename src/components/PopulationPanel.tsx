@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { formatPeople } from './format';
+import { formatPeople, percent } from './format';
 import { LineHistory, type HistoryPoint } from './LineHistory';
-import { percent, Shares } from './Shares';
+import { Shares } from './Shares';
 import type { NationPopulation, Society, WorkSector } from '../types/galaxy';
 
 const AGES = [

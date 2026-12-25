@@ -1,5 +1,6 @@
 import type { Empire, GalaxyData, Hyperlane, LaneTier, MajorRoute, StarSystem } from '../types/galaxy';
-import { type HistoryContext, isNation, pairKey, pushEvent } from './context';
+import { type HistoryContext, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { possessive, shortNationName } from './narrative';
 import { rulerHas } from './leaders';
 import { techEffects } from './technology';
@@ -58,7 +59,7 @@ const TECH: Record<LaneTier, number> = { 1: 0, 2: 2, 3: 5, 4: 9 };
 const AFFORDED: Record<LaneTier, number> = { 1: 1, 2: 0.45, 3: 0.2, 4: 0.085 };
 const HUBS = 36;
 
-interface Arc {
+export interface Arc {
   to: number;
   lane: Hyperlane;
   length: number;

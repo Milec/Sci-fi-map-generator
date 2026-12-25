@@ -1,34 +1,15 @@
 import type {
-  Empire,
-  EmpireUpkeepBreakdown,
-  FiscalHealth,
-  GalaxyData,
-  Hyperlane,
-  LaneTier,
-  MilitaryFleet,
-  Moon,
-  Planet,
-  PlanetBiome,
-  PlanetEconomy,
-  ResourceBundle,
-  ResourceType,
-  SpaceStation,
-  SpaceStationType,
-  Species,
-  StarSystem,
-  TradeFleet,
-  TradeRoute,
+  Empire, EmpireUpkeepBreakdown, FiscalHealth, GalaxyData, Hyperlane, LaneTier, MilitaryFleet, Moon, Planet,
+  PlanetBiome, PlanetEconomy, ResourceBundle, ResourceType, SpaceStation, SpaceStationType, Species, StarSystem,
+  TradeFleet, TradeRoute,
 } from '../types/galaxy';
 import { bestTiers, indexLanes, laneBetween, type LaneIndex, tierOf } from './roads';
 import { techEffects, type TechEffects } from './technology';
 import { worldEffects } from './features';
 import { specialtyOutput } from './specialties';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
-import {
-  buildTradeFleetsFromRoutes,
-  computeEmpireNavalCapacity,
-  reconcileGalaxyMilitaryFleets,
-} from './fleets';
+import { buildTradeFleetsFromRoutes, computeEmpireNavalCapacity, reconcileGalaxyMilitaryFleets } from './fleets';
+import { round2 } from './util';
 
 export const ALL_RESOURCES: ResourceType[] = [
   'food',
@@ -60,10 +41,6 @@ function emptyBundle(): ResourceBundle {
     munitions: 0,
     consumerGoods: 0,
   };
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 const BIOME_FOOD_MULT: Record<PlanetBiome, number> = {

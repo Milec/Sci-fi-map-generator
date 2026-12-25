@@ -1,9 +1,12 @@
-import type { Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind, StarSystem, WorldCharacter, WorldFeatureId } from '../types/galaxy';
+import type {
+  Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
+  StarSystem, WorldCharacter, WorldFeatureId,
+} from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
-  clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES, MYSTERIES, MYSTERY_KINDS,
-  PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
+  clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES,
+  MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
 } from './features';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
@@ -11,6 +14,7 @@ import { hashString, PRNG } from './prng';
 import { speak } from './tongue';
 import { SPECIALTIES, specialtyName, specialtyOutput } from './specialties';
 import { toldLately } from './technology';
+import { clamp, upper } from './util';
 
 /**
  * The character of single worlds and how it changes: features and wildlife that were always there,
@@ -19,10 +23,8 @@ import { toldLately } from './technology';
  */
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A name that can follow a preposition: "The Quiet Hand" to "the Quiet Hand". */
 const inText = (name: string) => name.replace(/^The /, 'the ');
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 /** A plain name, without the second words that suit regions of space. */
 const shortName = (rng: PRNG, p?: Planet) => speak(rng, p?.tongue, 'family');
 

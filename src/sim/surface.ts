@@ -2,6 +2,7 @@ import type { Planet, PlanetBiome, SpecialtyKind } from '../types/galaxy';
 import { appearanceOf, elevatorLon, type Appearance, type Mark, type MarkLook, type RGB } from './features';
 import { generateSyllableName, PRNG } from './prng';
 import { speak } from './tongue';
+import { clamp } from './util';
 
 /**
  * The surface of a world: land and sea, climate, rivers, and cities. It is worked out from the
@@ -151,7 +152,6 @@ const PROFILE: Record<PlanetBiome, Profile> = {
 };
 
 const N = SURFACE_W * SURFACE_H;
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const latOf = (y: number) => 90 - ((y + 0.5) / SURFACE_H) * 180;
 const lonOf = (x: number) => ((x + 0.5) / SURFACE_W) * 360 - 180;
 

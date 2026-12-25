@@ -1,5 +1,6 @@
 import type { Empire, StarSystem, WarRecord } from '../../types/galaxy';
-import { isNation, pairKey, pushEvent, type HistoryContext } from '../context';
+import { isNation, pushEvent, type HistoryContext } from '../context';
+import { pairKey } from '../util';
 import { defenceOf } from '../officials';
 import { sackWorlds } from '../population';
 import { wallsOf } from '../specialties';

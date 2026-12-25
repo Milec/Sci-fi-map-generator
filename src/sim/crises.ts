@@ -2,7 +2,8 @@ import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '..
 import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { generateNationEmblem } from '../render/emblem';
 import { deathToll, plural } from './narrative';
 import { killPeople } from './population';

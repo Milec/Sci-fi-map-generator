@@ -6,6 +6,7 @@ import { LANE_TIERS, tierOf } from '../sim/roads';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import { shipDesign } from '../render/shipDesign';
 import type { Empire, GalaxyData, StarSystem, WildRegion } from '../types/galaxy';
+import { upper } from '../sim/util';
 
 /** Tables of what travelers meet, filled with who really lives, trades, and fights there. */
 
@@ -18,7 +19,6 @@ export interface EncounterTable { title: string; about: string; rows: Encounter[
 
 const DICE = 20;
 export const the = (s: string) => (/^the /i.test(s) ? s.replace(/^The /, 'the ') : `the ${s}`);
-const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 const an = (s: string) => `${/^[aeiou]/i.test(s) ? 'An' : 'A'} ${s}`;
 type Draft = { text: string; weight: number; danger: number; topic: string };
 

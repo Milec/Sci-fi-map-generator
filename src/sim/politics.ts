@@ -1,24 +1,14 @@
 import { ruledBy } from './factions';
 import type {
-  DiplomaticRelation,
-  DiplomaticStance,
-  Empire,
-  Ethic,
-  Federation,
-  FederationType,
-  GovernmentAuthority,
-  GovernmentSubType,
-  RelationFactors,
-  Species,
-  StarSystem,
-  SubjectType,
-  Tongue,
+  DiplomaticRelation, DiplomaticStance, Empire, Ethic, Federation, FederationType, GovernmentAuthority,
+  GovernmentSubType, RelationFactors, Species, StarSystem, SubjectType, Tongue,
 } from '../types/galaxy';
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
 import { speak } from './tongue';
 import { techEffects } from './technology';
+import { clamp, pairKey } from './util';
 
 export interface GovernmentDefinition {
   authority: GovernmentAuthority;
@@ -486,14 +476,6 @@ export function generateFederationName(
   const fallback = `${generateSyllableName(rng)} ${rng.pick(FEDERATION_NOUNS[type])}`;
   usedNames.add(fallback);
   return fallback;
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
 /**

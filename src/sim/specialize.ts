@@ -7,6 +7,7 @@ import { bestTiers } from './roads';
 import { canBe, SPECIALTIES, SPECIALTY_KINDS, specialtyName, type SpecialtyDef } from './specialties';
 import { toldLately } from './technology';
 import { note, tell } from './worlds';
+import { clamp, upper } from './util';
 
 /**
  * How worlds are given a task, grow into it, suffer for it, and lose it. A nation picks what it is short
@@ -19,8 +20,6 @@ const FEWEST_WORLDS = 4;
 const GROWN = 175;
 const GREAT = 750;
 
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const fill = (text: string, p: Planet, emp: Empire) => upper(text.replace(/#/g, p.name).replace(/@/g, emp.name));
 const calls = (p: Planet) => specialtyName(p.specialty!.kind, p.biome);
 
@@ -93,7 +92,7 @@ function appeal({ ctx, emp, worlds, ports, atWar, mean }: Scene, p: Planet): Par
 }
 
 /** Gives one world a task. */
-export function dedicate(p: Planet, kind: SpecialtyKind, year: number) {
+function dedicate(p: Planet, kind: SpecialtyKind, year: number) {
   p.specialty = { kind, since: year, depth: 1 };
 }
 

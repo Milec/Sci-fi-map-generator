@@ -16,6 +16,7 @@ import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, 
 import { getSystemEmpires } from './ownership';
 import { describeTechnology, hasTech, TECH_FIELDS, TECH_IDS, TECHNOLOGIES } from './technology';
 import { WILD_KINDS, wildSystems } from './wilds';
+import { upper } from './util';
 
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
@@ -70,7 +71,6 @@ export interface Codex {
 }
 
 const EVENTS_SHOWN = 24;
-const upper = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const and = (names: string[]) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`);
 const some = (names: string[], most = 8) => (names.length > most ? `${names.slice(0, most).join(', ')}, and ${names.length - most} more` : and(names));
 const reign = (from: number, to: number | null) => (to === null ? `since Year ${from}` : from === to ? `in Year ${from}` : `from Year ${from} to ${to}`);

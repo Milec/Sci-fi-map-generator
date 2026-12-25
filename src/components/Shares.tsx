@@ -1,6 +1,5 @@
 import React from 'react';
-
-export const percent = (n: number) => (n > 0 && n < 0.01 ? '<1%' : `${Math.round(n * 100)}%`);
+import { percent } from '../sim/util';
 
 /** A whole split into parts, as one bar with a key. */
 export const Shares: React.FC<{ title: string; parts: { label: string; color: string; share: number }[] }> = ({ title, parts }) => (

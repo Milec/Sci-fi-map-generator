@@ -10,6 +10,7 @@ import { plural, shortNationName } from './narrative';
 import { aggressorSide, defenderSide, isOpen } from './warfare';
 import { newsDays, selfRule } from './distance';
 import { techEffects } from './technology';
+import { clamp } from './util';
 
 /**
  * What the holders of the largest divisions do with their power.
@@ -61,8 +62,6 @@ const REMOVABLE: Record<SuccessionLaw, number> = {
   Inheritance: 0.6, 'Family choice': 0.7, Election: 0, Appointment: 1.4, Examination: 0.8, Ordination: 0.5,
   Purchase: 1, Seniority: 1.4, Seizure: 0.6, Acclamation: 0.3, Replacement: 0,
 };
-
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 /** "the Duchy of Arix", but "House Sario" and "Cluster 3". */
 export const landName = (d: Division) => (/^(House|the|Cluster|Array) /i.test(d.name) ? d.name : `the ${d.name}`);

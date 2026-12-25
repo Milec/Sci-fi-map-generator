@@ -1,6 +1,7 @@
 import type { Empire, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { biomeLabel, deathToll, withArticle } from './narrative';
 import { killPeople, worldsOf } from './population';
 import { hasTech, toldLately } from './technology';

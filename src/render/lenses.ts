@@ -1,3 +1,4 @@
+import { formatPeople } from '../sim/util';
 import { mapChart } from '../sim/distance';
 import { borderFrame } from '../sim/focus';
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
@@ -10,19 +11,26 @@ import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders
 
 /** Data views: the map coloured by what the simulation knows about each system. */
 
-export const LENSES: { id: MapLens; label: string; describes: string }[] = [
-  { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
-  { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
-  { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
-  { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
-  { id: 'population', label: 'Population', describes: 'People living in each system' },
-  { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
-  { id: 'prices', label: 'Cost of living', describes: 'What food and everyday goods cost in each system, where 100 is normal' },
-  { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
-  { id: 'distance', label: 'Distance', describes: 'Days by ship from the capital that governs each system' },
-  { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
-  { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
+export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string; describes: string }[] }[] = [
+  { label: 'People', lenses: [
+    { id: 'population', label: 'Population', describes: 'People living in each system' },
+    { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
+    { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
+    { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
+  ] },
+  { label: 'Economy', lenses: [
+    { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
+    { id: 'prices', label: 'Cost of living', describes: 'What food and everyday goods cost in each system, where 100 is normal' },
+    { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
+    { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
+  ] },
+  { label: 'Power', lenses: [
+    { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
+    { id: 'distance', label: 'Distance', describes: 'Days by ship from the capital that governs each system' },
+    { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
+  ] },
 ];
+export const LENSES = LENS_GROUPS.flatMap((g) => g.lenses);
 
 /** Drawn like a data view, but offered beside the political map because it shows territory. */
 export const isLens = (mode: string): mode is MapLens => mode === 'divisions' || LENSES.some((l) => l.id === mode);
@@ -56,7 +64,6 @@ const OTHER = '#94a3b8';
 const SCALE = ['#1757ac', '#2370cd', '#519ced', '#84b9f3', '#cce3fd'];
 const DANGER_SCALE = ['#7a3a12', '#b04c14', '#e76624', '#f59a6b', '#fccfb5'];
 
-const people = (b: number) => (b >= 1000 ? `${(b / 1000).toFixed(1)}T` : b >= 10 ? `${Math.round(b)}B` : `${Number(b.toFixed(1))}B`);
 
 function tally(sys: StarSystem, of: (p: StarSystem['planets'][number], add: (key: string, n: number) => void) => void) {
   const counts = new Map<string, number>();
@@ -107,7 +114,7 @@ function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
     case 'population':
       return {
         value: (s) => s.planets.reduce((n, p) => n + p.populationBillions, 0) || null,
-        format: people,
+        format: formatPeople,
         colors: SCALE,
       };
     case 'wealth':

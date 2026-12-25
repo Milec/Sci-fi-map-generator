@@ -1,7 +1,8 @@
 import type { Empire, House, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import type { HistoryContext } from './context';
-import { addUnrest, isNation, pairKey, pushEvent } from './context';
+import { addUnrest, isNation, pushEvent } from './context';
+import { pairKey } from './util';
 import { currentRuler, traitWeights } from './leaders';
 import { shortNationName } from './narrative';
 import { landName, personOf, provincesOf } from './officials';
@@ -54,7 +55,7 @@ export const HEIR_LAW: Record<string, string> = {
 };
 
 /** The living line of succession, closest first: children and their children, then brothers and sisters, then cousins. */
-export function lineOf(h: House, from: Person, year: number): Person[] {
+function lineOf(h: House, from: Person, year: number): Person[] {
   const line: Person[] = [], seen = new Set<string>([from.id]);
   const down = (p: Person) => {
     for (const c of childrenOf(h, p.id)) {

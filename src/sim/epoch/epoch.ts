@@ -1,7 +1,8 @@
 import type { Empire, Ethic, OfficialTrait, Ruler, StarSystem, WarRecord } from '../../types/galaxy';
 import { bestTiers, laneBetween, tierOf } from '../roads';
 import { generateNationEmblem } from '../../render/emblem';
-import { addUnrest, pairKey, pushEvent, type EpochActions, type HistoryContext } from '../context';
+import { addUnrest, pushEvent, type EpochActions, type HistoryContext } from '../context';
+import { pairKey } from '../util';
 import { dominantSpecies } from '../culture';
 import { landName, likelyRebel, personOf, type Province, rebelLand, rebelLeader, sentence } from '../officials';
 import { crewQuality, loseCrews } from '../population';
