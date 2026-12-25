@@ -1,7 +1,8 @@
 import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
 import { currentRuler } from './leaders';
 import { isPresentIn } from './ownership';
-import { generateSyllableName, PRNG } from './prng';
+import { PRNG } from './prng';
+import { speak } from './tongue';
 
 /**
  * How each government divides its territory, and who runs each part.
@@ -662,8 +663,9 @@ function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, { titles, succession }:
   const early = empire.vacated?.[`${level}/${seat}`]?.filter((y) => y <= galaxy.currentYear).length;
   const rng = new PRNG(`${line}:${Math.floor((galaxy.currentYear + offset) / term)}${early ? `:${early}` : ''}`);
   const title = rng.pick(titles);
-  const surname = generateSyllableName(dynastic ? family : rng);
-  const made = succession === 'Replacement' ? '' : `${generateSyllableName(rng)} ${surname}`;
+  const tongue = galaxy.species.find((s) => s.id === empire.speciesId)?.tongue;
+  const surname = speak(dynastic ? family : rng, tongue, 'family');
+  const made = succession === 'Replacement' ? '' : `${speak(rng, tongue, 'given')} ${surname}`;
   const trait = succession === 'Replacement' || level === 'system' || level === 'world' ? undefined : rng.pickWeighted(traitWeights(empire, succession));
   return { title, name: galaxy.offices?.[id]?.holder ?? made, trait };
 }

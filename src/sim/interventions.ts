@@ -4,6 +4,7 @@ import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
 import { activeInvasion, beginInvasion, beginPlague } from './crises';
 import { currentRuler, endReign, enthrone } from './leaders';
+import { heirOf } from './dynasties';
 import { learn, hasTech, TECHNOLOGIES } from './technology';
 import { declareWar, endWar, warBetween } from './warfare';
 
@@ -108,8 +109,9 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
     case 'ruler': {
       const old = currentRuler(emp);
       if (!old) return;
+      const heir = heirOf(ctx, emp, old, year);
       endReign(ctx, emp, year, 'Assassinated');
-      const next = enthrone(ctx, emp, year, old.house);
+      const next = enthrone(ctx, emp, year, null, undefined, heir);
       addUnrest(emp, 16);
       pushEvent(ctx, year, 'dynasty', `The Night ${old.title} ${old.name} Died`, ctx.phrases.pick('changed-ruler', [
         `${old.name} died of an apparent cardiac arrest in Year ${year}; autopsy records were sealed. ${next.title} ${next.name} assumed control of ${emp.name} the same morning.`,

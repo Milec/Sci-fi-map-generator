@@ -21,6 +21,8 @@ export interface Person {
   facts: string[];
   loyalty?: number;
   trait?: string;
+  /** Portrait of a ruler, whose family is on record */
+  rulerId?: string;
   power?: LocalPower;
   planet?: Planet;
 }
@@ -38,7 +40,7 @@ export function peopleOf(g: GalaxyData): Person[] {
     const r = currentRuler(e);
     if (r && known.has(e.capitalSystemId)) {
       people.push({
-        key: `ruler:${r.id}`, name: r.name, role: `${r.title} of ${e.name}`, kind: 'ruler', empireId: e.id, systemId: e.capitalSystemId, trait: r.traits[0],
+        key: `ruler:${r.id}`, name: r.name, role: `${r.title} of ${e.name}`, kind: 'ruler', empireId: e.id, systemId: e.capitalSystemId, trait: r.traits[0], rulerId: r.id,
         facts: [`In power since Year ${r.accededYear}`, ...(r.house ? [`House ${r.house.replace(/^House /, '')}`] : []), ...(r.formerOffice ? [`Rose from ${r.formerOffice}`] : []), ...(r.faction ? [`Backed by ${r.faction}`] : [])],
       });
     }

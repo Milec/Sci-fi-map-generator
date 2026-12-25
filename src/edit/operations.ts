@@ -1,3 +1,4 @@
+import { trimHouses } from '../sim/dynasties';
 import { SPECIALTIES } from '../sim/specialties';
 import { rollCharacter } from '../sim/worlds';
 import { generateNationEmblem } from '../render/emblem';
@@ -88,6 +89,7 @@ function settle(before: GalaxyData, after: GalaxyData): GalaxyData {
   return recomputeLiveEconomy({
     ...after,
     empires: members,
+    houses: gone.size ? trimHouses(after.houses, members, after.currentYear) : after.houses,
     federations,
     wars: after.wars?.map((w) =>
       w.endYear === null && (gone.has(w.aggressorId) || gone.has(w.defenderId))
@@ -478,6 +480,7 @@ export function deleteNation(g: GalaxyData, id: string): GalaxyData {
   const next: GalaxyData = {
     ...g,
     federations,
+    houses: trimHouses(g.houses, empires, g.currentYear),
     empires: empires.map((e) => ({
       ...e,
       allies: e.allies.filter(not),

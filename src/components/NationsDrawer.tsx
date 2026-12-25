@@ -99,6 +99,8 @@ interface NationsDrawerProps {
   edit: (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
   onPlayStory: (empireId: string) => void;
   onReadCodex: (empireId: string) => void;
+  /** Opens any codex page by its key */
+  onRead: (key: string) => void;
   onClose: () => void;
   /** Set while the map shows one region, so that only its nations are listed */
   region?: MapFocus;
@@ -137,6 +139,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
   edit,
   onPlayStory,
   onReadCodex,
+  onRead,
   onClose,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Living' | 'Fallen'>('All');
@@ -639,6 +642,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               </div>}
 
               <NationLife
+                onRead={onRead}
                 key={activeNation.empire.id}
                 galaxy={galaxy}
                 empire={activeNation.empire}

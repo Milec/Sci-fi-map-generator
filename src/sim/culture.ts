@@ -7,6 +7,7 @@ import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
 import { generateSyllableName } from './prng';
+import { CLIMATES, driftLook } from './species';
 import { techEffects } from './technology';
 
 const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc'];
@@ -123,6 +124,11 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
       emergedYear: year,
       ftlYear: year,
       parentSpeciesId: parent.id,
+      ...(parent.look && { look: driftLook(rng, parent.look, parent.archetype, planet.biome) }),
+      // A dialect: the same kind of sounds, but not the same selection
+      ...(parent.tongue && { tongue: { style: parent.tongue.style, seed: `${parent.tongue.seed}${ctx.species.length}` } }),
+      niche: parent.niche,
+      climate: CLIMATES[planet.biome] ? planet.biome : parent.climate,
     };
     ctx.species.push(child);
     const share = planet.demographics![parent.id];

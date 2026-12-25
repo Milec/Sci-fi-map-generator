@@ -91,6 +91,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
             tierHistory: (Array.isArray(l.tierHistory) ? l.tierHistory : []).filter((t) => Array.isArray(t) && Number.isFinite(t[0]) && isTier(t[1])),
           }
     ),
+    houses: (Array.isArray(parsed.houses) ? parsed.houses : []).filter((h) => h?.id && Array.isArray(h.people) && Array.isArray(h.feuds) && parsed.empires?.some((e) => e.id === h.empireId)),
     wilds: (Array.isArray(parsed.wilds) ? parsed.wilds : []).filter((w) => w?.id && w.kind in WILD_KINDS && Array.isArray(w.systemIds) && w.until && typeof w.until === 'object'),
     majorRoutes: (Array.isArray(parsed.majorRoutes) ? parsed.majorRoutes : []).filter((r) => r?.id && Array.isArray(r.systemIds)),
     federations: Array.isArray(parsed.federations) ? parsed.federations : [],

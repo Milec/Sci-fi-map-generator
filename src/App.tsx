@@ -70,6 +70,7 @@ import { recomputeLiveEconomy } from './sim/economy';
 import { getSnapshotForYear } from './sim/generator';
 import { describeIntervention, samePast, withIntervention, withoutInterventions } from './sim/interventions';
 import { layStars } from './sim/reshape';
+import { sameStars, withoutHomes } from './sim/species';
 import { advanceHistory } from './sim/history';
 import { Cancelled, cancelSim, runSim } from './state/simClient';
 import type { SimJob } from './state/simJobs';
@@ -203,7 +204,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleGenerate = (nextConfig: GalaxyConfig) =>
-    simulate('Generating galaxy…', { kind: 'generate', config: nextConfig }, (made) =>
+    simulate('Generating galaxy…', { kind: 'generate', config: sameStars(nextConfig, full.config) ? nextConfig : withoutHomes(nextConfig) }, (made) =>
       openGalaxy('New galaxy', { ...made, style: full.style, travel: full.travel })
     );
 
@@ -1311,6 +1312,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               edit={edit}
               onPlayStory={playStory}
               onReadCodex={(id) => setCodexAt(`nation:${id}`)}
+              onRead={setCodexAt}
               onClose={() => setShowNations(false)}
             />
           )}

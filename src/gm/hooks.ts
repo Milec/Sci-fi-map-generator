@@ -1,6 +1,7 @@
 import { FACTION_KINDS } from '../sim/factions';
 import { GATEWAY_KINDS } from '../sim/beyond';
 import { LIFE, MYSTERIES, PHENOMENA } from '../sim/features';
+import { houseTitle } from '../sim/dynasties';
 import { currentRuler } from '../sim/leaders';
 import { shortNationName } from '../sim/narrative';
 import { DISLOYAL } from '../sim/officials';
@@ -172,6 +173,17 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     ]));
   }
 
+  for (const h of g.houses ?? []) {
+    if (h.status !== 'Ruling') continue;
+    const e = nation.get(h.empireId)!;
+    for (const p of h.people) {
+      if (p.lost === undefined || p.claimant !== undefined || g.currentYear - p.lost > 60) continue;
+      add(`lost:${p.id}`, 'Intrigue', e.capitalSystemId, 3, (rng) => rng.pick([
+        ['The missing heir', `${p.name} of ${houseTitle(h)} disappeared in Year ${p.lost}. A clerk in the capital of ${e.name} has a transit record from the day after, and wants money and protection for it.`],
+        ['Proof of death', `Two branches of ${houseTitle(h)} need to know whether ${p.name}, missing since Year ${p.lost}, is dead. Each will pay for proof, and each wants a different answer.`],
+      ]), p.secret && !g.playerCopy ? [p.secret] : undefined);
+    }
+  }
   for (const e of g.empires) {
     if (e.status === 'Extinct' || e.crisisId) continue;
     const realm = shortNationName(e.name);

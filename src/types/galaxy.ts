@@ -49,6 +49,8 @@ export interface GalaxyConfig {
   shape?: string;
   /** Changes a person made to history, oldest first */
   interventions?: Intervention[];
+  /** Species designed by hand, which arise alongside the others */
+  customSpecies?: CustomSpecies[];
 }
 
 export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
@@ -301,6 +303,8 @@ export interface Planet {
   faithId?: string | null;
   /** Names the user gave to places on the surface, by place id */
   placeNames?: Record<string, string>;
+  /** Language of the people who first settled it, in which its places are named */
+  tongue?: Tongue;
   /** Year the present colony was founded, used for species drift */
   settledYear?: number;
   /** What makes this world unlike others; absent in older saves until their history goes on */
@@ -551,10 +555,56 @@ export type SpeciesTrait =
   | 'Hive-Minded'
   | 'Long-Lived';
 
+export type Archetype = 'Humanoid' | 'Avian' | 'Reptilian' | 'Molluscoid' | 'Fungoid' | 'Lithoid' | 'Machine' | 'Insectoid';
+
+export type SkinPattern = 'plain' | 'spots' | 'stripes' | 'mask' | 'mottled' | 'glow';
+
+/** What a species looks like. Portraits of its people vary around this. */
+export interface SpeciesLook {
+  skin: string;
+  /** Markings, crests, and underside */
+  accent: string;
+  eyes: string;
+  eyeCount: number;
+  /** Which of the archetype's head features it has, by position in HEAD_FEATURES */
+  feature: number;
+  pattern: SkinPattern;
+  /** 0 (slender) to 1 (heavy) */
+  build: number;
+  heightM: number;
+}
+
+export type TongueStyle = 'flowing' | 'harsh' | 'clipped' | 'sibilant' | 'resonant' | 'clicking' | 'open' | 'coded';
+
+/** A language: names made from the same style and seed share their sounds. */
+export interface Tongue {
+  style: TongueStyle;
+  seed: string;
+}
+
+export type Niche = 'hunter' | 'ambusher' | 'grazer' | 'forager' | 'scavenger' | 'burrower' | 'filterer' | 'swarm' | 'rooted' | 'caretaker';
+
+export type SpeciesStart = 'first' | 'early' | 'late';
+
+export interface CustomSpecies {
+  name: string;
+  archetype: Archetype;
+  traits: SpeciesTrait[];
+  ethics: Ethic[];
+  niche: Niche;
+  look: SpeciesLook;
+  tongue: Tongue;
+  /** Climate of the homeworld; any habitable one when absent */
+  climate?: PlanetBiome;
+  /** Star it arises at; chosen by the simulation when absent */
+  home?: string;
+  start: SpeciesStart;
+}
+
 export interface Species {
   id: string;
   name: string;
-  archetype: 'Humanoid' | 'Avian' | 'Reptilian' | 'Molluscoid' | 'Fungoid' | 'Lithoid' | 'Machine' | 'Insectoid';
+  archetype: Archetype;
   homeworldPlanetId: string;
   homeSystemId: string;
   traits: SpeciesTrait[];
@@ -566,6 +616,14 @@ export interface Species {
   milestones?: SpeciesMilestones;
   /** Set on species that diverged from another species on an isolated colony */
   parentSpeciesId?: string;
+  /** The fields below are absent in saves made before species had bodies and languages */
+  look?: SpeciesLook;
+  tongue?: Tongue;
+  niche?: Niche;
+  /** Climate it evolved in, which its colonies do best in */
+  climate?: PlanetBiome;
+  /** Designed by hand */
+  custom?: boolean;
 }
 
 export interface SpeciesMilestones {
@@ -656,6 +714,64 @@ export interface Ruler {
   naturalEnd: number;
   systemsAtStart: number;
   systemsAtEnd: number | null;
+  /** Their family and their entry in it, where one is on record */
+  houseId?: string;
+  personId?: string;
+  /** Who governed for them while they were a child, and until when */
+  regent?: string;
+  regentUntil?: number;
+}
+
+export interface Person {
+  id: string;
+  /** One name for those born to the family, two for those who married into it from outside */
+  name: string;
+  born: number;
+  died: number | null;
+  /** Year they die unless something kills them sooner */
+  until: number;
+  fate?: string;
+  /** The parent born to this family, then the other */
+  parents?: [string, string];
+  spouseIds?: string[];
+  trait: RulerTrait;
+  /** Set for those who ruled */
+  rulerId?: string;
+  /** Where somebody who married into the family came from */
+  origin?: string;
+  wedYear?: number;
+  /** A marriage between species, which stays childless */
+  childless?: boolean;
+  /** The same person's entry in the family they were born to */
+  kin?: { houseId: string; personId: string };
+  /** The same person's entry in the family they left for */
+  moved?: { houseId: string; personId: string };
+  /** Year they disappeared, the year a claimant appeared, and the year that claimant was accepted */
+  lost?: number;
+  claimant?: number;
+  returned?: number;
+  /** What really happened to them, for the game master */
+  secret?: string;
+}
+
+/** A family that holds or has held power. */
+export interface House {
+  id: string;
+  name: string;
+  empireId: string;
+  speciesId: string;
+  /** Royal houses inherit by law; ruling and political families do it in practice */
+  kind: 'royal' | 'ruling' | 'political';
+  foundedYear: number;
+  status: 'Ruling' | 'Out of power' | 'Extinct' | 'Faded';
+  outSince?: number;
+  endedYear: number | null;
+  /** The house this one split from */
+  branchOf?: string;
+  people: Person[];
+  /** Entries ever made, for numbering */
+  count: number;
+  feuds: { houseId: string; since: number; cause: string; endedYear?: number }[];
 }
 
 export type WarGoal =
@@ -665,6 +781,7 @@ export type WarGoal =
   | 'Holy War'
   | 'Containment'
   | 'Trade Route'
+  | 'Succession'
   | 'Independence'
   | 'Reunification';
 
@@ -1275,6 +1392,8 @@ export interface GalaxyData {
   wars?: WarRecord[];
   faiths?: Faith[];
   crises?: GalacticCrisis[];
+  /** Families that hold or have held power */
+  houses?: House[];
   wilds?: WildRegion[];
   /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;

@@ -12,10 +12,12 @@ import type {
   Species,
   StarSystem,
   SubjectType,
+  Tongue,
 } from '../types/galaxy';
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
 import { generateSyllableName, PRNG } from './prng';
+import { speak } from './tongue';
 import { techEffects } from './technology';
 
 export interface GovernmentDefinition {
@@ -379,7 +381,8 @@ export function assignGovernmentFromEthics(
 export function generateEmpireIdentityForGovernment(
   rng: PRNG,
   speciesName: string,
-  subType: GovernmentSubType
+  subType: GovernmentSubType,
+  tongue?: Tongue
 ): { name: string; government: string } {
   const def = GOVERNMENT_CATALOG[subType];
   const noun = rng.pick(def.nameNouns);
@@ -388,7 +391,7 @@ export function generateEmpireIdentityForGovernment(
   if (pattern === 0) {
     name = `${speciesName} ${noun}`;
   } else if (pattern === 1) {
-    name = `${noun} of ${generateSyllableName(rng)}`;
+    name = `${noun} of ${speak(rng, tongue, 'place')}`;
   } else {
     const prefix =
       def.authority === 'Imperial'

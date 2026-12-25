@@ -1,5 +1,6 @@
 import { POWERS } from '../sim/features';
-import { hashString, PRNG, generateSyllableName } from '../sim/prng';
+import { hashString, PRNG } from '../sim/prng';
+import { speak } from '../sim/tongue';
 import { headcount, shortNationName } from '../sim/narrative';
 import { currentRuler } from '../sim/leaders';
 import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type Surface } from '../sim/surface';
@@ -177,7 +178,7 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   const seat = take('government', near);
   spot(seat, 'seat', capital ? `Palace of ${shortNationName(nation!.name)}` : once(() => rng.pick([`${place.name} Hall`, `The ${word()} Court`, 'The Prefecture'])),
     capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Municipal administration and civil offices', true);
-  spot(take('market', near), 'market', once(() => rng.pick([`The ${word()} Market`, `${generateSyllableName(rng)} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
+  spot(take('market', near), 'market', once(() => rng.pick([`The ${word()} Market`, `${speak(rng, planet.tongue, 'family')} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
   if (room > 9) spot(take('old', near), 'old', once(() => `${word()} Gate`), 'Original settlement core and narrow street grid');
   if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Cargo piers, shuttle ferries, and bulk loading cranes');
 
@@ -189,17 +190,17 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     spot(d, `power${i}`, power.name, `${POWERS[power.kind].label}, led by ${power.chief}. ${power.strength >= 75 ? 'Dominates local politics' : power.strength >= 40 ? 'Major regional influence' : 'Controls its own district'}`);
   }
   if (dev > 0.25) spot(take('spaceport', (d) => d.from - (coastAt ? shoreward(d) / radius : 0)), 'space', once(() => `${word()} Field`), 'Spaceport');
-  if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${generateSyllableName(rng)} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Major regional research institution' : 'Technical college and public schools');
-  if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => `Fort ${generateSyllableName(rng)}`), `Garrison of ${shortNationName(nation.name)}`);
+  if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${speak(rng, planet.tongue, 'family')} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Major regional research institution' : 'Technical college and public schools');
+  if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => `Fort ${speak(rng, planet.tongue, 'family')}`), `Garrison of ${shortNationName(nation.name)}`);
   const minority = people.slice(1).find(([, share]) => share > 0.05);
   const other = minority && g.species.find((s) => s.id === minority[0]);
-  if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${generateSyllableName(rng)}`), `Primary district of the city’s ${other.name} population`);
+  if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${speak(rng, other.tongue, 'place')}`), `Primary district of the city’s ${other.name} population`);
   const works = Math.max(1, Math.round(((soc?.jobs.industry ?? 0.2) + (soc?.jobs.extraction ?? 0.1)) * room * 0.4));
   for (let i = 0; i < works && free.size > room * 0.3; i++) {
     const d = take('industry', (x) => x.from + rng.next() * 0.4);
     if (i === 0) spot(d, 'works', once(() => `${word()} Works`), planet.minerals >= 7 ? 'Heavy smelters running round-the-clock shifts' : 'Fabrication yards and machine shops');
   }
-  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${generateSyllableName(rng)} Gardens`), planet.character?.life?.state === 'worshipped' ? `Shrine dedicated to the ${planet.character.life.name}` : 'Public green belt and filtration park');
+  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${speak(rng, planet.tongue, 'family')} Gardens`), planet.character?.life?.state === 'worshipped' ? `Shrine dedicated to the ${planet.character.life.name}` : 'Public green belt and filtration park');
   const poor = Math.round((1 - (soc?.prosperity ?? 0.5)) * free.size * 0.5), rich = Math.round((soc?.prosperity ?? 0.4) * free.size * 0.3);
   for (let i = 0; i < poor; i++) take('poor', (d) => d.from + rng.next() * 0.3);
   for (let i = 0; i < rich; i++) take('rich', (d) => -Math.abs(d.from - 0.6) + rng.next() * 0.3);

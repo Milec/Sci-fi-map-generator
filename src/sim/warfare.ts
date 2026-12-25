@@ -2,7 +2,8 @@ import type { Empire, WarGoal, WarRecord, WarResult } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pairKey, pushEvent } from './context';
 import { tierOf } from './roads';
-import { currentRuler, rulerHas } from './leaders';
+import { claimOn } from './dynasties';
+import { currentRuler, installClaimant, rulerHas } from './leaders';
 import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS, withArticle } from './narrative';
 
 export const isOpen = (w: WarRecord) => w.endYear === null;
@@ -68,6 +69,7 @@ function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
     { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
     { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) : 0 },
     { value: 'Trade Route', weight: prizeRoad(ctx, a, d) ? (a.authority === 'Megacorp' ? 5 : 2.6) : 0 },
+    { value: 'Succession', weight: claimOn(ctx, a, d) ? 7 : 0 },
     { value: 'Containment', weight: threat >= 14 && size(d) > size(a) ? 3 : 0 },
   ]);
 }
@@ -76,6 +78,7 @@ function warName(ctx: HistoryContext, goal: WarGoal, a: Empire, d: Empire, place
   const [as, ds] = [shortNationName(a.name), shortNationName(d.name)];
   if (goal === 'Independence') return `${as} War of Independence`;
   if (goal === 'Reunification') return `${ds} Secession War`;
+  if (goal === 'Succession') return `War of the ${ds} Succession`;
   const prior = ctx.wars.find(
     (w) =>
       ((w.aggressorId === a.id && w.defenderId === d.id) || (w.aggressorId === d.id && w.defenderId === a.id)) &&
@@ -110,6 +113,10 @@ const CAUSE: Record<WarGoal, (a: string, d: string) => string | string[]> = {
     `The busiest lane in the region crossed the border of ${d}, and ${a} meant to own both ends.`,
   ],
   Containment: (a, d) => `Intelligence assessments in ${a} projected that further delay would leave ${d} too strong to check.`,
+  Succession: (a, d) => [
+    `The ruling house of ${a} claimed the throne of ${d} by descent.`,
+    `A marriage contract generations old gave the court of ${a} a claim to rule ${d}, and its lawyers had found it.`,
+  ],
   Independence: (a, d) => `${a} would no longer be a subject of ${d}.`,
   Reunification: (a) => `${a} did not recognize the secession, and called the campaign a police action.`,
 };
@@ -292,6 +299,10 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
         lost.stateFaithId = won.stateFaithId;
         addUnrest(lost, 8);
         terms = `${l} was made to adopt ${faith?.name ?? 'the faith of the victor'}`;
+      } else if (won === a && war.goal === 'Succession') {
+        const crowned = installClaimant(ctx, won, lost, year);
+        ctx.trustMap.set(pairKey(won.id, lost.id), 15);
+        terms = crowned ? `${l} accepted ${crowned} as its ruler` : `${l} recognized the claim of ${w} and paid for its release`;
       } else if (won === a && war.goal === 'Containment') {
         lost.ambition = Math.max(0.6, Number(((lost.ambition ?? 1) * 0.88).toFixed(2)));
         ctx.recentConquests.delete(lost.id);

@@ -38,8 +38,11 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Prehistory (`src/sim/deepTime.ts`)**: models billions of years of abiogenesis, complex life, sapience, and a vanished precursor civilization prior to **Year 0 (first FTL flight)**.
   - From Year 0 onward, simulates expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires in 25-year epochs. Overextended empires exceeding one third of the galaxy face fragmentation pressure.
   - **Rulers & Dynasties (`src/sim/leaders.ts`)**: tracks named rulers with traits affecting warfare, unrest, and research. Rulers take power through elections, inheritance, or coups, and disputed successions can fracture states.
+  - **Ruling Families (`src/sim/dynasties.ts`)**: records births, marriages, deaths, and feuds for every ruling house. Lines die out, branches split off, regents govern for children, missing heirs return as claimants, and marriages between crowns can lead to succession wars.
   - **War & Peace (`src/sim/warfare.ts`)**: tracks war goals, allies, war exhaustion, peace treaties, and truces.
   - **Species & Culture (`src/sim/culture.ts`)**: simulates migration, demographic mixing, speciation, and spreading faiths that align or divide states.
+  - **Origins & Languages (`src/sim/species.ts`, `src/sim/tongue.ts`)**: each species has an appearance, a home climate that affects where it thrives, an evolutionary way of life that shapes its ethics, and a language that generates its personal and place names. Descendant species inherit altered versions of all four.
+  - **Species Designer (`src/components/SpeciesDesigner.tsx`)**: design up to six species, choose a home star and a start time, and generate a galaxy with them in it.
   - **Population (`src/sim/population.ts`)**: models children, working-age adults, and elders across births, education, employment, migration, and mortality. Workers staff farms, mines, factories, labs, and fleets; manpower losses degrade fleet capacity for a generation, education accelerates research and crew quality, and low prosperity drives unrest and emigration.
   - **Technologies (`src/sim/technology.ts`, `src/sim/breakthroughs.ts`)**: 70 technologies across seven fields. Nations prioritize technologies based on ethics, shortages, and allies; four mutually exclusive pairs lock out competing paths. Technologies modify production, upkeep, combat, demographics, loyalty, diplomacy, crisis resistance, terraforming, espionage, machine revolts, and world-shattering weapons.
   - **Ages (`src/sim/ages.ts`)**: simulates Golden Ages and Dark Ages (where technologies can be lost and rediscovered), stagnant empires, alliance breakdowns, ecumenopolis famines, and state extinctions. Repeated events for one nation are grouped into summary History entries.
@@ -90,7 +93,9 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Story Mode (`src/sim/story.ts`, `src/components/StoryPlayer.tsx`)**
   - Plays a guided camera recap across the key turning points of the galaxy or a single nation, with playback controls, keyboard stepping, and direct links to Codex entries.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
-  - Cross-linked reference covering every nation, ruler, war, species, faith, era, technology, crisis, wild region, notable world, federation, region, and star system.
+  - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: vector portraits for species, rulers, family members, and officials, drawn from species, family, age, and office.
+  - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or a nation's **Rulers & Society** card.
+  - Cross-linked reference covering every nation, ruler, ruling house, war, species, faith, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
 ### Star Systems & Planets
 - **Planetary Details (`src/sim/worlds.ts`, `src/sim/features.ts`)**
@@ -148,7 +153,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Encounters (`src/gm/encounters.ts`)**: d20 encounter tables for any star system, hyperlane, nation, or wild region based on local actors and danger levels.
 - **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, and local leaders.
 - **Travel Times**: calculates jump routes and durations by ship class with configurable galaxy scale, FTL speed, and hazard avoidance (`src/sim/routing.ts`).
-- **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, technologies, routes, wild space, and markers, with CSV export.
+- **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, houses, technologies, routes, wild space, and markers, with CSV export.
 - **Printable System Sheets**: print-ready single-page reference sheets per star system.
 - **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, and party journals on screen or in exported player JSON copies (`src/edit/playerView.ts`).
 - **Share Links**: URL hash links reproduce unedited galaxies deterministically (`src/export/share.ts`); edited maps share via `.json` export.
@@ -206,6 +211,9 @@ src/
 │   ├── history.ts        # Procedural history, wars, vassals, federations & advanceHistory
 │   ├── deepTime.ts       # Prehistory before Year 0: abiogenesis, sapience & precursors
 │   ├── leaders.ts        # Rulers, traits, successions & coups
+│   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
+│   ├── species.ts        # Species appearance, origins, climates & custom species
+│   ├── tongue.ts         # Species languages & name generation
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
 │   ├── population.ts     # Demographics, jobs, education, migration, manpower & casualties
@@ -242,6 +250,8 @@ src/
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware hit testing
 │   ├── labelLayout.ts    # System-count label sizing & collision-free placement
 │   ├── lenses.ts         # Data overlay views (divisions, species, faith, population, etc.)
+│   ├── portrait.ts       # Vector portraits for 8 body types
+│   ├── likeness.ts       # Maps rulers, relatives & officials to portraits
 │   ├── drawWilds.ts      # Wild space outlines & labels
 │   ├── regions.ts        # Concentric atlas regions, roads & coordinate grid
 │   ├── drawRegions.ts    # Regions map mode renderer
@@ -276,6 +286,8 @@ src/
 │   ├── FocusBar.tsx      # Region focus breadcrumb navigation
 │   ├── ShapePainter.tsx  # Freehand galaxy shape canvas
 │   ├── Codex.tsx         # Searchable cross-linked Codex browser
+│   ├── FamilyTree.tsx    # Interactive family tree of a ruling house
+│   ├── SpeciesDesigner.tsx # Custom species editor
 │   ├── SurfaceView.tsx   # Interactive planet globe/flat map & landmark sidebar
 │   ├── WorldPanel.tsx    # Planetary features, local powers, mysteries, wildlife & history
 │   ├── BusyVeil.tsx      # Async progress & cancel overlay

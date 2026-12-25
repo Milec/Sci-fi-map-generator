@@ -1,39 +1,24 @@
 import type {
   CrisisKind,
+  CustomSpecies,
   DeepTime,
   DeepTimeEvent,
-  Ethic,
   GalaxyConfig,
   Planet,
   Species,
-  SpeciesTrait,
   SpectralClass,
   StarSystem,
 } from '../types/galaxy';
 import { biomeLabel, lifeCradle, Phrasebook, plural, withArticle } from './narrative';
 import { generateSpeciesName, generateSyllableName, PRNG } from './prng';
+import { ARCHETYPES, CLIMATES, designLook, originOf, readCustomSpecies } from './species';
+import { pickTongue, speak } from './tongue';
 
 /*
  * Life runs on a clock of billions of years and empires on one of decades, so they are simulated
  * separately. This module settles everything before the first starflight, which is Year 0. Each
  * species leaves here with dated milestones, and the epoch loop only has to read the calendar.
  */
-
-const ARCHETYPES: Species['archetype'][] = [
-  'Humanoid', 'Avian', 'Reptilian', 'Molluscoid', 'Fungoid', 'Lithoid', 'Machine', 'Insectoid',
-];
-
-const TRAITS: SpeciesTrait[] = [
-  'Adaptive', 'Industrious', 'Intelligent', 'Nomadic', 'Resilient',
-  'Voidborn', 'Psionic', 'Cybernetic', 'Hive-Minded', 'Long-Lived',
-];
-
-const ETHIC_PAIRS: [Ethic, Ethic][] = [
-  ['Militarist', 'Pacifist'],
-  ['Materialist', 'Spiritualist'],
-  ['Egalitarian', 'Authoritarian'],
-  ['Xenophile', 'Xenophobe'],
-];
 
 const GYR = 1e9;
 const GALAXY_AGE = 13.2 * GYR;
@@ -86,12 +71,59 @@ export function applyMilestones(planet: Planet, sp: Species, year: number, rng: 
   planet.populationBillions = Number(rng.range(lo, hi).toFixed(3));
 }
 
+/** Renames a star and everything named after it. */
+function christen(system: StarSystem, name: string) {
+  const old = system.name;
+  const swap = (x: { name: string }) => { if (x.name.startsWith(old)) x.name = name + x.name.slice(old.length); };
+  system.name = name;
+  for (const p of system.planets) { swap(p); p.moons.forEach(swap); }
+  system.stations.forEach(swap);
+}
+
+/**
+ * Finds each designed species a world: the best at its chosen star, or one with the right climate.
+ * A rock at a chosen star is made fit to live on, because the user asked for that star.
+ */
+function placeCustom(rng: PRNG, wanted: CustomSpecies[], systems: StarSystem[], worlds: NativeWorld[]): (NativeWorld & { design: CustomSpecies })[] {
+  const taken = new Set<Planet>();
+  const homes = new Set<string>();
+  const placed: (NativeWorld & { design: CustomSpecies })[] = [];
+  const best = (list: NativeWorld[], climate: CustomSpecies['climate']) => {
+    const fit = (p: Planet) => p.habitability + (p.biome === climate ? 60 : climate && CLIMATES[p.biome] === CLIMATES[climate] ? 25 : 0);
+    return list.filter((w) => !taken.has(w.planet)).sort((a, b) => fit(b.planet) - fit(a.planet))[0];
+  };
+  for (const design of wanted) {
+    const star = systems.find((s) => s.id === design.home);
+    const near = star?.planets.map((planet) => ({ planet, system: star })) ?? [];
+    const free = worlds.filter((w) => !homes.has(w.system.id));
+    const suitable = design.climate ? free.filter((w) => w.planet.biome === design.climate) : free;
+    const solid = near.filter((w) => w.planet.biome !== 'GasGiant' && w.planet.biome !== 'IceGiant' && w.planet.biome !== 'Shattered');
+    const home = best(near.filter((w) => w.planet.habitability >= 52), design.climate) ?? best(solid, design.climate) ?? (suitable.length ? rng.pick(suitable) : best(free, design.climate));
+    if (!home) continue;
+    const p = home.planet;
+    if (p.habitability < 52 || (design.climate && p.biome !== design.climate)) {
+      p.biome = design.climate ?? 'Continental';
+      p.habitability = Math.max(82, p.habitability);
+      p.atmosphere = 'Breathable';
+      const kind = CLIMATES[p.biome];
+      p.temperatureK = kind === 'cold' ? 262 : kind === 'dry' ? 308 : 288;
+      p.hydrospherePct = p.biome === 'Ocean' ? 88 : kind === 'wet' ? 62 : kind === 'cold' ? 45 : 14;
+      p.anomaly = undefined;
+    }
+    taken.add(p);
+    homes.add(home.system.id);
+    placed.push({ ...home, design });
+  }
+  return placed;
+}
+
 export function simulateDeepTime(
   rng: PRNG,
   systems: StarSystem[],
   worlds: NativeWorld[],
   config: GalaxyConfig,
-  maxNativeEmpires: number
+  maxNativeEmpires: number,
+  named = false
 ): { deepTime: DeepTime; species: Species[] } {
   const phrases = new Phrasebook(`${config.seed}:deep`);
   const events: DeepTimeEvent[] = [];
@@ -156,12 +188,29 @@ export function simulateDeepTime(
   };
 
   const species: Species[] = [];
-  const chosen = ranked.slice(0, target);
-  chosen.forEach(({ planet, system, microbes, complexLife }, i) => {
+  const starNames = new Set(systems.map((s) => s.name));
+  // Those who are first to the stars set Year 0, so they come before the rest
+  const order = { first: 0, early: 1, late: 1 };
+  const designed = placeCustom(new PRNG(`${config.seed}:custom`), readCustomSpecies(config.customSpecies), systems, worlds)
+    .sort((a, b) => order[a.design.start] - order[b.design.start]);
+  for (const { design } of designed) usedNames.add(design.name);
+  const made = new Set(designed.map((w) => w.system.id));
+  const own = designed.map(({ planet, system, design }) => {
+    const known = living.find((w) => w.planet === planet);
+    const microbes = known?.microbes ?? roughly(-3.9 * GYR);
+    planet.biosphere = 'Complex';
+    return { planet, system, microbes, complexLife: known?.complexLife ?? roughly(microbes * 0.16), design };
+  });
+  const natural = ranked.filter((w) => !made.has(w.system.id)).slice(0, Math.max(designed.length ? 3 : 4, target - designed.length));
+  const chosen: (LivingWorld & { design?: CustomSpecies })[] = [
+    ...own.filter((w) => w.design.start === 'first'), ...natural.slice(0, 1), ...own.filter((w) => w.design.start !== 'first'), ...natural.slice(1),
+  ];
+  chosen.forEach(({ planet, system, microbes, complexLife, design }, i) => {
     // The first species defines Year 0. Most others follow within centuries; some are far behind.
-    const farBehind = i >= 4 && rng.chance(0.18);
-    const starflight =
-      i === 0 ? 0 : farBehind ? null : Math.round((rng.next() ** 1.7 * 1150 + 25) / 25) * 25;
+    const farBehind = !design && i >= 4 && rng.chance(0.18);
+    const starflight = design && i > 0
+      ? { first: 0, early: rng.int(1, 10) * 25, late: rng.int(14, 40) * 25 }[design.start]
+      : i === 0 ? 0 : farBehind ? null : Math.round((rng.next() ** 1.7 * 1150 + 25) / 25) * 25;
     const pace = starflight ?? rng.int(3000, 40_000);
     const milestones = {
       microbes,
@@ -172,14 +221,35 @@ export function simulateDeepTime(
       atomic: Math.round(pace - rng.range(90, 170)),
       starflight,
     };
+    const archetype = design?.archetype ?? rng.pick(ARCHETYPES);
+    const tongue = design?.tongue ?? pickTongue(rng, archetype);
+    const peopleName = () => {
+      for (let n = 0; n < 40; n++) {
+        const name = speak(rng, tongue, 'people');
+        if (!usedNames.has(name)) return usedNames.add(name), name;
+      }
+      return speciesName();
+    };
+    // Their own name for their sun is the one that ends up on the charts
+    if (!named && !system.planets.some((p) => p.nativeSpeciesId)) {
+      for (let n = 0; n < 20; n++) {
+        const name = speak(rng, tongue, 'place');
+        if (starNames.has(name)) continue;
+        starNames.add(name);
+        christen(system, name);
+        break;
+      }
+    }
+    const climate = CLIMATES[planet.biome] ? planet.biome : undefined;
     const sp: Species = {
       id: `sp-${i}`,
-      name: speciesName(),
-      archetype: rng.pick(ARCHETYPES),
+      name: design?.name ?? peopleName(),
+      archetype,
       homeworldPlanetId: planet.id,
       homeSystemId: system.id,
-      traits: rng.shuffle([...TRAITS]).slice(0, 2),
-      ethics: rng.shuffle([...ETHIC_PAIRS]).slice(0, 2).map((pair) => rng.pick(pair)),
+      ...(design ? { traits: [...design.traits], ethics: [...design.ethics], niche: design.niche, look: design.look, custom: true } : { ...originOf(rng, archetype), look: designLook(rng, archetype, climate) }),
+      tongue,
+      climate,
       emergedYear: milestones.sapience,
       ftlYear: null,
       milestones,
@@ -188,6 +258,7 @@ export function simulateDeepTime(
     planet.nativeSpeciesId = sp.id;
     planet.isHomeworld = true;
     planet.demographics = { [sp.id]: 1 };
+    planet.tongue = tongue;
     applyMilestones(planet, sp, 0, rng);
 
     const kind = sp.archetype.toLowerCase();
@@ -207,7 +278,7 @@ export function simulateDeepTime(
   });
 
   // --- Civilizations that never made it
-  const doomed = ranked.slice(target, target + Math.round(1 + config.aggressionFactor * 3));
+  const doomed = ranked.filter((w) => !chosen.some((x) => x.planet === w.planet)).slice(0, Math.round(1 + config.aggressionFactor * 3));
   for (const { planet, system } of doomed) {
     const name = speciesName();
     const when = roughly(-rng.range(900, 90_000));

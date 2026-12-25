@@ -6,7 +6,9 @@ import { DISLOYAL, OFFICIAL_TRAIT_NOTES, tiesOf } from '../sim/officials';
 import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
 import { FACTION_KINDS } from '../sim/factions';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
+import { officialPortrait } from '../render/likeness';
 import { count, formatPeople } from './format';
+import { Portrait } from './Portrait';
 
 type Edit = (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
 
@@ -51,6 +53,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
     <li className="office">
       <div className="office-row">
         <button className="office-open" disabled={!children} aria-expanded={children ? open : undefined} title={`${duty}. ${SUCCESSIONS[law].how}`} onClick={() => setOpen(!open)}>
+          {power && <Portrait spec={officialPortrait(galaxy, power, holder.crown ? currentRuler(power)?.name ?? holder.name : holder.name, holder.trait)} size={38} />}
           {children ? open ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : <span style={{ width: 13 }} />}
           <span>
             <strong>{name}</strong>

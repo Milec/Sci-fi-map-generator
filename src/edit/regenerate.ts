@@ -1,3 +1,4 @@
+import { trimHouses } from '../sim/dynasties';
 import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
 import { simulateHistory } from '../sim/history';
@@ -75,6 +76,7 @@ function keepNations(g: GalaxyData) {
     })),
     species: g.species.filter((s) => speciesIds.has(s.id)).map((s) => ({ ...s, parentSpeciesId: s.parentSpeciesId && speciesIds.has(s.parentSpeciesId) ? s.parentSpeciesId : undefined })),
     faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
+    houses: trimHouses(g.houses, empires, g.currentYear) ?? [],
     land,
     events,
     /** Year by year, which of these nations held what */
@@ -94,7 +96,7 @@ function keepNations(g: GalaxyData) {
     })
   );
 
-  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.events]
+  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.events]
     .map((x) => x.id)
     .filter((id) => !id.startsWith('kept-'));
   const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
@@ -133,7 +135,8 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     },
     { superSectors: g.superSectors, sectors: g.sectors, subSectors: g.subSectors, gateways },
     g.nebulae,
-    onProgress
+    onProgress,
+    true
   );
   const systems = new Map(open.map((s) => [s.id, s]));
   // Lanes among locked stars keep their class; the rest are local again until the new history widens them
@@ -169,6 +172,7 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     deepTime: h.deepTime,
     wars: h.wars,
     faiths: [...h.faiths, ...kept.faiths],
+    houses: [...h.houses, ...kept.houses],
     crises: h.crises,
     wilds: h.wilds,
     hyperlanes: g.hyperlanes.map((l) => lanes.get(l.id) ?? (land.has(l.from) && land.has(l.to) ? l : fresh(l))),

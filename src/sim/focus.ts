@@ -1,3 +1,4 @@
+import { trimHouses } from './dynasties';
 import type { GalaxyConfig, GalaxyData, HistorySnapshot, MapExit, MapFocus, MapScope, RegionTier, SelectionTarget, StarSystem, Vec2 } from '../types/galaxy';
 import { partitionEmpires } from './chronicle';
 import { pointInPolygon } from './hierarchy';
@@ -171,6 +172,7 @@ export function focusOn(g: GalaxyData, ref: RegionRef): GalaxyData {
     tradeFleets: trimmed(g.tradeFleets ?? [], inside),
     fleets: g.fleets.filter((f) => inside.has(f.systemId)),
     wars: g.wars?.filter((w) => fought.has(w.id) || inside.has(homes.get(w.aggressorId) ?? '') || inside.has(homes.get(w.defenderId) ?? '')),
+    houses: trimHouses(g.houses, g.empires.filter((e) => past.has(e.id)), g.currentYear),
     crises: g.crises?.filter((c) => inside.has(c.originSystemId) || c.systemIds.some((id) => inside.has(id)) || (c.empireId && past.has(c.empireId))),
     wilds: g.wilds?.flatMap((w) => {
       const systemIds = w.systemIds.filter((id) => inside.has(id));

@@ -1,6 +1,6 @@
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
-import { fitWorlds, layWorlds, stepWorlds } from './worlds';
+import { featuresFor, fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
   Empire,
@@ -15,6 +15,7 @@ import type {
   HistoryEvent,
   HistorySnapshot,
   DeepTime,
+  House,
   Hyperlane,
   MajorRoute,
   MilitaryFleet,
@@ -68,7 +69,10 @@ import {
   pickFederationType,
   pickSubjectType,
 } from './politics';
-import { generateSyllableName, PRNG } from './prng';
+import { PRNG } from './prng';
+import { speak } from './tongue';
+import { comfort } from './species';
+import { stepDynasties, trimHouses } from './dynasties';
 import { layWilds, stepWilds } from './wilds';
 import { ruledBy, stepFactions } from './factions';
 import { chronicleSeries, cityLimit, inAge, stepAges } from './ages';
@@ -119,6 +123,7 @@ export interface HistorySimResult {
   wars: WarRecord[];
   faiths: Faith[];
   crises: GalacticCrisis[];
+  houses: House[];
   wilds: WildRegion[];
 }
 
@@ -370,6 +375,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       planet.habitability = 20;
       planet.populationBillions = 0;
       planet.demographics = undefined;
+      if (planet.character) planet.character = featuresFor(planet.character, 'Tomb');
       pushEvent(
         ctx,
         year,
@@ -405,7 +411,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     const { name: empName, government } = generateEmpireIdentityForGovernment(
       rng,
       sp.name,
-      subType
+      subType,
+      sp.tongue
     );
 
     // Roll asymmetric national doctrine & ambition scaled by editable `powerImbalance` & `consolidationFactor`!
@@ -705,7 +712,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       et === 'Authoritarian' && rng.chance(0.6) ? 'Egalitarian' : et
     );
     const { authority: rebAuth, subType: rebSub } = assignGovernmentFromEthics(rng, rebelEthics, rebelSp);
-    const rebelName = `${generateSyllableName(rng)} ${rng.pick(
+    const rebelName = `${speak(rng, rebelSp?.tongue, 'place')} ${rng.pick(
       claim === 'Civil War' ? ['Loyalists', 'Dominion', 'Realm', 'Directorate'] : ['Freeholds', 'Republic', 'Front', 'League', 'Commune']
     )}`;
     const rebel: Empire = {
@@ -822,6 +829,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     // Tempers cool on their own if nothing new provokes them
     if (e.unrest) addUnrest(e, -e.unrest * 0.3);
   }
+  stepDynasties(ctx, year);
   stepLeaders(ctx, actions, year);
   stepPopulation(ctx, year);
   stepCulture(ctx, year);
@@ -962,10 +970,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       const needOre = (emp.economy?.net.ore ?? 5) < 3;
       const needEnergy = (emp.economy?.net.energy ?? 5) < 3;
 
+      const settlers = species.find((x) => x.id === emp.speciesId);
+      const suits = (p: Planet) => comfort(settlers, p.biome);
       const scoreFrontier = (s: StarSystem) => {
         let best = 0;
         for (const p of s.planets) {
-          let sc = p.habitability + (p.character?.features.length ?? 0) * 4;
+          let sc = p.habitability * suits(p) + (p.character?.features.length ?? 0) * 4;
           if (needFood) sc += p.economy.capacity.food * 3.5;
           if (needOre) sc += p.economy.capacity.ore * 2.5;
           if (needEnergy) sc += p.economy.capacity.energy * 2.0;
@@ -1018,7 +1028,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
         const bestPlanet = [...target.planets]
           .filter((p) => p.habitability >= 40 && !(leavesNativesAlone && hasNatives(p)))
-          .sort((a, b) => b.habitability - a.habitability)[0];
+          .sort((a, b) => b.habitability * suits(b) - a.habitability * suits(a))[0];
 
         if (bestPlanet) {
           const natives = hasNatives(bestPlanet)
@@ -1029,6 +1039,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           bestPlanet.biosphere = 'Spacefaring';
           bestPlanet.techAge = 'FTL';
           bestPlanet.settledYear = year;
+          bestPlanet.tongue ??= species.find((x) => x.id === emp.speciesId)?.tongue;
           if (!natives) bestPlanet.populationBillions = 0;
           else bestPlanet.demographics ??= { [natives.id]: 1 };
           sendSettlers(ctx, emp, bestPlanet, rng.range(0.3, 1.8));
@@ -1172,6 +1183,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         sparePlanet.biosphere = 'Spacefaring';
         sparePlanet.techAge = 'FTL';
         sparePlanet.settledYear = year;
+        sparePlanet.tongue ??= species.find((x) => x.id === emp.speciesId)?.tongue;
         sparePlanet.populationBillions = 0;
         sendSettlers(ctx, emp, sparePlanet, rng.range(0.35, 1.4));
         syncSystemMembership(target);
@@ -2112,7 +2124,9 @@ export function simulateHistory(
   config: GalaxyConfig,
   regions: Omit<MapShape, 'hyperlanes'>,
   nebulae: Nebula[] = [],
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  /** Set when the stars have names already, which new species then leave alone */
+  named = false
 ): HistorySimResult {
   const rng = new PRNG(`${config.seed}:history`);
   const adj = buildHyperlaneAdjacency(systems, hyperlanes);
@@ -2130,7 +2144,7 @@ export function simulateHistory(
 
   const maxNativeEmpires = nationCap(config, systems.length);
 
-  const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires);
+  const { deepTime, species } = simulateDeepTime(rng, systems, habitablePlanets, config, maxNativeEmpires, named);
 
   layWorlds(systems, config.seed);
 
@@ -2173,6 +2187,9 @@ export function simulateHistory(
     usedWarNames: new Set(),
     faiths: [],
     crises: [],
+    houses: [],
+    houseCount: 0,
+    houseRng: new PRNG(`${config.seed}:houses`),
     wilds,
     wild: new Map(),
     wildRng,
@@ -2205,6 +2222,7 @@ export function simulateHistory(
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    houses: trimHouses(ctx.houses, ctx.empires, maxYear) ?? [],
     wilds: ctx.wilds,
     majorRoutes: ctx.majorRoutes,
     currentYear: maxYear,
@@ -2415,6 +2433,9 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
     faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
+    houses: structuredClone(galaxy.houses ?? []),
+    houseCount: (galaxy.houses ?? []).reduce((n, x) => Math.max(n, Number(x.id.slice(2)) + 1 || 0), 0),
+    houseRng: new PRNG(`${galaxy.config.seed}:houses:${galaxy.currentYear}`),
     wilds: (galaxy.wilds ?? []).map((w) => ({ ...w, systemIds: [...w.systemIds], until: { ...w.until } })),
     wild: new Map(),
     wildRng: new PRNG(`${galaxy.config.seed}:wilds:${galaxy.currentYear}`),
@@ -2449,6 +2470,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     wars: ctx.wars,
     faiths: ctx.faiths,
     crises: ctx.crises,
+    houses: trimHouses(ctx.houses, ctx.empires, year) ?? [],
     wilds: ctx.wilds,
     hyperlanes,
     majorRoutes: ctx.majorRoutes,

@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Church, Cpu, Hourglass, Crown, Swords, Users } from 'lucide-react';
+import { Church, Cpu, GitFork, Hourglass, Crown, Swords, Users } from 'lucide-react';
 import { nationCulture } from '../sim/culture';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../sim/leaders';
 import { formatYear } from '../sim/narrative';
+import { rulerPortrait } from '../render/likeness';
 import { count } from './format';
+import { Portrait } from './Portrait';
 import { describeTechnology, TECH_FIELDS, TECHNOLOGIES, type TechField } from '../sim/technology';
 import { FactionsPanel } from './FactionsPanel';
 import { SpecialtiesPanel } from './SpecialtiesPanel';
@@ -16,6 +18,8 @@ interface NationLifeProps {
   displayYear: number;
   /** Fits the narrow inspector: no list of past rulers */
   compact?: boolean;
+  /** Opens a codex page, such as "house:h-3" */
+  onRead?: (key: string) => void;
 }
 
 const SHARE_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#94a3b8'];
@@ -24,7 +28,7 @@ const reign = (r: Ruler, year: number) =>
   `${r.accededYear}–${r.endedYear === null || r.endedYear > year ? 'now' : r.endedYear}`;
 
 /** Who leads a nation, who lives in it, what they believe, what they have built, and whom they fight. */
-export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayYear, compact }) => {
+export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayYear, compact, onRead }) => {
   const [showAll, setShowAll] = useState(false);
   const culture = useMemo(() => nationCulture(galaxy.systems, empire.id), [galaxy.systems, empire.id]);
 
@@ -58,6 +62,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
 
   const rulers = (empire.rulers ?? []).filter((r) => r.accededYear <= displayYear);
   const ruler = rulerInYear(empire, displayYear);
+  const family = galaxy.houses?.find((h) => h.id === ruler?.houseId);
   const past = rulers.filter((r) => r !== ruler).reverse();
   // Elections fill the record with routine terms, so show the reigns that mattered first
   const notable = past.filter(
@@ -106,12 +111,13 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
 
       {ruler && (
         <div className="life-row">
-          <Crown size={13} color="#fbbf24" />
+          <Portrait spec={rulerPortrait(galaxy, empire, ruler, displayYear)} name={ruler.name} size={compact ? 60 : 84} />
           <div>
             <strong>
-              {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}
+              <Crown size={12} color="#fbbf24" aria-hidden="true" /> {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}
             </strong>
             {ruler.house && <span> of House {ruler.house}</span>}{' '}
+            {ruler.regent && ruler.regentUntil! > displayYear && <span className="life-dim">governed for by {ruler.regent}</span>}{' '}
             {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
             {ruler.faction && <span className="life-dim">for the {ruler.faction}</span>}{' '}
             <span className="war-years">{reign(ruler, displayYear)}</span>
@@ -122,6 +128,9 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
                 </span>
               ))}
             </div>
+            {onRead && family && (
+              <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => onRead(`house:${family.id}`)}><GitFork size={11} /> Family tree</button>
+            )}
           </div>
         </div>
       )}
