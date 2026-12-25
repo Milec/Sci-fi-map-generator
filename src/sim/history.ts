@@ -6,7 +6,7 @@ import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
   Empire, EmpireStatus, Faith, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
-  Crop, DeepTime, House, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
+  Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
   WarRecord, WildRegion,
 } from '../types/galaxy';
 import { indexLanes, stepRoads } from './roads';
@@ -16,6 +16,7 @@ import { pairKey } from './util';
 import { buildWars } from './chronicle';
 import { activeInvasion, stepCrises } from './crises';
 import { stepCulture } from './culture';
+import { stepLanguages } from './language';
 import { simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
 import type { MapShape } from './administration';
@@ -60,6 +61,7 @@ export interface HistorySimResult {
   crises: GalacticCrisis[];
   houses: House[];
   crops: Crop[];
+  languages: Language[];
   wilds: WildRegion[];
 }
 
@@ -218,6 +220,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepLeaders(ctx, actions, year);
   stepPopulation(ctx, year);
   stepCulture(ctx, year);
+  stepLanguages(ctx, year);
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
@@ -370,6 +373,7 @@ export function simulateHistory(
     crises: [],
     houses: [],
     crops: [],
+    languages: [],
     houseCount: 0,
     houseRng: new PRNG(`${config.seed}:houses`),
     wilds,
@@ -406,6 +410,7 @@ export function simulateHistory(
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, maxYear) ?? [],
     crops: ctx.crops,
+    languages: ctx.languages,
     wilds: ctx.wilds,
     majorRoutes: ctx.majorRoutes,
     currentYear: maxYear,
@@ -621,6 +626,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
     houses: structuredClone(galaxy.houses ?? []),
     crops: structuredClone(galaxy.crops ?? []),
+    languages: structuredClone(galaxy.languages ?? []),
     houseCount: (galaxy.houses ?? []).reduce((n, x) => Math.max(n, Number(x.id.slice(2)) + 1 || 0), 0),
     houseRng: new PRNG(`${galaxy.config.seed}:houses:${galaxy.currentYear}`),
     wilds: (galaxy.wilds ?? []).map((w) => ({ ...w, systemIds: [...w.systemIds], until: { ...w.until } })),
@@ -659,6 +665,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, year) ?? [],
     crops: ctx.crops,
+    languages: ctx.languages,
     wilds: ctx.wilds,
     hyperlanes,
     majorRoutes: ctx.majorRoutes,

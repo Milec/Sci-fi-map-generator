@@ -1,4 +1,4 @@
-import type { Archetype, Tongue, TongueStyle } from '../types/galaxy';
+import type { Archetype, SoundShift, Tongue, TongueStyle } from '../types/galaxy';
 import { generateSyllableName, hashString, PRNG } from './prng';
 import { upper } from './util';
 
@@ -106,6 +106,42 @@ const UNFIT = /fag|nig|cunt|shit|fuk|fuck|kike|spic|coon|cum|rape|tit|dick|cock|
 const CLUMSY = /(?:[tskcgzp]h|ng|tch|[^aeiouy']){4}|(?:^|[aeiou])([tskz]h)\1|(.{2,3})\2\2/;
 const tidy = (word: string) => word.replace(/([^aeiou'])\1+/g, '$1$1').replace(/([aeiou])\1{2,}/g, '$1$1').replace(/[aeiou]{4,}/g, (v) => v.slice(0, 3)).replace(/'$/, '');
 
+/** Sound changes, each of which happens to every word that fits it. That is why words of related languages match. */
+const SHIFTS: Record<SoundShift, [note: string, change: (w: string) => string]> = {
+  pf: ['P turned into f', (w) => w.replace(/p(?!h)/g, 'f')],
+  tth: ['T between or before vowels turned into th', (w) => w.replace(/t(?=[aeiou])/g, 'th')],
+  kh: ['K between vowels faded to h', (w) => w.replace(/(?<=[aeiou])k(?=[aeiou])/g, 'h')],
+  bv: ['B turned into v', (w) => w.replace(/b/g, 'v')],
+  dz: ['D before e and i turned into z', (w) => w.replace(/d(?=[ei])/g, 'z')],
+  gy: ['G before e and i turned into y', (w) => w.replace(/g(?=[ei])/g, 'y')],
+  kch: ['K before e and i turned into ch', (w) => w.replace(/k(?=[ei])/g, 'ch')],
+  vw: ['V turned into w', (w) => w.replace(/v(?=[aeiou])/g, 'w')],
+  rl: ['R between vowels turned into l', (w) => w.replace(/(?<=[aeiou])r(?=[aeiou])/g, 'l')],
+  sh: ['S at the start of words faded to h', (w) => w.replace(/^s(?=[aeiou])/, 'h')],
+  ending: ['Vowels at the end of words fell away', (w) => w.replace(/(?<=[aeiou][^aeiou]{1,2})[aeiou]$/, '')],
+  ao: ['A in the first syllable turned into o', (w) => w.replace(/^([^aeiou]*)a(?![aeiou])/, '$1o')],
+  ou: ['O turned into u', (w) => w.replace(/(?<![aeiou])o(?![aeiou])/g, 'u')],
+  ei: ['E turned into i', (w) => w.replace(/(?<![aeiou])e(?![aeiou])/g, 'i')],
+  merge: ['Pairs of vowels merged into one', (w) => w.replace(/ae|ai/g, 'e').replace(/au|ao|ou|ua/g, 'o').replace(/ei|ie|ia/g, 'i')],
+  zs: ['Z turned into s', (w) => w.replace(/z(?!h)/g, 's')],
+  mn: ['M at the end of words turned into n', (w) => w.replace(/m$/, 'n')],
+  lw: ['L after vowels turned into w', (w) => w.replace(/(?<=[aeo])l(?![aeioul])/g, 'w')],
+};
+const shifted = (word: string, shifts: SoundShift[] = []) =>
+  shifts.reduce((w, id) => {
+    const next = SHIFTS[id] ? tidy(SHIFTS[id][1](w)) : w;
+    return next.length < 2 || UNFIT.test(next) || CLUMSY.test(next) ? w : next;
+  }, word);
+
+/** The same language after centuries on its own: a few of its sounds have changed in every word that has them. */
+export function driftTongue(rng: PRNG, t: Tongue): { tongue: Tongue; change: string } {
+  const words = Array.from({ length: 24 }, (_, i) => root(new PRNG(`${t.style}:${t.seed}:sample${i}`), t));
+  const useful = (Object.keys(SHIFTS) as SoundShift[]).filter((id) => !t.shifts?.includes(id) && words.filter((w) => shifted(w, [id]) !== w).length >= 3);
+  const chosen = rng.shuffle(useful).slice(0, 3);
+  return { tongue: { ...t, shifts: [...(t.shifts ?? []), ...chosen] }, change: chosen.length ? SHIFTS[chosen[0]][0] + (chosen[1] ? `, and ${SHIFTS[chosen[1]][0].charAt(0).toLowerCase()}${SHIFTS[chosen[1]][0].slice(1)}` : '') : 'Only its words and customs differ' };
+}
+export const shiftNotes = (t: Tongue) => (t.shifts ?? []).map((id) => SHIFTS[id][0]);
+
 function root(rng: PRNG, t: Tongue, least = 1): string {
   const s = soundsOf(t);
   for (let attempt = 0; ; attempt++) {
@@ -118,7 +154,7 @@ function root(rng: PRNG, t: Tongue, least = 1): string {
     }
     word = tidy(word);
     const rough = CLUMSY.test(word) || word.length < 3 || word.length > 9 || UNFIT.test(word);
-    if (!rough || attempt > 30) return rough ? 'Aran' : word;
+    if (!rough || attempt > 30) return rough ? 'Aran' : shifted(word, t.shifts);
   }
 }
 

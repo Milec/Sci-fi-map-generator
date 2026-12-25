@@ -93,14 +93,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Day (hours)', 'Year (days)', 'Axis Tilt', 'Tides (m)', 'Warming (K)', 'Nature (0-100)', 'Staple Crop', 'Native Disease', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Day (hours)', 'Year (days)', 'Axis Tilt', 'Tides (m)', 'Warming (K)', 'Nature (0-100)', 'Staple Crop', 'Native Disease', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Language', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
             target: { type: 'system' as const, id: s.id },
             cells: [
               p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, ...skyCells(p, s.spectralClass), p.ecology?.life ? p.ecology.health : '', g.crops?.find((c) => c.id === p.ecology?.crop)?.name ?? '', p.ecology?.fever?.name.replace(/^the /, '') ?? '', owner(p.colonyEmpireId),
-              round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', p.character?.renown?.title ?? '',
+              round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', g.languages?.find((l) => l.id === p.speech?.id)?.name ?? '', p.character?.renown?.title ?? '',
               p.character?.features.map((x) => FEATURES[x].name).join(', ') ?? '', p.character?.phenomenon ? PHENOMENA[p.character.phenomenon.kind].name : '',
               p.character?.powers?.map((w) => w.name).join(', ') ?? '', p.character?.life ? `${p.character.life.name} (${LIFE_STATE[p.character.life.state].toLowerCase()})` : '',
               p.character?.mystery ? `${MYSTERIES[p.character.mystery.kind].name} (${p.character.mystery.answer ? 'solved' : 'unsolved'})` : '', p.anomaly ?? '',
@@ -127,6 +127,27 @@ export function buildTable(g: GalaxyData, id: string): Table {
           cells: [
             s.name, s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
             (s.parentSpeciesId && species.get(s.parentSpeciesId)?.name) || '',
+          ],
+        })),
+      };
+    }
+    case 'languages': {
+      const all = g.languages ?? [];
+      const spoken = new Map<string, [people: number, worlds: number]>();
+      for (const p of g.systems.flatMap((s) => s.planets)) {
+        if (!p.speech) continue;
+        const [n, w] = spoken.get(p.speech.id) ?? [0, 0];
+        spoken.set(p.speech.id, [n + p.populationBillions, w + 1]);
+      }
+      return {
+        id, label: 'Languages',
+        columns: ['Name', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For'],
+        rows: all.filter((l) => !g.focus || spoken.has(l.id)).map((l) => ({
+          key: l.id,
+          target: g.systems.some((s) => s.id === l.homeId) ? { type: 'system', id: l.homeId } : null,
+          cells: [
+            l.name, all.find((x) => x.id === l.root)?.name ?? l.name, all.find((x) => x.id === l.parent)?.name ?? '', l.since, l.until ?? '', round(spoken.get(l.id)?.[0] ?? 0), spoken.get(l.id)?.[1] ?? 0, l.peak,
+            g.empires.filter((e) => e.speech?.id === l.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), l.trade ? `${l.trade.since}–${l.trade.until ?? 'now'}` : '', l.change ?? '',
           ],
         })),
       };
@@ -248,7 +269,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['languages', 'Languages'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

@@ -4241,3 +4241,8 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
 .web-list dd {
   margin: 0;
 }
+
+.ways-list dt {
+  flex-shrink: 0;
+  margin-right: 12px;
+}

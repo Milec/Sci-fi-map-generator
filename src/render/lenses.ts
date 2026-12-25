@@ -15,6 +15,7 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
   { label: 'People', lenses: [
     { id: 'population', label: 'Population', describes: 'People living in each system' },
     { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
+    { id: 'languages', label: 'Languages', describes: 'First language of most people in each system' },
     { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
     { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   ] },
@@ -263,7 +264,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
   if (lens === 'divisions') return buildDivisions(galaxy);
   const keyBySystem = new Map<string, string>();
   let legend: Omit<LegendEntry, 'systems'>[];
-  const named = lens === 'species' || lens === 'faith' || lens === 'factions' || lens === 'specialties' || lens === 'crops';
+  const named = lens === 'species' || lens === 'faith' || lens === 'factions' || lens === 'specialties' || lens === 'crops' || lens === 'languages';
 
   if (lens === 'factions') {
     const nations = new Map(galaxy.empires.map((e) => [e.id, e]));
@@ -287,6 +288,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
     const counts = new Map<string, number>();
     for (const s of galaxy.systems) {
       const key = tally(s, (p, add) => {
+        if (lens === 'languages') return p.speech && add(p.speech.id, p.populationBillions);
         if (lens === 'crops') return p.ecology?.crop && add(p.ecology.crop, p.populationBillions);
         if (lens === 'faith') return p.faithId && add(p.faithId, p.populationBillions);
         for (const [id, share] of Object.entries(p.demographics ?? {})) add(id, share * p.populationBillions);
@@ -297,7 +299,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
     }
     // Colours follow list order among the shown groups, so they stay put while sizes shift
     const shown = new Set([...counts].sort((a, b) => b[1] - a[1]).slice(0, CATEGORICAL.length).map(([id]) => id));
-    const list: { id: string; name: string }[] = lens === 'faith' ? galaxy.faiths ?? [] : lens === 'crops' ? galaxy.crops ?? [] : galaxy.species;
+    const list: { id: string; name: string }[] = lens === 'faith' ? galaxy.faiths ?? [] : lens === 'crops' ? galaxy.crops ?? [] : lens === 'languages' ? galaxy.languages ?? [] : galaxy.species;
     legend = list
       .filter((x) => shown.has(x.id))
       .map((x, i) => ({ key: x.id, label: x.name, color: CATEGORICAL[i] }));

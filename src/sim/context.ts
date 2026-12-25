@@ -1,5 +1,5 @@
 import type {
-  Crop, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
+  Crop, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
   HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
   TradeRoute, WarRecord, WildRegion,
 } from '../types/galaxy';
@@ -55,6 +55,7 @@ export interface HistoryContext {
   crises: GalacticCrisis[];
   houses: House[];
   crops: Crop[];
+  languages: Language[];
   /** Houses ever recorded, for numbering */
   houseCount: number;
   /** Chance for births, marriages, and deaths */

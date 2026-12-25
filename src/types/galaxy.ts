@@ -326,6 +326,7 @@ export interface Planet {
   climate?: { warming: number; care?: number };
   /** Only on worlds that can bear life */
   ecology?: Ecology;
+  speech?: Speech;
   /** Something found here and in few other regions; null once the world has been checked for one */
   deposit?: GoodId | null;
   id: string;
@@ -494,6 +495,8 @@ export interface SpaceStation {
 }
 
 export interface StarSystem {
+  /** Names it had before, oldest first, with the language each was given up in and the one that replaced it */
+  formerNames?: { name: string; until: number; languageId: string; givenIn: string }[];
   id: string;
   name: string;
   x: number;
@@ -640,6 +643,56 @@ export type TongueStyle = 'flowing' | 'harsh' | 'clipped' | 'sibilant' | 'resona
 export interface Tongue {
   style: TongueStyle;
   seed: string;
+  /** Sound changes since the first ancestor, oldest first */
+  shifts?: SoundShift[];
+}
+
+export type SoundShift = 'pf' | 'tth' | 'kh' | 'bv' | 'dz' | 'gy' | 'kch' | 'vw' | 'rl' | 'sh' | 'ending' | 'ao' | 'ou' | 'ei' | 'merge' | 'zs' | 'mn' | 'lw';
+
+export type WayKey = 'law' | 'inheritance' | 'marriage' | 'dead' | 'strangers' | 'work';
+
+/** A language, and the people it makes of those who speak it */
+export interface Language {
+  id: string;
+  name: string;
+  tongue: Tongue;
+  /** The language it grew out of, and the first of its family */
+  parent?: string;
+  root: string;
+  since: number;
+  /** Year in which nobody was left who spoke it from childhood */
+  until?: number;
+  /** The species whose language it first was */
+  speciesId: string;
+  /** Star system where it is spoken as it should be */
+  homeId: string;
+  loans: { meaning: string; from: string; year: number }[];
+  /** How it came to sound unlike its parent */
+  change?: string;
+  /** Set while, or after, merchants of many nations used it */
+  trade?: { since: number; until?: number };
+  /** The second parent of a trade mixture */
+  mixed?: string;
+  ways: Record<WayKey, number>;
+  changes?: { key: WayKey; year: number; from?: string }[];
+  /** What its speakers count their years from */
+  era: { from: number; what: string };
+  /** Most speakers it ever had, in billions */
+  peak: number;
+}
+
+/** What is spoken on one world */
+export interface Speech {
+  id: string;
+  since: number;
+  /** Second language that many people also know */
+  second?: string;
+  before?: string;
+  /** Years of growing apart from the center of the language */
+  apart: number;
+  ruler: string;
+  ruled: number;
+  fx: { food?: number; ore?: number; energy?: number; industry?: number; housing?: number; prosperity?: number; research?: number; calm?: number };
 }
 
 export type Niche = 'hunter' | 'ambusher' | 'grazer' | 'forager' | 'scavenger' | 'burrower' | 'filterer' | 'swarm' | 'rooted' | 'caretaker';
@@ -1126,6 +1179,8 @@ export interface NationAge {
 }
 
 export interface Empire {
+  /** The language it is governed in, and any it forbids */
+  speech?: { id: string; root: string; since: number; ban?: { id: string; until: number } };
   id: string;
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };
@@ -1523,6 +1578,7 @@ export interface GalaxyData {
   houses?: House[];
   /** Plants that peoples live on */
   crops?: Crop[];
+  languages?: Language[];
   wilds?: WildRegion[];
   /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;
@@ -1649,7 +1705,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

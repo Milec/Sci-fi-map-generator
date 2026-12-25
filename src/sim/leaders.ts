@@ -1,3 +1,4 @@
+import { nationTongue } from './language';
 import { whyLarge } from './motives';
 import type { Empire, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
@@ -147,7 +148,8 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
 
   const rulers = (emp.rulers ??= []);
   const [knownGiven, ...knownHouse] = person?.name.split(' ') ?? [];
-  const given = heir?.person.name || knownGiven || speak(rng, species?.tongue, 'given');
+  const tongue = nationTongue(ctx.languages, emp, species);
+  const given = heir?.person.name || knownGiven || speak(rng, tongue, 'given');
   let name = given;
   if (kind === 'hereditary') {
     // Royal houses reuse names, so regnal numbers count within the realm
@@ -158,14 +160,14 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
   } else if (kind === 'gestalt') {
     name = `${shortNationName(emp.name)} ${ordinalWord(rulers.length + 1)}`;
   } else {
-    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speak(rng, species?.tongue, 'family')}`;
+    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speak(rng, tongue, 'family')}`;
   }
 
   const ruler: Ruler = {
     id: `${emp.id}-r${rulers.length}`,
     name,
     title: rng.pick(TITLES[emp.governmentSubType ?? ''] ?? ['Leader']),
-    house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, species?.tongue, 'family')) : null,
+    house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, tongue, 'family')) : null,
     traits,
     accededYear: year,
     endedYear: null,

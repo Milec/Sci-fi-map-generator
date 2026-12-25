@@ -54,10 +54,11 @@ export function dominantSpecies(planet: Planet): string | null {
   return top?.[0] ?? null;
 }
 
-/** Population of each species and each faith across a nation, in billions. */
+/** Population of each species, faith, and language across a nation, in billions. */
 export function nationCulture(systems: StarSystem[], empireId: string) {
   const species = new Map<string, number>();
   const faiths = new Map<string, number>();
+  const languages = new Map<string, number>();
   let total = 0;
   for (const s of systems) {
     for (const p of s.planets) {
@@ -66,10 +67,11 @@ export function nationCulture(systems: StarSystem[], empireId: string) {
       for (const [id, share] of Object.entries(p.demographics ?? {})) {
         species.set(id, (species.get(id) ?? 0) + share * p.populationBillions);
       }
+      if (p.speech) languages.set(p.speech.id, (languages.get(p.speech.id) ?? 0) + p.populationBillions);
       if (p.faithId) faiths.set(p.faithId, (faiths.get(p.faithId) ?? 0) + p.populationBillions);
     }
   }
-  return { species, faiths, total };
+  return { species, faiths, languages, total };
 }
 
 interface Colony { planet: Planet; system: StarSystem; empire: Empire }
@@ -129,8 +131,7 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
       ftlYear: year,
       parentSpeciesId: parent.id,
       ...(parent.look && { look: driftLook(rng, parent.look, parent.archetype, planet.biome) }),
-      // A dialect: the same kind of sounds, but not the same selection
-      ...(parent.tongue && { tongue: { style: parent.tongue.style, seed: `${parent.tongue.seed}${ctx.species.length}` } }),
+      ...(parent.tongue && { tongue: ctx.languages.find((l) => l.id === planet.speech?.id)?.tongue ?? parent.tongue }),
       niche: parent.niche,
       climate: CLIMATES[planet.biome] ? planet.biome : parent.climate,
     };

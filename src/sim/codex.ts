@@ -8,10 +8,11 @@ import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHEN
 import { customsOf, interestOf, worldNote } from './worlds';
 import { HEIR_LAW, houseTitle } from './dynasties';
 import { describeLook, describeOrigin, lookOf, NICHES } from './species';
-import { TONGUE_STYLES, tongueName, vocabulary } from './tongue';
+import { shiftNotes, TONGUE_STYLES, tongueName, vocabulary } from './tongue';
+import { lineage, reckon, waysOf } from './language';
 import { rulerPortrait, speciesPortrait } from '../render/likeness';
 import type { PortraitSpec } from '../render/portrait';
-import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId, Language } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
@@ -23,7 +24,7 @@ import { upper } from './util';
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
 export const CODEX_KINDS = {
-  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', faith: 'Faiths', crop: 'Crops', era: 'Eras',
+  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', language: 'Languages', faith: 'Faiths', crop: 'Crops', era: 'Eras',
   technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', world: 'Worlds', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
@@ -162,6 +163,12 @@ export function buildCodex(g: GalaxyData): Codex {
     const n = fieldsOf(c.id).length;
     add('crop', c.id, upper(c.name), n ? `Grown on ${plural(n, 'world')}` : 'No longer grown', n);
   }
+  const languages = new Map((g.languages ?? []).map((l) => [l.id, l]));
+  const spokenOn = (id: string) => g.systems.flatMap((s) => s.planets).filter((p) => p.speech?.id === id);
+  for (const l of languages.values()) {
+    const n = spokenOn(l.id).reduce((sum, p) => sum + p.populationBillions, 0);
+    add('language', l.id, l.name, l.trade && l.trade.until === undefined ? 'The trade tongue' : n > 0 ? `First language of ${headcount(n)} people` : `Extinct since Year ${l.until ?? l.trade?.until ?? '?'}`, n);
+  }
   for (const s of species.values()) {
     const n = nations.filter((e) => e.speciesId === s.id && !isGone(e)).length;
     add('species', s.id, s.name, n ? `${s.archetype}, ${plural(n, 'nation')}` : s.archetype, n);
@@ -188,6 +195,7 @@ export function buildCodex(g: GalaxyData): Codex {
   const names = new Map<string, string>();
   const learn = (name: string, key: string) => name.length > 2 && !names.has(name) && names.set(name, key);
   for (const e of entries) if (e.kind !== 'era') learn(e.name, e.key);
+  for (const s of g.systems) for (const f of s.formerNames ?? []) learn(f.name, `system:${s.id}`);
   for (const c of crops.values()) learn(c.name, `crop:${c.id}`);
   for (const e of nations) for (const r of e.rulers ?? []) learn(r.name, `ruler:${r.id}`);
   for (const e of entries) if (e.kind === 'war' || e.kind === 'wild' || e.kind === 'crisis') learn(e.name.replace(/^The /, 'the '), e.key);
@@ -252,6 +260,11 @@ export function buildCodex(g: GalaxyData): Codex {
         ...(bold.length ? [{ title: 'World Details', facts: bold }] : []),
         { title: 'Days & Seasons', facts: skyFacts(p, home.spectralClass, g.currentYear) },
         ...(p.ecology && (p.ecology.life || p.ecology.crop) ? [{ title: 'Life & Food', facts: lifeFacts(p, g) }] : []),
+        ...(p.speech && languages.has(p.speech.id) ? [{ title: 'Language', facts: [
+          ['First language', languages.get(p.speech.id)!.name, `language:${p.speech.id}`],
+          ...(p.speech.second ? [['Second language', languages.get(p.speech.second)?.name ?? '', `language:${p.speech.second}`] as Fact] : []),
+          ...(p.speech.before ? [['Spoken before', `${languages.get(p.speech.before)?.name}, until Year ${p.speech.since}`, `language:${p.speech.before}`] as Fact] : []),
+        ] as Fact[] }] : []),
         ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
         ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
         ...(told.length ? [{ title: 'Galactic Events', events: pick(told) }] : []),
@@ -397,12 +410,14 @@ export function buildCodex(g: GalaxyData): Codex {
     const look = lookOf(s), origin = describeOrigin(s);
     if (s.niche) facts.push(['Way of life', NICHES[s.niche].label]);
     if (s.climate) facts.push(['Preferred climate', biomeLabel(s.climate)]);
-    if (s.tongue) facts.push(['Language', `${tongueName(s.tongue)}. ${TONGUE_STYLES[s.tongue.style].note}`]);
+    if (s.tongue) facts.push(['First language', `${tongueName(s.tongue)}. ${TONGUE_STYLES[s.tongue.style].note}`]);
     const kin = g.species.filter((x) => x.parentSpeciesId === id);
     const own = nations.filter((e) => e.speciesId === id);
     const sections: CodexSection[] = [{ title: 'Appearance', paragraphs: [describeLook(s.archetype, look)] }];
     if (origin) sections.push({ title: 'Origin', paragraphs: [origin] });
-    if (s.tongue) sections.push({ title: `Some words of ${tongueName(s.tongue)}`, facts: vocabulary(s.tongue).map(([meaning, word]): Fact => [word, meaning]) });
+    const spoken = [...languages.values()].filter((l) => l.speciesId === id);
+    if (spoken.length) sections.push({ title: 'Languages', entries: keysOf('language', spoken.map((l) => l.id)) });
+    else if (s.tongue) sections.push({ title: `Some words of ${tongueName(s.tongue)}`, facts: vocabulary(s.tongue).map(([meaning, word]): Fact => [word, meaning]) });
     if (m && !parent) {
       const steps: [string, number | null][] = [['Microbes', m.microbes], ['Complex life', m.complexLife], ['First thoughts', m.sapience], ['Farming', m.agriculture], ['Industry', m.industry], ['The atom', m.atomic], ['Starflight', m.starflight]];
       sections.push({ title: 'The long road up', facts: steps.filter((x): x is [string, number] => x[1] !== null && x[1] <= g.currentYear).map(([label, year]): Fact => [label, upper(formatYear(year))]) });
@@ -430,6 +445,53 @@ export function buildCodex(g: GalaxyData): Codex {
     const told = g.events.filter((e) => e.title.includes(f.name) || e.title.includes(f.name.replace(/^The /, 'the ')));
     if (told.length) sections.push({ title: 'History', events: pick(told) });
     return { lead: `Founded in Year ${f.foundedYear} in the territory of ${nameOf(f.founderEmpireId)}. It teaches: “${f.tenet}”`, facts, sections, systemId: f.originSystemId };
+  };
+
+  const languagePage = (id: string): Omit<CodexPage, 'entry'> => {
+    const l = languages.get(id)!, all = [...languages.values()];
+    const parent = languages.get(l.parent ?? ''), other = languages.get(l.mixed ?? ''), first = species.get(l.speciesId), home = systems.get(l.homeId);
+    const on = spokenOn(id), people = on.reduce((n, p) => n + p.populationBillions, 0);
+    const official = nations.filter((e) => e.speech?.id === id && !isGone(e));
+    const kids = all.filter((x) => x.parent === id), sisters = parent ? all.filter((x) => x.parent === parent.id && x !== l) : [];
+    const loans = new Map(l.loans.map((x) => [x.meaning, x]));
+    const word = (of: Language, i: number) => vocabulary(of.tongue)[i][1];
+    // The word a language took from another stays in the other's sounds
+    const words = vocabulary(l.tongue).map(([meaning, own], i): Fact => {
+      const loan = loans.get(meaning), from = loan && languages.get(loan.from);
+      if (from) return [word(from, i), `${meaning}, borrowed from ${from.name} around Year ${loan.year}`];
+      const kin = [parent, ...sisters.slice(0, 2)].filter((x): x is Language => !!x && word(x, i) !== own);
+      return [own, `${meaning}${kin.length ? ` (${kin.map((x) => `${x.name} ${word(x, i)}`).join(', ')})` : ''}`];
+    });
+    const told = mentions(l.name).filter((e) => e.category === 'culture');
+    const line = lineage(l, all);
+    return {
+      lead: other
+        ? `${l.name} grew up in the ports as a mixture of ${parent?.name ?? 'one language'} and ${other.name}. ${l.trade?.until === undefined ? 'Few people speak it at home, and almost every pilot speaks it at work.' : `Nobody has used it since Year ${l.trade.until}.`}`
+        : parent
+          ? `${l.name} grew out of ${parent.name}, and has counted as a language of its own since Year ${l.since}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`
+          : `${l.name} was the language of the ${first?.name ?? 'first settlers'} before they left ${home?.name ?? 'home'}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`,
+      facts: [
+        ['Sound', `${TONGUE_STYLES[l.tongue.style].label}. ${TONGUE_STYLES[l.tongue.style].note}`],
+        ...(line.length > 1 ? [['Descent', line.map((x) => x.name).join(' › ')] as Fact] : []),
+        ['First language of', people > 0 ? `${headcount(people)} people on ${plural(on.length, 'world')}` : 'Nobody today'],
+        ...(l.peak > people * 1.2 ? [['Most speakers', `${headcount(l.peak)} people`] as Fact] : []),
+        ...(home ? [['Spoken best at', home.name, `system:${home.id}`] as Fact] : []),
+        ...(l.trade ? [['Trade tongue', `Year ${l.trade.since}–${l.trade.until ?? 'now'}`] as Fact] : []),
+        ['Dates', reckon(l, g.currentYear)],
+      ],
+      sections: [
+        { title: 'Some words', facts: words },
+        ...(shiftNotes(l.tongue).length ? [{ title: 'How its sounds changed', paragraphs: [`${shiftNotes(l.tongue).join('. ')}.`] }] : []),
+        ...(other ? [] : [{ title: 'Laws and customs', facts: waysOf(l).map((w): Fact => {
+          const c = l.changes?.filter((x) => x.key === w.key).at(-1), from = c?.from && languages.get(c.from);
+          return [w.label, `${w.text}${c ? ` (since Year ${c.year}${from ? `, taken from speakers of ${from.name}` : ''})` : ''}`];
+        }) }]),
+        ...(official.length ? [{ title: 'Official in', entries: keysOf('nation', official.map((e) => e.id)) }] : []),
+        ...(kids.length ? [{ title: 'Languages that grew out of it', entries: keysOf('language', kids.map((x) => x.id)) }] : []),
+        ...(told.length ? [{ title: 'History', events: pick(told) }] : []),
+      ],
+      systemId: home?.id,
+    };
   };
 
   const cropPage = (id: string): Omit<CodexPage, 'entry'> => {
@@ -474,6 +536,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const sector = regions.get(s.sectorId);
     const facts: Fact[] = [['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Nobody']];
     if (sector) facts.push([tiers.sector, sector.name]);
+    for (const f of s.formerNames ?? []) facts.push(['Once called', `${f.name}, until Year ${f.until}`]);
     const sections: CodexSection[] = [];
     if (s.lore) sections.push({ title: 'Notes', paragraphs: [s.lore] });
     sections.push({
@@ -555,6 +618,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'house': return housePage(houses.get(id)!);
         case 'species': return speciesPage(id);
         case 'faith': return faithPage(id);
+        case 'language': return languagePage(id);
         case 'crop': return cropPage(id);
         case 'era': return eraPage(eras.get(id)!);
         case 'technology': return technologyPage(id as TechnologyId);

@@ -1,3 +1,4 @@
+import { nationTongue } from './language';
 import type { Empire, House, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import type { HistoryContext } from './context';
@@ -168,8 +169,8 @@ function marry(ctx: HistoryContext, house: House, p: Person, spouse: Omit<Person
   return s;
 }
 
-const givenName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, speciesOf(ctx, h.speciesId)?.tongue, 'given');
-const familyName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, speciesOf(ctx, h.speciesId)?.tongue, 'family');
+const givenName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, nationTongue(ctx.languages, ctx.empireById.get(h.empireId), speciesOf(ctx, h.speciesId)), 'given');
+const familyName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, nationTongue(ctx.languages, ctx.empireById.get(h.empireId), speciesOf(ctx, h.speciesId)), 'family');
 
 function privateSpouse(ctx: HistoryContext, house: House, p: Person, year: number) {
   const { houseRng: rng } = ctx, life = lifeOf(ctx, house);

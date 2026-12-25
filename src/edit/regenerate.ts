@@ -1,3 +1,4 @@
+import { lineage } from '../sim/language';
 import { trimHouses } from '../sim/dynasties';
 import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
@@ -16,7 +17,7 @@ const MIN_FREE_SYSTEMS = 12;
 
 /** The world as it was before anyone lived there. */
 function untouched(p: Planet): Planet {
-  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, specialty: _w, character, ...rest } = p;
+  const { demographics: _d, society: _s, faithId: _f, settledYear: _y, specialty: _w, speech: _l, ecology: _e, climate: _c, character, ...rest } = p;
   // Cities and dead worlds are the marks of a history that no longer happened
   const biome = p.biome === 'Ecumenopolis' || p.biome === 'Tomb' ? 'Continental' : p.biome;
   const world: Planet = {
@@ -31,7 +32,7 @@ function untouched(p: Planet): Planet {
 }
 
 function emptied(g: GalaxyData, s: StarSystem, newWorlds: boolean, seed: string): StarSystem {
-  const bare = { ...s, stations: [], empireId: null, isCapital: false, discoveredYear: null };
+  const bare = { ...s, formerNames: undefined, stations: [], empireId: null, isCapital: false, discoveredYear: null };
   if (!newWorlds || s.locked) return { ...bare, planets: s.planets.map(untouched) };
   const { spectralClass, planets } = generateStarAndPlanets(new PRNG(`${seed}:${s.id}`), s.id, s.name);
   const meta = SPECTRAL_META[spectralClass];
@@ -63,6 +64,13 @@ function keepNations(g: GalaxyData) {
     .filter((e) => mine(e.empireId) && (!e.secondaryEmpireId || mine(e.secondaryEmpireId)))
     .map((e) => ({ ...e, warId: undefined }));
 
+  // Every language still spoken in the kept nations, with all its ancestors
+  const tongues = new Set<string>();
+  for (const id of [...land.flatMap((s) => s.planets.flatMap((p) => (p.speech ? [p.speech.id] : []))), ...empires.flatMap((e) => (e.speech ? [e.speech.id] : []))]) {
+    const l = g.languages?.find((x) => x.id === id);
+    if (l) for (const x of lineage(l, g.languages!)) tongues.add(x.id);
+  }
+
   const bundle = {
     empires: empires.map((e) => ({
       ...e,
@@ -78,6 +86,7 @@ function keepNations(g: GalaxyData) {
     faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
     houses: trimHouses(g.houses, empires, g.currentYear) ?? [],
     crops: (g.crops ?? []).filter((c) => land.some((s) => s.planets.some((p) => p.ecology?.crop === c.id))),
+    languages: (g.languages ?? []).filter((l) => tongues.has(l.id)),
     land,
     events,
     /** Year by year, which of these nations held what */
@@ -97,7 +106,7 @@ function keepNations(g: GalaxyData) {
     })
   );
 
-  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.crops, ...bundle.events]
+  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.crops, ...bundle.languages, ...bundle.events]
     .map((x) => x.id)
     .filter((id) => !id.startsWith('kept-'));
   const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
@@ -175,6 +184,7 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     faiths: [...h.faiths, ...kept.faiths],
     houses: [...h.houses, ...kept.houses],
     crops: [...h.crops, ...kept.crops],
+    languages: [...h.languages, ...kept.languages],
     crises: h.crises,
     wilds: h.wilds,
     hyperlanes: g.hyperlanes.map((l) => lanes.get(l.id) ?? (land.has(l.from) && land.has(l.to) ? l : fresh(l))),
