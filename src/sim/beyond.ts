@@ -81,7 +81,8 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
     owner.outsideTrade = Math.round(Math.min(0.12, (owner.outsideTrade ?? 0) + kind.trade) * 1000) / 1000;
     const near = [system, ...(ctx.adj.get(system.id) ?? []).flatMap((id) => ctx.systemById.get(id) ?? [])];
     const homes = near.flatMap((s) => s.planets.filter((p) => p.colonyEmpireId === owner.id && p.populationBillions > 0.1)).sort(crowdedFirst);
-    const extra = { systemId: system.id, empireId: owner.id, quadrantId: system.quadrantId };
+    const road = ctx.events.find((e) => e.category === 'trade' && e.title.startsWith(`Road to ${gate.name}`));
+    const extra = { systemId: system.id, empireId: owner.id, quadrantId: system.quadrantId, causes: [{ text: gate.arrivals === 0 ? `A colony at ${system.name}, where a lane leaves the map` : `The open road to ${gate.name}`, event: road?.id }] };
 
     if (gate.arrivals === 0) {
       gate.arrivals = 1;

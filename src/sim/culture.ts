@@ -1,3 +1,5 @@
+import { because, given, latest } from './motives';
+import { reasons } from './causes';
 import { ruledBy } from './factions';
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
 import { laneBetween, tierOf } from './roads';
@@ -201,7 +203,15 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       'culture',
       `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
       `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}. Its core tenet: "${faith.tenet}"`,
-      { systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId }
+      {
+        systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
+        causes: reasons(
+          because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
+          (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
+          emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
+          { text: 'Teachers with something to say and a crowd to hear it' },
+        ).slice(0, 3),
+      }
     );
     return;
   }
@@ -221,7 +231,7 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       'culture',
       `The ${parent.name} Divides`,
       `Clerics and organizers on ${at.planet.name} split from the ${parent.name} over doctrinal authority. The breakaway faction organized as the ${name}, and both sides declared the other illegitimate.`,
-      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId }
+      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId, causes: [given(`${year - parent.foundedYear} years of one creed under many governments`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(parent.name)))] }
     );
   }
 }
@@ -308,7 +318,7 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
         old
           ? `Most worlds of ${emp.name} had already abandoned the ${old.name}. The government followed them, and adopted ${the}${faith.name} in its place.`
           : `With ${n} of its ${homes.length} settled worlds already converted, ${emp.name} made ${the}${faith.name} its official creed.`,
-        { empireId: emp.id, systemId: emp.capitalSystemId }
+        { empireId: emp.id, systemId: emp.capitalSystemId, causes: [given(`${n} of ${homes.length} worlds already followed it`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(faith.name.replace(/^Reformed /, ''))))] }
       );
     }
     if (!emp.stateFaithId) continue;

@@ -286,7 +286,7 @@ export function seat(ctx: HistoryContext, emp: Empire, ruler: Ruler, heir: Heir,
       `${person.name} inherited the throne of ${emp.name} aged ${age}. ${elder ? `${ruler.regent}, ${parent ? 'a parent' : 'a close relative'},` : capital(ruler.regent)} governed as regent until Year ${ruler.regentUntil}.`,
       `The succession law of ${emp.name} put a ${age}-year-old on the throne in Year ${year}. ${capital(ruler.regent)} held the seals and the fleet codes during the minority of ${person.name}.`,
       `${person.name} was ${age} when the crown of ${emp.name} passed down. The regency under ${ruler.regent} ran until Year ${ruler.regentUntil}, and several ministries ignored it.`,
-    ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+    ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: `The last ruler died when the heir was ${age}` }, { text: 'A law that let children inherit' }] });
   }
 }
 
@@ -376,7 +376,7 @@ export function stepDynasties(ctx: HistoryContext, year: number) {
           `${p.name}, ${place(house, p, head)}, boarded a courier in Year ${when} that never reached its next port. ${emp.name} closed the search after two years.`,
           `The escort of ${p.name}, ${place(house, p, head)}, stopped reporting in Year ${when}. Investigators found an empty residence and an edited security log.`,
           `${p.name}, ${place(house, p, head)}, was last recorded passing through a transit station in Year ${when}. No remains were ever identified.`,
-        ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+        ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: house.feuds.some((f) => f.endedYear === undefined) ? [{ text: 'A family with living enemies' }] : undefined });
       }
     }
 
@@ -436,6 +436,7 @@ function findMatch(ctx: HistoryContext, emp: Empire, house: House, p: Person, ye
       const [a, b] = [shortNationName(emp.name), shortNationName(other.name)];
       chronicleSeries(ctx, year, emp, {
         kind: 'marriage', category: 'dynasty', systemId: emp.capitalSystemId,
+        causes: [{ text: feud ? 'A feud both houses wanted to end' : `Two courts on good terms` }],
         once: () => [`Marriage of Houses ${house.name} and ${h.name}`, ctx.phrases.pick('marriage', [
           `${p.name} of House ${house.name} married ${person.name} of House ${h.name} in Year ${year}. The contract tied the courts of ${a} and ${b} together${feud ? ' and closed an old feud' : ', and gave any children a claim to both thrones'}.`,
           `${a} and ${b} sealed a treaty in Year ${year} with the marriage of ${p.name} and ${person.name}.${feud ? ' It also ended the feud between their houses.' : ' Trade delegations signed the same week.'}`,
@@ -493,7 +494,7 @@ function returnOfTheLost(ctx: HistoryContext, emp: Empire, house: House, head: P
     : ctx.phrases.pick('claimant-no', [
         `A claimant calling themselves ${p.name}, lost since Year ${p.lost}, drew crowds across ${emp.name} in Year ${year}. House ${house.name} had them tried for fraud and executed, and the trial records were classified.`,
         `Someone using the name of ${p.name} raised a following in the outer systems of ${emp.name} in Year ${year}. The court declared them an impostor. Riots followed the execution.`,
-      ]), at);
+      ]), { ...at, causes: [{ text: `The disappearance of ${p.name} in Year ${p.lost}`, event: ctx.events.find((e) => e.title.startsWith(`Disappearance of ${p.name} ${house.name}`))?.id }] });
 }
 
 function stepFeuds(ctx: HistoryContext, year: number) {
@@ -519,7 +520,7 @@ function stepFeuds(ctx: HistoryContext, year: number) {
       die(ctx, of, victim, year, `Killed on the orders of ${houseTitle(by)}`);
       addUnrest(nation, 4, 'Feuding houses');
       chronicleSeries(ctx, year, nation, {
-        kind: 'feud', category: 'dynasty', systemId: nation.capitalSystemId,
+        kind: 'feud', category: 'dynasty', systemId: nation.capitalSystemId, causes: [{ text: `A quarrel since Year ${f.since} over ${f.cause}` }],
         once: () => [`The Killing of ${victim.name} ${of.name}`, ctx.phrases.pick('feud', [
           `${victim.name} of ${houseTitle(of)} was shot at a transit terminal in Year ${year}. The order was traced to ${houseTitle(by)}, whose quarrel with the family dated from Year ${f.since}: ${f.cause}.`,
           `A sabotaged airlock killed ${victim.name} of ${houseTitle(of)} in Year ${year}. ${capital(houseTitle(by))} denied involvement. The two families had been enemies since Year ${f.since}, over ${f.cause}.`,

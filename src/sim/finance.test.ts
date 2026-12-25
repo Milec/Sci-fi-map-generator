@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readShareHash, shareHash } from '../export/share';
 import { DEFAULT_GALAXY_CONFIG, type Empire, type GalaxyData } from '../types/galaxy';
-import { blame, forgive, reasons, rootOf, tracerOf, troublesOf } from './causes';
+import { blame, forgive, reasons, rootOf, tracerOf, troublesOf, turningPoints } from './causes';
 import { mapChart, newsDays, selfRule, supplied } from './distance';
 import { classesOf } from './finance';
 import { generateGalaxy } from './generator';
@@ -101,6 +101,17 @@ describe('money and trade', () => {
 });
 
 describe('cause and effect', () => {
+  it('says why nearly everything happened, and names the events most of it followed from', () => {
+    const tracer = tracerOf(standard);
+    const told = standard.events.filter((e) => tracer.why(e).length > 0);
+    expect(told.length).toBeGreaterThan(standard.events.length * 0.85);
+    for (const e of told) for (const c of tracer.why(e)) expect(c.text).not.toMatch(/undefined|\bNaN\b|\bthe the\b/);
+    const points = turningPoints(standard);
+    expect(points.length).toBeGreaterThan(3);
+    for (const p of points) expect(p.followed).toBeGreaterThan(3);
+    expect(turningPoints(standard, 0)).toEqual([]);
+  });
+
   it('remembers grievances, adds repeats together, and forgets them in time', () => {
     const e = {} as Empire;
     blame(e, 'Famine', 6, 'ev-1');

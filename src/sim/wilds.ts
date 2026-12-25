@@ -1,3 +1,4 @@
+import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
 import { deathToll, plural } from './narrative';
@@ -290,7 +291,8 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
   if (!rng.chance(Math.max(0.08, Math.min(0.85, 0.35 + (emp.techLevel - w.difficulty) * 0.05 + techEffects(emp).frontier)))) {
     w.lostExpeditions++;
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
-    pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), place);
+    const causes = whyExpedition(ctx, emp, w, year, false);
+    pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
     return;
   }
 
@@ -316,7 +318,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Pirates' ? `Storming of ${name}`
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
-  pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), place);
+  pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
 }
 
 function lossStory(ctx: HistoryContext, w: WildRegion, emp: Empire, name: string): string {
@@ -424,7 +426,7 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
     `Armed hulls of the ${w.dweller} from ${name} blockaded ${at.name} for six days, stripping fuel reserves and cargo bays before ${emp.name}'s relief squadron arrived.`,
     `Independent shippers at ${at.name} began paying transit tribute directly to ${name} after patrol cuts left ${emp.name} unable to guarantee lane security.`,
     `Raiders from ${name} captured a provincial administrator at ${at.name} and extorted classified convoy schedules from ${emp.name} as ransom.`,
-  ]), { systemId: at.id, empireId: emp.id, quadrantId: at.quadrantId });
+  ]), { systemId: at.id, empireId: emp.id, quadrantId: at.quadrantId, causes: whyWild(ctx, w, year) });
 }
 
 /** A frontier colony fails, and its star goes back to the wild. */
@@ -474,7 +476,7 @@ function overrun(ctx: HistoryContext, actions: EpochActions, w: WildRegion, near
       `The ${w.dweller} of ${name} occupied the orbital docks of ${s.name} and expelled imperial tax officials, forcing ${emp.name} to write off the frontier system.`,
       `After years of neglect and heavy levies, local syndicates in ${s.name} ousted ${emp.name}'s governor and opened the docks to ${name}.`,
     ],
-  }[w.kind]) + lost, { systemId: s.id, empireId: emp.id, quadrantId: s.quadrantId });
+  }[w.kind]) + lost, { systemId: s.id, empireId: emp.id, quadrantId: s.quadrantId, causes: [...whyWild(ctx, w, year), { text: 'A small colony at the edge of settled space' }] });
   return true;
 }
 
@@ -524,7 +526,7 @@ function foundHaven(ctx: HistoryContext, year: number) {
       `A syndicate of ${w.dweller} charted a hidden approach into ${inside}, establishing repair slips, black-market depots, and defense batteries at ${at.name} within a decade.`,
       `After years of unexplained freighter losses by ${victim.name} near ${inside}, reconnaissance confirmed that ${w.dweller} had fortified ${at.name} as a permanent raiding base.`,
       `Sensor interference inside ${inside} shielded ${at.name} from patrol sweeps, allowing ${w.dweller} to turn the system into an armed sanctuary.`,
-    ]), { systemId: seed, empireId: victim.id, quadrantId: at.quadrantId });
+    ]), { systemId: seed, empireId: victim.id, quadrantId: at.quadrantId, causes: [{ text: `${host.name}, where patrols could not follow` }, { text: `Rich convoys passing through ${victim.name}` }] });
     return;
   }
 }
@@ -558,5 +560,8 @@ function returnToWild(ctx: HistoryContext, missing: number, year: number) {
   pushEvent(ctx, year, 'wilds', `${w.name} Reclaimed by the Wild`.replace(/^The .* Reclaimed/, `${start.name} Reclaimed`), ctx.phrases.pick('rewild', [
     `No state resettled ${start.name} or the ${plural(land.length - 1, 'system')} around it after the collapse. Over the decades, ${w.dweller} moved into the abandoned space; charts now mark the zone as ${w.name.replace(/^The /, 'the ')}.`,
     `Old navigation directories still listed depots around ${start.name}, but survey ships found only ${w.dweller} and designated the region ${w.name}.`,
-  ]), { systemId: start.id, quadrantId: start.quadrantId });
+  ]), {
+    systemId: start.id, quadrantId: start.quadrantId,
+    causes: [given('Its last owners were gone', latest(ctx, year, 800, (e) => land.includes(e.systemId ?? '') && ['catastrophe', 'crisis', 'war', 'wilds'].includes(e.category)))],
+  });
 }

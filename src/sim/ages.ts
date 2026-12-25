@@ -1,3 +1,5 @@
+import { openWarsOf } from './warfare';
+import { because, given, latest, ownEvent } from './motives';
 import { blame, reasons } from './causes';
 import { ills } from './finance';
 import type { Cause, Empire, HistoryCategory, NationAge, TechnologyId } from '../types/galaxy';
@@ -47,7 +49,16 @@ export function beginGoldenAge(ctx: HistoryContext, emp: Empire, year: number) {
     `${emp.name} entered a prolonged era of fiscal stability, high literacy, and uninterrupted freight traffic across its major lanes.`,
     `With military expenditures held to garrison levels, ${emp.name} directed record budgets into research institutes, planetary infrastructure, and merchant tonnage.`,
     `High crop yields, steady mineral shipments, and a stable administration brought ${emp.name} decades of rising living standards and low civil unrest.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), {
+    empireId: emp.id, systemId: emp.capitalSystemId,
+    causes: reasons(
+      !openWarsOf(ctx, emp.id).length && because(ownEvent(ctx, emp, year, 200, /^Treaty of/), 'Peace on its borders'),
+      because(ownEvent(ctx, emp, year, 200, /^Rise of the .* Exchange|^Road to|^Commercial Alliance|^The Great Compact/), 'Trade and agreement at home and abroad'),
+      (emp.population?.education ?? 0) > 0.6 && { text: 'Good schools' },
+      (emp.economy?.net.food ?? 0) > 5 && { text: 'Full granaries' },
+      { text: 'A stable government' },
+    ).slice(0, 4),
+  });
 }
 
 function turnAges(ctx: HistoryContext, actions: EpochActions, emp: Empire, year: number) {
@@ -73,7 +84,7 @@ function turnAges(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
       `After ${year - emp.age!.since} years of contraction, ${emp.name} restored its technical academies and reopened orbital drydocks across the core worlds.`,
       `Maintenance crews in ${emp.name} brought a mothballed fusion station back online, restoring grid power to six industrial districts and restarting local heavy manufacturing.`,
       `${emp.name} emerged from ${year - emp.age!.since} years of contraction with fewer systems and thinner margins, but with functioning shipyards and a rebuilt technical corps.`,
-    ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+    ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [given('Knowledge that had survived the dark age', ownEvent(ctx, emp, year, 400, /^Dark Age of/))] });
     return;
   }
   // What rises fastest is hardest to hold up
@@ -103,7 +114,7 @@ function turnStagnant(ctx: HistoryContext, actions: EpochActions, emp: Empire, y
     `A new administration in ${emp.name} repealed the old isolation edicts, reopened border checkpoints, and dispatched diplomatic couriers to surrounding systems.`,
     `Reserve squadrons that ${emp.name} had held in orbital mothballs for generations were refitted and crewed, prompting immediate reconnaissance sweeps by neighboring powers.`,
     `${emp.name} ended its prolonged isolation, reactivating long-range relays and deploying patrol cruisers along lanes it had ignored for centuries.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: reasons({ text: 'A generation that had never seen the outside' }, because(ownEvent(ctx, emp, year, 1500, /Retreats into Stagnation$/), 'Centuries of isolation')) });
 }
 
 export function awaken(emp: Empire, year: number) {
@@ -181,7 +192,7 @@ function partWays(ctx: HistoryContext, year: number) {
       `After ${year - fed.foundedYear} years, the ${members.length} members of ${fed.name} failed to renew the joint defense budget. Each state recalled its liaison officers and closed its mission at the secretariat.`,
       `${fed.name} had been organized to deter powers that had since collapsed or fragmented. In Year ${year}, trade disputes among its remaining members ended the treaty.`,
       `The final council of ${fed.name} voted ${members.length} to zero to dissolve the charter, dividing joint patrol stations and clearinghouse reserves among the signatories.`,
-    ]), { empireId: fed.leaderEmpireId, secondaryEmpireId: fed.memberEmpireIds.find((id) => id !== fed.leaderEmpireId), systemId: ctx.empireById.get(fed.leaderEmpireId)?.capitalSystemId });
+    ]), { empireId: fed.leaderEmpireId, secondaryEmpireId: fed.memberEmpireIds.find((id) => id !== fed.leaderEmpireId), systemId: ctx.empireById.get(fed.leaderEmpireId)?.capitalSystemId, causes: [{ text: 'The danger that had united them was gone' }, given(`${year - fed.foundedYear} years of compromises`, ctx.events.find((e) => e.title.includes(fed.name)))] });
   }
   for (let i = 0; i < ctx.empires.length; i++) {
     const a = ctx.empires[i];
@@ -204,7 +215,7 @@ function partWays(ctx: HistoryContext, year: number) {
         `${b.name} raised transit tolls across its border relays; ${a.name} retaliated by freezing bilateral credit lines, ending a generations-old alignment within a single fiscal year.`,
         `Navigation charts issued by ${a.name} reclassified three border systems held by ${b.name} as contested space. ${b.name} mobilized its frontier squadrons in response.`,
         `Long-deferred war debts owed by ${b.name} to ${a.name} were called in during a treasury shortfall. ${b.name} defaulted on the schedule, and diplomatic ties collapsed.`,
-      ]), { empireId: a.id, secondaryEmpireId: b.id, systemId: a.capitalSystemId });
+      ]), { empireId: a.id, secondaryEmpireId: b.id, systemId: a.capitalSystemId, causes: reasons({ text: 'Alliances older than the reasons for them' }, because(latest(ctx, year, 3000, (e) => e.category === 'diplomacy' && /^Concord|^Commercial/.test(e.title) && [a.id, b.id].includes(e.empireId ?? '') && [a.id, b.id].includes(e.secondaryEmpireId ?? '')), 'A treaty both sides had outgrown')) });
     }
   }
 }

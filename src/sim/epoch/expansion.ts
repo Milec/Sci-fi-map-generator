@@ -10,6 +10,7 @@ import { ruledBy } from '../factions';
 import { inAge } from '../ages';
 import { reshapeWorlds } from '../breakthroughs';
 import { adoptTechnologies, stealTechnology, techEffects } from '../technology';
+import { given, latest, needs, whySettle } from '../motives';
 import { type Epoch, type Turn } from './epoch';
 
 /** Research, scaled by the power imbalance setting and by how well the nation is run. */
@@ -203,7 +204,7 @@ export function settleFrontier(ep: Epoch, turn: Turn, frontier: Frontier) {
             `Inside the vault at ${target.name}, engineers from ${emp.name} recovered a solid-state field drive of unknown theory and began reverse-engineering its core components.`,
             `Surveyors from ${emp.name} cataloged mass burial vaults of the ${precursor.name} beneath ${target.name}, recovering intact industrial tooling from adjacent storage bays.`,
           ]),
-          { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
+          { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId, causes: [{ text: `The fall of the ${precursor.name}, who built it` }, { text: 'Settlers looking for new land' }] }
         );
       }
 
@@ -237,7 +238,7 @@ export function settleFrontier(ep: Epoch, turn: Turn, frontier: Frontier) {
               `Xenology boards in ${emp.name} petitioned to declare ${bestPlanet.name} a non-interference zone for the ${natives.name}, but colonial transport charters had already departed.`,
               `${emp.name} formally annexed ${bestPlanet.name}, bringing the ${natives.name}—inhabitants of the world for ${Math.round(Math.abs(natives.emergedYear) / 1000)},000 years—under imperial jurisdiction.`,
             ]),
-            { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
+            { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId, causes: whySettle(ctx, emp, target, bestPlanet, year) }
           );
         } else if (owned.size <= 6 || rng.chance(0.22)) {
           pushEvent(
@@ -253,7 +254,7 @@ export function settleFrontier(ep: Epoch, turn: Turn, frontier: Frontier) {
               `Prefabricated towns went up across ${bestPlanet.name} as ${emp.name} claimed the ${target.name} system.`,
               `A generation of volunteers left the core worlds of ${emp.name} to tame the ${biomeLabel(bestPlanet.biome).toLowerCase()} landscapes of ${bestPlanet.name}.`,
             ]),
-            { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
+            { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId, causes: whySettle(ctx, emp, target, bestPlanet, year) }
           );
         }
       } else {
@@ -347,7 +348,10 @@ export function buildHarvesters(ep: Epoch, turn: Turn) {
             `Though ${hPl.name} could not support surface habitation, ${emp.name} deployed orbital extraction rigs in ${hSys.name} to tap its ${preferEnergy ? 'energy' : 'ore'} reserves.`,
             `Crews from ${emp.name} spent years assembling the ${stLabel} that now circles ${hPl.name}.`,
           ]),
-          { systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId }
+          {
+            systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId,
+            causes: [...needs(ctx, emp, year), given(`Rich ${preferEnergy ? 'energy' : 'ore'} around a world nobody could live on`, latest(ctx, year, 800, (e) => e.systemId === hSys.id && e.category === 'colonization' && e.empireId === emp.id))],
+          }
         );
       }
     }
@@ -394,6 +398,10 @@ export function shareSystems(ep: Epoch, turn: Turn, frontier: Frontier) {
           empireId: emp.id,
           secondaryEmpireId: existingOwner?.id,
           quadrantId: target.quadrantId,
+          causes: [
+            ...whySettle(ctx, emp, target, sparePlanet, year).slice(0, 2),
+            ...(existingOwner ? [given(`A world that ${existingOwner.name} had left empty`, latest(ctx, year, 800, (e) => e.systemId === target.id && e.empireId === existingOwner.id && e.category === 'colonization'))] : []),
+          ],
         }
       );
     } else if (target.stations.length < 4 && rng.chance(0.5)) {

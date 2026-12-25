@@ -1,3 +1,5 @@
+import { because, ownEvent } from './motives';
+import { reasons } from './causes';
 import type { Empire, Planet, PlanetBiome, StarSystem } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -46,7 +48,7 @@ export function reshapeWorlds(ctx: HistoryContext, emp: Empire, year: number) {
     `${emp.name} decommissioned the orbital mirrors and gas processors over ${world.name} after shifting its climate from ${old} to ${now}.`,
     `${emp.name} completed the terraforming charter for ${world.name}. Surface pressure and rainfall now hold within ${now} norms without active seeding.`,
     `The last atmospheric processor on ${world.name} shut down on schedule. ${emp.name} reclassified the planet from ${old} to ${now}.`,
-  ]), { systemId: world.systemId, empireId: emp.id, quadrantId: ctx.systemById.get(world.systemId)?.quadrantId });
+  ]), { systemId: world.systemId, empireId: emp.id, quadrantId: ctx.systemById.get(world.systemId)?.quadrantId, causes: reasons(because(ownEvent(ctx, emp, year, 2000, /^First Mastery of World Shaping|^Rediscovery of World Shaping/), 'World Shaping'), { text: `${Math.max(1, Math.round(world.populationBillions))} billion people on a ${old} world` }) });
 }
 
 /** A nation winning a war may end a world to end the argument. */

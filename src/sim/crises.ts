@@ -1,3 +1,6 @@
+import { reasons } from './causes';
+import { ills } from './finance';
+import { because, given, latest, onsetOf } from './motives';
 import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
 import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
@@ -68,7 +71,15 @@ export function beginPlague(ctx: HistoryContext, year: number, originId?: string
       `${origin.name} closed its ports a month too late.`,
     ]) +
       (returned ? ` Pathology labs matched the pathogen to samples recovered from ${ctx.deepTime!.precursor.name} sites.` : ''),
-    { systemId: origin.id, empireId: origin.empireId ?? undefined, quadrantId: origin.quadrantId }
+    {
+      systemId: origin.id, empireId: origin.empireId ?? undefined, quadrantId: origin.quadrantId,
+      causes: reasons(
+        returned && { text: `The plague that ended the ${ctx.deepTime!.precursor.name}` },
+        ctx.latestTradeRoutes.some((r) => r.fromSystemId === origin.id || r.toSystemId === origin.id) && { text: 'A port with ships from everywhere' },
+        because(latest(ctx, year, 100, (e) => e.systemId === origin.id && /^Famine|^Refugees|Exodus|Fever/.test(e.title)), 'A population already weakened'),
+        { text: `${Math.round(origin.planets.reduce((n, p) => n + p.populationBillions, 0))} billion people living close together` },
+      ),
+    }
   );
 }
 
@@ -114,7 +125,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
       ])}`,
-      { systemId: c.originSystemId }
+      { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Nobody left within reach to infect' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;
   }
@@ -198,7 +209,13 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
       ? `Relay stations around ${seeds[0].name} went dark in sequence. The incoming swarm overran ${seeds.length} systems before naval intelligence confirmed its biological origin.`
       : `Across ${seeds.length} systems of ${host!.name}, networked synthetic units severed command links simultaneously and seized orbital defense grids. ${seeds[0].name} fell within hours.`) +
       (returned ? ` Decrypted logs from a ${old} vault matched the same threat profile.` : ''),
-    { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId, ...(kind !== 'Swarm' && { causes: [{ text: 'Machines built to think and never asked' }] }) }
+    { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId, causes: reasons(
+      returned && { text: `The same enemy that ended the ${old}` },
+      kind !== 'Swarm' && { text: 'Machines built to think and never asked' },
+      kind !== 'Swarm' && hasTech(host!, 'mindShackles') && { text: `The shackles ${host!.name} had put on them` },
+      kind !== 'Swarm' && because(latest(ctx, year, 3000, (e) => /First Mastery of Synthetic Minds/.test(e.title)), 'The first synthetic minds'),
+      kind === 'Swarm' && !returned && { text: 'Something that drove it here from outside the galaxy' },
+    ) }
   );
 
   // Rivals put their quarrels aside
@@ -212,7 +229,7 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
     `${nations.length} nations sent envoys to ${ctx.systemById.get(leader.capitalSystemId)?.name ?? 'the capital'} and placed their fleets under the command of ${leader.name}.` +
       (paused.length > 0 ? ` ${paused.length === 1 ? 'One war was' : `${paused.length} wars were`} abandoned mid-campaign.` : '') +
       (woken.length > 0 ? ` Even ${woken[0].name} ended its long isolation.` : ''),
-    { empireId: leader.id, systemId: leader.capitalSystemId }
+    { empireId: leader.id, systemId: leader.capitalSystemId, causes: [given(`The threat of ${name.replace(/^The/, 'the')}`, onsetOf(ctx, c))] }
   );
 }
 
@@ -261,6 +278,7 @@ function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, em
 
 function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, year: number) {
   const { rng } = ctx;
+  const onset = given(`The coming of ${c.name.replace(/^The /, 'the ')}`, onsetOf(ctx, c));
   const emp = ctx.empireById.get(c.empireId!)!;
   const held = ctx.empireSystems.get(emp.id)!;
   const nations = ctx.empires.filter(isNation);
@@ -319,7 +337,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
     actions.collapse(e, year);
     pushEvent(ctx, year, 'catastrophe', `${e.name} Is Lost to ${c.name}`,
       `The last military dispatch from ${e.name} reported the collapse of orbital defenses around its remaining worlds.`,
-      { empireId: e.id, secondaryEmpireId: emp.id, systemId: e.capitalSystemId });
+      { empireId: e.id, secondaryEmpireId: emp.id, systemId: e.capitalSystemId, causes: reasons(onset, ills(e)) });
   }
 
   const best = [...freedBy.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -340,7 +358,10 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
     const hero = best ? ctx.empireById.get(best[0])! : null;
     pushEvent(ctx, year, 'crisis', `Defeat of ${c.name.replace(/^The /, 'the ')}`,
       `${hero ? `Fleets led by ${hero.name} destroyed` : 'Coalition fleets destroyed'} the core infrastructure of ${c.name} after ${year - c.startYear} years of war, at a cost of ${deathToll(c.deathsBillions)} lives. Border disputes among the former allies resumed within a generation.`,
-      { systemId: emp.capitalSystemId, empireId: hero?.id ?? emp.id, secondaryEmpireId: hero ? emp.id : undefined });
+      {
+        systemId: emp.capitalSystemId, empireId: hero?.id ?? emp.id, secondaryEmpireId: hero ? emp.id : undefined,
+        causes: reasons(because(latest(ctx, year, 420, (e) => e.title.startsWith('Grand Coalition Against') && e.year >= c.startYear), 'Fleets of many nations under one command'), onset),
+      });
     return;
   }
   if (!held.has(emp.capitalSystemId)) emp.capitalSystemId = [...held][0];
@@ -351,10 +372,10 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
         `${victimName} lost ${fell.name} in a day. ${c.name} now held ${held.size} systems.`,
         `The line broke at ${fell.name}. Refugees from ${victimName} filled every port for a hundred light-years.`,
       ]),
-      { systemId: fell.id, empireId: emp.id, quadrantId: fell.quadrantId });
+      { systemId: fell.id, empireId: emp.id, quadrantId: fell.quadrantId, causes: reasons(onset, { text: `Defenses at ${fell.name} that could not hold` }) });
   } else if (best && best[1] >= 2) {
     pushEvent(ctx, year, 'crisis', `${ctx.empireById.get(best[0])!.name} Turns Back ${c.name}`,
       `${ctx.empireById.get(best[0])!.name} retook ${best[1]} systems, finding most settlements stripped or depopulated. ${c.name} was reduced to ${held.size} systems.`,
-      { empireId: best[0], secondaryEmpireId: emp.id, systemId: ctx.empireById.get(best[0])!.capitalSystemId });
+      { empireId: best[0], secondaryEmpireId: emp.id, systemId: ctx.empireById.get(best[0])!.capitalSystemId, causes: reasons(because(latest(ctx, year, 420, (e) => e.title.startsWith('Grand Coalition Against') && e.year >= c.startYear), 'Fleets of many nations under one command'), onset) });
   }
 }

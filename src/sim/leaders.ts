@@ -1,3 +1,4 @@
+import { whyLarge } from './motives';
 import type { Empire, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { reasons } from './causes';
@@ -220,13 +221,14 @@ function fillThrone(ctx: HistoryContext, actions: EpochActions, emp: Empire, old
   const abroad = gone ? kinAbroad(ctx, gone, when) : [];
   const died = `${old.title} ${rulerName(old)} died in Year ${when}, the last of House ${old.house}. `;
   const at = { empireId: emp.id, systemId: emp.capitalSystemId };
+  const why = [{ text: 'A ruler without living heirs' }, ...(gone?.people.some((p) => p.lost !== undefined) ? [{ text: 'Relatives who had vanished' }] : gone?.feuds.length ? [{ text: 'Deaths in old feuds' }] : [])];
   const kin = abroad[0], home = kin && ctx.empireById.get(kin.house.empireId)!;
   if (kin && rng.chance(0.6)) {
     const next = enthrone(ctx, emp, when, null, undefined, branchHouse(ctx, emp, kin, when));
     pushEvent(ctx, year, 'dynasty', `End of House ${old.house}`, died + ctx.phrases.pick('line-kin', [
       `The crown of ${emp.name} passed through an old marriage to ${next.name}, a relative from House ${kin.house.name} of ${home!.name}, who founded House ${next.house}.`,
       `Genealogists traced the nearest living descendant to the court of ${home!.name}. ${next.name} of House ${kin.house.name} accepted the throne of ${emp.name}.`,
-    ]), { ...at, secondaryEmpireId: home!.id });
+    ]), { ...at, secondaryEmpireId: home!.id, causes: why });
     return next;
   }
   const back = pretenderOf(ctx, emp, when);
@@ -237,7 +239,7 @@ function fillThrone(ctx: HistoryContext, actions: EpochActions, emp: Empire, old
     : ctx.phrases.pick('line-new', [
         `The council of ${emp.name} offered the crown to ${next.name}${next.formerOffice ? `, ${next.formerOffice}` : ''}, and House ${next.house} took the throne.`,
         `With no heir on record, the fleet and the treasury of ${emp.name} settled on ${next.name}${next.formerOffice ? `, ${next.formerOffice}` : ''}, head of House ${next.house}.`,
-      ])), at);
+      ])), { ...at, causes: why });
   // Relatives abroad who were passed over may come to take what they consider theirs
   if (kin && home && isNation(home) && isNation(emp) && !actions.areInSameBloc(home, emp) && !warBetween(ctx, home.id, emp.id) && rng.chance(0.45 + ctx.config.aggressionFactor * 0.5)) {
     openFeud(ctx, kin.house, houseOf(ctx, next.houseId)!, when, `the empty throne of ${emp.name}`);
@@ -281,7 +283,7 @@ function familyCoup(ctx: HistoryContext, emp: Empire, year: number): boolean {
     `${old.name} of ${emp.name} was found dead in Year ${when}. ${next.title} ${next.name}, a ${kin}, took the throne the same day${heirs.length ? ' and had the rest of the immediate family detained' : ''}.`,
     `${next.name} had waited long enough. In Year ${when} household troops loyal to them killed ${old.name}, their ${kin === 'child' ? 'parent' : 'sibling'}, and secured the palace of ${emp.name}.`,
     `The inquiry into the death of ${old.name} in Year ${when} was closed by its main suspect. ${next.name}, a ${kin} of the dead ruler, was by then ${next.title} of ${emp.name}.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: `${next.name} would not wait to inherit` }, { text: `A reign of ${when - old.accededYear} years` }] });
   return true;
 }
 
@@ -308,7 +310,7 @@ function passing(ctx: HistoryContext, emp: Empire, old: Ruler, next: Ruler, epit
         `During ${old.name}'s ${when - old.accededYear}-year tenure, ${emp.name} expanded from ${plural(old.systemsAtStart, 'system')} to ${old.systemsAtEnd}. ${next.title} ${next.name} inherited the overstretched frontier.`,
         `${old.title} ${old.name} died having added ${old.systemsAtEnd! - old.systemsAtStart} systems to ${emp.name}. ${next.title} ${next.name} succeeded to the office.`,
       ]),
-      { empireId: emp.id, systemId: emp.capitalSystemId }
+      { empireId: emp.id, systemId: emp.capitalSystemId, causes: whyLarge(ctx, emp, year) }
     );
   }
 }
@@ -408,6 +410,13 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           const victor = houseOf(ctx, next.houseId);
           if (line && victor && kind === 'hereditary') openFeud(ctx, line, victor, when, `the succession of Year ${when} in ${emp.name}`);
           const passed = heir && heir.person !== taker?.person ? heir : null;
+          const quarrelled = reasons(
+            !!young && { text: `An heir who was only ${when - heir!.person.born}` },
+            !!sibling && { text: 'Grown siblings with claims of their own' },
+            kind === 'strongman' && { text: 'No law to say who came next' },
+            ills(emp, 2),
+            kind === 'hereditary' && !young && !sibling && { text: 'A law of succession with more than one reading' },
+          );
           addUnrest(emp, 14, 'A disputed succession');
           const splitLately = ctx.events.some((e) => e.empireId === emp.id && e.secondaryEmpireId && year - e.year < 500 && e.title.includes('Succession Crisis in'));
           const rebel = size >= 12 && !splitLately && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
@@ -425,7 +434,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             if (splitLately) continue;
             const winner = `${next.title} ${next.name}`;
             chronicleSeries(ctx, year, emp, {
-              kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId,
+              kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId, causes: quarrelled,
               once: () => [`Succession Crisis in ${emp.name}`, next.house && next.house === old.house
                 ? ctx.phrases.pick('disputed-kin', [
                     `${died}By law the throne belonged to ${passed?.person.name ?? 'the eldest child'}. ${winner} had the household troops, and the law was amended.`,
@@ -458,7 +467,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             `Succession Crisis in ${emp.name}`,
             died +
               `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and broke away with part of the nation as ${rebel.name}.`,
-            { ...at, secondaryEmpireId: rebel.id }
+            { ...at, secondaryEmpireId: rebel.id, causes: quarrelled }
           );
           // The death comes before the secession it causes
           ctx.events.splice(-2, 2, ctx.events[ctx.events.length - 1], ctx.events[ctx.events.length - 2]);

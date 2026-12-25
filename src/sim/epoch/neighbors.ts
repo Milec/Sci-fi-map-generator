@@ -1,3 +1,4 @@
+import { given, latest, whyMeeting } from '../motives';
 import type { Empire, StarSystem, WarRecord } from '../../types/galaxy';
 import { isNation, pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
@@ -75,7 +76,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           'diplomacy',
           `Concord of ${emp.name} & ${other.name}`,
           `Following first contact along their shared border, envoys of ${emp.name} and ${other.name} ratified a mutual defense and freight-transit treaty.`,
-          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId, causes: whyMeeting(ctx, emp, other, 'friendly', year) }
         );
       } else if (hostile || rng.chance(0.45 * config.aggressionFactor)) {
         if (!emp.rivals.includes(other.id)) emp.rivals.push(other.id);
@@ -87,7 +88,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           'diplomacy',
           `Hostile First Contact: ${emp.name} vs ${other.name}`,
           `Border patrol vessels of ${emp.name} and ${other.name} exchanged fire during first contact, resulting in hull losses and a lasting frontier standoff.`,
-          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId, causes: whyMeeting(ctx, emp, other, 'hostile', year) }
         );
       } else {
         pushEvent(
@@ -96,7 +97,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           'diplomacy',
           `First Contact: ${emp.name} & ${other.name}`,
           `Survey vessels of ${emp.name} and ${other.name} established formal radio protocols and border-transponder agreements along their shared frontier.`,
-          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId, causes: whyMeeting(ctx, emp, other, 'neutral', year) }
         );
       }
     } else {
@@ -146,7 +147,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           'diplomacy',
           `Commercial Alliance of ${emp.name} & ${other.name}`,
           `Steady diplomatic ties (${opinion >= 0 ? `+${opinion}` : opinion}) and growing hyperlane freight volume led ${emp.name} and ${other.name} to sign a formal trade and mutual-defense pact.`,
-          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
+          { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId, causes: [{ text: 'Trade that both had come to depend on' }, given('Relations that had held since they met', latest(ctx, year, 3000, (e) => /First Contact|^Concord/.test(e.title) && [emp.id, other.id].includes(e.empireId ?? '') && [emp.id, other.id].includes(e.secondaryEmpireId ?? '')))] }
         );
         continue;
       }
