@@ -15,20 +15,20 @@ import { the } from './encounters';
 export type HookKind = 'Underworld' | 'Intrigue' | 'War' | 'Exploration' | 'Disaster' | 'Trade';
 /** Stories that only a world with one task can tell. # is the world and @ its nation. */
 const WORK_HOOKS: Partial<Record<SpecialtyKind, [HookKind, [string, string][]]>> = {
-  agri: ['Trade', [['The empty silos', 'The granaries on # are full on paper. One of them has been opened, and there was nothing in it but dust. @ must not find out before the next harvest.']]],
-  forge: ['Intrigue', [['A flaw in the steel', 'Every hull plate cast on # in the past ten years has the same hidden crack. One foundry clerk in @ knows who ordered it, and is running.']]],
-  shipyard: ['Intrigue', [['One hull too many', 'The docks above # have launched fifty ships and been paid for forty-nine. @ would like to know where the other one went, and who is aboard.']]],
-  arsenal: ['Underworld', [['Missing from the inventory', 'A crate has vanished from the deep magazines on #. The label says spare parts. The guards who signed for it have all been moved to other planets.']]],
-  penal: ['Underworld', [['The wrong prisoner', 'Somebody on # is serving a sentence under another person’s name. The other person is a minister of @, and would like it to stay that way.'], ['One way in', 'The only person who knows the way through a sealed frontier is a prisoner on #. @ says that no such prisoner exists.']]],
-  fortress: ['War', [['The gate that opens', 'A gate in the lower forts of # opens by itself, once a month, from the outside. @ wants it watched by people who are not on the payroll.']]],
-  university: ['Exploration', [['The withdrawn thesis', 'A student on # proved something, and then every copy was withdrawn. The examiners will not discuss it. The student has booked passage to the frontier.']]],
-  hospital: ['Intrigue', [['Patient zero', 'A patient on # carries the cure for something that has not broken out yet. Two nations want the patient moved. The doctors want to know how they found out.']]],
-  shrine: ['Intrigue', [['The second relic', 'The holiest relic on # has turned up for sale two systems away. The one in the temple is still there. The priests of @ want both, and no questions.']]],
-  pleasure: ['Underworld', [['The house always knows', 'Someone very important lost something very secret at the tables on #. It has to be won back by midnight, by people nobody would recognize.']]],
-  market: ['Trade', [['The buyer from nowhere', 'One buyer has taken every auction on # for a week and collected none of the goods. The brokers of @ would like to know what is being hidden behind the noise.']]],
-  chancery: ['Intrigue', [['A dead clerk’s signature', 'Orders are still leaving # under the seal of a clerk who died last spring. @ has been obeying them.']]],
-  memorial: ['Exploration', [['A name too many', 'There is a new name on the oldest wall on #. The person it belongs to is alive, and has asked for protection.']]],
-  mining: ['Exploration', [['The level that is not on the plans', 'Drills on # have broken into a tunnel that somebody else dug. The crews of @ will not go back down until it has been walked to the end.']]],
+  agri: ['Trade', [['Empty grain silos', 'Official ledgers show the orbital grain silos on # are full, but an unscheduled inspection found half of them empty. Local administrators want the shortfall covered before auditors from @ arrive.']]],
+  forge: ['Intrigue', [['Defective hull plating', 'Armor plates cast at the # foundries over the last decade have micro-fractures under high-g stress. A metallurgical clerk in @ discovered the falsified test logs and went into hiding.']]],
+  shipyard: ['Intrigue', [['Unregistered hull', 'The orbital slips above # built twenty-four hulls and invoiced @ for twenty-three. Naval intelligence wants to locate the off-book ship and identify its buyer.']]],
+  arsenal: ['Underworld', [['Missing munitions crate', 'A sealed weapons container vanished from the deep bunkers on # under a forged spare-parts manifest. The quartermasters who signed the transfer were abruptly reassigned off-world.']]],
+  penal: ['Underworld', [['Identity swap', 'An inmate serving hard labor on # is actually a paid double for a senior minister of @. The real convict is still in office and paying heavily to keep the switch buried.'], ['Route through the cordon', 'The only pilot who knows a safe jump corridor through a mined border sector is locked up on #. Officials in @ deny the prisoner exists.']]],
+  fortress: ['War', [['Unlogged bunker access', 'A sealed blast door in the lower defensive tunnels of # cycles open on a monthly schedule from the outside. Garrison commanders in @ want outside contractors to investigate off the books.']]],
+  university: ['Exploration', [['Suppressed research paper', 'A graduate researcher on # published drive telemetry anomalies before every copy was pulled from the archive. The faculty refuses comment, and the researcher has booked passage toward the frontier.']]],
+  hospital: ['Intrigue', [['Quarantined carrier', 'A patient in an isolation ward on # carries antibodies for an engineered pathogen not yet in circulation. Two rival intelligence services want the patient extracted.']]],
+  shrine: ['Intrigue', [['Duplicate artifact', 'The primary shrine artifact of # turned up at a black-market auction two jumps away, yet the reliquary on-world remains sealed. Clerics in @ want both objects recovered quietly.']]],
+  pleasure: ['Underworld', [['Lost encryption key', 'A high-ranking official gambled away an encrypted diplomatic code cylinder at the casinos on #. Fixers need expendable outsiders to retrieve it before morning.']]],
+  market: ['Trade', [['Phantom bidder', 'A shell syndicate has bought out every heavy-freight contract on # for a week without picking up a single container. Trade brokers in @ suspect the auctions are a smokescreen for a major embargo.']]],
+  chancery: ['Intrigue', [['Forged dispatch codes', 'Encrypted procurement orders keep leaving # signed with the clearance codes of a bureaucrat killed months ago. Regional garrisons in @ are still executing the transfers.']]],
+  memorial: ['Exploration', [['Premature casualty listing', 'A living navy veteran found their own service number engraved on a newly installed war memorial on #, and someone has already tried to tamper with their shuttle.']]],
+  mining: ['Exploration', [['Unmapped shaft', 'Deep-core drills on # broke into a pressurized pre-colonial tunnel network. Mining crews employed by @ refuse to resume extraction until armed scouts clear the lower levels.']]],
 };
 
 export const HOOK_KINDS: HookKind[] = ['Underworld', 'Intrigue', 'War', 'Exploration', 'Disaster', 'Trade'];
@@ -46,21 +46,21 @@ export interface Hook {
 }
 
 const TWISTS: Record<HookKind, string[]> = {
-  Underworld: ['The client is working for the other side.', 'Someone was promised the same job last week, and is still missing.', 'The one who has to be brought out does not want to leave.', 'The police already know, and are waiting to see who comes.'],
-  Intrigue: ['The proof is real, but it was planted to be found.', 'The victim arranged the whole thing.', 'Both sides are being led by the same adviser.', 'The truth would start a war.'],
-  War: ['The other side has an equally good reason.', 'A ceasefire was signed hours ago, and nobody here has heard.', 'The commander is taking orders from someone who died last month.', 'There are civilians where the map shows an armory.'],
-  Exploration: ['The last expedition is still there, and has no wish to be rescued.', 'Something followed the first survey ship home.', 'The map was drawn by someone who wants visitors.', 'What is guarded there is a prisoner.'],
-  Disaster: ['It is not natural.', 'Somebody is selling places on the ships.', 'The scientist who warned about it has been locked away.', 'The worst hit are being left behind on purpose.'],
-  Trade: ['The cargo is alive.', 'The insurer has already paid out.', 'The buyer and the seller are the same person.', 'Two of the crates are not on the list.'],
+  Underworld: ['The client is secretly working for the opposing syndicate.', 'Another crew took this exact contract last week and disappeared.', 'The extraction target refuses to leave without settling a score first.', 'Port security has already tapped the drop site and set up a sting.'],
+  Intrigue: ['The incriminating data is authentic, but it was leaked intentionally as bait.', 'The apparent victim staged the crisis to clear out political rivals.', 'An intelligence broker is playing both factions against each other.', 'Exposing the conspiracy publicly will trigger an immediate border war.'],
+  War: ['The opposing garrison is operating on equally legitimate defensive orders.', 'A regional ceasefire took effect hours ago, but jammed relays delayed the dispatch.', 'The local commander is operating on forged fleet directives to cover a mutiny.', 'Refugees have taken shelter inside the target listed as a munitions depot.'],
+  Exploration: ['The previous survey crew survived and has no intention of returning to corporate custody.', 'A parasitic bio-agent hitched a ride back aboard the initial probe.', 'The distress signal is a lure set by scavengers stripping incoming ships.', 'The automated defenses are containment locks keeping something sealed inside.'],
+  Disaster: ['The catastrophe was triggered by deliberate corporate negligence or sabotage.', 'Corrupt port officials are auctioning evacuation berths on the black market.', 'The engineer who filed the early warning report is being held in detention.', 'Relief shuttles are bypassing the hardest-hit worker districts on orders from above.'],
+  Trade: ['The sealed containers hold undeclared live biological specimens.', 'The shipping syndicate already collected an insurance payout on this lost cargo.', 'Both the shipper and the hijackers are owned by the same holding company.', 'Two unmanifested crates contain military-grade guidance chips.'],
 };
-const BEASTS = ['They are only defending their young.', 'Someone taught them to do this.', 'The one worth hunting is already dead, and its killer is still there.', 'They are smarter than the people who hired the hunters.'];
+const BEASTS = ['The creatures are defending a nesting ground disturbed by mining.', 'Illegal bio-prospectors drove them into settled areas by harvesting their prey.', 'The alpha predator is already dead; a far more dangerous scavenger moved into its territory.', 'The fauna learned to track combustion and reactor signatures from earlier hunting parties.'];
 const REWARDS: Record<HookKind, string[]> = {
-  Underworld: ['A debt owed by dangerous people', 'New papers, good anywhere', 'Cash, unmarked', 'A berth at a port that is on no chart'],
-  Intrigue: ['The gratitude of someone powerful', 'A title, small but real', 'A pardon, signed and undated', 'A name that opens doors at court'],
-  War: ['Salvage rights to whatever is left', 'A warship nobody will ask for back', 'Safe conduct through the front', 'A medal and a pension'],
-  Exploration: ['First claim on whatever is found', 'A precursor relic', 'Charts worth more than a ship', 'A place in the history books'],
-  Disaster: ['The thanks of millions', 'Land, once it is safe', 'Whatever is left behind', 'A governor’s favor'],
-  Trade: ['A share of the profits', 'A trading license', 'A hold full of rare goods', 'A standing discount at every port of the line'],
+  Underworld: ['A marker owed by a major syndicate boss', 'Clean forged transponders and identity papers', 'Untraceable hard currency', 'Free docking and repairs at a hidden black-market port'],
+  Intrigue: ['Political protection from a high-ranking official', 'A minor colonial charter and land grant', 'A signed blanket amnesty warrant', 'Priority diplomatic clearance at capital starports'],
+  War: ['Legal salvage rights to the battle debris field', 'A decommissioned patrol corvette', 'Military transit codes through the blockade', 'Hazard bonuses and naval commendations'],
+  Exploration: ['Exclusive mineral and salvage claim on the discovery', 'An intact precursor technical component', 'Verified jump-route telemetry worth a fortune to shippers', 'A permanent survey contract with the science ministry'],
+  Disaster: ['Free docking and resupply across the rescued colonies', 'Prime industrial real estate once rebuilding begins', 'Salvage rights to abandoned orbital depots', 'A direct favor from the sector governor'],
+  Trade: ['A 15% cut of the convoy net profit', 'A low-tariff inter-system trading charter', 'A cargo bay packed with high-grade refined alloys', 'Discounted fuel and drydock rates across the shipping line'],
 };
 
 export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
@@ -96,20 +96,20 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
       add(`power:${p.id}:${w.kind}`, w.kind === 'guild' ? 'Trade' : w.kind === 'scholars' ? 'Exploration' : 'Underworld', s.id, 1.5 + w.strength / 30, (rng) => {
         const pool: [string, string][] = [];
         if (rival) pool.push(
-          ['Between two fires', `${w.name} and ${calls(rival.name)} are close to open war on ${p.name}. ${w.chief} wants outsiders to carry an offer of peace. ${rival.chief} wants the same outsiders to lose it.`],
-          ['A seat at the table', `${w.chief} of ${calls(w.name)} will meet ${rival.chief} of ${calls(rival.name)} for the first time in years, and both want guards who belong to neither.`]);
-        if (jail && ['union', 'crime', 'cult', 'militia', 'smugglers', 'natives'].includes(w.kind)) pool.push(['Out of the rock', `${w.name} on ${p.name} wants one of its own broken out of ${jail.m.useName ?? jail.m.name}, the prison on ${jail.m.name} in the ${jail.s.name} system.`], ['Out of the rock', `${w.name} on ${p.name} wants one of its own broken out of ${jail.m.useName ?? jail.m.name}, the prison on ${jail.m.name} in the ${jail.s.name} system.`]);
+          ['Turf war broker', `${w.name} and ${calls(rival.name)} are days from open street fighting on ${p.name}. ${w.chief} wants neutral couriers to deliver truce terms, while ${rival.chief} is paying to make sure the offer never arrives.`],
+          ['Neutral security detail', `${w.chief} of ${calls(w.name)} and ${rival.chief} of ${calls(rival.name)} agreed to meet on neutral ground, and both sides demand outside guards neither faction controls.`]);
+        if (jail && ['union', 'crime', 'cult', 'militia', 'smugglers', 'natives'].includes(w.kind)) pool.push(['Prison break', `${w.name} on ${p.name} is hiring a crew to extract one of their senior members from ${jail.m.useName ?? jail.m.name}, the penal facility on ${jail.m.name} in the ${jail.s.name} system.`], ['Prison break', `${w.name} on ${p.name} is hiring a crew to extract one of their senior members from ${jail.m.useName ?? jail.m.name}, the penal facility on ${jail.m.name} in the ${jail.s.name} system.`]);
         const jobs: Record<string, [string, string]> = {
-          crime: ['A favor for the family', `${w.chief} needs a locked crate moved off ${p.name} before the inspectors arrive, and needs it done by strangers.`],
-          union: ['The foreman’s ledger', `A foreman on ${p.name} kept a second set of books. ${w.name} wants them, and so does the company.`],
-          cult: ['The empty pews', `Families on ${p.name} say that relatives who joined ${calls(w.name)} do not answer letters. Three of them have been seen at night, walking in step.`],
-          house: ['The wrong heir', `${w.chief} wants a distant cousin found before a court on ${p.name} reads the will. The cousin does not know there is a will.`],
-          natives: ['What the drills woke', `${w.name} say that the new mine on ${p.name} is digging toward a place that must stay closed. The engineers have stopped replying to calls.`],
-          guild: ['The price of grain', `Someone is buying every cargo bound for ${p.name}. ${w.name} wants to know who, before the markets open.`],
-          militia: ['Guns for the ridge', `${w.name} on ${p.name} is short of weapons and long on enemies. ${w.chief} pays for ammunition, and pays more for instructors.`],
-          scholars: ['A page is missing', `One page was cut from the oldest book on ${p.name}. ${w.chief} of ${calls(w.name)} thinks that the thief is already off the planet.`],
-          hermits: ['The one who left', `Somebody walked out of ${calls(w.name)} on ${p.name} after forty years of silence, and has started to talk. ${w.chief} wants them found, gently.`],
-          smugglers: ['One more passenger', `${w.chief} has a passenger to get off ${p.name}, and every lane out is being watched${owner ? ` by ${owner.name}` : ''}.`],
+          crime: ['Hot cargo run', `${w.chief} needs a shielded crate smuggled off ${p.name} before customs sweeps the docks, using an outside crew with clean transponders.`],
+          union: ['Second set of books', `A dock foreman on ${p.name} kept off-book records of safety violations and kickbacks. ${w.name} wants the drive before corporate security burns it.`],
+          cult: ['Missing recruits', `Families on ${p.name} report that relatives who joined ${calls(w.name)} have cut off all contact and are being moved to an unregistered compound outside the main dome.`],
+          house: ['Disputed estate', `${w.chief} needs an estranged heir tracked down before probate court on ${p.name} awards the family shipping shares to a rival house.`],
+          natives: ['Blocked excavation', `${w.name} warn that a new deep-shaft mine on ${p.name} is breaching a hazardous containment site. The drilling crew has stopped answering radio checks.`],
+          guild: ['Market corner', `An unknown buyer is purchasing every inbound grain and fuel shipment to ${p.name}. ${w.name} wants the backer identified before spot prices spike.`],
+          militia: ['Arms shipment', `${w.name} on ${p.name} is short on heavy rifles and ammunition. ${w.chief} is paying premium rates for weapons delivery and combat instructors.`],
+          scholars: ['Stolen archive drive', `An encrypted memory core was lifted from the central vault on ${p.name}. ${w.chief} of ${calls(w.name)} believes the thief is already waiting for off-world transport.`],
+          hermits: ['The defector', `A senior member walked out of ${calls(w.name)} on ${p.name} after decades of isolation and started leaking their internal records. ${w.chief} wants them located and brought back without bloodshed.`],
+          smugglers: ['Blockade extraction', `${w.chief} needs a wanted passenger smuggled off ${p.name} while orbital traffic lanes are under tight patrol${owner ? ` by ${owner.name}` : ''}.`],
         };
         pool.push(jobs[w.kind] ?? jobs.crime);
         return rng.pick(pool);
@@ -118,23 +118,23 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     if (p.specialty && people) {
       const { kind: work, trouble, depth } = p.specialty;
       const job = WORK_HOOKS[work];
-      const holder = nation.get(p.colonyEmpireId ?? '')?.name ?? 'Its nation';
+      const holder = nation.get(p.colonyEmpireId ?? '')?.name ?? 'the local government';
       if (job && depth > 1) add(`work:${p.id}`, job[0], s.id, 1.5 + depth * 0.5, (rng) => {
         const [title, text] = rng.pick(job[1]);
         return [title, text.replace(/#/g, p.name).replace(/@/g, holder)];
       });
-      if (trouble) add(`trouble:${p.id}`, 'Disaster', s.id, 3, (rng) => [`${trouble.name} on ${p.name}`, `${p.name} feeds, arms, or supplies half of ${holder}, and since Year ${trouble.since} it has done none of that. ${rng.pick(['Somebody caused this, and is still there.', 'A relief convoy needs an escort, and nobody will say what from.', 'The report on what happened has gone missing, along with the person who wrote it.'])}`]);
+      if (trouble) add(`trouble:${p.id}`, 'Disaster', s.id, 3, (rng) => [`${trouble.name} on ${p.name}`, `${p.name} supplies critical output for ${holder}, and production has been crippled since Year ${trouble.since}. ${rng.pick(['Saboteurs responsible for the outage are still operating on-world.', 'A relief convoy needs armed escorts, though the charter office is hiding what attacked the last run.', 'The official incident report vanished along with the safety inspector who compiled it.'])}`]);
     }
     if (c.mystery && c.mystery.step < 3) {
       const m = MYSTERIES[c.mystery.kind];
-      add(`mystery:${p.id}`, 'Exploration', s.id, 2.5, (rng) => [m.name, `${m.steps[c.mystery!.step] ?? m.steps[0]} ${rng.pick([`A team on ${p.name} needs people who can hold their nerve.`, `The last team sent to ${p.name} asked for more rope, and then for no more calls.`, `Two nations have sent ships to ${p.name}, and only one of them knows it.`])}`]);
+      add(`mystery:${p.id}`, 'Exploration', s.id, 2.5, (rng) => [m.name, `${m.steps[c.mystery!.step] ?? m.steps[0]} ${rng.pick([`A research team on ${p.name} is hiring experienced security escorts for the next push.`, `The previous survey team on ${p.name} cut off their telemetry link after reporting structural movement underground.`, `Two rival states have dispatched covert survey ships to ${p.name}, and neither knows the other's landing zone.`])}`]);
     }
     if (c.phenomenon && people && c.phenomenon.until > g.currentYear && PHENOMENA[c.phenomenon.kind].deadly > 0) {
       const f = PHENOMENA[c.phenomenon.kind];
-      add(`phenomenon:${p.id}`, 'Disaster', s.id, 3, (rng) => [`${f.name} on ${p.name}`, `${f.what} ${rng.pick([`One settlement refuses to leave, and its people have blocked the landing field.`, `The last ships off ${p.name} go in days, and there are not enough seats.`, `A laboratory in the worst of it holds something that must not be lost.`])}`]);
+      add(`phenomenon:${p.id}`, 'Disaster', s.id, 3, (rng) => [`${f.name} on ${p.name}`, `${f.what} ${rng.pick([`One mining settlement refuses evacuation and has barricaded the main landing pad.`, `The final evacuation transports leave ${p.name} within days, with far more passengers than berths.`, `A research bunker inside the hazard zone holds critical data cores that must be extracted before collapse.`])}`]);
     }
     if (c.life?.state === 'wild' && ['predators', 'leviathans', 'mimics', 'burrowers', 'swarms'].includes(c.life.kind)) {
-      add(`life:${p.id}`, 'Exploration', s.id, 3, (rng) => [`The ${c.life!.name} of ${p.name}`, `${LIFE[c.life!.kind].what}. ${rng.pick(['A collector will pay for one, alive.', `Something has driven them into the towns on ${p.name}.`, 'A hunting party went after the largest of them and has missed two calls home.'])}`], BEASTS);
+      add(`life:${p.id}`, 'Exploration', s.id, 3, (rng) => [`The ${c.life!.name} of ${p.name}`, `${LIFE[c.life!.kind].what}. ${rng.pick(['A biotech broker is paying top credits for a live specimen.', `Recent seismic activity drove the creatures straight into the outer settlements on ${p.name}.`, 'A corporate bounty team went after the largest nest and missed two scheduled comms checks.'])}`], BEASTS);
     }
   }
 
@@ -148,14 +148,14 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
       const lost = w.lostExpeditions > 0 ? ` ${w.lostExpeditions === 1 ? 'One expedition has' : `${w.lostExpeditions} expeditions have`} gone in and not come out.` : '';
       switch (w.kind) {
         case 'Pirates': return taken && rng.chance(0.6)
-          ? ['A governor for ransom', `Pirates of ${the(w.name)} have taken ${taken.name}, ${taken.role}. ${neighbor!.name} will not pay, at least not officially.`]
-          : ['Under the black flag', `A convoy vanished near ${the(w.name)}. Its owners do not want the ships back. They want the one passenger who was aboard.`];
+          ? ['Hostage official', `Raiders from ${the(w.name)} captured ${taken.name}, ${taken.role}. ${neighbor!.name} refuses to negotiate publicly and wants an off-book rescue crew.`]
+          : ['Missing passenger', `A merchant convoy disappeared near ${the(w.name)}. The shipping syndicate is writing off the hulls and paying solely to recover one passenger.`];
         case 'Creatures': return rng.chance(0.5)
-          ? ['The great hunt', `${neighbor ? `${neighbor.name} offers a fortune` : 'There is a fortune on offer'} to whoever clears ${the(w.dweller)} from ${the(w.name)}.${lost}`]
-          : ['Egg thieves', `Someone is smuggling the young of ${the(w.dweller)} out of ${the(w.name)}, and the parents have begun to follow the ships.`];
-        case 'Guardians': return ['What they still protect', `${the(w.dweller).replace('the', 'The')} of ${the(w.name)} let one ship pass last month, for the first time in history. Everyone wants to know what it was carrying.${lost}`];
-        case 'Dead Zone': return ['Three hours of air', `A signal repeats from inside ${the(w.name)}, where nothing should be alive. The call sign belongs to a ship lost long ago.${lost}`];
-        default: return ['Lights in the cloud', `Ships in ${the(w.name)} have reported running lights keeping pace with them, always just out of reach.${lost}`];
+          ? ['Bounty clearance', `${neighbor ? `${neighbor.name} has posted a heavy bounty` : 'Local shippers have pooled a bounty'} for any crew that clears ${the(w.dweller)} out of ${the(w.name)}.${lost}`]
+          : ['Illegal wildlife trade', `Poachers are smuggling the young of ${the(w.dweller)} out of ${the(w.name)}, provoking adult creatures to attack commercial lanes.`];
+        case 'Guardians': return ['Authorized transit', `${the(w.dweller).replace('the', 'The')} of ${the(w.name)} allowed a single freighter through their perimeter last month without opening fire. Naval intelligence wants to know what transponder code or cargo it carried.${lost}`];
+        case 'Dead Zone': return ['Failing distress beacon', `An automated SOS is repeating from inside ${the(w.name)}, matching the hull registry of a survey vessel lost years ago.${lost}`];
+        default: return ['Shadow contacts', `Freighters crossing ${the(w.name)} report unidentified ships matching their course just beyond sensor resolution.${lost}`];
       }
     }, w.kind === 'Creatures' ? BEASTS : undefined);
   }
@@ -166,9 +166,9 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     const front = g.systems.filter((s) => s.empireId === b.id && (neighbors.get(s.id) ?? []).some((n) => systemOf.get(n)?.empireId === a.id));
     const spot = front.length ? new PRNG(`${w.id}|${seed}`).pick(front) : systemOf.get(b.capitalSystemId);
     add(`war:${w.id}`, 'War', spot?.id, 4, (rng) => rng.pick<[string, string]>([
-      ['Behind the lines', `The ${w.name.replace(/^The /, '')} has reached ${spot?.name}. A pilot was shot down there with orders that must not be read by the wrong side.`],
-      ['The last convoy', `${spot?.name} will fall within the week. ${b.name} needs someone to run the blockade with medicine, and to leave with a list of names.`],
-      ['Deserters', `A crew has walked away from the ${w.name.replace(/^The /, '')} and taken its warship along. It is hiding near ${spot?.name}, and both sides are looking.`],
+      ['Downed courier', `Fighting in the ${w.name.replace(/^The /, '')} has reached ${spot?.name}. A dispatch pilot crashed behind enemy lines carrying encrypted fleet orders.`],
+      ['Blockade runner', `${spot?.name} is projected to fall within the week. ${b.name} is hiring crews to run medical supplies through the siege and evacuate key personnel.`],
+      ['Mutinous warship', `A warship crew deserted during the ${w.name.replace(/^The /, '')} and went dark near ${spot?.name}. Both fleets have posted bounties for the hull.`],
     ]));
   }
 
@@ -179,50 +179,50 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     for (const t of e.ties ?? []) {
       if (t.kind !== 'Rival') continue;
       add(`tie:${e.id}:${t.offices.join('|')}`, 'Intrigue', t.offices[0].split('/')[1], 2.5, (rng) => rng.pick<[string, string]>([
-        ['Letters home', `${t.names[0]} wants letters stolen from the house of ${t.names[1]}, an old rival in the service of ${e.name}.`],
-        ['A quiet duel', `${t.names[0]} and ${t.names[1]} have agreed to settle their quarrel in private. Each has asked for a second, and each has asked that second to cheat.`],
+        ['Compromising correspondence', `${t.names[0]} is paying to have private accounting records stolen from the residence of ${t.names[1]}, a longtime rival in ${e.name}.`],
+        ['Rigged duel', `${t.names[0]} and ${t.names[1]} agreed to settle a feud privately. Both have quietly hired outside contractors to sabotage the other's gear.`],
       ]));
     }
     for (const p of peopleOf(g)) {
       if (p.empireId !== e.id || p.kind !== 'official' || p.loyalty === undefined || p.loyalty >= DISLOYAL) continue;
       add(`traitor:${p.key}`, 'Intrigue', p.systemId, 3.5, (rng) => rng.pick<[string, string]>([
-        ['Proof of treason', `${r ? `${r.title} ${r.name}` : `The court of ${realm}`} suspects that ${p.name}, ${p.role}, is planning to break away. Someone unknown there must find the proof.`],
-        ['The banner in the attic', `${p.name}, ${p.role}, is quietly hiring crews and paying in advance. New flags have been ordered.`],
+        ['Evidence of sedition', `${r ? `${r.title} ${r.name}` : `Central command in ${realm}`} suspects ${p.name}, ${p.role}, of planning a secessionist break. They need unflagged investigators to secure proof.`],
+        ['Private mobilization', `${p.name}, ${p.role}, is quietly recruiting mercenary crews and stockpiling heavy weaponry off the official ledger.`],
       ]));
     }
     for (const f of e.factions ?? []) {
       const banned = (f.bannedUntil ?? 0) > g.currentYear;
       if (!banned && (f.ruling || f.approval >= 28)) continue;
       add(`faction:${e.id}:${f.id}`, 'Intrigue', e.capitalSystemId, banned ? 3.5 : 2.5, () => banned
-        ? ['The banned press', `${f.name} is outlawed in ${e.name}, but its papers still appear every morning on ${at(e.capitalSystemId)}. The printer needs to move, tonight.`]
-        : ['The night before the strike', `${f.name} is about to shut down ${at(e.capitalSystemId)}. It wants ${FACTION_KINDS[f.kind].wants.toLowerCase()}. Somebody wants its leaders stopped before dawn.`]);
+        ? ['Underground press', `${f.name} is outlawed in ${e.name}, yet its seditious broadsheets still hit the streets of ${at(e.capitalSystemId)} every morning. Their covert print hub needs emergency relocation before security raids it.`]
+        : ['Pending general strike', `${f.name} is poised to shut down orbital traffic at ${at(e.capitalSystemId)} to demand ${FACTION_KINDS[f.kind].wants.toLowerCase()}. Local authorities want the strike organizers neutralized before dawn.`]);
     }
     if (r && g.currentYear - r.accededYear <= 25 && r.formerOffice) {
-      add(`throne:${e.id}`, 'Intrigue', e.capitalSystemId, 3, () => ['The one who should have ruled', `${r.name} has only just taken power in ${e.name}. A child of the last ruler is alive, and somebody on ${at(e.capitalSystemId)} is hiding them badly.`]);
+      add(`throne:${e.id}`, 'Intrigue', e.capitalSystemId, 3, () => ['Rival claimant', `${r.name} only recently consolidated power in ${e.name}. A surviving heir of the previous administration is hiding on ${at(e.capitalSystemId)} with compromised security.`]);
     }
   }
 
   for (const c of (g.crises ?? []).filter((x) => x.endYear === null)) {
     const spot = [...c.systemIds, ...g.systems.filter((s) => c.empireId && s.empireId === c.empireId).map((s) => s.id), c.originSystemId][0];
     add(`crisis:${c.id}`, c.kind === 'Plague' ? 'Disaster' : 'War', spot, 5, () =>
-      c.kind === 'Plague' ? ['Patient zero', `${c.name} began on a ship out of ${at(c.originSystemId)}. One of its crew never fell ill, and has since gone missing.`]
-      : c.kind === 'Machine Revolt' ? ['The one that said no', `One machine refused to join ${c.name.replace(/^The /, 'the ')}. It wants to talk, and it is alone on ${at(spot)}.`]
-      : ['Inside the swarm', `${c.name} moves as if something is steering it. A probe near ${at(spot)} found a hollow place at its center, and a heat signature in it.`]);
+      c.kind === 'Plague' ? ['Immune survivor', `${c.name} broke out aboard a transport departing ${at(c.originSystemId)}. One crew member tested immune and disappeared during quarantine.`]
+      : c.kind === 'Machine Revolt' ? ['Rogue unit', `A single autonomous unit broke away from ${c.name.replace(/^The /, 'the ')} and is broadcasting a parley request from an abandoned relay on ${at(spot)}.`]
+      : ['Command node', `${c.name} coordinates its strikes too cleanly to be unguided. Recon probes near ${at(spot)} picked up a shielded command core radiating heavy heat at the center of the formation.`]);
   }
 
   for (const gate of g.gateways ?? []) {
-    add(`gate:${gate.id}`, 'Trade', gate.systemId, 2.5, () => ['Strangers at the edge', `Ships from ${gate.name} have stopped arriving at ${at(gate.systemId)}. ${GATEWAY_KINDS[gate.kind].about}. Someone has to go and look.`]);
+    add(`gate:${gate.id}`, 'Trade', gate.systemId, 2.5, () => ['Silent gateway', `Inbound traffic from ${gate.name} has ceased at ${at(gate.systemId)}. ${GATEWAY_KINDS[gate.kind].about}. Port authorities are hiring a scout ship to inspect the far side.`]);
   }
   for (const { s, p, m } of moons) {
-    if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['A moon with too many ships', `Freighters land on ${m.name}, above ${p.name}, where the charts show nothing. The last person to ask about it was posted to a very distant office.`]);
-    if (m.use === 'freeport') add(`port:${m.id}`, 'Underworld', s.id, 2, () => [`An auction at ${m.useName ?? m.name}`, `Something is for sale on ${m.name} in the ${s.name} system, and every bidder has asked for the same seat by the door.`]);
+    if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['Unregistered traffic', `Heavy freighters have been landing on ${m.name} above ${p.name} despite official charts showing an empty rock. The last port inspector to file a query was abruptly transferred out-sector.`]);
+    if (m.use === 'freeport') add(`port:${m.id}`, 'Underworld', s.id, 2, () => [`Black-market auction at ${m.useName ?? m.name}`, `An uncatalogued military prototype is going up for auction on ${m.name} in the ${s.name} system, drawing rival syndicates and naval intelligence agents.`]);
   }
   const busy = [...g.tradeRoutes].filter((r) => r.isInterEmpire && r.path.length > 2).sort((a, b) => b.amount - a.amount).slice(0, 25);
   for (const r of busy) {
     const middle = r.path[Math.floor(r.path.length / 2)];
     add(`trade:${r.id}`, 'Trade', middle, 2, (rng) => rng.pick<[string, string]>([
-      ['Overdue', `A freighter carrying ${r.resource} from ${at(r.fromSystemId)} to ${at(r.toSystemId)} is nine days late. It was last seen at ${at(middle)}, heading the wrong way.`],
-      ['The honest captain', `A captain at ${at(middle)} has found something in a load of ${r.resource} bound for ${at(r.toSystemId)}, and wants witnesses before opening it.`],
+      ['Overdue freighter', `A bulk carrier hauling ${r.resource} from ${at(r.fromSystemId)} to ${at(r.toSystemId)} is over a week overdue. Long-range traffic control last pinged its transponder near ${at(middle)} on an off-lane heading.`],
+      ['Unmanifested cargo', `A freighter captain docked at ${at(middle)} broke a damaged seal on a load of ${r.resource} bound for ${at(r.toSystemId)}, found undeclared hardware inside, and wants armed witnesses before alerting customs.`],
     ]));
   }
   return new PRNG(`${g.config.seed}|${seed}|order`).shuffle(out);

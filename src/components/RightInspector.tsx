@@ -138,7 +138,7 @@ function getFactorChips(factors: RelationFactors): { label: string; value: numbe
 
 /** What kind of map this is, in a few words */
 const presetText = (g: GalaxyData) =>
-  g.parentName ? `One ${g.config.scope} of ${g.parentName}` : `${g.config.preset === 'custom' ? 'hand-drawn' : g.config.preset.replace(/-/g, ' ')} morphology`;
+  g.parentName ? `One ${g.config.scope} of ${g.parentName}` : `${g.config.preset === 'custom' ? 'hand-drawn' : g.config.preset.replace(/-/g, ' ')} galaxy`;
 
 interface RightInspectorProps {
   edit: Edit;
@@ -354,7 +354,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="section-card">
             <div className="section-title">
               <span>
-                Spacefaring Empires ({living.length} Living
+                Spacefaring Empires ({living.length} Active
                 {vassalCount > 0 ? `, ${vassalCount} Vassals` : ''})
               </span>
             </div>
@@ -433,7 +433,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           )}
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-            Select a star, nation, or sector on the map to see its details and edit it.
+            Select a star, nation, or sector on the map to inspect or edit it.
           </div>
         </div>
       </aside>
@@ -466,7 +466,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
             <div className="field">
               <label className="field-label">
-                <span>{core.isPrimary ? 'Galaxy Name' : 'Progenitor Galaxy Name'}</span>
+                <span>{core.isPrimary ? 'Galaxy Name' : 'Companion Galaxy Name'}</span>
               </label>
               <input
                 aria-label="Galaxy name"
@@ -484,7 +484,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
             <div className="field" style={{ marginTop: 8 }}>
               <label className="field-label">
-                <span>Black Hole Designation</span>
+                <span>Black Hole Name</span>
               </label>
               <input
                 aria-label="Name"
@@ -560,7 +560,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           <div className="section-card">
             <div className="section-title">
-              <span>Galactic Core Lore</span>
+              <span>Core Notes</span>
             </div>
             <textarea
               aria-label="Description"
@@ -814,12 +814,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <div className="section-card gm-only">
-            <div className="section-title">System Notes & Lore</div>
+            <div className="section-title">System Notes</div>
             <textarea
               aria-label="Description"
               className="textarea"
               rows={3}
-              placeholder="Write custom lore or GM notes for this star system..."
+              placeholder="Add GM notes for this star system..."
               value={sys.lore}
               onChange={(e) => onUpdateLore(selection, e.target.value)}
             />
@@ -827,7 +827,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           {sysEvents.length > 0 && (
             <div className="section-card">
-              <div className="section-title">Local Chronicle ({sysEvents.length})</div>
+              <div className="section-title">System History ({sysEvents.length})</div>
               {sysEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: '2px solid var(--accent)', paddingLeft: 7 }}>
                   <div style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
@@ -1279,7 +1279,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <div className="section-card">
-            <div className="section-title">Federation Charter & Lore</div>
+            <div className="section-title">Federation Notes</div>
             <textarea
               aria-label="Description"
               className="textarea"
@@ -1291,7 +1291,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           {fedEvents.length > 0 && (
             <div className="section-card">
-              <div className="section-title">Bloc Chronicle ({fedEvents.length})</div>
+              <div className="section-title">Federation History ({fedEvents.length})</div>
               {fedEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: `2px solid ${fed.color}`, paddingLeft: 7 }}>
                   <div style={{ color: fed.color, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
@@ -1362,7 +1362,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   />
                   <button
                     className="btn btn-sm btn-icon"
-                    title="Re-roll Procedural Emblem"
+                    title="Generate new emblem"
                     onClick={() => onRerollEmblem(emp.id)}
                   >
                     <Dice5 size={13} />
@@ -1450,7 +1450,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
           </div>
 
-          {!emp.crisisId && <button className="btn btn-sm" onClick={() => onReadCodex(`nation:${emp.id}`)}>Read its codex page</button>}
+          {!emp.crisisId && <button className="btn btn-sm" onClick={() => onReadCodex(`nation:${emp.id}`)}>Open in Codex</button>}
           <NationLife galaxy={galaxy} empire={emp} displayYear={galaxy.currentYear} compact />
           {!isFallen && (
             <AdministrationPanel key={emp.id} galaxy={galaxy} empire={emp} edit={edit} onGoTo={(id) => onSelect({ type: 'system', id })} />
@@ -1864,7 +1864,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </div>
 
           <div className="section-card">
-            <div className="section-title">Empire Lore</div>
+            <div className="section-title">Empire Notes</div>
             <textarea
               aria-label="Description"
               className="textarea"
@@ -1876,7 +1876,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           {empEvents.length > 0 && (
             <div className="section-card">
-              <div className="section-title">Empire Chronicle ({empEvents.length})</div>
+              <div className="section-title">Empire History ({empEvents.length})</div>
               {empEvents.map((ev) => (
                 <div key={ev.id} style={{ fontSize: 11, borderLeft: `2px solid ${emp.color}`, paddingLeft: 7 }}>
                   <div style={{ color: emp.color, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
@@ -1971,7 +1971,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </div>
 
         <button className="btn btn-primary" onClick={() => onFocusRegion(selection as RegionRef)}>
-          <Focus size={13} /> Focus the map here
+          <Focus size={13} /> Focus on region
         </button>
 
         <div className="section-card">

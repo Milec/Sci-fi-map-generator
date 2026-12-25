@@ -41,10 +41,10 @@ export function reshapeWorlds(ctx: HistoryContext, emp: Empire, year: number) {
   if (toldLately(ctx, / Reshaped$/, year, 75)) return;
   const [old, now] = [biomeLabel(was).toLowerCase(), biomeLabel(world.biome).toLowerCase()];
   pushEvent(ctx, year, 'wonder', `${world.name} Reshaped`, ctx.phrases.pick('reshaped', [
-    `Two centuries of patient work by ${emp.name} turned ${world.name} from ${withArticle(old)} world into ${withArticle(now)} one. The oldest settlers complained about the weather.`,
-    `Children on ${world.name} no longer believe that it was once ${withArticle(old)} world. ${emp.name} keeps one valley as it was, behind glass.`,
-    `${emp.name} finished remaking ${world.name}. Maps of the ${old} world it used to be became collectors' pieces.`,
-    `The last air plant on ${world.name} was switched off, and nobody noticed. ${emp.name} had made ${withArticle(now)} world.`,
+    `Two centuries of atmospheric processing and hydrological work by ${emp.name} converted ${world.name} from ${withArticle(old)} world into ${withArticle(now)} one.`,
+    `${emp.name} decommissioned the orbital mirrors and gas processors over ${world.name} after shifting its climate from ${old} to ${now}.`,
+    `${emp.name} completed the terraforming charter for ${world.name}. Surface pressure and rainfall now hold within ${now} norms without active seeding.`,
+    `The last atmospheric processor on ${world.name} shut down on schedule. ${emp.name} reclassified the planet from ${old} to ${now}.`,
   ]), { systemId: world.systemId, empireId: emp.id, quadrantId: ctx.systemById.get(world.systemId)?.quadrantId });
 }
 
@@ -72,9 +72,9 @@ export function shatterWorld(ctx: HistoryContext, actions: EpochActions, emp: Em
   }
   const toll = deathToll(dead).replace(/^h/, 'H');
   pushEvent(ctx, year, 'catastrophe', `The Breaking of ${p.name}`, ctx.phrases.pick('shattered', [
-    `${emp.name} turned a starbreaker on ${p.name}, a world of ${foe.name}. ${toll} people died in under an hour. No nation has sent ${emp.name} a birthday greeting since.`,
-    `The commander who broke ${p.name} for ${emp.name} asked twice for the order to be repeated. ${toll} citizens of ${foe.name} were on the surface.`,
-    `Where ${p.name} had been, there was a slow cloud of rock with lights still on in some of it. ${toll} people of ${foe.name} were dead, and every embassy of ${emp.name} was empty by the evening.`,
+    `${emp.name} deployed a starbreaker against ${p.name}, a world of ${foe.name}. ${toll} people died in under an hour, and neighboring powers severed diplomatic relations.`,
+    `${emp.name} cracked the mantle of ${p.name} with a starbreaker strike. ${toll} citizens of ${foe.name} were killed on the surface before orbital evacuation could begin.`,
+    `A starbreaker strike by ${emp.name} reduced ${p.name} to an expanding debris belt. ${toll} residents of ${foe.name} died, and foreign ambassadors withdrew from ${emp.name} within days.`,
   ]), { systemId: s.id, empireId: emp.id, secondaryEmpireId: foe.id, quadrantId: s.quadrantId });
 }
 

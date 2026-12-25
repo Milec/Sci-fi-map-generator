@@ -329,8 +329,8 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
           ctx.phrases.pick('seizure', [
             `${old.name} was found in an airlock. ${d.holder.name} moved into the office the same afternoon, and ${emp.name} asked no questions.`,
             `${d.holder.name} bought the guards of ${old.name} one at a time. When the last one was paid, ${landName(d)} had a new ${d.holder.title}.`,
-            `The accountants of ${old.name} changed employers in spring, the gunmen in summer. By winter ${d.holder.name} was ${d.holder.title} of ${landName(d)}.`,
-            `${old.name} went to a meeting about ${landName(d)}. ${d.holder.name} came back from it.`,
+            `${d.holder.name} systematically turned ${old.name}'s financial officers and security detail, taking control of ${landName(d)} as ${d.holder.title} without an open firefight.`,
+            `${old.name} disappeared during a site inspection in ${landName(d)}. ${d.holder.name} assumed the post of ${d.holder.title} and filed the incident as a shuttle accident.`,
           ]), at);
       }
       continue;
@@ -351,18 +351,18 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
       kind: 'inheritance', category: 'dynasty', systemId: at.systemId,
       once: () => [`Disputed Inheritance of ${land}`,
         ctx.phrases.pick('two-heirs', [
-          `${old.name} left two heirs and one will, which both of them had a copy of. `,
-          `${old.name} had promised ${land} to a nephew, a daughter, and a bank. `,
-          `The heir of ${old.name} was declared dead, and then came home. `,
-          `${old.name} died without signing the last page. `,
+          `${old.name} left conflicting wills naming two different heirs. `,
+          `Upon the death of ${old.name}, competing claims to ${land} were filed by two relatives and a consortium of creditors. `,
+          `After the presumptive heir of ${old.name} was declared lost in transit and later returned, succession in ${land} broke down. `,
+          `${old.name} died intestate, leaving the title to ${land} contested. `,
         ]) +
           (crown
-            ? `${emp.name} favored the other claimant, but ${heir} took ${land}${backer ? ` with the help of ${personOf(backer.division)}` : ' by force'}, and did not forget it.`
-            : `${emp.name} ruled for ${heir}, who has been careful ever since to seem grateful.`)],
+            ? `${emp.name} backed the rival claimant, but ${heir} secured ${land}${backer ? ` with support from ${personOf(backer.division)}` : ' by force'}.`
+            : `Central courts in ${emp.name} confirmed ${heir}'s claim to ${land}, binding the new holder to capital patronage.`)],
       many: (n, since) => [`Quarrels over Inheritance in ${emp.name}`, ctx.phrases.pick('many-heirs', [
         `Between Year ${since} and Year ${year}, ${n} great offices of ${emp.name} were fought over by rival heirs. The last was ${land}, which went to ${heir}.`,
         `The courts of ${emp.name} heard ${n} disputed inheritances in ${Math.max(25, year - since)} years. ${heir} came out of the latest one holding ${land}.`,
-        `Lawyers were the only winners of the ${n} inheritance quarrels in ${emp.name} from Year ${since} on, apart from ${heir}, who won ${land}.`,
+        `Between Year ${since} and Year ${year}, ${n} major regional posts in ${emp.name} fell into inheritance disputes, draining provincial treasuries. In the latest, ${heir} secured ${land}.`,
       ])],
     });
   }
@@ -382,7 +382,7 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
   const [w, l] = [won.division, lost.division];
   const at = { empireId: emp.id, systemId: l.seatId };
   const title = `Feud of ${w.holder.name} and ${l.holder.name}`;
-  const intro = `${sentence(landName(w))} and ${landName(l)} had been at odds since Year ${feud.since}, and ${personOf(w)} and ${personOf(l)} meant to finish it.`;
+  const intro = `The dispute between ${landName(w)} and ${landName(l)} had run since Year ${feud.since}, pitting ${personOf(w)} against ${personOf(l)}.`;
   const kind = rng.pickWeighted([{ value: 'judged', weight: 3 }, { value: 'fought', weight: 2 }, { value: 'killed', weight: 1.2 }]);
   const record = emp.officials!;
   const nudge = (x: Province, by: number) => { if (record[x.key]) record[x.key].loyalty = clamp(record[x.key].loyalty + by, 0, 100); };
@@ -390,7 +390,7 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
 
   if (kind === 'killed') {
     pushEvent(ctx, year, 'dynasty', title,
-      `${intro} It ended with ${l.holder.name} dead at a banquet and ${w.holder.name} very sorry to hear of it. ${sentence(landName(l))} mourned under a new ${l.holder.title}.`, at);
+      `${intro} ${l.holder.name} was assassinated during a diplomatic dinner; no charges were brought against ${w.holder.name}, and ${landName(l)} passed to a new ${l.holder.title}.`, at);
     ripple(emp, lost.key, -8, 4);
     vacate(emp, lost, year);
     addUnrest(emp, 3);
@@ -406,7 +406,7 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
     nudge(won, 8);
     nudge(lost, -16);
     pushEvent(ctx, year, 'dynasty', title,
-      `${intro} ${emp.name} finally heard the case, and found for ${w.holder.name}. ${l.holder.name} went home to ${landName(l)} and stopped attending court.`, at);
+      `${intro} High tribunals in ${emp.name} ruled in favor of ${w.holder.name}. ${l.holder.name} withdrew to ${landName(l)} and ceased sending delegates to the capital.`, at);
   }
   return false;
 }
@@ -459,10 +459,10 @@ function dismissOne(ctx: HistoryContext, emp: Empire, provinces: Province[], yea
     pushEvent(ctx, year, 'dynasty', `Dismissal of ${d.holder.title} ${d.holder.name}`,
       (accuser ? `${sentence(personOf(accuser.division))}, an old enemy, brought the evidence. ` : '') + ctx.phrases.pick('dismissal', [
         `${who} was called to the capital of ${emp.name} to discuss ${landName(d)}, and did not return to it.`,
-        `Letters to a foreign court were found among the papers of ${personOf(d)}. ${emp.name} gave ${landName(d)} to someone else.`,
+        `Intercepted encrypted dispatches linked ${personOf(d)} to a foreign intelligence service. ${emp.name} reassigned ${landName(d)}.`,
         `${who} had begun to receive ambassadors in ${landName(d)}. ${emp.name} put a stop to it before the year was out.`,
         `Three loyal squadrons arrived over ${ctx.systemById.get(d.seatId)!.name} without warning. ${who} resigned from ${landName(d)} the same day.`,
-      ]) + (d.holder.trait === 'Beloved' ? ' Crowds there tore down the portraits of the successor.' : ''),
+      ]) + (d.holder.trait === 'Beloved' ? ' Local dockyard strikes and street protests greeted the replacement.' : ''),
       at);
   }
   return true;

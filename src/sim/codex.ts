@@ -199,10 +199,10 @@ export function buildCodex(g: GalaxyData): Codex {
         ...p.moons.filter((m) => m.use).map((m): Fact => [m.name, `${m.useName}, ${MOON_USES[m.use!].label.toLowerCase()}`]),
       ],
       sections: [
-        ...(bold.length ? [{ title: 'Character', facts: bold }] : []),
+        ...(bold.length ? [{ title: 'World Details', facts: bold }] : []),
         ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
         ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
-        ...(told.length ? [{ title: 'In the Chronicle', events: pick(told) }] : []),
+        ...(told.length ? [{ title: 'Galactic Events', events: pick(told) }] : []),
       ],
     };
   };
@@ -225,7 +225,7 @@ export function buildCodex(g: GalaxyData): Codex {
     if (capital) facts.push([gone ? 'Last capital' : 'Capital', capital.name]);
     if (people) facts.push(['Founding species', people.name, `species:${people.id}`]);
     if (ruler && !gone) facts.push(['Ruler', `${ruler.title} ${ruler.name}`]);
-    if (e.stateFaithId && faiths.has(e.stateFaithId)) facts.push(['Official creed', faiths.get(e.stateFaithId)!.name]);
+    if (e.stateFaithId && faiths.has(e.stateFaithId)) facts.push(['State faith', faiths.get(e.stateFaithId)!.name]);
     if (!gone) {
       const fed = (g.federations ?? []).find((f) => f.id === e.federationId);
       if (fed) facts.push(['Federation', fed.name]);

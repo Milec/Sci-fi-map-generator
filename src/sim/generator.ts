@@ -53,7 +53,7 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
           ? `Primary supermassive black hole anchoring ${parent}, locked in a gravitational merger with ${secondaryGalaxyName}.`
           : `Secondary colliding nucleus of ${secondaryGalaxyName}, tearing sweeping tidal bridges across ${parent}.`
         : grav.cores.length > 1
-        ? `One of the two hearts of ${parent}. Each has its own old worlds and its own idea of which one is the center.`
+        ? `One of two supermassive black holes anchoring ${parent}. Surrounding core sectors maintain competing astrogation datums centered on each nucleus.`
         : `Central supermassive black hole and luminous core bulge anchoring the gravitational potential of ${parent}.`,
     };
   });

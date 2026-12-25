@@ -48,7 +48,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Faction in power', 'Capital', 'Systems', 'People (B)', 'Tech', 'Fleet power', 'Stability', 'Founded'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded'],
         rows: g.empires.filter((e) => !g.focus || g.focus.nations.includes(e.id)).map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
@@ -75,14 +75,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
         ]);
       return {
         id, label: 'Divisions',
-        columns: ['Name', 'Kind', 'Held by', 'Character', 'Loyalty', 'Succession', 'Nation', 'Part of', 'Seat', 'Systems', 'Settled worlds', 'People (B)'],
+        columns: ['Name', 'Kind', 'Holder', 'Trait', 'Loyalty', 'Succession', 'Nation', 'Parent', 'Seat', 'Systems', 'Colonies', 'Population (B)'],
         rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')).filter((r) => !g.focus || place.has(r.target!.id)),
       };
     }
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'People (B)', 'Specialty', 'Faith', 'Known as', 'Features', 'Happening now', 'Local powers', 'Wildlife', 'Mystery', 'Anomaly'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
@@ -108,7 +108,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id, label: 'Species',
-        columns: ['Name', 'Kind', 'Traits', 'People (B)', 'Worlds', 'Descended from'],
+        columns: ['Name', 'Kind', 'Traits', 'Population (B)', 'Worlds', 'Parent Species'],
         rows: g.species.filter((s) => !g.focus || total.get(s.id)).map((s) => ({
           key: s.id,
           target: g.systems.some((x) => x.id === s.homeSystemId) ? { type: 'system', id: s.homeSystemId } : null,
@@ -124,7 +124,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const ly = (g.travel ?? DEFAULT_TRAVEL).radiusLy / g.radius;
       return {
         id, label: 'Routes',
-        columns: ['Name', 'From', 'To', 'Stops', 'Length (ly)', 'Nations crossed', 'Founded', 'Ended'],
+        columns: ['Name', 'From', 'To', 'Stops', 'Length (ly)', 'Nations Crossed', 'Founded', 'Ended'],
         rows: (g.majorRoutes ?? []).map((r) => {
           const stops = r.systemIds.map((x) => at.get(x)).filter((s) => s !== undefined);
           const length = stops.reduce((n, s, i) => (i ? n + Math.hypot(s.x - stops[i - 1].x, s.y - stops[i - 1].y, s.z - stops[i - 1].z) : 0), 0);
@@ -145,7 +145,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const nations = g.empires.filter((e) => !e.crisisId);
       return {
         id, label: 'Technologies',
-        columns: ['Name', 'Field', 'Level', 'Effect', 'Builds on', 'Rules out', 'Nations', 'First known to', 'Since'],
+        columns: ['Name', 'Field', 'Level', 'Effect', 'Requires', 'Excludes', 'Nations', 'First Discovered By', 'Since'],
         rows: TECH_IDS.map((x) => {
           const def = TECHNOLOGIES[x];
           const knowers = nations.flatMap((e) => (e.technologies ?? []).filter((t) => t.id === x).map((t) => ({ e, year: t.year }))).sort((a, b) => a.year - b.year);
@@ -165,14 +165,14 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const held = new Map<string, number>();
       for (const w of wildSystems(g).values()) held.set(w.id, (held.get(w.id) ?? 0) + 1);
       return {
-        id, label: 'Wild space',
-        columns: ['Name', 'Kind', 'Home to', 'Heart', 'Systems now', 'Technology needed', 'Since', 'Tamed', 'Expeditions lost'],
+        id, label: 'Wild Space',
+        columns: ['Name', 'Kind', 'Home to', 'Center', 'Active Systems', 'Tech Required', 'Since', 'Tamed', 'Lost Expeditions'],
         rows: (g.wilds ?? []).map((w) => ({
           key: w.id,
           target: at.has(w.lairSystemId) ? { type: 'system' as const, id: w.lairSystemId } : null,
           cells: [
             w.name, WILD_KINDS[w.kind].label, w.dweller, at.get(w.lairSystemId)?.name ?? '', held.get(w.id) ?? 0, Math.round(w.difficulty),
-            w.sinceYear > 0 ? w.sinceYear : 'Before history', w.endYear ?? '', w.lostExpeditions,
+            w.sinceYear > 0 ? w.sinceYear : 'Pre-FTL', w.endYear ?? '', w.lostExpeditions,
           ],
         })),
       };
@@ -202,7 +202,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id: 'systems', label: 'Systems',
-        columns: ['Name', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'People (B)', 'Stations', 'Lanes', 'Best lane', 'Traffic', 'Square', 'Notes'],
+        columns: ['Name', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'Population (B)', 'Stations', 'Lanes', 'Best Lane', 'Traffic', 'Square', 'Notes'],
         rows: g.systems.map((s) => ({
           key: s.id,
           target: { type: 'system', id: s.id },
@@ -219,7 +219,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

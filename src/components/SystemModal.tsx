@@ -221,7 +221,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
             surface ? (
               <SurfaceMap planet={world} surface={surface} picked={place} onPick={setPlace} onLeave={() => { setLanded(false); setMoonId(null); }} />
             ) : (
-              <div className="system-canvas-wrap surface-loading">Surveying {world.name}…</div>
+              <div className="system-canvas-wrap surface-loading">Generating surface for {world.name}…</div>
             )
           ) : (
             <SystemCanvas3D
@@ -386,7 +386,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     const o = localOffice(galaxy, selectedPlanetEmp, sys, selectedPlanet);
                     return (
                       <div style={{ fontSize: 12 }} title={o.duty}>
-                        <span className="life-dim">Run by</span> {holderText(o.holder)}
+                        <span className="life-dim">Governor:</span> {holderText(o.holder)}
                       </div>
                     );
                   })()}
@@ -470,7 +470,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         .map(([id, share]) => `${galaxy.species.find((s) => s.id === id)?.name ?? 'Unknown'} ${Math.round(share * 100)}%`)
                         .join(', ')}
                       {selectedPlanet.faithId && (
-                        <> · Creed: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
+                        <> · Faith: {galaxy.faiths?.find((f) => f.id === selectedPlanet.faithId)?.name}</>
                       )}
                       {(() => {
                         const owner = galaxy.empires.find((e) => e.id === selectedPlanet.colonyEmpireId);
@@ -646,7 +646,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     aria-label="World notes"
                     className="textarea"
                     rows={3}
-                    placeholder="Record custom worldbuilding lore for this planet..."
+                    placeholder="Add notes for this planet..."
                     value={selectedPlanet.notes}
                     onChange={(e) =>
                       onUpdatePlanetNotes(sys.id, selectedPlanet.id, e.target.value)

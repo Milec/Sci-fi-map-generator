@@ -107,7 +107,7 @@ export const TablesDialog: React.FC<{
             ))}
           </tbody>
         </table>
-        {!rows.length && <p className="life-dim table-empty">{search ? 'Nothing matches that search.' : 'Nothing here yet.'}</p>}
+        {!rows.length && <p className="life-dim table-empty">{search ? 'No rows match this search.' : 'No entries.'}</p>}
         {rows.length > shown && (
           <button className="btn table-empty" onClick={() => setShown((n) => n + PAGE * 3)}>
             Show more

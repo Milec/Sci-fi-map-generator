@@ -320,9 +320,9 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     if (quietFor(p, / in the streets, and won/, year, 500)) note(p, year, `${won.name} fought ${inText(lost.name)} in the streets, and won.`);
     if (p.populationBillions > 6) {
       tell(ctx, year, p, `Street War on ${p.name}`, /^Street War on /, 350, ctx.phrases.pick('street-war', [
-        `${won.name} and ${inText(lost.name)} had divided ${p.name} between them for years. ${won.chief} decided that half was not enough, and by winter had all of it.`,
-        `It began on ${p.name} with an insult at a funeral. When it was over, ${inText(won.name)} held the port and ${inText(lost.name)} held a grudge.`,
-        `The governor of ${p.name} stayed indoors while ${inText(won.name)} and ${inText(lost.name)} settled matters. ${dead >= 0.05 ? `${upper(deathToll(dead))} people did not live to hear who had won.` : `${won.chief} sent the governor a note afterward, with instructions.`}`,
+        `${won.name} and ${inText(lost.name)} had split control of ${p.name}'s ports and labor districts for years. ${won.chief} broke the truce in a coordinated assault and seized full control by winter.`,
+        `A dispute over dockside transit fees on ${p.name} escalated into open gun battles. When the fighting stopped, ${inText(won.name)} held the spaceport and ${inText(lost.name)} was driven underground.`,
+        `The planetary governor of ${p.name} kept garrison troops in barracks while ${inText(won.name)} and ${inText(lost.name)} fought for the industrial districts. ${dead >= 0.05 ? `Civilian casualties reached ${deathToll(dead)}.` : `${won.chief} dictated new port-tax terms to the governor's office once the streets cleared.`}`,
       ]), emp);
     }
     return;
@@ -337,9 +337,9 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     addUnrest(emp, 2);
     if (quietFor(p, / sent troops to break /, year, 500)) note(p, year, `${emp.name} sent troops to break ${inText(top.name)}.`);
     tell(ctx, year, p, `Breaking of ${top.name}`, /^Breaking of /, 300, ctx.phrases.pick('crackdown', [
-      `Nothing had been decided on ${p.name} without ${inText(top.name)} for a generation. ${emp.name} sent three regiments and a judge.`,
-      `${emp.name} arrested ${top.chief} on ${p.name} for unpaid port fees, which was the only charge that nobody was afraid to sign.`,
-      `Soldiers of ${emp.name} found the halls of ${inText(top.name)} empty. ${upper(plural(rng.int(2, 9), 'tunnel'))} led out of the cellar.`,
+      `For a generation, major contracts on ${p.name} had required clearance from ${inText(top.name)}. ${emp.name} deployed three infantry regiments and a military tribunal to dismantle its hold.`,
+      `Security forces of ${emp.name} arrested ${top.chief} on ${p.name} on tax-evasion and port-fraud warrants, seizing the organization's warehouses and transport fleet.`,
+      `Troops from ${emp.name} raided the headquarters of ${inText(top.name)} on ${p.name}, seizing weapons caches while senior cadres escaped through ${plural(rng.int(2, 9), 'service tunnel')}.`,
     ]), emp);
     return;
   }
@@ -354,28 +354,28 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     change(top, -12);
     note(p, year, `${top.name} stopped all work, and the strike spread to other worlds.`);
     tell(ctx, year, p, `The ${p.name} Strike`, /^The .* Strike$/, 300, ctx.phrases.pick('local-strike', [
-      `${top.name} walked out over a broken air pump on ${p.name}. Within the month, half the mines of ${emp.name} had stopped.`,
-      `${top.chief} asked for one day of rest in ten. ${emp.name} refused, and ${inText(top.name)} took all ten.`,
-      `Nothing left the docks of ${p.name} for a year. ${top.name} fed the strikers from its own warehouses, which ${emp.name} had not known about.`,
+      `${top.name} ordered a walkout after an atmospheric-scrubber failure killed shift workers on ${p.name}. Within a month, sympathy strikes idled half the mines of ${emp.name}.`,
+      `${top.chief} demanded a shortened shift rotation and hazard pay on ${p.name}. When ${emp.name} refused, ${inText(top.name)} shut down every mine and refinery on the planet.`,
+      `Cargo lifts out of ${p.name} halted for a full year as ${top.name} sustained strikers from stockpiled union warehouses.`,
     ]) + link, emp);
   } else if (top.kind === 'cult') {
     addUnrest(emp, 2.5);
     if (c.annals.some((a) => a.text.startsWith('Pilgrims') && year - a.year < 300)) return;
     note(p, year, `Pilgrims came from other worlds to join ${inText(top.name)}.`);
     tell(ctx, year, p, `Rise of ${top.name}`, /^Rise of (Children|The|Those)/, 350, ctx.phrases.pick('cult', [
-      `Half of ${p.name} stopped going to work and started going to ${inText(top.name)}. ${top.chief} had promised to explain everything, soon.`,
-      `Pilgrims arrived on ${p.name} from thirty systems to hear ${top.chief}. ${emp.name} counted them, and grew worried.`,
-      `${top.name} owned nothing on ${p.name} except the loyalty of most of the people. ${emp.name} found that this was enough.`,
+      `Thousands of industrial workers on ${p.name} abandoned their shifts to join the compounds of ${inText(top.name)} under ${top.chief}'s millenarian preaching.`,
+      `Pilgrim transports arrived on ${p.name} from thirty systems to hear ${top.chief}, straining port security and alarming administrators in ${emp.name}.`,
+      `${top.name} held no formal charter on ${p.name}, yet its adherents controlled municipal councils and labor halls across the planet.`,
     ]) + link, emp);
   } else {
     addUnrest(emp, POWERS[top.kind].fx.calm! < 0 ? 1.5 : 0);
     if (c.annals.some((a) => a.text.startsWith(top.name) && a.text.includes('real government'))) return;
     note(p, year, `${top.name} became the real government of the planet.`);
     tell(ctx, year, p, `${top.name} Takes Over ${p.name}`, / Takes Over /, 300, ctx.phrases.pick('takeover', [
-      `On paper ${p.name} belonged to ${emp.name}. In practice ${inText(top.name)} set the taxes, and ${top.chief} heard the complaints.`,
-      `The last governor of ${p.name} to refuse ${inText(top.name)} was replaced at the request of ${top.chief}. ${emp.name} sent a friendlier one.`,
-      `Ships landing on ${p.name} paid two harbor fees, one to ${emp.name} and a larger one to ${inText(top.name)}.`,
-      `${emp.name} held an election on ${p.name}. Every candidate turned out to work for ${top.chief}.`,
+      `Formally, ${p.name} remained a province of ${emp.name}; in practice, ${inText(top.name)} collected local levies and ${top.chief} controlled municipal appointments.`,
+      `When the planetary governor of ${p.name} moved to audit ${inText(top.name)}, ${top.chief} paralyzed port traffic until ${emp.name} recalled the official and sent a compliant replacement.`,
+      `Freighters docking at ${p.name} paid official customs duties to ${emp.name} and a heavier clearance fee directly to ${inText(top.name)}.`,
+      `Provincial elections organized by ${emp.name} on ${p.name} returned an assembly composed almost entirely of delegates backed by ${top.chief}.`,
     ]) + link, emp);
   }
 }
@@ -404,27 +404,27 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
   switch (end) {
     case 'knowledge':
       emp.techLevel += 1;
-      answer = `It held working drawings, and put ${emp.name} a generation ahead.`;
+      answer = `Contained intact engineering schematics that accelerated ${emp.name}'s research.`;
       text = ctx.phrases.pick('m-know', [
-        `The last seal of ${what} on ${p.name} opened for a student who had come to sweep the floor. What was inside put ${emp.name} a generation ahead of its neighbors.`,
-        `It took ${emp.name} two centuries to understand ${what} on ${p.name}. The answer was a set of instructions, and they worked.`,
-        `Everything known about ${what} on ${p.name} turned out to be the first page. ${emp.name} is still reading, and building.`,
+        `Maintenance technicians clearing an inner chamber of ${what} on ${p.name} triggered an archive interface, giving ${emp.name} working schematics a generation ahead of rival programs.`,
+        `After two centuries of incremental fieldwork on ${what} on ${p.name}, research teams from ${emp.name} decoded a set of fabrication blueprints and verified them in orbital trials.`,
+        `Decades of study on ${what} on ${p.name} proved to be only the index layer; ${emp.name} is now translating full technical archives from the core vault.`,
       ]);
       break;
     case 'nothing':
-      answer = 'It was empty. It may always have been.';
+      answer = 'The interior chambers were stripped bare before discovery.';
       text = ctx.phrases.pick('m-none', [
-        `${emp.name} finally reached the heart of ${what} on ${p.name}. It was empty, very clean, and had a chair in it.`,
-        `After centuries of study, ${what} on ${p.name} was found to be a joke. ${emp.name} spent another decade working out whose.`,
-        `The answer to ${what} on ${p.name} was that there was no answer. Three professors of ${emp.name} resigned.`,
+        `Excavation crews from ${emp.name} breached the core chamber of ${what} on ${p.name} and found a pressurized empty hall with its equipment mounts cleanly unbolted.`,
+        `After centuries of funding and telemetry sweeps, ${what} on ${p.name} proved to be an empty decoy structure stripped of every functional component.`,
+        `Final excavation of ${what} on ${p.name} yielded no recoverable data or hardware, prompting ${emp.name} to shut down the research directorate.`,
       ]);
       break;
     case 'warning':
       addUnrest(emp, 5);
-      answer = 'It was a warning. The government sealed the report.';
+      answer = 'Contained a hazard warning; the translation remains classified.';
       text = ctx.phrases.pick('m-warn', [
-        `The message in ${what} on ${p.name} was read once, and the reading room was then locked. Everyone in ${emp.name} has a theory about what it said.`,
-        `${what === def.name ? what : upper(what)} on ${p.name} was a warning about something that comes back. ${emp.name} tried to keep it quiet, and failed.`,
+        `Once linguists translated the central record in ${what} on ${p.name}, security officers of ${emp.name} sealed the facility and classified the report, fueling widespread rumors across the capital.`,
+        `${what === def.name ? what : upper(what)} on ${p.name} held a detailed warning regarding a cyclical external threat. Leaks from ${emp.name}'s defense ministry sparked public unrest.`,
       ]);
       break;
     case 'gift': {
@@ -432,30 +432,30 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
       if (options.length) {
         const id = rng.pick(options);
         c.features = [...c.features, id];
-        answer = `It was the key to something larger: ${inText(FEATURES[id].name)}.`;
-        text = `${emp.name} solved ${what} on ${p.name}, and something else on the planet woke up in reply. ${FEATURES[id].note}`;
+        answer = `Linked to a dormant planetary installation: ${inText(FEATURES[id].name)}.`;
+        text = `Activating the control interface of ${what} on ${p.name} brought a secondary precursor installation online for ${emp.name}. ${FEATURES[id].note}`;
       } else {
         emp.techLevel++;
-        answer = 'It was a library, and most of it could be read.';
-        text = `${upper(what)} on ${p.name} was a library. ${emp.name} moved a university there, and has not regretted it.`;
+        answer = 'Contained an intact archival library with usable scientific records.';
+        text = `${upper(what)} on ${p.name} proved to be a preserved scientific archive. ${emp.name} established a permanent research campus around the site.`;
       }
       break;
     }
     case 'fever':
       beginPhenomenon(ctx, p, 'vaultFever', year);
       addUnrest(emp, 3);
-      answer = 'Something inside had been sealed in for a reason, and it was catching.';
-      text = `Whoever built ${what} on ${p.name} had been trying to keep something in. The first to fall ill were the diggers. ${emp.name} closed the ports a week too late.`;
+      answer = 'Released an unknown pathogen sealed inside the containment chamber.';
+      text = `Breaching ${what} on ${p.name} exposed excavation crews to a dormant pathogen. By the time ${emp.name} enforced orbital quarantine, infected freighters had already departed.`;
       break;
     case 'machines':
       beginPhenomenon(ctx, p, 'oldMachines', year);
-      answer = 'It was a switch. Machines all over the planet woke up.';
-      text = `${emp.name} turned the last lock of ${what} on ${p.name}, and machines began to climb out of the ground on every continent. They were polite, and could not be stopped.`;
+      answer = 'Triggered a planetary wake signal, activating buried precursor automata.';
+      text = `Opening the final seal of ${what} on ${p.name} transmitted a wake command across the crust, activating buried precursor machines on every continent that resisted ${emp.name}'s attempts to shut them down.`;
       break;
     case 'cult': {
       const made = c.powers?.find((w) => w.kind === 'cult') ?? raisePower(ctx, p, 'cult', year, 58);
-      answer = `Those who studied it longest founded ${inText(made.name)}.`;
-      text = `The scholars whom ${emp.name} sent to study ${what} on ${p.name} came out after nine years, smiling, and founded ${inText(made.name)}. They would only say that everyone would know soon.`;
+      answer = `Expedition researchers broke off contact and founded ${inText(made.name)}.`;
+      text = `After six years stationed inside ${what} on ${p.name}, the survey team sent by ${emp.name} resigned its commissions and established ${inText(made.name)}, refusing to release its fieldwork logs.`;
       break;
     }
   }
@@ -492,21 +492,21 @@ function stepLife(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   const lines: Record<LifeState, [string, string, string[]]> = {
     wild: ['', '', []],
     tamed: [`The ${it} were tamed.`, `Taming of the ${upper(it)}`, [
-      `A child on ${p.name} rode one of the ${it} into town and changed how ${emp.name} thought about them. Farms there no longer need engines.`,
-      `The ${it} of ${p.name} turned out to like music. Within a generation they were pulling plows for ${emp.name}.`,
+      `Colonial stockmen on ${p.name} broke the first breeding stock of ${it}, replacing heavy tractors across rural districts of ${emp.name} where fuel imports were costly.`,
+      `Behavioral specialists on ${p.name} conditioned ${it} to acoustic herd commands, integrating them into agricultural haulage across ${emp.name}.`,
     ]],
     extinct: [`The last of the ${it} was killed.`, `Last of the ${upper(it)}`, [
-      `Hunters from ${emp.name} shot the last of the ${it} on ${p.name}, and argued about who would keep the hide. The hills have been quiet since.`,
-      `There had been millions of ${it} on ${p.name}. ${emp.name} put the last one in a museum, facing the window.`,
-      `${emp.name} finished clearing ${p.name} of its ${it}. The vermin that they had been eating arrived the next summer.`,
+      `Commercial hunting and habitat clearance wiped out the last wild ${it} on ${p.name}, ending centuries of ecological balance across the uplands.`,
+      `Once numbering in the millions across ${p.name}, the ${it} were hunted to extinction during ${emp.name}'s agricultural expansion, leaving only preserved specimens in university collections.`,
+      `Bounty hunters backed by ${emp.name} eradicated the ${it} on ${p.name}. Within a year, unchecked prey populations overran the surrounding grain belts.`,
     ]],
     worshipped: [`The people began to worship the ${it}.`, `Shrines to the ${upper(it)}`, [
-      `Settlers on ${p.name} had stopped shooting at the ${it} and started leaving them food. The first shrine was built the same year.`,
-      `It is said on ${p.name} that the ${it} choose the governor. ${emp.name} has learned not to appoint anyone before asking.`,
+      `Local settlements on ${p.name} banned the hunting of ${it} and established feeding shrines along their migration corridors, integrating the creatures into provincial ritual.`,
+      `Provincial custom on ${p.name} treats the seasonal movements of ${it} as civic omens; governors appointed by ${emp.name} routinely observe the rites to keep local peace.`,
     ]],
     protected: [`A third of the land was set aside for the ${it}.`, `Sanctuary of the ${upper(it)}`, [
-      `${emp.name} fenced off a third of ${p.name} and gave it to the ${it}. The fence is there to keep the people in.`,
-      `Visitors come to ${p.name} from all over ${emp.name} to see the ${it}, and pay well to be frightened.`,
+      `${emp.name} placed a third of ${p.name} under strict reserve law to preserve ${it} breeding grounds, barring mining and permanent settlement inside the perimeter.`,
+      `Licensed biological tours and research charters to observe the ${it} on ${p.name} became a major source of off-world revenue for ${emp.name}.`,
     ]],
   };
   const [short, title, long] = lines[state];
@@ -526,8 +526,8 @@ function stepMoons(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
         addUnrest(emp, 2);
         note(p, year, `The prisoners of ${m.useName} on ${m.name} took over the moon, and held it for a year.`);
         tell(ctx, year, p, `Rising on ${m.useName}`, /^Rising on /, 500, ctx.phrases.pick('prison', [
-          `The guards of ${m.useName}, a prison on the moon ${m.name}, woke up on the wrong side of the doors. ${emp.name} negotiated for a year with people whom it had listed as dead.`,
-          `Prisoners seized ${m.useName} above ${p.name} and announced a republic. It had good laws and lasted eleven months. ${emp.name} kept two of them.`,
+          `Inmates at ${m.useName} on the moon ${m.name} overpowered the shift garrison and seized the life-support core, holding off ${emp.name}'s assault transports for twelve months.`,
+          `Mutinous prisoners seized ${m.useName} above ${p.name} and organized a fortified commune that held the moon for eight months before ${emp.name}'s marines breached the docks.`,
         ]), emp);
       }
       continue;
@@ -541,7 +541,7 @@ function stepMoons(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     })));
     settleMoon(m, use, year, rng);
     // The Chronicle has better things to tell, but the planet remembers
-    note(p, year, use === 'hidden' ? `Ships were seen landing on ${m.name}. ${emp.name} denied it.` : `${m.useName} was founded on ${m.name}: ${withArticle(lower(MOON_USES[use].label))}.`);
+    note(p, year, use === 'hidden' ? `Unscheduled military transports were tracked landing on ${m.name}; ${emp.name} refused comment.` : `${m.useName} was founded on ${m.name}: ${withArticle(lower(MOON_USES[use].label))}.`);
   }
 }
 function settleMoon(m: Planet['moons'][number], use: MoonUse, year: number, rng: PRNG) {
@@ -560,8 +560,8 @@ const CURSE: Partial<Record<PhenomenonKind, string>> = {
 
 /** The first name that fits becomes the one that sticks. */
 const TITLES: Partial<Record<SpecialtyKind, string>> = {
-  shipyard: 'Slipway', arsenal: 'Powder Keg', penal: 'Oubliette', market: 'Purse', chancery: 'Quill', hospital: 'Sickbed', nexus: 'Afterthought',
-  shrine: 'Altar', pleasure: 'Playground', garden: 'Garden', memorial: 'Graveyard', hive: 'Anthill', brood: 'Nursery', reactor: 'Lamp', factory: 'Workshop',
+  shipyard: 'Slipway', arsenal: 'Armory', penal: 'Stockade', market: 'Exchange', chancery: 'Chancery', hospital: 'Infirmary', nexus: 'Cortex',
+  shrine: 'Sanctuary', pleasure: 'Riviera', garden: 'Preserve', memorial: 'Cenotaph', hive: 'Spire', brood: 'Nursery', reactor: 'Grid', factory: 'Foundry',
 };
 
 function nameWorlds(ctx: HistoryContext, emp: Empire, worlds: Planet[], year: number) {
@@ -623,22 +623,22 @@ const has = (...ids: WorldFeatureId[]) => (p: Planet) => !!p.character?.features
 const cold = biome('Arctic', 'Tundra', 'Alpine'), dry = biome('Desert', 'Arid', 'Savanna'), wet = biome('Ocean', 'Continental', 'Tropical', 'Gaia'), city = biome('Ecumenopolis');
 
 const CUSTOMS: Tagged[] = [
-  ['Guests are given the seat nearest the door, in case they need to leave.'], ['Nobody says goodbye on a landing pad. It is thought to bring down ships.'], ['Children choose their own names at eleven.'],
-  ['Debts are forgiven on the longest night, so few people lend in autumn.'], ['Every house keeps one window that is never cleaned.'], ['Judges must sing the verdict.'], ['It is rude to count anything out loud.'],
-  ['The dead are launched toward the system they came from.'], ['Marriages last seven years, and then have to be argued for again.'], ['Whoever tells a lie at dinner washes the dishes. The dishes are always washed.'],
-  ['Doors are painted a new color after every funeral.'], ['Meetings begin with a minute of silence, and the best end with one too.'], ['Strangers are offered salt, and watched to see what they do with it.'],
-  ['People bow to machines that have served for fifty years.'], ['No building may be taller than the oldest tree.', wet], ['A pinch of the first harvest is thrown back.', wet],
-  ['Water is never poured for oneself.', dry], ['Shade is public property, and may not be sold.', dry], ['Travelers sweep the sand from each other\'s boots.', dry], ['The first rain of a year is a holiday, whenever it comes.', dry],
-  ['A fire is never allowed to go out while anyone is awake.', cold], ['Every winter one story is told, and it takes all winter.', cold], ['Hats are left on indoors, as a compliment to the host\'s thrift.', cold],
-  ['Boats are given a birthday.', biome('Ocean')], ['Captains must be able to swim home.', biome('Ocean')], ['Floors have a social rank, and moving down is never mentioned.', city], ['Families meet once a year at street level.', city],
-  ['Everyone hums, and nobody admits it.', has('crystalSong', 'singingDunes')], ['No one is ever alone with the monolith. Nobody can say who made the rule.', has('blackMonolith')], ['Weddings are held under the Tree or not at all.', has('worldTree')],
-  ['Elections are held in the week after the dream.', has('dreamPollen')], ['Compass needles are worn as jewelry.', has('polarCrowns')], ['Tea is brewed in the twilight and drunk facing the dark.', has('tidalLock')], ['Lamps are for guests from other worlds.', has('glowForests', 'glowSeas')],
+  ['Docking crews observe a strict ten-second radio silence before uncoupling any passenger airlock.'], ['Shipboard departures are marked at the transit hall rather than the pad, to keep gantry aprons clear.'], ['Citizens register an adult surname at age sixteen alongside their civic transit bond.'],
+  ['Commercial contracts expire at the solstice unless renewed in writing before the final freight window.'], ['Every residential block maintains a shared storm-ration locker audited by elected floor stewards.'], ['Appellate verdicts are read aloud in full from the municipal steps before taking legal effect.'], ['Cargo tallies are signed under dual witness; verbal quotes carry no standing in local courts.'],
+  ['Cremated remains are launched on solar-escape trajectories from the planetary mass driver.'], ['Civil partnerships are chartered on seven-year renewable terms tied to joint property registries.'], ['Public hearings prohibit unverified telemetry; all evidence must carry a signed sensor hash.'],
+  ['Doorframes are repainted in muted slate for a full orbital year following a household death.'], ['Council sessions open with a roll call of active ship crews currently out of system.'], ['New arrivals are issued a stamped transit ration card and a free meal at the port canteen.'],
+  ['Industrial machinery that passes fifty years of continuous operation is retired to municipal plazas rather than scrapped.'], ['Zoning law caps residential tower height below the mature canopy line of native forests.', wet], ['Each planting season begins with a mandatory contribution to the provincial seed bank.', wet],
+  ['Water rations are drawn and poured by the senior host first, a holdover from early dome settlements.', dry], ['Shaded public arcades are maintained by municipal charter and cannot be privatized or tolled.', dry], ['Dust-lock protocols are enforced even in open-air towns, with boot-scrubbers stationed at every threshold.', dry], ['The first measurable rainfall of the local year triggers a paid public holiday across farming districts.', dry],
+  ['Backup thermal generators are kept idling in every neighborhood block throughout the polar night.', cold], ['Long-winter shift crews rotate out every six weeks under mandatory light-therapy schedules.', cold], ['Insulated headgear is kept on in public concourses to conserve heating across transit halls.', cold],
+  ['Every commercial hull launched from local yards carries a brass keel-plate recording its first master.', biome('Ocean')], ['Merchant captains must pass open-water survival certification before receiving coastal pilot papers.', biome('Ocean')], ['Vertical arcology tiers carry strict residential zoning, and upward transfers are treated as major status gains.', city], ['Extended families hold annual reunions in the transit plazas at the original planetary ground level.', city],
+  ['Outdoor workers wear narrow-band ear filters during dawn crystal resonance shifts.', has('crystalSong', 'singingDunes')], ['Survey regulations prohibit solo approaches within two kilometers of the monolith perimeter.', has('blackMonolith')], ['Civic marriages and land transfers are formally registered beneath the central canopy of the World-Tree.', has('worldTree')],
+  ['Legislative votes are scheduled outside the spring spore-drift window by constitutional mandate.', has('dreamPollen')], ['Magnetic-shielded chronometers are standard issue for every schoolchild and transit worker.', has('polarCrowns')], ['Shift schedules follow orbital noon rather than solar motion, with rest quarters oriented toward the nightside.', has('tidalLock')], ['Street lighting is restricted to industrial corridors so bioluminescent cycles remain undisturbed.', has('glowForests', 'glowSeas')],
 ];
 const EXPORTS: Tagged[] = [
-  ['Hand-wound clocks'], ['Lawyers'], ['Bells cast from old hulls'], ['A bitter spirit that sailors swear by'], ['Star charts, slightly wrong on purpose'], ['Ship\'s cats'], ['Prefabricated chapels'], ['Very good cheese'], ['Opera'], ['Mercenaries with excellent manners'],
-  ['Ceramic armor'], ['Forged antiques'], ['Real antiques'], ['Dancing masters'], ['Seed grain', wet], ['Black tea', wet], ['Timber that does not burn', biome('Tropical', 'Continental', 'Gaia')], ['Pearls the size of fists', biome('Ocean')], ['Dried fish, in alarming quantity', biome('Ocean')], ['Perfume', biome('Tropical', 'Gaia')],
-  ['Glass', dry], ['Salt', dry], ['Dates and dried meat', dry], ['Wool', cold], ['Furs', cold], ['Glacier water, bottled', cold], ['Bankers', city], ['Fashions, a season early', city], ['Bureaucrats', city],
-  ['Tuned crystals', has('crystalSong', 'crystalLife')], ['Medicines', has('medicineJungle', 'fungalMind')], ['Amber resin', has('spiceSands')], ['Agate leaves', has('petrifiedForest')], ['Salvaged hull plate', has('wreckField')], ['Red dye', has('bloodSeas', 'crimsonFlora')], ['Coral carvings', has('coralLabyrinth')], ['Fruit from the Tree', has('worldTree')], ['Bottled light', has('glowSeas', 'glowForests')],
+  ['Mechanical chronometers'], ['Maritime and trade lawyers'], ['Salvaged-alloy signal bells'], ['Distilled grain spirits'], ['High-precision navigation charts'], ['Pest-control ship cats'], ['Prefabricated habitat chapels'], ['Aged hard cheeses'], ['Recorded symphonic archives'], ['Disciplined security contractors'],
+  ['Ballistic ceramic plating'], ['Precision optics'], ['Verified historical artifacts'], ['Zero-g survival instructors'], ['Certified seed grain', wet], ['Black leaf tea', wet], ['Fire-resistant structural timber', biome('Tropical', 'Continental', 'Gaia')], ['Cultured deep-sea pearls', biome('Ocean')], ['Salted and freeze-dried fish', biome('Ocean')], ['Botanical extracts', biome('Tropical', 'Gaia')],
+  ['Optical-grade silica glass', dry], ['Industrial mineral salts', dry], ['Dehydrated dates and jerky', dry], ['Insulated thermal wool', cold], ['Cold-weather pelts', cold], ['Purified glacial water', cold], ['Commercial underwriters', city], ['Synthetic textiles', city], ['Trained civil administrators', city],
+  ['Piezoelectric tuned crystals', has('crystalSong', 'crystalLife')], ['Refined pharmaceuticals', has('medicineJungle', 'fungalMind')], ['Amber cognitive resin', has('spiceSands')], ['Mineralized agate slabs', has('petrifiedForest')], ['Salvaged cruiser hull plate', has('wreckField')], ['Industrial crimson dye', has('bloodSeas', 'crimsonFlora')], ['Calcified reef stone', has('coralLabyrinth')], ['Preserved canopy fruit', has('worldTree')], ['Bioluminescent culture lamps', has('glowSeas', 'glowForests')],
 ];
 
 /** A custom and an export that suit a settled world. They follow from the world itself, so nothing is stored. */

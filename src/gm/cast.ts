@@ -63,7 +63,7 @@ export function peopleOf(g: GalaxyData): Person[] {
     if (!(p.populationBillions > 0)) continue;
     people.push({
       key: `power:${p.id}:${w.kind}`, name: w.chief, role: `Leads ${w.name} on ${p.name}`, kind: 'power', empireId: p.colonyEmpireId, systemId: s.id, power: w, planet: p, trait: w.kind,
-      facts: [POWERS[w.kind].label, w.strength >= 75 ? `Runs ${p.name} in all but name` : w.strength >= 45 ? 'Too strong to ignore' : 'Growing, but still small', ...(p.colonyEmpireId ? [`Under the flag of ${nation.get(p.colonyEmpireId)?.name}`] : [])],
+      facts: [POWERS[w.kind].label, w.strength >= 75 ? `Controls ${p.name} in practice` : w.strength >= 45 ? 'Major local power' : 'Small local faction', ...(p.colonyEmpireId ? [`Subject to ${nation.get(p.colonyEmpireId)?.name}`] : [])],
     });
   }
   cache.set(g, people);
@@ -71,49 +71,49 @@ export function peopleOf(g: GalaxyData): Person[] {
 }
 
 const MANNERS = [
-  'Never sits with their back to a door', 'Answers questions with a story, and the story is the answer', 'Laughs a moment too late', 'Speaks so softly that rooms go quiet',
-  'Remembers every name and every debt', 'Always eating, never offers', 'Wears mourning, and will not say for whom', 'Collects clocks from dead worlds',
-  'Polite until interrupted', 'Writes everything down, then burns it', 'Touches the wall before entering a room', 'Treats servants better than guests',
-  'Tests strangers with a small lie', 'Has not slept properly in years, and it shows', 'Quotes a poet nobody else has heard of', 'Keeps an ugly, beloved animal at hand',
-  'Hums when angry', 'Pays for everything in coin', 'Stares at the stars whenever one is in view', 'Apologizes often and means it never',
+  'Always sits facing the exit with a holdout pistol within reach', 'Checks a battered slate for market prices mid-conversation', 'Speaks in clipped naval shorthand and expects brief answers', 'Refuses to meet without a signal jammer running on the table',
+  'Keeps a detailed ledger of favors and unpaid debts', 'Chain-smokes cheap synthetic cigarettes through meetings', 'Wears an outdated service jacket with the rank insignia stripped off', 'Carries a worn radiation dosimeter clipped to their collar',
+  'Polite while negotiating, blunt the moment terms are rejected', 'Dictates notes into an encrypted recorder after every meeting', 'Inspects airlock seals and security cameras on entering any room', 'Pays dockhands and couriers generously to stay informed',
+  'Verifies credentials with a direct call to the port authority', 'Works on stim-patches and has a persistent low-g tremor', 'Quotes salvage law and shipping charters to win arguments', 'Never travels without two armed contractors waiting outside',
+  'Taps a scarred prosthetic knuckle against the table when impatient', 'Deals only in physical bearer chits or untraceable hard currency', 'Keeps a spare breather mask and vacuum suit stashed near their desk', 'Agrees to demands in public while delaying every signature in private',
 ];
 
 const GOALS: Record<string, string[]> = {
-  Conqueror: ['One more war, and a place in the history books', 'To take back every world their predecessors lost'],
-  Peacemaker: ['A treaty that outlives them', 'To disarm the fleet before it disarms the state'],
-  Reformer: ['To break the old families, whatever it costs', 'A code of laws that binds even the ruler'],
-  Tyrant: ['To name every enemy, and then remove them', 'To be obeyed even after death'],
-  Scholar: ['To read what the precursors wrote about the end', 'To finish one book'],
-  Builder: ['A monument visible from the next star', 'To settle a world nobody else would dare to'],
-  Zealot: ['To make the faithful one people under one law', 'To see the holy sites in the right hands'],
-  Merchant: ['To own the lanes, not the worlds', 'To pay off a loan nobody else knows about'],
-  Strategist: ['To win the next war before it is declared', 'To replace the generals with better ones'],
-  Inept: ['To be taken seriously', 'To get through the year'],
-  Able: ['A larger office, earned fairly', 'To finish the works begun here, whoever rules'],
-  Loyal: ['To unmask the traitors around the throne', 'To hand the office on clean'],
-  Ambitious: ['The throne', 'To marry, bribe, or bury a way to the top'],
-  Corrupt: ['To be rich and far away before the auditors come', 'To keep one shipment from being counted'],
-  Beloved: ['To spare this land from the next war', 'To bring the exiles home'],
-  Martial: ['A command at the front', 'To arm the frontier against orders'],
-  Cruel: ['To find whoever wrote the pamphlets', 'To be feared by the court as well as the streets'],
-  Devout: ['To build a temple at the edge of the map', 'To have a heretic removed from high office'],
-  crime: ['To go legitimate, once the last job is done', 'To own the spaceport'],
-  union: ['A strike that no nation can ignore', 'To free the leaders taken after the last one'],
-  cult: ['To be present when the sky opens', 'To convert someone important'],
-  house: ['To regain an estate lost four generations ago', 'A marriage that makes the family untouchable'],
-  natives: ['To close the mines on the burial grounds', 'To be asked, for once'],
-  guild: ['To corner one good before the next war', 'To ruin a single competitor, slowly'],
-  militia: ['Ships. Any ships', 'To be recognized as an army'],
-  scholars: ['To dig where digging is forbidden', 'To publish what the state has sealed'],
-  hermits: ['To keep a promise made to the dead', 'To be forgotten by the tax office'],
-  smugglers: ['A lane that is on nobody’s chart', 'To get one last person out'],
+  Conqueror: ['Launch another border campaign to secure strategic shipyards', 'Retake the border systems lost under previous leadership'],
+  Peacemaker: ['Secure a binding border treaty that survives the next election', 'Cut naval appropriations before the admiralty dominates the government'],
+  Reformer: ['Strip the old noble houses of their tax exemptions and monopolies', 'Pass an anti-corruption statute that applies to senior ministers'],
+  Tyrant: ['Compile a complete list of political opponents and purge them', 'Centralize all fleet and police commands under personal authority'],
+  Scholar: ['Translate the precursor telemetry logs from the outer ruins', 'Publish a definitive survey of the frontier before funding is cut'],
+  Builder: ['Complete an orbital ringyard that anchors regional trade', 'Establish a permanent pressurized colony on a hostile frontier world'],
+  Zealot: ['Enforce uniform religious law across every colony world', 'Place every major shrine and pilgrimage route under church guard'],
+  Merchant: ['Control the jump-lane fueling depots and transit tariffs', 'Pay off an off-book consortium loan before the debt is called in'],
+  Strategist: ['Position forward supply depots before hostilities break out', 'Replace politically appointed admirals with combat-tested officers'],
+  Inept: ['Hold onto office until pension eligibility kicks in', 'Keep budget shortfalls out of the quarterly audit'],
+  Able: ['Earn promotion to a sector-level administrative post', 'Finish the infrastructure upgrades currently stalled in committee'],
+  Loyal: ['Expose the officers leaking fleet patrol schedules to foreign agents', 'Leave the office solvent and free of scandal'],
+  Ambitious: ['Secure succession to the highest office in the state', 'Buy, blackmail, or outmaneuver every rival for cabinet rank'],
+  Corrupt: ['Move embezzled port tariffs offshore before the auditors arrive', 'Divert a high-value military supply shipment onto the black market'],
+  Beloved: ['Keep the local sector out of the coming border mobilization', 'Negotiate amnesty to bring political exiles back home'],
+  Martial: ['Transfer out of desk duty to a frontline battlecruiser command', 'Stockpile heavy weapons along the frontier despite central orders'],
+  Cruel: ['Track down the underground press distributing anti-regime leaflets', 'Make an example of dockside agitators to discourage future strikes'],
+  Devout: ['Fund a fortified mission station on the outer frontier', 'Remove secular officials from the ruling council'],
+  crime: ['Launder syndicate capital into legitimate orbital freight lines', 'Take control of the starport customs and cargo inspection bays'],
+  union: ['Organize a sector-wide dockworker strike to force safety reforms', 'Force the release of union stewards arrested during the last walkout'],
+  cult: ['Prepare the congregation for an expected orbital signal event', 'Recruit a senior port official or fleet officer into the inner circle'],
+  house: ['Reclaim ancestral mining concessions seized generations ago', 'Broker a dynastic merger to consolidate orbital shipping rights'],
+  natives: ['Shut down strip-mining operations encroaching on protected lands', 'Force the colonial governor to recognize local territorial sovereignty'],
+  guild: ['Corner the regional market in reactor fuel before conflict erupts', 'Drive a rival shipping house into bankruptcy through price wars'],
+  militia: ['Acquire surplus patrol gunboats and anti-orbital launchers', 'Win formal recognition as the planetary defense force'],
+  scholars: ['Obtain excavation permits for a restricted precursor vault', 'Leak suppressed geological survey data sealed by the ministry'],
+  hermits: ['Maintain a sealed archive entrusted to the order decades ago', 'Keep the settlement off colonial tax and conscription rolls'],
+  smugglers: ['Map an unmonitored jump route bypassing customs checkpoints', 'Extract a high-profile defector before port security locks down'],
 };
 
 const SECRETS = [
-  'Is not who the records say; the real one died years ago', 'Has a child nobody knows about, in the care of an enemy', 'Is dying, and has told only one person',
-  'Pays blackmail every month to someone they have never met', 'Once saved the life of the person now plotting against them', 'Sold a fleet’s course to the enemy, and ships were lost for it',
-  'Hears a voice from the old ruins, and has begun to take its advice', 'Keeps a sealed precursor device in a private vault', 'Cannot read, and hides it brilliantly',
-  'Is protecting the murderer everyone is looking for', 'Has already packed', 'Was born on the other side, and still writes home', 'Knows where the missing ship went, because they sent it',
+  'Assumed the identity of a dead predecessor after a forged crew transfer', 'Has an estranged family member living under hostile jurisdiction', 'Suffers from terminal radiation sickness known only to a private medic',
+  'Pays monthly hush money to an anonymous blackmailer via dead drops', 'Owes their survival in an old border skirmish to their chief rival', 'Sold encrypted fleet patrol schedules that led to an ambush',
+  'Secretly funds an unauthorized expedition into restricted precursor ruins', 'Keeps an unregistered precursor artifact locked in a shielded vault', 'Falsified their service record and credentials to obtain their current post',
+  'Is shielding a wanted corporate assassin from planetary security', 'Has forged transit papers and a fueled shuttle waiting at a private pad', 'Was born in a rival polity and still maintains encrypted contact with family there', 'Ordered the disappearance of a missing survey ship to cover up its findings',
 ];
 
 export function personaOf(g: GalaxyData, p: Person): Persona {
@@ -126,30 +126,30 @@ export function personaOf(g: GalaxyData, p: Person): Persona {
   const real: string[] = [];
   if (p.kind === 'official' && emp) {
     const realm = shortNationName(emp.name);
-    if (p.loyalty !== undefined && p.loyalty < DISLOYAL) goal = `To break away from ${realm} and take ${p.role.split(' of ').slice(1).join(' of ')} along`;
+    if (p.loyalty !== undefined && p.loyalty < DISLOYAL) goal = `Secede from ${realm} with ${p.role.split(' of ').slice(1).join(' of ')}`;
     const rival = p.facts.find((f) => f.startsWith('Rival of '));
-    if (rival) real.push(`Has hired someone to ruin ${rival.slice(9)}`);
-    if (p.loyalty !== undefined && p.loyalty < 45) real.push(`Sends letters to an enemy of ${realm}, in case things go badly`);
+    if (rival) real.push(`Has hired fixers to discredit or eliminate ${rival.slice(9)}`);
+    if (p.loyalty !== undefined && p.loyalty < 45) real.push(`Passes encrypted dispatches to a rival of ${realm} as a fallback plan`);
     const outlawed = emp.factions?.find((f) => (f.bannedUntil ?? 0) > g.currentYear);
-    if (outlawed) real.push(`Shelters members of ${outlawed.name}, which is outlawed`);
+    if (outlawed) real.push(`Shelters members of ${outlawed.name} despite its ban`);
   }
   if (p.kind === 'ruler' && emp) {
     const angry = emp.factions?.filter((f) => !f.ruling && f.approval < 30).sort((a, b) => a.approval - b.approval)[0];
-    if (angry) goal = rng.chance(0.5) ? `To break ${angry.name} before it breaks the state` : goal;
+    if (angry) goal = rng.chance(0.5) ? `Dismantle ${angry.name} before its agitation triggers a coup` : goal;
     const traitor = Object.values(emp.officials ?? {}).filter((o) => o.name && o.loyalty < DISLOYAL).sort((a, b) => a.loyalty - b.loyalty)[0];
-    if (traitor) real.push(`Knows that ${traitor.name} is disloyal, and is waiting for proof`);
+    if (traitor) real.push(`Knows ${traitor.name} is disloyal and is gathering evidence for an arrest`);
     const war = g.wars?.find((w) => w.endYear === null && [w.aggressorId, w.defenderId].includes(emp.id));
-    if (war) real.push(`Has opened secret peace talks to end the ${war.name.replace(/^The /, '')}`);
-    if ((g.snapshots[g.snapshots.length - 5]?.empirePopulations?.[emp.id] ?? 0) > (emp.population?.total ?? Infinity)) real.push('Has seen the census, and had it changed');
+    if (war) real.push(`Has opened back-channel peace talks to end the ${war.name.replace(/^The /, '')}`);
+    if ((g.snapshots[g.snapshots.length - 5]?.empirePopulations?.[emp.id] ?? 0) > (emp.population?.total ?? Infinity)) real.push('Falsified the latest census to hide severe population losses');
   }
   if (p.power && p.planet) {
     const mystery = p.planet.character?.mystery;
     const other = p.planet.character?.powers?.find((x) => x.kind !== p.power!.kind);
-    if (other) real.push(`Meets the head of ${other.name} in private, though their people are enemies`);
-    if (mystery && mystery.step < 3) real.push('Has already been inside the site everyone else is only studying');
+    if (other) real.push(`Meets privately with the leader of ${other.name} despite open hostility between their groups`);
+    if (mystery && mystery.step < 3) real.push('Has already sent a team inside the restricted site everyone else is still surveying');
     const side = POWERS[p.power.kind].side;
     const faction = emp?.factions?.find((f) => f.kind === side);
-    if (faction) real.push(`Is paid by ${faction.name}, ${FACTION_KINDS[side].label.toLowerCase().replace(/^(?!the )/, 'the ')} in the capital`);
+    if (faction) real.push(`Takes covert funding from ${faction.name}, ${FACTION_KINDS[side].label.toLowerCase().replace(/^(?!the )/, 'the ')} in the capital`);
   }
   if (real.length && rng.chance(0.65)) secret = rng.pick(real);
   return { manner, goal, secret, ...g.cast?.[p.key] };

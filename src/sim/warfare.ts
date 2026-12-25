@@ -100,16 +100,16 @@ const CAUSE: Record<WarGoal, (a: string, d: string) => string | string[]> = {
   ],
   Subjugation: (a, d) => `${a} demanded that ${d} accept it as overlord, and was refused.`,
   Humiliation: (a, d) => [
-    `${a} wanted no land, only to see ${d} brought low.`,
-    `An insult to the ambassador of ${a} could, it was said, only be answered one way.`,
+    `${a} sought no territory, only to break ${d}'s naval standing and extract reparations.`,
+    `Following the expulsion of its diplomatic mission, ${a} mobilized fleets to force a formal concession from ${d}.`,
   ],
-  'Holy War': (a, d) => `The priests of ${a} had declared the creed of ${d} an offence to be answered.`,
+  'Holy War': (a, d) => `Religious authorities in ${a} declared the state creed of ${d} heretical and authorized military action.`,
   'Trade Route': (a, d) => [
     `${a} had tired of paying ${d} for the use of the main road between them.`,
     `Tolls at the harbors of ${d} had doubled twice in a decade, and the merchants of ${a} wanted the gates themselves.`,
     `The busiest lane in the region crossed the border of ${d}, and ${a} meant to own both ends.`,
   ],
-  Containment: (_a, d) => `Every year of waiting made ${d} harder to stop.`,
+  Containment: (a, d) => `Intelligence assessments in ${a} projected that further delay would leave ${d} too strong to check.`,
   Independence: (a, d) => `${a} would no longer be a subject of ${d}.`,
   Reunification: (a) => `${a} did not recognize the secession, and called the campaign a police action.`,
 };
@@ -298,7 +298,7 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
         terms = `${l} accepted limits on its fleets and borders`;
       } else if (won === a && war.goal === 'Humiliation') {
         addUnrest(lost, 12);
-        terms = `${l} apologized before the galaxy and paid reparations to ${w}`;
+        terms = `${l} issued a formal diplomatic retraction and paid war reparations to ${w}`;
       } else if (won === d) {
         terms = `${l} paid reparations and gave up its claims on ${w}`;
       } else {
@@ -319,9 +319,9 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
       'diplomacy',
       `Treaty of ${place}`,
       `${war.name} ended after ${lasted} years. ${terms}. ${ctx.phrases.pick('treaty', [
-        `The signatories promised peace until Year ${war.truceUntil}.`,
+        `The treaty fixed an armistice through Year ${war.truceUntil}.`,
         `Both sides swore to keep the truce until Year ${war.truceUntil}, and both began rebuilding their fleets.`,
-        `No shot was to be fired across the line before Year ${war.truceUntil}.`,
+        `The armistice prohibited cross-border naval movements before Year ${war.truceUntil}.`,
       ])}`,
       {
         empireId: (won ?? a).id,

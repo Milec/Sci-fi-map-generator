@@ -31,35 +31,35 @@ interface KindInfo {
 
 export const FACTION_KINDS: Record<FactionKind, KindInfo> = {
   Hawks: {
-    label: 'War hawks', wants: 'Victories, and wars to win them in', rule: 'More likely to start wars', ethic: 'Militarist', opposes: ['Doves'],
+    label: 'War hawks', wants: 'Military expansion and decisive campaigns', rule: 'More likely to start wars', ethic: 'Militarist', opposes: ['Doves'],
     first: ['Iron', 'Spear', 'Vanguard', 'Red Banner', 'Thunder', 'Bastion'], last: ['League', 'Lodge', 'Legion', 'Front', 'Brotherhood'],
   },
   Doves: {
-    label: 'Peace party', wants: 'An end to wars', rule: 'Less likely to start wars', ethic: 'Pacifist', opposes: ['Hawks'],
+    label: 'Peace party', wants: 'Diplomatic settlement and lower defense budgets', rule: 'Less likely to start wars', ethic: 'Pacifist', opposes: ['Hawks'],
     first: ['Quiet Harbor', 'White Lantern', 'Still Water', 'Olive', 'Homecoming', 'Open Hand'], last: ['Movement', 'Circle', 'Assembly', 'Society', 'Appeal'],
   },
   Faithful: {
-    label: 'The faithful', wants: 'One creed, honored by the state', rule: 'Spreads the state faith faster', ethic: 'Spiritualist', opposes: ['Technologists'],
+    label: 'The faithful', wants: 'State enforcement of a single official creed', rule: 'Spreads the state faith faster', ethic: 'Spiritualist', opposes: ['Technologists'],
     first: ['Candle', 'Covenant', 'Pilgrim', 'Hallowed', 'Vigil', 'Seventh Bell'], last: ['Synod', 'Fellowship', 'Order', 'Congregation', 'Union'],
   },
   Technologists: {
-    label: 'Technologists', wants: 'Schools, laboratories, and no superstition', rule: 'Faster research', ethic: 'Materialist', opposes: ['Faithful'],
+    label: 'Technologists', wants: 'Research funding, technical schools, and secular policy', rule: 'Faster research', ethic: 'Materialist', opposes: ['Faithful'],
     first: ['Lattice', 'New Reason', 'Meridian', 'Prism', 'Clear Signal', 'Theorem'], last: ['Institute', 'Club', 'Caucus', 'Foundation', 'Society'],
   },
   Populists: {
-    label: 'Populists', wants: 'Work, bread, and a say in government', rule: 'Calms unrest', ethic: 'Egalitarian', opposes: ['Traditionalists'],
+    label: 'Populists', wants: 'Full employment, wage protection, and broader representation', rule: 'Calms unrest', ethic: 'Egalitarian', opposes: ['Traditionalists'],
     first: ['Commoners', 'Dockside', 'Bread and Air', 'Level', 'Foundry', 'Lower Decks'], last: ['Party', 'Union', 'Congress', 'Rally', 'Movement'],
   },
   Traditionalists: {
-    label: 'Traditionalists', wants: 'Order, old families, and few strangers', rule: 'Keeps officials loyal', ethic: 'Authoritarian', opposes: ['Populists', 'Traders'],
+    label: 'Traditionalists', wants: 'Social hierarchy, strict border controls, and continuity of rule', rule: 'Keeps officials loyal', ethic: 'Authoritarian', opposes: ['Populists', 'Traders'],
     first: ['Old Hearth', 'Founders', 'High Table', 'Ancestral', 'Laurel', 'First Families'], last: ['League', 'Chamber', 'Party', 'Guard', 'Council'],
   },
   Traders: {
-    label: 'Open traders', wants: 'Peace with neighbors, and open borders', rule: 'Better relations with other nations', ethic: 'Xenophile', opposes: ['Traditionalists'],
+    label: 'Open traders', wants: 'Open borders, low tariffs, and stable trade lanes', rule: 'Better relations with other nations', ethic: 'Xenophile', opposes: ['Traditionalists'],
     first: ['Open Lanes', 'Golden Scale', 'Far Market', 'Free Port', 'Caravan', 'Ledger'], last: ['Guild', 'Compact', 'Exchange', 'Party', 'Alliance'],
   },
   Autonomists: {
-    label: 'Autonomists', wants: 'Home rule for the provinces', rule: 'Gives officials more freedom, which they repay with loyalty', opposes: [],
+    label: 'Autonomists', wants: 'Provincial self-government and lower central levies', rule: 'Gives officials more freedom, which they repay with loyalty', opposes: [],
     first: ['Outer Worlds', 'Home Rule', 'Frontier', 'Free Provinces', 'Rimward', 'Own Skies'], last: ['League', 'Movement', 'Assembly', 'Front', 'Bloc'],
   },
 };
@@ -348,13 +348,13 @@ function seatRuler(ctx: HistoryContext, emp: Empire, year: number) {
   chronicleSeries(ctx, year, emp, {
     kind: 'government', category: 'politics', systemId: emp.capitalSystemId,
     once: () => [`Rise of the ${winner.name} in ${emp.name}`, ctx.phrases.pick('new-government', [
-      `${who} brought the ${winner.name} into government, and the ${before.name} was out of its offices by nightfall.`,
-      `The ${before.name} had governed ${emp.name} as if nobody else ever would. ${who} of the ${winner.name} began by repealing most of it.`,
-      `With ${who} in charge, the ${winner.name} finally had what it had shouted for: ${FACTION_KINDS[winner.kind].wants.toLowerCase()}. The ${before.name} learned to shout.`,
+      `${who} formed a government backed by the ${winner.name}, dismissing senior ministers of the ${before.name} within twenty-four hours.`,
+      `After years of unchallenged rule by the ${before.name}, ${who} brought the ${winner.name} to power and moved immediately to repeal its predecessor's flagship statutes.`,
+      `Backed by ${who}, the ${winner.name} took control of the cabinet on a platform of ${FACTION_KINDS[winner.kind].wants.toLowerCase()}, pushing the ${before.name} into formal opposition.`,
     ])],
     many: (n, since) => [`Age of Party Strife in ${emp.name}`, ctx.phrases.pick('new-governments', [
-      `Power in ${emp.name} swung between sworn opponents ${n} times from Year ${since} to Year ${year}. Each government began by undoing the last. The ${winner.name} came out ahead under ${who}.`,
-      `${n} governments in ${Math.max(25, year - since)} years were built on the ruins of the one before. By Year ${year} the ${winner.name} was in and the ${before.name} was out.`,
+      `Control of ${emp.name} swung between rival blocs ${n} times between Year ${since} and Year ${year}, with each incoming administration reversing the decrees of the last. By Year ${year}, the ${winner.name} held office under ${who}.`,
+      `${n} successive governments in ${Math.max(25, year - since)} years purged the ministries of their rivals. By Year ${year}, the ${winner.name} held the capital and the ${before.name} was forced into opposition.`,
     ])],
   });
 }
@@ -380,7 +380,7 @@ export function adoptValues(emp: Empire, kind: FactionKind): string {
   const old = emp.ethics.find((e) => contrary.has(e));
   if (!old) return '';
   emp.ethics = emp.ethics.map((e) => (e === old ? ethic : e));
-  return ` ${emp.name} was ${old.toLowerCase()} no longer, and became openly ${ethic.toLowerCase()}.`;
+  return ` ${emp.name} formally abandoned its ${old.toLowerCase()} doctrine in favor of ${ethic.toLowerCase()} state policy.`;
 }
 
 /** An unhappy faction makes its move, and the government answers. */
@@ -411,7 +411,7 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
       while (i >= 0 && !(ctx.events[i].empireId === rebel.id && ctx.events[i].category === 'schism')) i--;
       if (i >= 0) {
         const why = f.mood.find(([, n]) => n < 0)?.[0];
-        ctx.events[i] = { ...ctx.events[i], description: `${ctx.events[i].description} The rising was the work of the ${f.name}, whose patience with ${emp.name} had run out${why ? ` (${why.charAt(0).toLowerCase()}${why.slice(1)})` : ''}.` };
+        ctx.events[i] = { ...ctx.events[i], description: `${ctx.events[i].description} The rising was organized by the ${f.name} after prolonged conflict with ${emp.name}${why ? ` (${why.charAt(0).toLowerCase()}${why.slice(1)})` : ''}.` };
       }
       return;
     }
@@ -429,12 +429,12 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     chronicleSeries(ctx, year, emp, {
       kind: 'concession', ...at,
       once: () => [`Concessions to the ${f.name}`, ctx.phrases.pick('concession', [
-        `The ${f.name} filled the squares of ${emp.name} until ${who} agreed to talk. They wanted ${wants}, and got some of it.${changed}`,
-        `${who} had sworn never to deal with the ${f.name}. The talks took nine days and settled most of what it had asked for.${changed}`,
-        `Faced with the ${f.name}, ${who} gave way on the small things and then, one by one, the large ones.${changed}`,
-        `The ${f.name} was offered three seats in the cabinet of ${emp.name}. It asked for five, and ${who} counted the crowd outside and agreed.${changed}`,
+        `Mass demonstrations organized by the ${f.name} paralyzed the capital of ${emp.name} until ${who} opened negotiations, conceding key demands on ${wants}.${changed}`,
+        `Despite prior pledges not to negotiate, ${who} met with delegates of the ${f.name} for six days of closed talks and enacted most of their platform.${changed}`,
+        `Under sustained pressure from the ${f.name}, ${who} yielded first on municipal appointments and then on major policy statutes.${changed}`,
+        `When ${who} offered the ${f.name} three cabinet posts in ${emp.name}, its delegates demanded five; facing a general shutdown in the capital, the government complied.${changed}`,
       ])],
-      many: (n, since) => [`Years of Concession in ${emp.name}`, `Between Year ${since} and Year ${year}, ${emp.name} bought peace from one faction after another, ${n} times in all. The ${f.name} was the latest to be paid.${changed}`],
+      many: (n, since) => [`Years of Concession in ${emp.name}`, `Between Year ${since} and Year ${year}, ${emp.name} made major policy concessions to restive factions ${n} times to avert paralysis, most recently to the ${f.name}.${changed}`],
     });
     return;
   }
@@ -448,11 +448,11 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     chronicleSeries(ctx, year, emp, {
       kind: 'ban', ...at,
       once: () => [`Outlawing of the ${f.name}`, ctx.phrases.pick('ban', [
-        `${who} declared the ${f.name} an enemy of ${emp.name}. Its halls were sealed in one night, and its members learned to meet in kitchens.`,
-        `The ${f.name} had asked for ${wants}. ${who} answered with arrests.`,
-        `Membership in the ${f.name} became a crime in ${emp.name}. The lists were found to include two of the judges.`,
+        `${sentence(who)} proscribed the ${f.name} as a seditious organization in ${emp.name}, sealing its offices overnight and driving its organizers underground.`,
+        `After the ${f.name} pressed demands for ${wants}, ${who} suspended its charter and ordered the arrest of its steering committee.`,
+        `${emp.name} criminalized membership in the ${f.name} and seized its assets; security audits subsequently removed two senior appellate judges named on its rolls.`,
       ]) + (ally ? ` ${sentence(personOf(ally.division))} of ${landName(ally.division)} belonged to it, and was watched from then on.` : '')],
-      many: (n, since) => [`Purges in ${emp.name}`, `From Year ${since} to Year ${year}, ${emp.name} outlawed its critics ${n} times over. The ${f.name} was the last to be banned, and none of them went away.`],
+      many: (n, since) => [`Purges in ${emp.name}`, `From Year ${since} to Year ${year}, ${emp.name} outlawed opposition factions ${n} times. The ${f.name} was the latest to be banned, though underground networks persisted across the provinces.`],
     });
     return;
   }
@@ -462,12 +462,12 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   chronicleSeries(ctx, year, emp, {
     kind: 'strike', ...at,
     once: () => [ctx.phrases.pick('strike-title', [`General Strike in ${emp.name}`, `March of the ${f.name} in ${emp.name}`]), ctx.phrases.pick('strike', [
-      `The ${f.name} called its people out, and the docks, mints, and shipyards of ${emp.name} stood still. ${who} refused to meet its leaders.`,
-      `For a season nothing in ${emp.name} moved without the permission of the ${f.name}. It wanted ${wants}. It went home with promises.`,
-      `Marchers from the ${f.name} walked to the capital of ${emp.name} from three provinces. ${who} watched from a balcony and said nothing.`,
-      `Tax collectors in ${emp.name} came back empty-handed wherever the ${f.name} was strong. ${who} blamed the weather.`,
+      `The ${f.name} called a coordinated walkout that halted docks, refineries, and shipyards across ${emp.name}. ${sentence(who)} declined to meet its strike committee.`,
+      `For an entire fiscal quarter, freight and administrative operations across ${emp.name} stalled under pressure from the ${f.name}, which demanded ${wants} and settled only for formal legislative pledges.`,
+      `Delegations from the ${f.name} converged on the capital of ${emp.name} from three outer provinces, staging week-long blockades outside government ministries while ${who} refused comment.`,
+      `Provincial tax receipts collapsed across ${emp.name} wherever the ${f.name} held local councils, leaving the treasury in shortfall as ${who} ordered an audit of local collectors.`,
     ])],
-    many: (n, since) => [`Years of Protest in ${emp.name}`, `${emp.name} saw ${n} great strikes and marches from Year ${since} to Year ${year}. The ${f.name} led the latest, and like the others it wanted ${wants}.`],
+    many: (n, since) => [`Years of Protest in ${emp.name}`, `${emp.name} experienced ${n} major strikes and coordinated protests between Year ${since} and Year ${year}, most recently led by the ${f.name} over ${wants}.`],
   });
 }
 
@@ -480,11 +480,11 @@ function reconcile(ctx: HistoryContext, emp: Empire, year: number) {
   chronicleSeries(ctx, year, emp, {
     kind: 'compact', category: 'politics', systemId: emp.capitalSystemId,
     once: () => [`The Great Compact of ${emp.name}`, ctx.phrases.pick('compact', [
-      `${sentence(names.join(' and '))} signed the same document for the first time in living memory. It promised ${emp.name} a generation of quiet.`,
-      `The leaders of every faction in ${emp.name} were locked in one room until they agreed. It took a month, and the room had to be rebuilt.`,
-      `${emp.name} had come close enough to civil war to frighten even those who wanted one. ${sentence(names.join(' and '))} agreed on rules for disagreeing.`,
+      `${sentence(names.join(' and '))} ratified a power-sharing charter for the first time in decades, establishing formal cabinet quotas and cooling tensions across ${emp.name}.`,
+      `Faction leaders across ${emp.name} held a month-long closed constitutional conference, emerging with a binding compromise on budgets and provincial representation.`,
+      `With provincial militias mobilizing across ${emp.name}, ${names.join(' and ')} signed a binding parliamentary pact setting procedural limits on future disputes.`,
     ])],
-    many: (n) => [`The Compacts of ${emp.name}`, `By Year ${year} the factions of ${emp.name} had signed ${n} compacts. ${sentence(names.join(' and '))} kept to the latest about as well as to the others.`],
+    many: (n) => [`The Compacts of ${emp.name}`, `By Year ${year}, the rival factions of ${emp.name} had ratified ${n} successive power-sharing compacts, with ${names.join(' and ')} committing to the latest terms amid lingering distrust.`],
   });
 }
 

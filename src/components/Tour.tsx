@@ -21,14 +21,14 @@ interface Stop {
 }
 
 const STOPS: Stop[] = [
-  { title: 'Welcome to Aether', text: 'This galaxy was formed by gravity, and then lived through thousands of years of history. Every nation, war, and city in it has a past. Here is where to find things.' },
-  { title: 'The map', text: 'Drag to move and scroll or pinch to zoom. Pick a star to read about it, then open its orbital view to visit its planets, their maps, and their cities.', at: ['.map-column', '.map-column'] },
-  { title: 'Ways to see it', text: 'Color the map by nations, regions, species, wealth, danger, and more.', at: ['.hud-top-left .hud-pill', '.hud-top-left .hud-pill'] },
-  { title: 'Time', text: 'Slide back through history, or let it run on into the future. “Change” lets you step in: end a reign, start a war, and compare what follows.', at: ['.timeline-bar', '.timeline-bar'] },
-  { title: 'Make your own', text: 'Choose the shape, size, and character of a new galaxy here. The Edit tab has the tools to change this one by hand.', at: ['.drawer-left', '.mobile-bottom-nav .mobile-nav-btn:nth-child(2)'] },
-  { title: 'Its stories', text: 'Story plays the great moments of history on the map. Nations and Chronicle hold the details, and the Codex links them all together.', at: ['.top-bar [data-tour="story"]', '.top-bar [data-tour="story"]'] },
-  { title: 'For game masters', text: 'Adventures, encounter tables, characters with secrets, and a tracker for your players, all drawn from what is going on.', at: ['.top-bar [data-tour="gm"]', '.mobile-bottom-nav .mobile-nav-btn:last-child'] },
-  { title: 'Keep and share', text: 'Your work is saved in this browser by itself. Under Maps you can keep several, share a link, and save images or files. The question mark in the toolbar, or Maps on a phone, plays this tour again.', at: ['.top-bar [data-tour="maps"]', '.mobile-bottom-nav .mobile-nav-btn:last-child'] },
+  { title: 'Welcome to Aether', text: 'This galaxy was generated from a gravity simulation and evolved over thousands of years of simulated history. Here is a quick overview of the interface.' },
+  { title: 'Galaxy Map', text: 'Drag to pan and scroll or pinch to zoom. Select a star system to inspect it, then open its orbital view to explore planets, surface maps, and cities.', at: ['.map-column', '.map-column'] },
+  { title: 'Map Modes', text: 'Color the map by nations, regions, species, wealth, danger, and other data layers.', at: ['.hud-top-left .hud-pill', '.hud-top-left .hud-pill'] },
+  { title: 'Timeline', text: 'Scrub through past eras or simulate further into the future. Use “Change” to trigger an alternate-history event and compare outcomes.', at: ['.timeline-bar', '.timeline-bar'] },
+  { title: 'Create & Edit', text: 'Configure galaxy shape, size, and simulation parameters here. Switch to the Edit tab to modify territory, systems, and hyperlanes directly.', at: ['.drawer-left', '.mobile-bottom-nav .mobile-nav-btn:nth-child(2)'] },
+  { title: 'History & Reference', text: 'Story plays a guided recap of key events on the map. Nations and History hold detailed records, and the Codex cross-links everything.', at: ['.top-bar [data-tour="story"]', '.top-bar [data-tour="story"]'] },
+  { title: 'Game Master Tools', text: 'Adventure hooks, d20 encounter tables, NPC profiles, and a party tracker generated from current galactic events.', at: ['.top-bar [data-tour="gm"]', '.mobile-bottom-nav .mobile-nav-btn:last-child'] },
+  { title: 'Save & Export', text: 'Changes autosave locally in your browser. Open Maps to manage saved galaxies, share links, or export PNG, SVG, and JSON files. Click the ? icon (or Maps on mobile) to replay this tour.', at: ['.top-bar [data-tour="maps"]', '.mobile-bottom-nav .mobile-nav-btn:last-child'] },
 ];
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -97,7 +97,7 @@ export const Tour: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           {!last && <button className="btn btn-sm" onClick={() => end.current()}>Skip</button>}
           <span style={{ flex: 1 }} />
           {step > 0 && <button className="btn btn-sm" onClick={() => setStep(step - 1)}>Back</button>}
-          <button className="btn btn-sm btn-primary" onClick={() => (last ? end.current() : setStep(step + 1))}>{last ? 'Start exploring' : 'Next'}</button>
+          <button className="btn btn-sm btn-primary" onClick={() => (last ? end.current() : setStep(step + 1))}>{last ? 'Done' : 'Next'}</button>
         </div>
       </div>
     </div>

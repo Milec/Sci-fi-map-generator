@@ -121,12 +121,12 @@ export function buildStyle(species: Pick<Species, 'archetype'> | null | undefine
 }
 
 export const STYLE_NOTES: Record<BuildStyle, string> = {
-  grown: 'Grown rather than built, with few straight lines',
-  machined: 'Exact, repeated, and made for work',
-  carved: 'Cut from single blocks, in facets',
-  winged: 'Light, open, and swept back',
-  plated: 'Armored, ridged, and pointed',
-  built: 'Practical frames under smooth plating',
+  grown: 'Bio-engineered composite shells with curved load-bearing ribs',
+  machined: 'Modular prefabricated blocks built to strict industrial tolerances',
+  carved: 'Faceted stone-composite slabs cut into monolithic structural blocks',
+  winged: 'Lightweight truss framing with swept aerodynamic fairings',
+  plated: 'Overlapping heavy armor bulkheads with reinforced structural ridges',
+  built: 'Standardized steel-alloy frames beneath welded hull plating',
 };
 
 /** Picks names without repeating any. */

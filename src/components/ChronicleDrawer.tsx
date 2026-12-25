@@ -58,10 +58,10 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
 type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';
 
 const VIEW_LABEL: Record<ChronicleView, string> = {
-  deep: 'Deep Time',
+  deep: 'Prehistory',
   eras: 'Major Eras',
   wars: 'Wars',
-  log: 'Full Record',
+  log: 'Event Log',
 };
 
 const warYears = (w: GalacticWar) =>
@@ -217,7 +217,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
       <div className="chronicle-header">
         <div className="drawer-title">
           <BookOpen size={15} color="var(--accent)" />
-          <h2 style={{ fontSize: 13, margin: 0, whiteSpace: 'nowrap' }}>{galaxy.focus ? `Chronicle of ${galaxy.name}` : 'Galactic Chronicle'}</h2>
+          <h2 style={{ fontSize: 13, margin: 0, whiteSpace: 'nowrap' }}>{galaxy.focus ? `${galaxy.name} History` : 'Galactic History'}</h2>
           <div className="view-tabs">
             {(Object.keys(VIEW_LABEL) as ChronicleView[]).filter((v) => v !== 'deep' || galaxy.deepTime).map((v) => (
               <button
@@ -233,24 +233,24 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         </div>
 
         <div className="drawer-tools">
-          <button className="btn btn-sm" onClick={onPlayStory}><Play size={12} /> Play the story</button>
+          <button className="btn btn-sm" onClick={onPlayStory}><Play size={12} /> Play Story</button>
           <button className="btn btn-sm" onClick={onOpenCodex}><BookText size={12} /> Codex</button>
           {view === 'log' && (
             <select
               className="input"
               style={{ width: 'auto', height: 24, padding: '0 6px', fontSize: 11 }}
-              aria-label="Filter records by kind"
+              aria-label="Filter events by category"
               value={filter}
               onChange={(e) => setFilter(e.target.value as typeof filter)}
             >
               {FILTER_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
-                  {opt === 'all' ? 'All kinds' : CATEGORY_STYLE[opt].label}
+                  {opt === 'all' ? 'All categories' : CATEGORY_STYLE[opt].label}
                 </option>
               ))}
             </select>
           )}
-          {view === 'log' && <span className="chip">{count(filtered.length, 'record')}</span>}
+          {view === 'log' && <span className="chip">{count(filtered.length, 'event')}</span>}
           {(view === 'wars' || view === 'log') && <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
               size={12}
@@ -259,13 +259,13 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
             <input
               className="input"
               style={{ paddingLeft: 24, height: 24, width: 150, fontSize: 11 }}
-              placeholder={view === 'wars' ? 'Search wars' : 'Search the record'}
+              placeholder={view === 'wars' ? 'Search wars' : 'Search events'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>}
         </div>
-        <button className="btn btn-icon drawer-close" onClick={onClose} aria-label="Close Chronicle">
+        <button className="btn btn-icon drawer-close" onClick={onClose} aria-label="Close History">
           <X size={15} />
         </button>
       </div>
@@ -273,9 +273,9 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
       {view === 'deep' && galaxy.deepTime && (
         <div className="chronicle-list era-page">
           <p className="deep-intro">
-            Before the first starflight, which every calendar counts as Year 0. Of {galaxy.systems.length} star
-            systems, life arose on {galaxy.deepTime.livingWorlds} worlds, grew complex on{' '}
-            {galaxy.deepTime.complexWorlds}, and learned to think on {galaxy.deepTime.sapientWorlds}.
+            Events prior to the first FTL flight (Year 0). Across {galaxy.systems.length} star
+            systems, life emerged on {galaxy.deepTime.livingWorlds} worlds, reached complex life on{' '}
+            {galaxy.deepTime.complexWorlds}, and evolved sapience on {galaxy.deepTime.sapientWorlds}.
           </p>
           {galaxy.deepTime.events.map((ev) => (
             <div key={ev.id} className="deep-row">
@@ -342,7 +342,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         <div className="chronicle-list">
           {matchingWars.length === 0 && (
             <div className="list-empty">
-              {query ? 'No war matches this search.' : `No wars had been fought by Year ${displayYear}.`}
+              {query ? 'No wars match this search.' : `No wars recorded by Year ${displayYear}.`}
             </div>
           )}
           {majorWars.map(renderWar)}
@@ -368,7 +368,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         <div className="chronicle-list">
           {filtered.length === 0 ? (
             <div className="list-empty">
-              No historical events match this filter up to Year {displayYear}.
+              No events match this filter up to Year {displayYear}.
             </div>
           ) : (
             filtered.map((ev) => <EventRow key={ev.id} event={ev} onJump={onJumpToEvent} />)

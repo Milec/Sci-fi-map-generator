@@ -81,7 +81,7 @@ const TOOLS: { id: EditorTool; label: string; Icon: typeof Star }[] = [
 const PRESETS: { id: GalaxyPreset; label: string }[] = [
   { id: 'spiral', label: 'Grand Spiral' },
   { id: 'barred-spiral', label: 'Barred Spiral' },
-  { id: 'ring', label: 'Resonant Ring' },
+  { id: 'ring', label: 'Ring Galaxy' },
   { id: 'elliptical', label: 'Elliptical Halo' },
   { id: 'colliding', label: 'Colliding Galaxies' },
   { id: 'satellites', label: 'Satellite Galaxies' },
@@ -93,27 +93,27 @@ const PRESETS: { id: GalaxyPreset; label: string }[] = [
 ];
 
 const CONTROL_HELP: Record<string, string> = {
-  seed: 'Deterministic text seed controlling star placement, species, ethics, governments, and every event in galactic history.',
-  preset: 'The shape of the galaxy, which decides where its frontiers and chokepoints lie. Satellites and shattered islands hang by a few lanes, twin cores give two rival heartlands, and a tidal tail is one long frontier.',
-  scope: 'Maps a whole galaxy, or fills the map with one quadrant or sector of it. Smaller maps have lanes that lead off the edge, and trade, refugees, ideas, and raiders come in along them.',
-  coreMass: 'Gravitational pull of the central supermassive black hole & galactic bulge. Higher values accelerate inner orbital winding.',
-  darkMatterHalo: 'Outer dark matter gravity well keeping outer-rim orbital velocities flat and cohesive.',
-  armCount: 'Number of primordial molecular filaments that shear into sweeping spiral arms (applies to Spiral presets).',
-  armStrength: 'Fraction of stars seeded into dense spiral arm filaments versus the smooth background halo disk.',
-  clumpingGravity: 'Strength of mutual N-body self-gravity between stars, pulling nearby systems into organic clusters and star-bridges.',
-  hyperlaneDensity: 'Controls how many hyperlanes link neighboring star systems. Low values create narrow strategic chokepoints; high values form an open interconnected web with few bottlenecks.',
-  superSectors: 'How many regions of the second level each of the 4 largest regions is split into.',
-  sectors: 'How many regions of the third level each second-level region is split into.',
-  subSectors: 'How many of the smallest regions each third-level region is split into.',
-  systemsPerSub: 'Average number of star systems in each of the smallest regions. Raises the number of stars on the map.',
-  nationTarget: 'How many nations should be alive when generation ends. History still decides who they are and how large they grow. Set to Automatic, it decides the number too.',
-  historyYears: 'Years simulated after the first starflight, which is Year 0. The billions of years before it are covered by the Deep Time page of the Chronicle.',
-  lifeProbability: 'Share of habitable worlds where life arose, and how many went on to evolve thinking species.',
-  aggressionFactor: 'Scales border tension, war frequency, secession crises, and pre-FTL nuclear catastrophes.',
-  consolidationFactor: 'Controls whether large empires snowball into unified superpowers/hegemons or fracture into smaller competing states.',
-  powerImbalance: 'Controls the power gap between Galactic Conquerors, Regional Powers, and Struggling Minors.',
-  crisisFactor: 'How often the whole galaxy is threatened by plagues, machine revolts, and swarms from outside. At 0% they never happen.',
-  wildSpace: 'About how much of the galaxy is never tamed: nebulae, dead zones, creature nests, precursor guardians, and pirate havens. Some regions open up over time while others spread. At 0% there are none.',
+  seed: 'Deterministic seed controlling star placement, species, ethics, governments, and galactic history.',
+  preset: 'Galaxy shape, controlling chokepoints and frontier layout. Satellites and shattered islands link by narrow corridors; twin cores create two rival hubs; tidal tail forms one long frontier.',
+  scope: 'Generate a full galaxy, or zoom in on one quadrant or sector. Regional maps include edge gateways connecting to external trade, refugees, and raiders.',
+  coreMass: 'Gravitational pull of the central supermassive black hole and core. Higher values wind inner spiral arms tighter.',
+  darkMatterHalo: 'Outer dark matter gravity well keeping outer orbital velocities cohesive.',
+  armCount: 'Number of spiral arms (Spiral presets only).',
+  armStrength: 'Share of stars concentrated in spiral arms versus the background disk.',
+  clumpingGravity: 'Strength of local gravity between nearby stars, forming clusters and star bridges.',
+  hyperlaneDensity: 'Controls how many hyperlanes link neighboring systems. Low values create narrow chokepoints; high values form an open web.',
+  superSectors: 'Number of second-tier regions inside each of the 4 top-level regions.',
+  sectors: 'Number of third-tier regions inside each second-tier region.',
+  subSectors: 'Number of fourth-tier regions inside each third-tier region.',
+  systemsPerSub: 'Average number of star systems per lowest-tier region. Scales total system count.',
+  nationTarget: 'Target number of active nations at the end of generation. Set to Automatic to let the simulation decide.',
+  historyYears: 'Years simulated after the first FTL flight (Year 0). Earlier eras appear on the Prehistory tab in History.',
+  lifeProbability: 'Share of habitable worlds where life arises, and how often sapient species evolve.',
+  aggressionFactor: 'Scales border tension, war frequency, rebellions, and pre-FTL nuclear wars.',
+  consolidationFactor: 'Controls whether empires consolidate into large superpowers or stay fragmented.',
+  powerImbalance: 'Controls the size gap between Galactic Conquerors, Regional Powers, and Minor Powers.',
+  crisisFactor: 'Frequency of galaxy-wide crises (plagues, machine revolts, extragalactic invasions). Set to 0% to disable.',
+  wildSpace: 'Target share of the galaxy left untamed (nebulae, dead zones, nests, precursor guardians, pirate havens). Set to 0% to disable.',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -248,7 +248,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <button
                   className="btn btn-sm"
                   disabled={isDefault}
-                  title="Put every setting on this tab back to its default. The seed stays."
+                  title="Reset all settings on this tab to defaults (keeps current seed)"
                   onClick={() => onConfigChange(defaults)}
                 >
                   <RotateCcw size={12} /> Reset to defaults
@@ -408,14 +408,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Density Wave Gravity</span>
-                    {renderInfoBtn('armStrength', 'Density Wave Gravity')}
+                    <span>Spiral Arm Strength</span>
+                    {renderInfoBtn('armStrength', 'Spiral Arm Strength')}
                   </span>
                   <span className="field-val">{config.armStrength.toFixed(2)}</span>
                 </div>
                 {renderInfoBox('armStrength')}
                 <input
-                  aria-label="Density Wave Gravity"
+                  aria-label="Spiral Arm Strength"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -431,14 +431,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div className="field-row">
                 <div className="field-label">
                   <span className="field-label-left">
-                    <span>Local Clumping Gravity</span>
-                    {renderInfoBtn('clumpingGravity', 'Local Clumping Gravity')}
+                    <span>Star Clumping</span>
+                    {renderInfoBtn('clumpingGravity', 'Star Clumping')}
                   </span>
                   <span className="field-val">{config.clumpingGravity.toFixed(2)}</span>
                 </div>
                 {renderInfoBox('clumpingGravity')}
                 <input
-                  aria-label="Local Clumping Gravity"
+                  aria-label="Star Clumping"
                   type="range"
                   className="range-slider"
                   min={0}
@@ -613,7 +613,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
                 {nationTarget > mostNations && (
                   <div className="text-warn" style={{ fontSize: 11 }}>
-                    This galaxy has room for about {mostNations}. Add more stars or less wild space to fit {nationTarget}.
+                    This galaxy can support about {mostNations} nations. Add more stars or reduce wild space to fit {nationTarget}.
                   </div>
                 )}
               </div>
@@ -639,7 +639,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   }
                 />
                 {config.historyYears > 4000 && (
-                  <div className="life-dim">Long histories take longer to generate, up to a minute or so for a large galaxy, and make large map files.</div>
+                  <div className="life-dim">Longer histories take more time to generate (up to ~1 minute on large galaxies) and produce larger save files.</div>
                 )}
               </div>
               <div className="field-row">
@@ -781,7 +781,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
 
             <button className="btn btn-primary" style={{ height: 36, flexShrink: 0 }} onClick={() => onGenerate(config)}>
-              <Sparkles size={14} /> Simulate & Generate Galaxy
+              <Sparkles size={14} /> Generate Galaxy
             </button>
           </>
         )}
@@ -794,7 +794,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <span>Hierarchy Boundaries</span>
                 <button
                   className="btn btn-sm"
-                  title="Show the layers that this map view starts with"
+                  title="Reset layers to defaults for the active map mode"
                   onClick={onResetLayers}
                 >
                   <RotateCcw size={12} /> Reset layers
@@ -925,7 +925,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <input type="checkbox" checked={layers.markers} onChange={() => onToggleLayer('markers')} />
               </label>
               <label className="toggle-row">
-                <span>Epoch Battle Markers</span>
+                <span>Battle Markers</span>
                 <input
                   type="checkbox"
                   checked={layers.battles}
@@ -935,7 +935,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
 
             <div className="section-card">
-              <div className="section-title">Labels (Zoom-Adaptive LOD)</div>
+              <div className="section-title">Labels</div>
               <label className="toggle-row">
                 <span>Region & Empire Labels</span>
                 <input

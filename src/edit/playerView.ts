@@ -53,7 +53,7 @@ export function playerView(g: GalaxyData): GalaxyData {
     return typeof x.description === 'string' && (named.test(x.description) || named.test(String(x.title)));
   };
   const clean = <T,>(value: T): T => {
-    if (typeof value === 'string') return (ids.has(value) ? '' : value.replace(everyName, 'an uncharted place')) as T;
+    if (typeof value === 'string') return (ids.has(value) ? '' : value.replace(everyName, 'an unknown system')) as T;
     if (Array.isArray(value)) {
       return value
         .filter((v) => (typeof v === 'string' ? !ids.has(v) : !(v && typeof v === 'object' && givesAway(v))))

@@ -36,14 +36,14 @@ export const GameMasterDialog: React.FC<Props> = (props) => {
   const [tab, setTab] = useState(props.start.tab);
   const own = notes(props.edit);
   return (
-    <Dialog title="Game master" className="dialog-wide" onClose={props.onClose}>
+    <Dialog title="Game Master" className="dialog-wide" onClose={props.onClose}>
       <div className="table-tools">
         <div className="tab-row" role="tablist">
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`btn btn-sm ${tab === id ? 'btn-active' : ''}`} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
-        <span className="life-dim">Players never see this in the player view or in their copy</span>
+        <span className="life-dim">Hidden from players in Player View and player exports</span>
       </div>
       <div className="dialog-body" key={tab}>
         {tab === 'adventures' && <Adventures {...props} edit={own} onMark={props.edit} />}
@@ -84,7 +84,7 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
     <>
       {kept.length > 0 && (
         <section className="section-card">
-          <div className="section-title"><span>Your adventures</span></div>
+          <div className="section-title"><span>Saved Adventures</span></div>
           {kept.map((h) => (
             <article key={h.id} className={`hook ${h.state === 'done' ? 'hook-done' : ''}`}>
               <input className="input" aria-label="Title" value={h.title} onChange={(e) => change(h.id, { title: e.target.value })} />
@@ -93,7 +93,7 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
               <label className="hook-line">Reward <input className="input" value={h.reward} onChange={(e) => change(h.id, { reward: e.target.value })} /></label>
               <div className="hook-tools">
                 {place(h.systemId)}
-                <button className="btn btn-sm" onClick={() => pin(h)}>Mark on the map</button>
+                <button className="btn btn-sm" onClick={() => pin(h)}>Add Map Marker</button>
                 <button className="btn btn-sm" aria-pressed={h.state === 'done'} onClick={() => change(h.id, { state: h.state === 'done' ? 'open' : 'done' })}><Check size={11} /> {h.state === 'done' ? 'Reopen' : 'Done'}</button>
                 <button className="btn btn-sm btn-icon" aria-label={`Remove ${h.title}`} onClick={() => edit('Remove adventure', (g) => ({ ...g, hooks: g.hooks?.filter((x) => x.id !== h.id) }))}><Trash2 size={11} /></button>
               </div>
@@ -103,11 +103,11 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
       )}
       <div className="hook-tools">
         <select className="input" aria-label="Kind of adventure" value={kind} onChange={(e) => setKind(e.target.value as HookKind | '')}>
-          <option value="">Every kind</option>
+          <option value="">All categories</option>
           {HOOK_KINDS.map((k) => <option key={k}>{k}</option>)}
         </select>
-        <button className="btn btn-sm" onClick={() => setSeed((n) => n + 1)}><RefreshCw size={11} /> New ideas</button>
-        <span className="life-dim">{from ? `Nearest to ${stars.get(from)!.name} first` : 'From everywhere on the map. Place the party to see the nearest first'}</span>
+        <button className="btn btn-sm" onClick={() => setSeed((n) => n + 1)}><RefreshCw size={11} /> Refresh ideas</button>
+        <span className="life-dim">{from ? `Sorted by distance from ${stars.get(from)!.name}` : 'Showing hooks across the galaxy. Place a party to sort by proximity.'}</span>
       </div>
       <div className="hook-grid">
         {list.slice(0, shown).map((h) => (
@@ -119,12 +119,12 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
             <p className="life-dim">Reward: {h.reward}</p>
             <div className="hook-tools">
               {place(h.systemId)}
-              <button className="btn btn-sm btn-primary" onClick={() => keep(h)}>Keep</button>
+              <button className="btn btn-sm btn-primary" onClick={() => keep(h)}>Save</button>
             </div>
           </article>
         ))}
       </div>
-      {!list.length && <p className="life-dim">Nothing of that kind is happening now.</p>}
+      {!list.length && <p className="life-dim">No active hooks in this category.</p>}
       {list.length > shown && <button className="btn" onClick={() => setShown((n) => n + 12)}>Show more</button>}
     </>
   );
@@ -140,7 +140,7 @@ const StarField: React.FC<{ galaxy: GalaxyData; label: string; value: string; on
     <label className="style-row">
       <span>{label}</span>
       <input
-        className="input" list="gm-stars" placeholder="Name of a star" value={text} aria-invalid={wrong}
+        className="input" list="gm-stars" placeholder="Search star system" value={text} aria-invalid={wrong}
         onChange={(e) => {
           setText(e.target.value);
           onChange(byName.get(e.target.value.toLowerCase()) ?? '');
@@ -162,10 +162,10 @@ const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }
   if (!party) {
     return (
       <section className="section-card">
-        <div className="section-title"><span>Where does the story begin?</span></div>
+        <div className="section-title"><span>Starting Location</span></div>
         <StarField galaxy={galaxy} label="Star" value={to} onChange={setTo} />
-        <button className="btn btn-primary" disabled={!to} onClick={() => { edit('Place the party', (g) => startParty(g, to)); setTo(''); }}>Place the party</button>
-        <p className="life-dim">You can also pick a star on the map and choose “Start the party here”.</p>
+        <button className="btn btn-primary" disabled={!to} onClick={() => { edit('Place the party', (g) => startParty(g, to)); setTo(''); }}>Place Party</button>
+        <p className="life-dim">You can also select a star on the map and click “Start party here”.</p>
       </section>
     );
   }
@@ -187,7 +187,7 @@ const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }
         </label>
         <div className="hook-tools">
           <button className="btn btn-sm" onClick={() => onGoTo(party.systemId)}><MapPin size={11} /> At {stars.get(party.systemId)?.name ?? 'an unknown star'}</button>
-          <button className="btn btn-sm" onClick={() => edit('Remove the party', (g) => ({ ...g, party: undefined }))}><Trash2 size={11} /> Remove party</button>
+          <button className="btn btn-sm" onClick={() => edit('Remove the party', (g) => ({ ...g, party: undefined }))}><Trash2 size={11} /> Remove Party</button>
         </div>
       </section>
       <section className="section-card">
@@ -200,20 +200,20 @@ const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }
         </button>
       </section>
       <section className="section-card">
-        <div className="section-title"><span>What the players see</span></div>
+        <div className="section-title"><span>Fog of War</span></div>
         <label className="hook-tools">
           <input type="checkbox" checked={party.fog} onChange={(e) => patch({ fog: e.target.checked })} />
-          Hide stars they have not discovered
+          Hide undiscovered systems
         </label>
         <p className="life-dim">
-          They know {count(seen, 'star')} of {galaxy.systems.length}: every star they passed, the ones a single jump away, and any you show them from its Inspector page. With this on, the player view and the player copy leave out the rest. They can still read about nations they have not met.
+          Discovered {count(seen, 'system')} of {galaxy.systems.length}: visited systems, adjacent jumps, and any manually revealed in the Inspector. Uncharted systems are hidden in Player View and player exports.
         </p>
-        <button className="btn btn-sm" onClick={onPlayerView}>Open the player view</button>
+        <button className="btn btn-sm" onClick={onPlayerView}>Switch to Player View</button>
       </section>
       <section className="section-card">
         <div className="section-title"><span>Journal</span></div>
         <form className="hook-tools" onSubmit={(e) => { e.preventDefault(); if (note.trim()) edit('Write in the journal', (g) => writeLog(g, note.trim())); setNote(''); }}>
-          <input className="input" style={{ flex: 1 }} aria-label="New journal entry" placeholder="What happened?" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input className="input" style={{ flex: 1 }} aria-label="New journal entry" placeholder="Add session note..." value={note} onChange={(e) => setNote(e.target.value)} />
           <button className="btn btn-sm btn-primary" disabled={!note.trim()}>Add</button>
         </form>
         <ol className="party-log">
@@ -258,10 +258,10 @@ const Encounters: React.FC<Props> = ({ galaxy, start }) => {
         <label className="style-row">
           <span>Table for</span>
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value as EncounterPlace['kind'])}>
-            <option value="star">A star</option>
-            <option value="lane">A hyperlane</option>
-            <option value="nation">A nation</option>
-            {wilds.length > 0 && <option value="wild">A wild region</option>}
+            <option value="star">Star system</option>
+            <option value="lane">Hyperlane</option>
+            <option value="nation">Nation</option>
+            {wilds.length > 0 && <option value="wild">Wild region</option>}
           </select>
         </label>
         {(kind === 'star' || kind === 'lane') && <StarField galaxy={galaxy} label={kind === 'lane' ? 'From' : 'Star'} value={star} onChange={setStar} />}
@@ -284,7 +284,7 @@ const Encounters: React.FC<Props> = ({ galaxy, start }) => {
           <p className="life-dim">{table.about}</p>
           <div className="hook-tools">
             <button className="btn btn-primary" onClick={() => setRolled(1 + Math.floor(Math.random() * 20))}><Dices size={13} /> Roll d20</button>
-            <button className="btn btn-sm" onClick={() => setSeed((n) => n + 1)}><RefreshCw size={11} /> Another table</button>
+            <button className="btn btn-sm" onClick={() => setSeed((n) => n + 1)}><RefreshCw size={11} /> Reroll table</button>
             <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(`${table.title}\n${table.rows.map((r) => `${range(r)}\t${r.text} (${DANGER_WORDS[r.danger].toLowerCase()})`).join('\n')}`).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</button>
             <span role="status">{rolled !== null && <>Rolled <strong>{rolled}</strong></>}</span>
           </div>
@@ -319,14 +319,14 @@ const People: React.FC<Props> = ({ galaxy, start, edit, onGoTo }) => {
   return (
     <>
       <div className="hook-tools">
-        <input className="input" style={{ flex: '1 1 200px' }} type="search" aria-label="Search people" placeholder="Search by name, office, or star" value={query} onChange={(e) => { setQuery(e.target.value); setShown(12); }} />
+        <input className="input" style={{ flex: '1 1 200px' }} type="search" aria-label="Search people" placeholder="Search by name, role, or system" value={query} onChange={(e) => { setQuery(e.target.value); setShown(12); }} />
         <select className="input" aria-label="Kind of person" value={kind} onChange={(e) => setKind(e.target.value as Person['kind'] | '')}>{KIND_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-        <span className="life-dim">{count(list.length, 'person', 'people')}{from && stars.has(from) ? `, nearest to ${stars.get(from)!.name} first` : ''}</span>
+        <span className="life-dim">{count(list.length, 'person', 'people')}{from && stars.has(from) ? `, sorted by distance from ${stars.get(from)!.name}` : ''}</span>
       </div>
       <div className="hook-grid">
         {list.slice(0, shown).map((p) => <PersonCard key={p.key} galaxy={galaxy} person={p} place={stars.get(p.systemId)?.name ?? ''} edit={edit} onGoTo={onGoTo} />)}
       </div>
-      {!list.length && <p className="life-dim">Nobody matches that search.</p>}
+      {!list.length && <p className="life-dim">No matching characters.</p>}
       {list.length > shown && <button className="btn" onClick={() => setShown((n) => n + 24)}>Show more</button>}
     </>
   );
@@ -337,7 +337,7 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (open) first.current?.focus(); }, [open]);
-  const rows: [keyof Persona, string][] = [['manner', 'Manner'], ['goal', 'Wants'], ['secret', 'Secret']];
+  const rows: [keyof Persona, string][] = [['manner', 'Manner'], ['goal', 'Goal'], ['secret', 'Secret']];
   return (
     <article className="section-card hook">
       <div className="section-title">
@@ -376,17 +376,17 @@ export const PartyCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: E
   const shown = party?.charted.includes(systemId);
   return (
     <div className="section-card">
-      <div className="section-title"><span>Game master</span></div>
+      <div className="section-title"><span>Game Master</span></div>
       <div className="hook-tools">
-        {!party && <button className="btn btn-sm" onClick={() => edit('Place the party', (g) => startParty(g, systemId))}>Start the party here</button>}
-        {party && party.systemId === systemId && <span>{party.name} is here.</span>}
-        {trip && <button className="btn btn-sm btn-primary" onClick={() => edit('Move the party', (g) => moveParty(g, systemId))}>Move the party here ({formatDays(trip.days)})</button>}
+        {!party && <button className="btn btn-sm" onClick={() => edit('Place the party', (g) => startParty(g, systemId))}>Start party here</button>}
+        {party && party.systemId === systemId && <span>{party.name} is currently here.</span>}
+        {trip && <button className="btn btn-sm btn-primary" onClick={() => edit('Move the party', (g) => moveParty(g, systemId))}>Move party here ({formatDays(trip.days)})</button>}
         {party?.fog && (!known || shown) && (
           <button className="btn btn-sm" onClick={() => edit('Show star to players', (g) => patchParty(g, { charted: shown ? party.charted.filter((id) => id !== systemId) : [...party.charted, systemId] }))}>
             {shown ? 'Hide from players' : 'Show to players'}
           </button>
         )}
-        <button className="btn btn-sm" onClick={() => onOpen('adventures', systemId)}>Adventures nearby</button>
+        <button className="btn btn-sm" onClick={() => onOpen('adventures', systemId)}>Nearby adventures</button>
         <button className="btn btn-sm" onClick={() => onOpen('encounters', systemId)}>Encounters</button>
         <button className="btn btn-sm" onClick={() => onOpen('people', systemId)}>People</button>
       </div>

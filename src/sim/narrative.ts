@@ -106,8 +106,8 @@ export const headcount = (billions: number) =>
   billions >= 1000 ? `${(billions / 1000).toFixed(1)} trillion` : billions >= 1 ? `${Math.round(billions)} billion` : `${Math.max(1, Math.round(billions * 1000))} million`;
 
 export const WAR_EPITHETS = [
-  'Crimson', 'Shattered', 'Iron', 'Starfire', 'Ashen', 'Hollow', 'Burning', 'Black Sun', 'Silent',
-  'Broken Crown', 'Thousand Ships', 'Long Night', 'Red Lantern', 'Winter', 'Glass', 'Orphan',
+  'Border', 'Tariff', 'Iron', 'Blockade', 'Coalition', 'Succession', 'Frontier', 'Corridor',
+  'Salt', 'Relay', 'Dockyard', 'Tribute', 'Winter', 'Partition', 'Embargo', 'Transit',
 ];
 
 /** A fight, as opposed to the declaration that began the war. Older saves only logged fights. */
@@ -169,15 +169,15 @@ function battleContext(book: Phrasebook, f: BattleFacts, events: readonly Histor
     return f.loserRemaining > 0
       ? book.pick('ctx-capital', [
           `The capital itself was lost, and the government of ${l} fled to its remaining worlds.`,
-          `${l} had lost the world where its history began.`,
+          `${l} lost its homeworld and central command infrastructure.`,
         ])
       : `The capital itself was lost, and with it the state.`;
   }
   if (!last) {
     return book.pick('ctx-first', [
-      `It was the first blood spilled between the two powers.`,
+      `It was the first fleet engagement between the two powers.`,
       `Until that day ${v} and ${l} had never met in open battle.`,
-      `Few in either capital understood how long the quarrel would outlive them.`,
+      `Diplomatic channels between ${v} and ${l} closed the same week.`,
     ]);
   }
 
@@ -205,7 +205,7 @@ function battleContext(book: Phrasebook, f: BattleFacts, events: readonly Histor
       `Crews steered through debris left from the fighting of Year ${lastHere.year}.`
     );
   }
-  if (gap >= 100) options.push(`The attack ended ${years(gap)} of uneasy quiet along the border.`);
+  if (gap >= 100) options.push(`The offensive broke ${years(gap)} of armed stalemate along the border.`);
   if (f.result !== 'repulse') {
     if (f.loserRemaining <= 5 && f.loserRemaining > 0) {
       options.push(

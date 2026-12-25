@@ -27,8 +27,8 @@ export const FactionsPanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displ
         {displayYear < galaxy.currentYear ? (
           <span className="chip">As of Year {galaxy.currentYear}</span>
         ) : (
-          <span className={`chip ${strain >= 12 ? 'chip-danger' : ''}`} title="Points of stability lost to discontent among the factions">
-            {strain > 0 ? `Stability −${strain}` : 'At peace'}
+          <span className={`chip ${strain >= 12 ? 'chip-danger' : ''}`} title="Stability penalty from unhappy factions">
+            {strain > 0 ? `Stability −${strain}` : 'Stable'}
           </span>
         )}
       </div>
@@ -50,11 +50,11 @@ export const FactionsPanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displ
                 {shown ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 <span className="color-dot" style={{ background: FACTION_COLORS[f.kind] }} />
                 <span>
-                  <strong>{f.name}</strong> <span className="life-dim">{info.label}, {percent(f.support)} of the people</span>
+                  <strong>{f.name}</strong> <span className="life-dim">{info.label} · {percent(f.support)} support</span>
                   <span className="life-chips">
                     {f.ruling && <span className="chip"><Crown size={10} color="#fbbf24" /> In power</span>}
                     {banned && <span className="chip chip-danger">Outlawed</span>}
-                    <span className={`chip ${f.approval < 40 ? 'chip-danger' : ''}`} title="What it thinks of the government, from 0 to 100">
+                    <span className={`chip ${f.approval < 40 ? 'chip-danger' : ''}`} title="Faction approval of the government (0–100)">
                       {standing(f.approval)} {f.approval}
                     </span>
                   </span>

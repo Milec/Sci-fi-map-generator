@@ -8,12 +8,12 @@ import { buildStyle, circle, hex, line, mix, path, shape, smoothPath, STYLE_NOTE
 export type ShipRole = keyof FleetShipComposition | 'freighter' | 'flagship';
 
 const ROLES: Record<ShipRole, { label: string; length: number; crew: number; width: number; guns: number; job: string }> = {
-  flagship: { label: 'Flagship', length: 1400, crew: 9000, width: 0.36, guns: 7, job: 'Carries the admiral, and the reputation of the state' },
-  battleships: { label: 'Battleship', length: 820, crew: 3800, width: 0.33, guns: 5, job: 'Breaks lines and besieges worlds' },
-  cruisers: { label: 'Cruiser', length: 430, crew: 1100, width: 0.29, guns: 4, job: 'Hunts alone, far from home' },
-  destroyers: { label: 'Destroyer', length: 210, crew: 260, width: 0.25, guns: 3, job: 'Screens the big ships' },
-  corvettes: { label: 'Corvette', length: 85, crew: 34, width: 0.36, guns: 2, job: 'Patrols, boards, and runs messages' },
-  freighter: { label: 'Freighter', length: 520, crew: 28, width: 0.3, guns: 0, job: 'Pays for all the others' },
+  flagship: { label: 'Flagship', length: 1400, crew: 9000, width: 0.36, guns: 7, job: 'Fleet command ship and admiralty headquarters' },
+  battleships: { label: 'Battleship', length: 820, crew: 3800, width: 0.33, guns: 5, job: 'Heavy capital combatant built for line engagements and orbital sieges' },
+  cruisers: { label: 'Cruiser', length: 430, crew: 1100, width: 0.29, guns: 4, job: 'Long-range independent warship for raiding and sector patrol' },
+  destroyers: { label: 'Destroyer', length: 210, crew: 260, width: 0.25, guns: 3, job: 'Escort warship providing point defense and fleet screening' },
+  corvettes: { label: 'Corvette', length: 85, crew: 34, width: 0.36, guns: 2, job: 'Fast patrol craft for boarding, customs inspection, and courier duty' },
+  freighter: { label: 'Freighter', length: 520, crew: 28, width: 0.3, guns: 0, job: 'Bulk commercial transport hauling raw materials and colony cargo' },
 };
 
 export const SHIP_ROLES = Object.keys(ROLES) as ShipRole[];

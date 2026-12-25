@@ -20,13 +20,13 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
   return (
     <div className="section-card">
       <div className="section-title">
-        <span>Wild space</span>
+        <span>Wild Space</span>
         <span className="chip" style={{ color: kind.color }}>{kind.label}</span>
       </div>
       {galaxy.playerCopy ? <strong>{w.name}</strong> : (
         <input
           className="input"
-          aria-label="Name of this region"
+          aria-label="Wild region name"
           value={w.name}
           onChange={(e) => {
             const name = e.target.value;
@@ -39,8 +39,8 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
         <tbody>
           <tr><td>{w.kind === 'Dead Zone' || w.kind === 'Nebula' ? 'Cause' : 'Home to'}</td><td>{w.dweller}</td></tr>
           <tr><td>Size</td><td>{count(size, 'system')}</td></tr>
-          <tr><td>Since</td><td>{w.sinceYear > 0 ? `Year ${w.sinceYear}` : 'Before history'}</td></tr>
-          <tr><td>To settle it</td><td>{kind.barrier} (technology level {Math.round(w.difficulty)} or so)</td></tr>
+          <tr><td>Since</td><td>{w.sinceYear > 0 ? `Year ${w.sinceYear}` : 'Pre-FTL'}</td></tr>
+          <tr><td>To settle</td><td>{kind.barrier} (approx. Tech {Math.round(w.difficulty)})</td></tr>
           <tr><td>Reward</td><td>{kind.reward}</td></tr>
           {w.lostExpeditions > 0 && <tr><td>Expeditions lost</td><td>{w.lostExpeditions}</td></tr>}
         </tbody>
@@ -48,12 +48,12 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
       {(lair && lair.id !== systemId && at.get(lair.id) === w || !galaxy.playerCopy) && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {lair && lair.id !== systemId && at.get(lair.id) === w && (
-            <button className="btn btn-sm" onClick={() => onSelect(lair.id)}>Go to its heart, {lair.name}</button>
+            <button className="btn btn-sm" onClick={() => onSelect(lair.id)}>Jump to center ({lair.name})</button>
           )}
           {!galaxy.playerCopy && (
             <button
               className="btn btn-sm"
-              title="Nations will be free to settle here when you simulate more years"
+              title="Nations can settle this region during future simulation steps"
               onClick={() => edit('Open wild region', (g) => change(g, w.id, (x) => ({
                 ...x,
                 endYear: g.currentYear,

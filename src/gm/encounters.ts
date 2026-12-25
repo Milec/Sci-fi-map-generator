@@ -23,11 +23,11 @@ const an = (s: string) => `${/^[aeiou]/i.test(s) ? 'An' : 'A'} ${s}`;
 type Draft = { text: string; weight: number; danger: number; topic: string };
 
 const WILD_MEETINGS: Record<WildRegion['kind'], (w: WildRegion) => [string, number, number][]> = {
-  Nebula: (w) => [['Static swallows the comms. Something large passes close by, unseen', 5, 2], [`Running lights off the bow, inside ${w.name}, that match every turn`, 4, 2], ['A survey ship, blind and drifting, its crew arguing over the map', 4, 1], ['A pocket of clear space, with an old beacon still blinking in it', 3, 1], ['Charged gas arcs across the hull, and one system fails', 4, 3]],
-  'Dead Zone': (w) => [[`A wave of radiation from ${w.dweller}; an hour to find shelter`, 5, 4], ['A ghost ship, its crew at their posts, long dead', 5, 3], ['A salvager in a lead-lined hull, coughing, with a chart to sell', 3, 1], ['A warm shelter carved into an asteroid, and supplies for one', 2, 1], ['The instruments show three suns. There is one', 3, 3]],
-  Creatures: (w) => [[`One of ${the(w.dweller)}, hunting`, 5, 5], [`A nest of ${w.dweller}, and the parents are away`, 4, 4], ['The ribs of something the size of a moon', 3, 1], ['A hunting ship with its engines bitten off', 4, 2], [`Young ${w.dweller}, curious and much too strong`, 3, 3]],
-  Guardians: (w) => [[`${upper(the(w.dweller))} order the ship to stop, in a dead language`, 5, 4], ['A field of wrecks in perfect rows, sorted by age', 4, 2], ['A single guardian, damaged, that asks for help', 2, 3], ['A door in empty space', 2, 3], ['Scholars in a silent ship, taking notes and holding their breath', 3, 1]],
-  Pirates: (w) => [[`Raiders from ${w.name}, three ships, asking for the cargo and not the crew`, 6, 4], ['A buoy that calls for help in a voice slightly too calm', 4, 4], ['A pirate captain in need of a doctor', 3, 3], ['A floating market where nothing has a serial number', 3, 2], ['A toll. Exact change is appreciated', 4, 2]],
+  Nebula: (w) => [['Sensor static jams long-range comms while a massive hull signature drifts past at short range', 5, 2], [`Unidentified running lights inside ${w.name} matching course and burn`, 4, 2], ['A blind survey vessel drifting on thrusters, crew arguing over corrupted nav-charts', 4, 1], ['A clear pocket in the dust cloud with an old navigation beacon still transmitting', 3, 1], ['Static discharge arcs across the hull plating, knocking out a primary subsystem', 4, 3]],
+  'Dead Zone': (w) => [[`A radiation surge from ${w.dweller}; one hour to reach hard cover or shield the hull`, 5, 4], ['A derelict freighter with dead crew still strapped into acceleration couches', 5, 3], ['A salvage tug with heavy lead plating offering contaminated survey charts for sale', 3, 1], ['A pressurized emergency shelter cut into an asteroid with working air scrubbers and limited rations', 2, 1], ['Gravimetric interference corrupts navigation sensors, generating false stellar contacts', 3, 3]],
+  Creatures: (w) => [[`One of ${the(w.dweller)} stalking thermal exhaust signatures`, 5, 5], [`A breeding cluster of ${w.dweller} guarding a debris field`, 4, 4], ['The calcified skeletal remains of a colossal void organism drifting in orbit', 3, 1], ['A disabled hunting vessel with its drive housing torn open', 4, 2], [`Juvenile ${w.dweller} investigating the ship's drive plume`, 3, 3]],
+  Guardians: (w) => [[`${upper(the(w.dweller))} broadcast an automated halt order in an archaic dialect`, 5, 4], ['A debris field of destroyed ships pushed into neat salvage grids by automated tugs', 4, 2], ['A crippled automated defense drone broadcasting a maintenance request', 2, 3], ['An inactive orbital ring-lock floating in deep space with active power couplings', 2, 3], ['A stealth research ship running cold while monitoring automated patrol patterns', 3, 1]],
+  Pirates: (w) => [[`Three raider hulls out of ${w.name} demanding cargo jettison under weapon lock`, 6, 4], ['A fake distress buoy transmitting a looped SOS to lure ships into an ambush', 4, 4], ['A damaged raider corvette hailing for emergency medical supplies and a surgeon', 3, 3], ['A mobile black-market barge trading stripped parts and forged transponders', 3, 2], ['An armed toll picket demanding transit fees in fuel cells or hard currency', 4, 2]],
 };
 
 export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): EncounterTable {
@@ -64,7 +64,7 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
       holds(e.id, 1);
       around = g.systems.filter((s) => s.empireId === e.id);
       title = e.name;
-      about = `Anywhere in the space of ${shortNationName(e.name)}.`;
+      about = `Anywhere in ${shortNationName(e.name)} space.`;
     }
   } else {
     const ends = place.kind === 'lane' ? [place.from, place.to] : [place.id];
@@ -90,25 +90,25 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     const short = shortNationName(e.name);
     const foes = wars.flatMap((w) => (w.aggressorId === e.id || w.aggressorAllyIds.includes(e.id) ? [w.defenderId] : w.defenderId === e.id || w.defenderAllyIds.includes(e.id) ? [w.aggressorId] : [])).flatMap((id) => nation.get(id) ?? []);
     const [small, medium, big] = (['corvettes', 'destroyers', 'cruisers'] as const).map((r) => shipDesign(g, e, r));
-    add(`patrol-${e.id}`, `${an(short)} patrol: ${small.className} corvettes, checking papers${foes.length ? ' and looking for deserters' : ''}`, 5 * near, 2);
+    add(`patrol-${e.id}`, `${an(short)} patrol of ${small.className} corvettes running transponder checks${foes.length ? ' and hunting deserters' : ''}`, 5 * near, 2);
     if (small.inService + medium.inService + big.inService === 0) drafts.pop();
     const fleet = g.fleets.find((f) => f.empireId === e.id && f.route.some((id) => ids.has(id)));
-    if (fleet) add(`fleet-${e.id}`, `${fleet.name}, ${fleet.shipCount} ships strong, passing through without a word`, 3 * near, foes.length ? 4 : 2);
+    if (fleet) add(`fleet-${e.id}`, `${fleet.name} (${fleet.shipCount} warships) transiting the system under strict comms silence`, 3 * near, foes.length ? 4 : 2);
     if (foes[0]) {
       const theirs = shipDesign(g, foes[0], 'cruisers');
-      add(`war-${e.id}`, `${an(theirs.className)} cruiser of ${shortNationName(foes[0].name)}, raiding far behind the lines`, 5 * near, 5);
-      add(`refugee-${e.id}`, `Refugees from the war with ${shortNationName(foes[0].name)}, forty to a cabin, asking for water`, 4 * near, 1);
-      add(`wreck-${e.id}`, `The wreck of ${an(medium.className).replace('A', 'a')} destroyer. One lifeboat is missing`, 3 * near, 2);
+      add(`war-${e.id}`, `${an(theirs.className)} cruiser from ${shortNationName(foes[0].name)} conducting deep commerce raiding`, 5 * near, 5);
+      add(`refugee-${e.id}`, `Overcrowded refugee transports fleeing the war with ${shortNationName(foes[0].name)}, short on water and reaction mass`, 4 * near, 1);
+      add(`wreck-${e.id}`, `Hulk of ${an(medium.className).replace('A', 'a')} destroyer drifting with one escape pod bay blown open`, 3 * near, 2);
     }
     const banned = e.factions?.find((f) => (f.bannedUntil ?? 0) > g.currentYear);
-    if (banned) add(`faction-${e.id}`, `A courier of ${banned.name}, outlawed in ${short}, with something sewn into a coat`, 3 * near, 2);
+    if (banned) add(`faction-${e.id}`, `A courier for ${banned.name} (outlawed in ${short}) carrying encrypted data drives`, 3 * near, 2);
     const loud = e.factions?.filter((f) => !f.ruling && f.approval < 40).sort((a, b) => b.support - a.support)[0];
-    if (loud) add(`faction-${e.id}`, `Followers of ${loud.name}, handing out leaflets and counting listeners`, 2.5 * near, 1);
+    if (loud) add(`faction-${e.id}`, `Agitators from ${loud.name} distributing anti-government broadsheets at the docks`, 2.5 * near, 1);
     const r = currentRuler(e);
-    if (r) add(`court-${e.id}`, `An envoy of ${r.title} ${r.name}, traveling under a false name and doing it badly`, 1.5 * near, 1);
+    if (r) add(`court-${e.id}`, `An envoy of ${r.title} ${r.name} traveling under forged transponder papers`, 1.5 * near, 1);
     const faith = g.faiths?.find((f) => f.id === e.stateFaithId);
-    if (faith) add(`faith-${faith.id}`, `Pilgrims of ${faith.name}, singing on an open channel`, 2.5 * near, 1);
-    add(`tax-${e.id}`, `A customs officer of ${short} with a quota to fill`, 2 * near * traffic, 1);
+    if (faith) add(`faith-${faith.id}`, `Pilgrims of ${faith.name} broadcasting liturgy across open traffic channels`, 2.5 * near, 1);
+    add(`tax-${e.id}`, `${an(short)} customs cutter conducting aggressive cargo inspections`, 2 * near * traffic, 1);
   }
 
   const seen = new Set<string>();
@@ -116,33 +116,33 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (!r.path.some((id) => ids.has(id)) || seen.size >= 3 || seen.has(r.resource)) continue;
     seen.add(r.resource);
     const e = nation.get(r.fromEmpireId);
-    if (e) add('trade', `${an(shipDesign(g, e, 'freighter').className)} freighter with ${r.resource} for ${systems.get(r.toSystemId)?.name ?? 'the frontier'}, short of one crew member`, 4 * traffic, 1);
+    if (e) add('trade', `${an(shipDesign(g, e, 'freighter').className)} freighter hauling ${r.resource} to ${systems.get(r.toSystemId)?.name ?? 'the frontier'}, short a flight engineer`, 4 * traffic, 1);
   }
   for (const c of g.crises ?? []) {
     if (c.endYear !== null) continue;
-    if (c.kind === 'Plague' && c.systemIds.some((id) => ids.has(id))) add('crisis', `A ship under a yellow flag. ${c.name} is aboard`, 5, 4);
-    if (c.empireId && around.some((s) => s.empireId === c.empireId)) add('crisis', `${c.name}, in numbers`, 7, 5);
+    if (c.kind === 'Plague' && c.systemIds.some((id) => ids.has(id))) add('crisis', `A quarantined transport broadcasting plague beacons with ${c.name} aboard`, 5, 4);
+    if (c.empireId && around.some((s) => s.empireId === c.empireId)) add('crisis', `A heavy strike group of ${the(c.name)} sweeping the system`, 7, 5);
   }
   for (const s of around) {
     for (const p of s.planets) {
       for (const w of p.populationBillions > 0 ? p.character?.powers ?? [] : []) {
         const act: Partial<Record<typeof w.kind, [string, number]>> = {
-          crime: ['collecting what is owed', 3], smugglers: ['running without lights', 2], militia: ['stopping ships in the name of the people', 3], cult: ['offering passage to anyone who will listen', 2], union: ['blockading a company freighter', 2], natives: ['following a survey ship, from a distance', 1],
+          crime: ['collecting protection fees from freighters', 3], smugglers: ['running dark with transponders disabled', 2], militia: ['boarding passing hulls to requisition supplies', 3], cult: ['recruiting stranded spacers at orbital docks', 2], union: ['picketing a corporate ore carrier', 2], natives: ['shadowing an orbital survey ship', 1],
         };
-        const [doing, danger] = act[w.kind] ?? [`traveling on business of the ${POWERS[w.kind].label.toLowerCase()}`, 1];
-        add(`power-${w.kind}`, `People of ${w.name} from ${p.name}, ${doing}`, (1 + w.strength / 30) / Math.sqrt(around.length), danger);
+        const [doing, danger] = act[w.kind] ?? [`operating on ${POWERS[w.kind].label.toLowerCase()} business`, 1];
+        add(`power-${w.kind}`, `Agents of ${w.name} from ${p.name}, ${doing}`, (1 + w.strength / 30) / Math.sqrt(around.length), danger);
       }
       const life = p.character?.life;
       if (life?.state === 'wild' && place.kind === 'star') add('life', `On ${p.name}: ${life.name}. ${LIFE[life.kind].what}`, 3, 3);
     }
   }
-  if (!claimed && place.kind !== 'wild') add('free', 'Prospectors, armed, who say that they were here first', 4, 2);
-  add('odd', 'A distress call, recorded eleven years ago', 2, 2);
-  add('odd2', 'A lone trader who will swap anything for news', 3 * Math.max(0.6, traffic), 1);
-  add('odd3', 'An empty lifeboat, still warm', 2, 2);
-  add('odd4', 'Nothing. The stars are very bright, and somebody aboard has a birthday', 3, 1);
-  add('odd5', 'Engine trouble, and only one port within reach', 3, 2);
-  add('odd6', 'A sealed cargo pod with a name on it: the name of someone aboard', 1, 2);
+  if (!claimed && place.kind !== 'wild') add('free', 'Armed independent prospectors claiming salvage rights to the belt', 4, 2);
+  add('odd', 'An automated distress beacon looping an SOS from a wreck years old', 2, 2);
+  add('odd2', 'An independent free trader swapping spare parts for current jump-lane telemetry', 3 * Math.max(0.6, traffic), 1);
+  add('odd3', 'An adrift escape pod with depleted air tanks and an intact flight recorder', 2, 2);
+  add('odd4', 'Clear space and routine traffic chatter; minor fuel-line maintenance needed', 3, 1);
+  add('odd5', 'A coolant leak in the drive core forces an unscheduled stop at the nearest port', 3, 2);
+  add('odd6', 'A jettisoned cargo canister tagged with a forged manifest matching a local syndicate', 1, 2);
 
   // Ten entries, likely ones first, no more than two of a kind
   const rng = new PRNG(hashString(`${g.config.seed}|${JSON.stringify(place)}|${roll}|encounters`));

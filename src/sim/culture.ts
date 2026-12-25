@@ -16,26 +16,26 @@ const MAX_SPECIES = 48;
 const DRIFT_YEARS = 700;
 
 const RELIGIONS = [
-  ['Church of the', ['Open Sky', 'First Light', 'Quiet Star', 'Returning Tide', 'Unbroken Circle']],
-  ['Children of', ['the Lanes', 'the Deep Dark', 'the Seventh Dawn', 'the Hollow Sun']],
-  ['Way of', ['Ash', 'the Long Orbit', 'Still Water', 'the Lantern']],
+  ['Church of the', ['Transit', 'First Crossing', 'Covenant', 'Living World', 'Fixed Star']],
+  ['Order of', ['the Lanes', 'the Watch', 'the Third Charter', 'the Solar Creed']],
+  ['Assembly of', ['the Founders', 'the Orbit', 'the Common Earth', 'the Beacon']],
 ] as const;
 const IDEOLOGIES = ['Universalism', 'Mutualism', 'Ascensionism', 'Continuity', 'Perfectionism', 'Terminalism', 'Solidarism', 'Restorationism'];
 
 const TENETS = {
   Religion: [
-    'Every star is a thought in one mind, and to travel is to be thought about.',
-    'The dead are not gone; they are only very far away.',
-    'What the precursors began, the faithful must finish.',
-    'Silence between the stars is a voice that has not been answered yet.',
-    'No world may be owned, only looked after.',
+    'Every biosphere is held in trust and must not be stripped for profit.',
+    'The dead remain part of the lineage and are named in every household ledger.',
+    'The precursor vaults are a charge left to their successors to decode and finish.',
+    'Spacefaring peoples owe safe harbor and air to any ship in distress.',
+    'No state holds permanent title to a living world; rulers are only stewards.',
   ],
   Ideology: [
-    'Borders are a childhood illness that civilizations should outgrow.',
-    'A mind that can be improved must be improved.',
-    'Nothing built by anyone should ever be allowed to be lost.',
-    'Every citizen owes the next generation a better machine than the last.',
-    'Those who do the work should hold the keys.',
+    'Interstellar borders obstruct trade and should be dissolved into a single civic union.',
+    'Biological limits are engineering problems to be corrected by augmentation.',
+    'Every archive, blueprint, and industrial record must be copied and preserved against collapse.',
+    'Public investment must prioritize orbital infrastructure and technical literacy over private wealth.',
+    'Dockyards, mines, and habitats belong to the crews who operate them.',
   ],
 };
 
@@ -134,9 +134,9 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
       'culture',
       `A New People: The ${name}`,
       ctx.phrases.pick('drift', [
-        `After ${year - planet.settledYear!} years on the ${biomeLabel(planet.biome).toLowerCase()} world of ${planet.name}, its settlers could no longer have children with their ${parent.name} cousins. They took a name of their own.`,
-        `Physicians on ${planet.name} had stopped using ${parent.name} medicine generations ago. This year the ${name} were recognized as a separate species, ${trait.toLowerCase()} in ways their ancestors never were.`,
-        `The founders of ${planet.name} were ${parent.name}. Their descendants, shaped by ${year - planet.settledYear!} years of a different sky, are not.`,
+        `After ${year - planet.settledYear!} years on the ${biomeLabel(planet.biome).toLowerCase()} world of ${planet.name}, local settlers were no longer reproductively compatible with baseline ${parent.name} populations and registered as the ${name}.`,
+        `Medical boards on ${planet.name} abandoned baseline ${parent.name} reference charts generations ago. Genetic registries formally classified the ${name} as a distinct species, marked by ${trait.toLowerCase()} adaptations.`,
+        `${year - planet.settledYear!} years of local gravity, radiation, and selective pressure on ${planet.name} separated its ${parent.name} colonists into a distinct species: the ${name}.`,
       ]),
       { systemId: system.id, empireId: empire.id, quadrantId: system.quadrantId }
     );
@@ -188,7 +188,7 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       year,
       'culture',
       `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
-      `${kind === 'Religion' ? 'A new religion' : 'A new political creed'} began on ${at.planet.name}, in the territory of ${emp.name}. Its first teaching: “${faith.tenet}”`,
+      `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}. Its core tenet: "${faith.tenet}"`,
       { systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId }
     );
     return;
@@ -208,7 +208,7 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       year,
       'culture',
       `The ${parent.name} Divides`,
-      `Teachers on ${at.planet.name} broke with the rest of the ${parent.name} over the meaning of its oldest text. Their followers call themselves the ${name}, and each side calls the other a mistake.`,
+      `Clerics and organizers on ${at.planet.name} split from the ${parent.name} over doctrinal authority. The breakaway faction organized as the ${name}, and both sides declared the other illegitimate.`,
       { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId }
     );
   }

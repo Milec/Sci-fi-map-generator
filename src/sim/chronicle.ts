@@ -352,12 +352,12 @@ export function buildEras(
     let titles: string[];
 
     if (firstFtl === undefined || startYear < firstFtl) {
-      titles = [src.focus ? 'Before the First Settlers' : 'The Silent Dawn'];
+      titles = [src.focus ? 'Before the First Settlers' : 'The Pre-FTL Age'];
       const minds = evs.filter((e) => e.title.startsWith('Sapience Dawns')).length;
       const lost = evs.filter((e) => e.title.includes('The Great Silence')).length;
       parts.push(src.focus ? 'No nation had yet laid claim to these stars.' : 'No ship had yet crossed between the stars.');
       if (minds > 0) {
-        parts.push(`${plural(minds, 'species', 'species')} woke to sapience, each believing itself alone.`);
+        parts.push(`${plural(minds, 'species', 'species')} developed sapience on separate worlds without interstellar contact.`);
       }
       if (lost > 0) {
         parts.push(`${lost === 1 ? 'One' : lost} destroyed itself before ever leaving home.`);
@@ -375,13 +375,13 @@ export function buildEras(
       if (battles === 0 && i <= 1) titles.push('The Age of Discovery');
       if (leader && share >= 0.75) titles.push(`The ${short(leader)} Imperium`);
       if (leader && share >= 0.5) titles.push(`The ${short(leader)} Hegemony`);
-      if (fallen.length >= 3) titles.push('The Age of Falling Crowns');
+      if (fallen.length >= 3) titles.push('The Collapse of the Old Powers');
       if (leader && !fragmented) titles.push(`The ${short(leader)} Ascendancy`);
       if (feds.length > 0 && battles / span < 0.12) titles.push('The Age of Leagues');
-      if (battles / span >= 0.1) titles.push('The Warring States', 'The Age of Iron Fleets');
-      if (battles === 0) titles.push('The Long Quiet');
-      if (born.length >= 4) titles.push('The Crowded Stars');
-      titles.push('The Balance of Powers', 'The Restless Centuries', 'The Later Age');
+      if (battles / span >= 0.1) titles.push('The Warring States', 'The Fleet Wars');
+      if (battles === 0) titles.push('The Long Armistice');
+      if (born.length >= 4) titles.push('The Colonial Expansion');
+      titles.push('The Balance of Powers', 'The Border Conflicts', 'The Later Age');
 
       if (born.length > 0) {
         const named = born.slice(0, 3).map((e) => short(e.id));
@@ -395,7 +395,7 @@ export function buildEras(
         const ended = invasion.endYear !== null && invasion.endYear <= uptoYear;
         parts.push(
           invasion.kind === 'Swarm'
-            ? `${invasion.name} came out of the dark between galaxies, and rivals who had fought for centuries stood in one line against it.`
+            ? `${invasion.name} entered the galaxy from extragalactic space, forcing rival powers into a joint naval defense.`
             : `The synthetic servants of the great powers became ${invasion.name}, and the nations that had built them fought together to survive.`,
           ended
             ? `Victory in Year ${invasion.endYear} had cost ${deathToll(invasion.deathsBillions)} lives.`
@@ -426,7 +426,7 @@ export function buildEras(
       }
       if (feds.length > 0) {
         parts.push(
-          `${plural(feds.length, 'federation')} ${feds.length === 1 ? 'was' : 'were'} founded in answer to the times.`
+          `${plural(feds.length, 'federation')} ${feds.length === 1 ? 'was' : 'were'} formed during this period.`
         );
       }
       if (leader && close && close.claimed >= 10) {
@@ -583,7 +583,7 @@ export function describeFallen(src: ChronicleSource, empire: Empire): FallenReco
       : span >= 700
       ? `${name} endured for ${span} years.`
       : `${name} stood for ${span} years.`;
-  const end = emptied ? `. Nobody took it: its last people were gone by Year ${endYear}.` : by ? `, and ${by} took the last of its worlds in Year ${endYear}.` : `. It was gone by Year ${endYear}.`;
+  const end = emptied ? `. Nobody took it; its population collapsed by Year ${endYear}.` : by ? `, and ${by} took its remaining worlds in Year ${endYear}.` : `. It ceased to exist by Year ${endYear}.`;
 
   return {
     empire,

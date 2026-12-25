@@ -458,7 +458,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
                 {mergerSeparation !== null && (
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6 }}>
                     Core-to-Core Separation: <strong style={{ color: '#fff' }}>{mergerSeparation} ly</strong> · Both
-                    singularities actively warp stellar orbits and gravity vectors.
+                    black holes warp stellar orbits and gravity vectors.
                   </div>
                 )}
               </div>
@@ -466,11 +466,11 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
 
             <div className="section-card">
               <div className="section-title">
-                <span>Galaxy & Nucleus Identity</span>
+                <span>Galaxy & Core Details</span>
               </div>
               <div className="field">
                 <label className="field-label">
-                  <span>{core.isPrimary ? 'Galaxy Name' : 'Progenitor Galaxy Name'}</span>
+                  <span>{core.isPrimary ? 'Galaxy Name' : 'Companion Galaxy Name'}</span>
                 </label>
                 <input
                   aria-label="Galaxy name"
@@ -487,7 +487,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
               </div>
               <div className="field" style={{ marginTop: 8 }}>
                 <label className="field-label">
-                  <span>Black Hole Designation</span>
+                  <span>Black Hole Name</span>
                 </label>
                 <input
                   aria-label="Name"
@@ -558,7 +558,7 @@ export const GalaxyCoreModal: React.FC<GalaxyCoreModalProps> = ({
 
             <div className="section-card">
               <div className="section-title">
-                <span>Galactic Core Chronicle & Lore</span>
+                <span>Core Notes</span>
               </div>
               <textarea
                 aria-label="Description"

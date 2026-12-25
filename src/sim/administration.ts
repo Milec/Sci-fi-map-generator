@@ -237,7 +237,7 @@ export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
       tier('Extraction Holding', 'Extraction Holdings', 'Holding Boss', seats('deposits', 22), 'Controls a cluster of deposits and the private fleet guarding it', 'Seizure'),
       tier('Concession', 'Concessions', 'Overseer', seats('deposits', 6), 'Meets the quota for a group of systems', 'Seizure'),
     ],
-    system: office('Claim', 'Claims', 'Fixer', 'Settles what needs settling in one star system', 'Appointment'),
+    system: office('Claim', 'Claims', 'Fixer', 'Enforces syndicate contracts and debt collection in one star system', 'Appointment'),
     world: office('Site', 'Sites', 'Foreman', 'Works one world', 'Appointment'),
   },
   'Venture Technocracy': {
@@ -276,10 +276,10 @@ export const ADMINISTRATIONS: Record<GovernmentSubType, AdministrationStyle> = {
   },
   'Cybernetic Consensus': {
     land: 'Relays form where the most lanes meet, since that is where the most minds can hear each other. Every system joins the relay it hears best.',
-    offices: 'Each choir chooses a voice to speak for it. The voice changes when the mood does.',
+    offices: 'Each choir designates a speaker by real-time consensus; the role rotates as priorities shift.',
     tiers: [
       tier('Relay', 'Relays', 'Voice', seats('lanes', 24), 'Speaks for every linked mind in the relay', 'Acclamation'),
-      tier('Choir', 'Choirs', 'Harmonizer', equal('people', 7), 'Settles disagreements before they are noticed', 'Acclamation'),
+      tier('Choir', 'Choirs', 'Harmonizer', equal('people', 7), 'Reconciles signal conflicts across linked populations', 'Acclamation'),
     ],
     system: office('Link', 'Links', 'Listener', 'Keeps one star system connected', 'Acclamation'),
     world: office('Circle', 'Circles', 'Speaker', 'Speaks for one world', 'Acclamation'),

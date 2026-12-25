@@ -407,8 +407,8 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
           `${deathToll(moved)} people left ${from.name} for ${best.name} within a generation. Whole districts of ${f} stood empty.`.replace(/^h/, 'H'),
           `Teachers and shipwrights led the way out of ${f}. ${deathToll(moved)} people followed them to ${best.name}, which was glad to have them.`.replace('. h', '. H'),
           `Work was scarce in ${f} and plentiful in ${t}. The transports ran full in one direction for twenty-five years and carried ${deathToll(moved)} people.`,
-          `Letters home from ${t} described wide streets and unlocked doors. ${deathToll(moved)} people of ${f} went to see for themselves, and stayed.`.replace('. h', '. H'),
-          `${from.name} taxed those who left, then those who packed. It did not stop ${deathToll(moved)} people from starting again in ${best.name}.`,
+          `Higher wages and open labor contracts in ${t} drew ${deathToll(moved)} emigrants out of ${f} over a single generation.`,
+          `${from.name} imposed exit tariffs and passenger quotas, but ${deathToll(moved)} citizens still emigrated to ${best.name}.`,
         ]),
         { empireId: from.id, secondaryEmpireId: best.id, systemId: from.capitalSystemId });
     }
@@ -435,8 +435,8 @@ function markMilestones(ctx: HistoryContext, emp: Empire, worlds: Planet[], year
     pushEvent(ctx, year, 'population', `The Lost Generation of ${n}`,
       ctx.phrases.pick('lost', [
         `War had now killed ${deathToll(p.warDead)} citizens of ${emp.name}. Shipyards launched hulls with nobody to crew them.`,
-        `${emp.name} lowered the age of service, then lowered it again. There were classrooms where every desk was empty.`,
-        `Barely ${Math.max(2, Math.round(p.reserves * 10))} in 10 reservists of ${n} could still be called. The rest were names on walls.`,
+        `${emp.name} twice lowered its conscription age as fleet casualties mounted, stripping technical schools of students.`,
+        `Barely ${Math.max(2, Math.round(p.reserves * 10))} in 10 reservists of ${n} remained fit for deployment; the rest were dead or invalided out.`,
       ]), at);
   }
   if (p.elders > 0.35 && !recently(ctx, 'Graying', year, 100) && emp.authority !== 'Gestalt' && mark(emp, 'aging')) {
@@ -461,7 +461,7 @@ function markMilestones(ctx: HistoryContext, emp: Empire, worlds: Planet[], year
     pushEvent(ctx, year, 'population', `The Cradle Years of ${boom.name}`,
       ctx.phrases.pick('boom', [
         `Nearly half the people of ${boom.name} were children. Settlers on this ${biomeLabel(boom.biome).toLowerCase()} world of ${emp.name} had land to fill and large families to fill it.`,
-        `${boom.name} built schools faster than houses. In one generation the colony of ${emp.name} outgrew the town plan, the water supply, and its governor.`,
+        `Birth rates on ${boom.name} outstripped municipal construction. Within a generation the colony of ${emp.name} exhausted its original water grid and housing allocations.`,
       ]), { ...at, systemId: boom.systemId });
   }
 }

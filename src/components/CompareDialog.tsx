@@ -70,11 +70,11 @@ interface CompareDialogProps {
 }
 
 const ROWS: { key: keyof Tally; label: string }[] = [
-  { key: 'nations', label: 'Living nations' },
+  { key: 'nations', label: 'Active nations' },
   { key: 'systems', label: 'Settled systems' },
-  { key: 'people', label: 'People' },
-  { key: 'wars', label: 'Wars so far' },
-  { key: 'fallen', label: 'Nations lost so far' },
+  { key: 'people', label: 'Population' },
+  { key: 'wars', label: 'Total wars' },
+  { key: 'fallen', label: 'Extinct nations' },
 ];
 
 export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, onOpen, onClose }) => {
@@ -113,7 +113,7 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
   const result = useMemo(() => (other ? compareIn(other, galaxy, year) : null), [other, galaxy, year]);
   const here = useMemo(() => (other ? onlyIn(galaxy, other, from, year) : []), [other, galaxy, from, year]);
   const there = useMemo(() => (other ? onlyIn(other, galaxy, from, year) : []), [other, galaxy, from, year]);
-  const otherName = branch?.mapId === picked ? branch.name : entries.find((e) => e.id === picked)?.name ?? 'The other map';
+  const otherName = branch?.mapId === picked ? branch.name : entries.find((e) => e.id === picked)?.name ?? 'Other map';
   const show = (key: keyof Tally, n: number) => (key === 'people' ? formatPeople(n) : n.toLocaleString('en-US'));
 
   const events = (list: typeof here) =>
@@ -126,26 +126,26 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
         ))}
       </ul>
     ) : (
-      <p className="life-dim">Nothing yet.</p>
+      <p className="life-dim">No unique events.</p>
     );
 
   return (
-    <Dialog title="Compare two histories" className="dialog-compare" onClose={onClose}>
+    <Dialog title="Compare Timelines" className="dialog-compare" onClose={onClose}>
       <div className="dialog-body">
         <label className="style-row">
           <span>Compare with</span>
           <select className="input" value={picked} onChange={(e) => setPicked(e.target.value)}>
-            {!picked && <option value="">Choose a saved map…</option>}
+            {!picked && <option value="">Select a saved map…</option>}
             {branch && !entries.some((e) => e.id === branch.mapId) && <option value={branch.mapId}>{branch.name}</option>}
             {entries.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
-        {!picked && entries.length === 0 && <p className="life-dim">Save a map first, or change something in history, and you can compare the two here.</p>}
-        {failed && <p className="text-warn">That map is no longer stored in this browser.</p>}
-        {picked && !other && !failed && <p className="life-dim">Opening…</p>}
+        {!picked && entries.length === 0 && <p className="life-dim">Save a map or branch history to compare two timelines side by side.</p>}
+        {failed && <p className="text-warn">This map is no longer stored in browser storage.</p>}
+        {picked && !other && !failed && <p className="life-dim">Loading…</p>}
         {other && result && (
           <>
-            {branch?.mapId === picked && <p>In this version, {branch.change} in Year {branch.year}.</p>}
+            {branch?.mapId === picked && <p>Branch divergence: {branch.change} in Year {branch.year}.</p>}
             <div className="compare-year">
               <span className="year-readout">Yr {year}</span>
               <input
@@ -154,7 +154,7 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
               />
               <label className="toggle-row">
                 <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />
-                <span>Show only what differs</span>
+                <span>Highlight differences only</span>
               </label>
             </div>
             <div className="compare-maps">
@@ -163,17 +163,17 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
                 <MiniMap galaxy={other} year={year} changed={result.changed} onlyChanged={onlyChanged} label={`${otherName} in Year ${year}`} />
               </figure>
               <figure>
-                <figcaption>This map</figcaption>
-                <MiniMap galaxy={galaxy} year={year} changed={result.changed} onlyChanged={onlyChanged} label={`This map in Year ${year}`} />
+                <figcaption>Current map</figcaption>
+                <MiniMap galaxy={galaxy} year={year} changed={result.changed} onlyChanged={onlyChanged} label={`Current map in Year ${year}`} />
               </figure>
             </div>
             <p className="life-dim">
               {result.changed.size === 0
-                ? `Every star has the same owner in both versions in Year ${year}.`
-                : `${result.changed.size} of ${galaxy.systems.length} stars have a different owner in Year ${year}.`}
+                ? `All systems have identical ownership in Year ${year}.`
+                : `${result.changed.size} of ${galaxy.systems.length} systems differ in ownership in Year ${year}.`}
             </p>
             <table className="compare-table">
-              <thead><tr><th /><th>{otherName}</th><th>This map</th></tr></thead>
+              <thead><tr><th /><th>{otherName}</th><th>Current map</th></tr></thead>
               <tbody>
                 {ROWS.map((r) => (
                   <tr key={r.key}><td>{r.label}</td><td>{show(r.key, result.a[r.key])}</td><td>{show(r.key, result.b[r.key])}</td></tr>
@@ -181,7 +181,7 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
               </tbody>
               {result.nations.length > 0 && (
                 <tbody>
-                  <tr><th colSpan={3} scope="rowgroup">Systems held by nations that differ most</th></tr>
+                  <tr><th colSpan={3} scope="rowgroup">Largest territory differences by nation</th></tr>
                   {result.nations.slice(0, 10).map((n) => (
                     <tr key={n.key}>
                       <td><i className="swatch" style={{ background: n.color }} /> {n.name}</td>
@@ -194,7 +194,7 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
             </table>
             <div className="compare-maps">
               <section><div className="section-title">Only in {otherName}</div>{events(there)}</section>
-              <section><div className="section-title">Only in this map</div>{events(here)}</section>
+              <section><div className="section-title">Only in current map</div>{events(here)}</section>
             </div>
             <button className="btn" onClick={() => onOpen(other, `Open ${otherName}`)}>Switch to {otherName}</button>
           </>

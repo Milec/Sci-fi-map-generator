@@ -9,9 +9,9 @@ import { formatPeople } from '../components/format';
 
 export const GATEWAY_KINDS: Record<GatewayKind, { about: string; trade: number; refugees: number; ideas: number; raids: number; titles: string[] }> = {
   'Trade League': { about: 'Rich ports that buy and sell anything', trade: 0.06, refugees: 0.02, ideas: 0.05, raids: 0, titles: ['League', 'Exchange', 'Free Ports'] },
-  'Old Empire': { about: 'An ancient power that rarely looks this way', trade: 0.03, refugees: 0.02, ideas: 0.08, raids: 0.02, titles: ['Throne', 'Imperium', 'Mandate'] },
-  'War Zone': { about: 'A war with no front line and no end in sight', trade: 0, refugees: 0.12, ideas: 0.01, raids: 0.06, titles: ['Front', 'Ruin', 'Contested Zone'] },
-  Frontier: { about: 'Thinly settled space where nobody is in charge', trade: 0.01, refugees: 0.03, ideas: 0.01, raids: 0.04, titles: ['Fringe', 'Reaches', 'Open Dark'] },
+  'Old Empire': { about: 'An older power that rarely intervenes beyond its borders', trade: 0.03, refugees: 0.02, ideas: 0.08, raids: 0.02, titles: ['Throne', 'Imperium', 'Mandate'] },
+  'War Zone': { about: 'Protracted conflict with shifting fronts and heavy refugee traffic', trade: 0, refugees: 0.12, ideas: 0.01, raids: 0.06, titles: ['Front', 'Salient', 'Contested Zone'] },
+  Frontier: { about: 'Thinly settled space with no central authority', trade: 0.01, refugees: 0.03, ideas: 0.01, raids: 0.04, titles: ['Fringe', 'Reaches', 'Borderlands'] },
 };
 
 /** Opens three to six ways out, at the edge of the map and well apart from each other. */
@@ -82,8 +82,8 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
     if (gate.arrivals === 0) {
       gate.arrivals = 1;
       pushEvent(ctx, year, 'trade', `Road to ${gate.name}`, ctx.phrases.pick('beyond-first', [
-        `Pilots from ${owner.name} followed the lane out of ${system.name} past the last charted star and came back with a name: ${gate.name}.`,
-        `A battered freighter reached ${system.name} from outside every chart. Its crew said they came from ${gate.name}, and asked the price of water.`,
+        `Survey crews from ${owner.name} followed the jump lane out of ${system.name} past the charted rim and logged contact with ${gate.name}.`,
+        `A damaged freighter arrived in ${system.name} from off-chart space. Its crew filed manifests from ${gate.name} and bought reaction mass and water.`,
         `${owner.name} set up a customs post at ${system.name}, where the lane from ${gate.name} comes in.`,
       ]), extra);
       continue;
@@ -97,10 +97,10 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
       gate.arrivals++;
       if (owner.ethics.includes('Xenophobe')) addUnrest(owner, 5);
       pushEvent(ctx, year, 'population', `Refugees from ${gate.name}`, ctx.phrases.pick('beyond-refugees', [
-        `${formatPeople(came)} ${people.name} came through ${system.name} in whatever would still fly. ${owner.name} settled them on ${to.name}.`,
-        `The convoy from ${gate.name} was eleven weeks long. ${formatPeople(came)} ${people.name} stepped off it at ${to.name}, and few ever talked about why.`,
-        `${owner.name} meant to turn the ships back at ${system.name}. After seeing them, it opened ${to.name} to ${formatPeople(came)} ${people.name}.`,
-        `Whole cities had left ${gate.name} at once. ${formatPeople(came)} ${people.name} rebuilt a few of their streets on ${to.name}.`,
+        `${formatPeople(came)} ${people.name} came through ${system.name} in overloaded bulk haulers and stripped-down liners. ${owner.name} settled them on ${to.name}.`,
+        `Refugee convoys from ${gate.name} queued at the ${system.name} transit buoys for months. ${formatPeople(came)} ${people.name} were processed and resettled on ${to.name}.`,
+        `${owner.name} initially quarantined the incoming ships from ${gate.name} at ${system.name}, then opened settlement zones on ${to.name} for ${formatPeople(came)} ${people.name}.`,
+        `Mass evacuations from ${gate.name} overwhelmed the ${system.name} docks. ${owner.name} relocated ${formatPeople(came)} ${people.name} into new districts on ${to.name}.`,
       ]), extra);
     } else if (rng.chance(kind.ideas)) {
       const learned = learnFromAfar(ctx, owner, year, rng);
@@ -108,8 +108,8 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
       gate.arrivals++;
       pushEvent(ctx, year, 'technology', `Gift from ${gate.name}`, ctx.phrases.pick('beyond-ideas', [
         `Traders from ${gate.name} paid a debt at ${system.name} with a crate of manuals. ${owner.name} had ${learned} within a generation.`,
-        `An envoy from ${gate.name} explained ${learned} to the scholars of ${owner.name}, slowly, as if to children.`,
-        `${owner.name} took apart a ship from ${gate.name} that had been left at ${system.name}. That is how it came to know ${learned}.`,
+        `Technical liaisons from ${gate.name} licensed ${learned} to ${owner.name} at ${system.name} in exchange for port access and fuel rights.`,
+        `Engineers of ${owner.name} stripped down an abandoned freighter from ${gate.name} at ${system.name} and reverse-engineered ${learned}.`,
       ]), extra);
     } else if (homes.length && rng.chance(kind.raids * (0.5 + ctx.config.aggressionFactor))) {
       const target = homes[0];
@@ -125,7 +125,7 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
         : ctx.phrases.pick('beyond-raid', [
             `Ships from ${gate.name} burned the ports of ${target.name} and were gone before ${owner.name} could answer. ${formatPeople(dead)} people died.`,
             `No fleet stood at ${system.name} when the raiders came in from ${gate.name}. They took what they could carry from ${target.name} and killed ${formatPeople(dead)}.`,
-            `${target.name} paid ${gate.name} to be left alone, and was raided anyway. ${owner.name} buried ${formatPeople(dead)}.`,
+            `${target.name} paid protection money to raiders from ${gate.name} and was hit anyway. ${owner.name} recorded ${formatPeople(dead)} dead.`,
           ]), extra);
     }
   }

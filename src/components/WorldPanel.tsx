@@ -25,7 +25,7 @@ export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
   if (!planet.specialty && !c.features.length && !now && !mystery && !life && !c.powers?.length && !c.annals.length && !local) return null;
   return (
     <div className="section-card world-card">
-      <div className="section-title"><span>Character</span></div>
+      <div className="section-title"><span>World Details</span></div>
       {c.renown && <div className="world-renown" title={c.renown.why}>“{c.renown.title}”</div>}
       <SpecialtyRow planet={planet} />
       {now && (
@@ -40,7 +40,7 @@ export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
       ))}
       {mystery && (
         <Row icon={<Eye size={14} color="#a5b4fc" />} title={MYSTERIES[mystery.kind].name} note={mystery.answer ?? MYSTERIES[mystery.kind].steps[Math.min(2, mystery.step)]}>
-          <div className="world-effect">{mystery.answer ? `Solved in Year ${mystery.year}` : `Unsolved, ${['barely studied', 'partly understood', 'close to an answer'][Math.min(2, mystery.step)]}`}</div>
+          <div className="world-effect">{mystery.answer ? `Solved in Year ${mystery.year}` : `Unsolved (${['initial survey', 'partial progress', 'near breakthrough'][Math.min(2, mystery.step)]})`}</div>
         </Row>
       )}
       {life && (
@@ -49,10 +49,10 @@ export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
         </Row>
       )}
       {!!c.powers?.length && (
-        <Row icon={<Landmark size={14} color="#fcd34d" />} title="Local powers">
+        <Row icon={<Landmark size={14} color="#fcd34d" />} title="Local Powers">
           {[...c.powers].sort((a, b) => b.strength - a.strength).map((w) => (
             <div key={w.name} className="world-power" title={POWERS[w.kind].what}>
-              <div><span>{w.name}</span> <span className="life-dim">{w.strength >= 75 ? 'Runs the planet' : w.strength >= 45 ? 'Strong' : 'Minor'}</span></div>
+              <div><span>{w.name}</span> <span className="life-dim">{w.strength >= 75 ? 'Dominant' : w.strength >= 45 ? 'Strong' : 'Minor'}</span></div>
               <div className="life-dim">{POWERS[w.kind].label} led by {w.chief}, since Year {w.since}. {describeEffects(POWERS[w.kind].fx, w.strength / 100).replace(/^./, (x) => x.toUpperCase())}.</div>
               <div className="world-meter" role="img" aria-label={`Strength ${w.strength} of 100`}><i style={{ width: `${w.strength}%`, background: `rgb(${POWERS[w.kind].hue.join()})` }} /></div>
             </div>
@@ -62,7 +62,7 @@ export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
       {local && <div className="life-note"><span className="life-dim">Custom</span> {local.custom}<br /><span className="life-dim">Known for</span> {local.exported}</div>}
       {c.annals.length > 0 && (
         <details>
-          <summary>History of {planet.name} ({c.annals.length})</summary>
+          <summary>World History ({c.annals.length})</summary>
           <ol className="world-annals">
             {c.annals.map((a, i) => <li key={i}><span>{a.year}</span> {a.text}</li>)}
           </ol>

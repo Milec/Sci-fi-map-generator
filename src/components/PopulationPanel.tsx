@@ -99,19 +99,19 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
   const facts: { label: string; value: string; title: string }[] = [
     {
       label: 'Growth',
-      value: Math.abs(growth) < 0.005 ? 'Steady' : `${growth > 0 ? '+' : ''}${growth.toFixed(2)}% a year`,
+      value: Math.abs(growth) < 0.005 ? 'Steady' : `${growth > 0 ? '+' : ''}${growth.toFixed(2)}%/yr`,
       title: `Last 25 years: ${formatPeople(s.births)} born, ${formatPeople(s.deaths)} died, ${s.migration >= 0 ? '+' : '−'}${formatPeople(Math.abs(s.migration))} net migration`,
     },
-    { label: 'Prosperity', value: percent(s.prosperity), title: 'Low prosperity causes unrest and drives people abroad' },
-    { label: 'Education', value: percent(s.education), title: 'Raises output per worker, research, and crew quality' },
-    { label: 'Unemployed', value: percent(s.unemployment), title: 'Share of adults without work. High unemployment causes unrest' },
+    { label: 'Prosperity', value: percent(s.prosperity), title: 'Low prosperity increases unrest and drives emigration' },
+    { label: 'Education', value: percent(s.education), title: 'Improves worker output, research speed, and fleet crew quality' },
+    { label: 'Unemployed', value: percent(s.unemployment), title: 'Share of working-age adults without jobs. High unemployment increases unrest' },
   ];
   if (nation) {
     facts.push(
-      { label: 'In service', value: formatPeople(nation.inService), title: `${percent(nation.mobilization)} of adults are called up. Every one is missing from the workforce` },
-      { label: 'Reserves', value: percent(nation.reserves), title: 'Recruits not yet spent by war. Low reserves shrink the navy and weaken its crews' }
+      { label: 'In service', value: formatPeople(nation.inService), title: `${percent(nation.mobilization)} of working-age adults are mobilized, reducing the civilian workforce` },
+      { label: 'Reserves', value: percent(nation.reserves), title: 'Available manpower pool. Low reserves shrink fleet capacity and weaken crews' }
     );
-    if (!compact) facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : formatPeople(nation.warDead), title: 'Citizens killed in battle since the founding' });
+    if (!compact) facts.push({ label: 'War dead', value: nation.warDead < 0.05 ? 'None' : formatPeople(nation.warDead), title: 'Total military casualties since founding' });
   }
   return (
     <>
@@ -126,10 +126,10 @@ export const PopulationPanel: React.FC<PopulationPanelProps> = ({ society: s, to
       </dl>
       <Shares title="Ages" parts={AGES.map((a) => ({ ...a, share: s[a.key] }))} />
       <Shares
-        title="Work, as a share of adults"
+        title="Workforce (% of working-age adults)"
         parts={[
           ...JOBS.map((j) => ({ ...j, share: s.jobs[j.key] })),
-          { label: 'No work', color: '#64748b', share: s.unemployment },
+          { label: 'Unemployed', color: '#64748b', share: s.unemployment },
         ].filter((j) => j.share > 0)}
       />
     </>

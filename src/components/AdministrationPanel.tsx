@@ -63,11 +63,11 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
               <span className="life-chips">
                 {holder.trait && <span className="chip" title={OFFICIAL_TRAIT_NOTES[holder.trait]}>{holder.trait}</span>}
                 {loyalty !== undefined && (
-                  <span className={`chip ${loyalty < DISLOYAL ? 'chip-danger' : ''}`} title={`Below ${DISLOYAL}, an official may rebel, or change sides in a war`}>
+                  <span className={`chip ${loyalty < DISLOYAL ? 'chip-danger' : ''}`} title={`Below ${DISLOYAL}, this official may rebel or defect during war`}>
                     Loyalty {loyalty}
                   </span>
                 )}
-                {party && <span className="chip" title={`${FACTION_KINDS[party.kind].label}. Members grow more or less loyal as the faction does`}>{party.name}</span>}
+                {party && <span className="chip" title={`${FACTION_KINDS[party.kind].label}. Member loyalty shifts with faction approval.`}>{party.name}</span>}
               </span>
             )}
           </span>
@@ -171,9 +171,9 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
         {divisions.length > 0 && <span className="chip">{count(divisions.length, tiers[0].unit, tiers[0].units)}</span>}
       </div>
       <p className="life-note">{style.land} {style.offices}</p>
-      {displayYear < galaxy.currentYear && <p className="life-dim">These are the officials of Year {galaxy.currentYear}. The Divisions map shows the borders of Year {displayYear}.</p>}
+      {displayYear < galaxy.currentYear && <p className="life-dim">Showing current officials (Year {galaxy.currentYear}). Switch to the Divisions map view for Year {displayYear} borders.</p>}
       <ol className="office-ladder">
-        <li><strong>{ruler?.title ?? 'Ruler'}</strong> <span className="life-dim">the whole nation</span></li>
+        <li><strong>{ruler?.title ?? 'Ruler'}</strong> <span className="life-dim">entire nation</span></li>
         {[...style.tiers, style.system, style.world].map((o) => {
           const unused = style.tiers.some((t) => t === o) && !tiers.some((t) => t === o);
           return (
@@ -184,7 +184,7 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
           );
         })}
       </ol>
-      {tiers.length < style.tiers.length && <p className="life-dim">The nation is too small to need the posts shown faded.</p>}
+      {tiers.length < style.tiers.length && <p className="life-dim">Faded tiers are inactive while the nation remains small.</p>}
       <ul className="office-list is-top">{all ? rows : rows.slice(0, LIMIT)}</ul>
       {rows.length > LIMIT && (
         <button className="btn btn-sm" onClick={() => setAll(!all)}>
@@ -210,7 +210,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
   );
   return (
     <div className="section-card">
-      <div className="section-title"><span><Landmark size={12} /> Who runs it</span></div>
+      <div className="section-title"><span><Landmark size={12} /> Chain of Command</span></div>
       <ul className="command-chain">
         <li>
           <strong>{empire.name}</strong>

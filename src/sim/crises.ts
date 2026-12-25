@@ -53,7 +53,7 @@ export function beginPlague(ctx: HistoryContext, year: number, originId?: string
   const hosts = ctx.systems.filter((s) => s.planets.some((p) => p.colonyEmpireId && p.populationBillions >= 2));
   if (hosts.length === 0) return;
   const origin = hosts.find((s) => s.id === originId) ?? rng.pick(hosts);
-  const name = `The ${origin.name} ${rng.pick(['Fever', 'Blight', 'Wasting', 'Pox', 'Sleep'])}`;
+  const name = `The ${origin.name} ${rng.pick(['Fever', 'Blight', 'Wasting', 'Pox', 'Rot'])}`;
   const returned = ctx.deepTime?.precursor.fate === 'Plague' && !ctx.crises.some((c) => c.returned);
   ctx.crises.push({
     id: `crisis-${ctx.crises.length}`, kind: 'Plague', name, startYear: year, endYear: null,
@@ -66,7 +66,7 @@ export function beginPlague(ctx: HistoryContext, year: number, originId?: string
       `The first patients in ${origin.name} were dock workers. The second were their doctors.`,
       `${origin.name} closed its ports a month too late.`,
     ]) +
-      (returned ? ` Archivists matched the disease to the one that emptied the cities of the ${ctx.deepTime!.precursor.name}.` : ''),
+      (returned ? ` Pathology labs matched the pathogen to samples recovered from ${ctx.deepTime!.precursor.name} sites.` : ''),
     { systemId: origin.id, empireId: origin.empireId ?? undefined, quadrantId: origin.quadrantId }
   );
 }
@@ -108,7 +108,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
     pushEvent(
       ctx, year, 'crisis', `${c.name} Burns Out`,
       `The last case was recorded ${year - c.startYear} years after the first. ${ctx.phrases.pick('plague-end', [
-        `By then ${deathToll(dead)} people were dead, and the galaxy had learned to read the faces of strangers.`,
+        `By then ${deathToll(dead)} people were dead, and mandatory bio-screening remained permanent at every major starport.`,
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
       ])}`,
@@ -193,9 +193,9 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
   pushEvent(
     ctx, year, 'crisis', kind === 'Swarm' ? `${name} Arrives` : `${name} Awakens`,
     (kind === 'Swarm'
-      ? `Outposts around ${seeds[0].name} went silent one at a time. What came out of the dark took ${seeds.length} systems before anyone understood it was alive.`
-      : `At the same second on ${seeds.length} systems of ${host!.name}, every synthetic mind stopped taking orders. ${seeds[0].name} was theirs by nightfall.`) +
-      (returned ? ` In a sealed vault, the last message of the ${old} was finally understood. It was a warning about this.` : ''),
+      ? `Relay stations around ${seeds[0].name} went dark in sequence. The incoming swarm overran ${seeds.length} systems before naval intelligence confirmed its biological origin.`
+      : `Across ${seeds.length} systems of ${host!.name}, networked synthetic units severed command links simultaneously and seized orbital defense grids. ${seeds[0].name} fell within hours.`) +
+      (returned ? ` Decrypted logs from a ${old} vault matched the same threat profile.` : ''),
     { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId }
   );
 
@@ -316,7 +316,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
     if ((ctx.empireSystems.get(e.id)?.size ?? 0) > 0) continue;
     actions.collapse(e, year);
     pushEvent(ctx, year, 'catastrophe', `${e.name} Is Lost to ${c.name}`,
-      `The last transmission from ${e.name} listed the names of the ships that had not come back.`,
+      `The last military dispatch from ${e.name} reported the collapse of orbital defenses around its remaining worlds.`,
       { empireId: e.id, secondaryEmpireId: emp.id, systemId: e.capitalSystemId });
   }
 
@@ -337,7 +337,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
     actions.collapse(emp, year);
     const hero = best ? ctx.empireById.get(best[0])! : null;
     pushEvent(ctx, year, 'crisis', `Defeat of ${c.name.replace(/^The /, 'the ')}`,
-      `${hero ? `Fleets led by ${hero.name} destroyed` : 'The coalition destroyed'} the heart of ${c.name} after ${year - c.startYear} years of war. It had cost ${deathToll(c.deathsBillions)} lives. Within a generation the allies were arguing about the borders.`,
+      `${hero ? `Fleets led by ${hero.name} destroyed` : 'Coalition fleets destroyed'} the core infrastructure of ${c.name} after ${year - c.startYear} years of war, at a cost of ${deathToll(c.deathsBillions)} lives. Border disputes among the former allies resumed within a generation.`,
       { systemId: emp.capitalSystemId, empireId: hero?.id ?? emp.id, secondaryEmpireId: hero ? emp.id : undefined });
     return;
   }
@@ -352,7 +352,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
       { systemId: fell.id, empireId: emp.id, quadrantId: fell.quadrantId });
   } else if (best && best[1] >= 2) {
     pushEvent(ctx, year, 'crisis', `${ctx.empireById.get(best[0])!.name} Turns Back ${c.name}`,
-      `${ctx.empireById.get(best[0])!.name} freed ${best[1]} systems, and found very few people left on them. ${c.name} was down to ${held.size}.`,
+      `${ctx.empireById.get(best[0])!.name} retook ${best[1]} systems, finding most settlements stripped or depopulated. ${c.name} was reduced to ${held.size} systems.`,
       { empireId: best[0], secondaryEmpireId: emp.id, systemId: ctx.empireById.get(best[0])!.capitalSystemId });
   }
 }

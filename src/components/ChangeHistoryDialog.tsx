@@ -48,26 +48,26 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
   const lateChanges = (galaxy.config.interventions ?? []).filter((x) => x.year > year);
 
   const impossible =
-    year < 25 ? 'Nothing has happened yet in Year 0. Move the timeline to a later year first.'
+    year < 25 ? 'No nations have expanded yet in Year 0. Move the timeline forward first.'
     : !present && galaxy.edited
-      ? 'You have changed this map by hand, so its past can’t be replayed. Move the timeline to the last year to change what happens next.'
+      ? 'This map has manual edits, so past years cannot be resimulated. Move the timeline to the final year to branch from the present.'
     : needs.includes('nation') && !nation
-      ? kind === 'peace' ? `No two nations were at war in Year ${year}.` : `No nations existed in Year ${year}.`
-    : needsTarget && !target ? 'There is nothing to choose for this nation.'
+      ? kind === 'peace' ? `No nations were at war in Year ${year}.` : `No nations existed in Year ${year}.`
+    : needsTarget && !target ? 'No valid targets available for this nation.'
     : kind === 'invasion' && (galaxy.crises ?? []).some((c) => c.kind !== 'Plague' && c.startYear <= year && (c.endYear === null || c.endYear > year))
-      ? `An invasion was already under way in Year ${year}.`
+      ? `An invasion is already active in Year ${year}.`
     : null;
 
   const iv: Intervention = { year, kind, nation: nation?.id, target: needsTarget ? target?.id : undefined };
 
   return (
-    <Dialog title={`Change history in Year ${year}`} className="dialog-narrow" onClose={onClose}>
+    <Dialog title={`Branch History at Year ${year}`} className="dialog-narrow" onClose={onClose}>
       <div className="dialog-body">
         <p className="life-dim">
-          Make one thing happen in Year {year}, and everything after it plays out again. Your current map is saved first, so you can compare the two.
+          Trigger an event in Year {year} and resimulate everything after it. Your current timeline is saved first for comparison.
         </p>
 
-        <div className="change-kinds" role="radiogroup" aria-label="What happens">
+        <div className="change-kinds" role="radiogroup" aria-label="Intervention type">
           {(Object.keys(INTERVENTIONS) as InterventionKind[]).map((k) => (
             <button key={k} role="radio" aria-checked={k === kind} className={`change-kind ${k === kind ? 'on' : ''}`} onClick={() => setKind(k)}>
               <strong>{INTERVENTIONS[k].label}</strong>
@@ -94,11 +94,11 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
             </select>
           </label>
         )}
-        {kind === 'ruler' && ruler && <p className="life-dim">{ruler.title} {ruler.name} ruled {nation!.name} at the time.</p>}
+        {kind === 'ruler' && ruler && <p className="life-dim">{ruler.title} {ruler.name} ruled {nation!.name} in Year {year}.</p>}
         {kind === 'technology' && target && <p className="life-dim">{TECHNOLOGIES[target.id as TechnologyId].story}</p>}
         {present && (
           <label className="style-row">
-            <span>Then simulate</span>
+            <span>Simulate forward</span>
             <select className="input" value={further} onChange={(e) => setFurther(Number(e.target.value))}>
               {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>{n} years</option>)}
             </select>
@@ -109,14 +109,14 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
           <p className="text-warn" role="status">{impossible}</p>
         ) : (
           <>
-            <p>What if {describeIntervention(galaxy, iv)} in Year {year}?</p>
+            <p>Branch: {describeIntervention(galaxy, iv)} in Year {year}.</p>
             {!present && lateChanges.length > 0 && (
-              <p className="text-warn">{count(lateChanges.length, 'change')} you made after Year {year} will be undone in the new version.</p>
+              <p className="text-warn">{count(lateChanges.length, 'intervention')} after Year {year} will be discarded in this branch.</p>
             )}
           </>
         )}
         <button className="btn btn-primary" disabled={!!impossible} onClick={() => onChange(iv, present ? further : 0)}>
-          <GitBranch size={13} /> Make it happen
+          <GitBranch size={13} /> Run Alternate Timeline
         </button>
       </div>
     </Dialog>

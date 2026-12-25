@@ -23,24 +23,24 @@ function forget(ctx: HistoryContext, emp: Empire): TechnologyId | null {
 export function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
   emp.age = { kind: 'Dark', since: year, until: year + ctx.rng.int(4, 11) * 25 };
   const lost = forget(ctx, emp);
-  const art = lost ? TECHNOLOGIES[lost].name : 'the old machines';
+  const art = lost ? TECHNOLOGIES[lost].name : 'legacy industrial systems';
   pushEvent(ctx, year, 'catastrophe', `Dark Age of ${emp.name}`, ctx.phrases.pick('dark-age', [
-    `The last people who understood ${art} died in ${emp.name}, and their students had been cut from the budget. It was the first of many things to stop working.`,
-    `${emp.name} had grown too complicated to repair. When ${art} failed, nobody could be found who had ever seen it built.`,
-    `Libraries in ${emp.name} were burned for heat, starting with the volumes on ${art}. Whole provinces went a generation without news from the capital.`,
-    `Priests, generals, and accountants each blamed the others as ${emp.name} forgot ${art}. Historians later blamed all three.`,
-    `A great silence fell over the relays of ${emp.name}. Children were told that ${art} had been a kind of magic.`,
+    `The last senior technicians trained on ${art} in ${emp.name} died without funded apprenticeships to replace them. Maintenance backlogs spread from the shipyards to the civil grids.`,
+    `Supply-chain attrition left ${emp.name} unable to manufacture replacement parts for ${art}. When the primary installations failed, local yards lacked both the tooling and the documentation to rebuild them.`,
+    `Budget collapses across ${emp.name} forced the closure of technical archives, beginning with the manuals for ${art}. Outer sectors went decades without telemetry updates or spare-part shipments from the capital.`,
+    `Inter-service disputes and treasury cuts paralyzed the maintenance corps of ${emp.name} until ${art} fell out of operational use across its core worlds.`,
+    `Relay blackouts severed the outer provinces of ${emp.name} from central technical support. Within two generations, local crews could no longer service ${art} and cannibalized existing units for scrap.`,
   ]), { empireId: emp.id, systemId: emp.capitalSystemId });
 }
 
 export function beginGoldenAge(ctx: HistoryContext, emp: Empire, year: number) {
   emp.age = { kind: 'Golden', since: year, until: year + ctx.rng.int(4, 10) * 25 };
   pushEvent(ctx, year, 'wonder', `Golden Age of ${emp.name}`, ctx.phrases.pick('golden-age', [
-    `Everything seemed to go right for ${emp.name} at once. Its universities filled, its borders were quiet, and its poets ran out of complaints.`,
-    `Travelers described the cities of ${emp.name} in terms that their own governments asked them to tone down.`,
-    `${emp.name} entered an age that its grandchildren would measure every later one against.`,
-    `For the first time in its history, ${emp.name} had more scholars than soldiers, and could afford both.`,
-    `The harvests of ${emp.name} were good, its rulers were dull, and its people were happier than they would ever admit.`,
+    `Sustained trade surpluses and low border tensions gave ${emp.name} an extended period of expansion. Universities expanded enrollment, shipyards ran at full capacity, and municipal debt fell to historic lows.`,
+    `Foreign trade delegations visiting the core systems of ${emp.name} reported full orbital docks, stable grain reserves, and industrial output unmatched in the sector.`,
+    `${emp.name} entered a prolonged era of fiscal stability, high literacy, and uninterrupted freight traffic across its major lanes.`,
+    `With military expenditures held to garrison levels, ${emp.name} directed record budgets into research institutes, planetary infrastructure, and merchant tonnage.`,
+    `High crop yields, steady mineral shipments, and a stable administration brought ${emp.name} decades of rising living standards and low civil unrest.`,
   ]), { empireId: emp.id, systemId: emp.capitalSystemId });
 }
 
@@ -63,10 +63,10 @@ function turnAges(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   if (ended === 'Dark') {
     addUnrest(emp, -12);
     pushEvent(ctx, year, 'technology', `Renaissance of ${emp.name}`, ctx.phrases.pick('renaissance', [
-      `Someone in ${emp.name} opened a sealed archive to look for firewood, and began to read. The dark age ended about there.`,
-      `After ${year - emp.age!.since} years of decline, ${emp.name} started to rebuild, beginning with the schools.`,
-      `Engineers in ${emp.name} restarted a reactor that their ancestors had worshipped. The lights came on across nine cities.`,
-      `${emp.name} came out of ${year - emp.age!.since} dark years smaller, poorer, and very curious.`,
+      `Surveyors in ${emp.name} recovered intact technical manuals from a sealed municipal archive and restored three dormant fabrication lines, marking the turn out of decline.`,
+      `After ${year - emp.age!.since} years of contraction, ${emp.name} restored its technical academies and reopened orbital drydocks across the core worlds.`,
+      `Maintenance crews in ${emp.name} brought a mothballed fusion station back online, restoring grid power to six industrial districts and restarting local heavy manufacturing.`,
+      `${emp.name} emerged from ${year - emp.age!.since} years of contraction with fewer systems and thinner margins, but with functioning shipyards and a rebuilt technical corps.`,
     ]), { empireId: emp.id, systemId: emp.capitalSystemId });
     return;
   }
@@ -93,10 +93,10 @@ function turnStagnant(ctx: HistoryContext, actions: EpochActions, emp: Empire, y
   emp.doctrine = 'Ascendant Power';
   emp.ambition = Number(rng.range(1, 1.5).toFixed(2));
   pushEvent(ctx, year, 'diplomacy', `Awakening of ${emp.name}`, ctx.phrases.pick('awakening', [
-    `The gates of ${emp.name} opened without warning. Its envoys asked, politely, which of their neighbors were still there.`,
-    `A new generation in ${emp.name} had never been told why the borders were closed, and opened them.`,
-    `Fleets that ${emp.name} had kept in storage for lifetimes were fueled again. Those nearby began to count them.`,
-    `${emp.name} ended its long isolation. It had missed several wars, and seemed eager to catch up.`,
+    `Border stations of ${emp.name} resumed active transponder traffic after centuries of silence, issuing formal navigation notices to neighboring fleets.`,
+    `A new administration in ${emp.name} repealed the old isolation edicts, reopened border checkpoints, and dispatched diplomatic couriers to surrounding systems.`,
+    `Reserve squadrons that ${emp.name} had held in orbital mothballs for generations were refitted and crewed, prompting immediate reconnaissance sweeps by neighboring powers.`,
+    `${emp.name} ended its prolonged isolation, reactivating long-range relays and deploying patrol cruisers along lanes it had ignored for centuries.`,
   ]), { empireId: emp.id, systemId: emp.capitalSystemId });
 }
 
@@ -110,10 +110,10 @@ export function awaken(emp: Empire, year: number) {
 function endEmpty(ctx: HistoryContext, actions: EpochActions, emp: Empire, year: number) {
   const held = [...(ctx.empireSystems.get(emp.id) ?? [])].map((id) => ctx.systemById.get(id)!);
   pushEvent(ctx, year, 'catastrophe', `The Last of ${emp.name}`, ctx.phrases.pick('empty', [
-    `The last settlement of ${emp.name} was found with its doors open and its lights on. Its ${plural(held.length, 'system')} went back to being nobody's.`,
-    `${emp.name} existed for some years after its people did not. A clerk elsewhere finally closed the file.`,
-    `Automated stations went on answering in the name of ${emp.name} until their batteries failed. Nobody had lived there for a generation.`,
-    `The final citizen of ${emp.name} appointed themself ruler, declared a holiday, and left.`,
+    `Survey vessels entering the last settlement of ${emp.name} found decommissioned habitats, drained water reserves, and abandoned docks. Its ${plural(held.length, 'system')} reverted to unclaimed space.`,
+    `The last census of ${emp.name} went unfiled after its final colonies evacuated. Neighboring port authorities formally struck the state from regional navigation registries.`,
+    `Automated beacons continued broadcasting the registration codes of ${emp.name} until their radioisotope cells decayed. The last permanent residents had departed decades earlier.`,
+    `With its remaining habitats depressurized and its last freighters departed, ${emp.name} ceased to function as an inhabited state. Its ${plural(held.length, 'system')} fell vacant.`,
   ]), { empireId: emp.id, systemId: emp.capitalSystemId });
   for (const s of held) {
     for (const p of s.planets) if (p.colonyEmpireId === emp.id) p.colonyEmpireId = null;
@@ -153,12 +153,12 @@ function crumbleCities(ctx: HistoryContext, emp: Empire, year: number) {
   chronicleSeries(ctx, year, emp, {
     kind: 'emptied', category: 'catastrophe', systemId: smallest.systemId,
     once: () => [`The Emptying of ${smallest.name}`, ctx.phrases.pick('city-falls', [
-      `The convoys that fed ${smallest.name} came less often, and then only for passengers. Trees took the lower levels first.`,
-      `${emp.name} stopped lighting the outer districts of ${smallest.name}, then the inner ones. A few billion stayed on to farm the roofs.`,
-      `No order was ever given to abandon ${smallest.name}. ${emp.name} simply noticed one year that most of it was quiet.`,
-      `Scavengers came to ${smallest.name} from every world of ${emp.name}. The city had taken centuries to build and lasted them longer than that.`,
+      `Grain freighters bound for ${smallest.name} cut their schedules as port dues went unpaid, then ran passenger evacuations only. Unmaintained lower tiers flooded and went feral.`,
+      `${emp.name} shut down power distribution to the outer arcology rings of ${smallest.name} to conserve fusion fuel. Remaining residents stripped the transit lines and terraced the upper decks for subsistence crops.`,
+      `No formal evacuation order was issued for ${smallest.name}. After a decade of rolling blackouts and failed water-reclamation plants, most of the population left on private charters.`,
+      `Salvage syndicates from across ${emp.name} moved into the vacated sectors of ${smallest.name}, stripping alloy framing and reactor shielding from towers that had taken centuries to raise.`,
     ])],
-    many: (n, since) => [`Decline of the Great Cities of ${emp.name}`, `Between Year ${since} and Year ${year}, ${plural(n, 'city-world')} of ${emp.name} emptied, ending with ${smallest.name}. There had never been enough grain in the galaxy for all of them.`],
+    many: (n, since) => [`Decline of the Great Cities of ${emp.name}`, `Between Year ${since} and Year ${year}, ${plural(n, 'city-world')} of ${emp.name} depopulated beyond recovery, ending with ${smallest.name}. The empire's agricultural freight network could no longer sustain their populations.`],
   });
 }
 
@@ -171,9 +171,9 @@ function partWays(ctx: HistoryContext, year: number) {
     for (const m of members) m.federationId = null;
     ctx.federations = ctx.federations.filter((f) => f !== fed);
     pushEvent(ctx, year, 'diplomacy', `Dissolution of ${fed.name}`, ctx.phrases.pick('dissolution', [
-      `After ${year - fed.foundedYear} years, nobody in ${fed.name} could say what it was for. Its ${members.length} members divided the furniture and went home.`,
-      `${fed.name} had been founded against enemies who no longer existed. In Year ${year} its members noticed one another instead.`,
-      `The last session of ${fed.name} voted to end it, ${members.length} to none. It was the first unanimous vote in two centuries.`,
+      `After ${year - fed.foundedYear} years, the ${members.length} members of ${fed.name} failed to renew the joint defense budget. Each state recalled its liaison officers and closed its mission at the secretariat.`,
+      `${fed.name} had been organized to deter powers that had since collapsed or fragmented. In Year ${year}, trade disputes among its remaining members ended the treaty.`,
+      `The final council of ${fed.name} voted ${members.length} to zero to dissolve the charter, dividing joint patrol stations and clearinghouse reserves among the signatories.`,
     ]), { empireId: fed.leaderEmpireId, secondaryEmpireId: fed.memberEmpireIds.find((id) => id !== fed.leaderEmpireId), systemId: ctx.empireById.get(fed.leaderEmpireId)?.capitalSystemId });
   }
   for (let i = 0; i < ctx.empires.length; i++) {
@@ -192,11 +192,11 @@ function partWays(ctx: HistoryContext, year: number) {
       if (!a.rivals.includes(b.id)) a.rivals.push(b.id);
       if (!b.rivals.includes(a.id)) b.rivals.push(a.id);
       pushEvent(ctx, year, 'diplomacy', `Falling-Out of ${a.name} & ${b.name}`, ctx.phrases.pick('falling-out', [
-        `${a.name} and ${b.name} had been friends for so long that neither remembered the terms. They reread them in Year ${year}, and disagreed.`,
-        `A toast at a state dinner was translated too accurately. ${a.name} recalled its ambassador from ${b.name} before dessert.`,
-        `${b.name} raised its tolls, ${a.name} raised its voice, and an old alliance was over within the season.`,
-        `Maps printed in ${a.name} began to show three systems of ${b.name} in the wrong color. ${b.name} did not accept that it was a printing error.`,
-        `The debt that ${b.name} owed ${a.name} came due after generations of polite silence. The silence that followed was not polite.`,
+        `A treaty-renewal audit between ${a.name} and ${b.name} exposed decades of conflicting tariff exemptions. Talks broke down in Year ${year}, and both capitals recalled their ambassadors.`,
+        `A disputed customs seizure along the border escalated into mutual sanctions. ${a.name} closed its consulates in ${b.name} and suspended joint convoy escorts.`,
+        `${b.name} raised transit tolls across its border relays; ${a.name} retaliated by freezing bilateral credit lines, ending a generations-old alignment within a single fiscal year.`,
+        `Navigation charts issued by ${a.name} reclassified three border systems held by ${b.name} as contested space. ${b.name} mobilized its frontier squadrons in response.`,
+        `Long-deferred war debts owed by ${b.name} to ${a.name} were called in during a treasury shortfall. ${b.name} defaulted on the schedule, and diplomatic ties collapsed.`,
       ]), { empireId: a.id, secondaryEmpireId: b.id, systemId: a.capitalSystemId });
     }
   }

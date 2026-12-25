@@ -149,8 +149,8 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   if (p.populationBillions < Math.min(0.3, def.least)) return end(p, year, `Too few people were left for the work of ${article(name)}.`);
   if (seized) {
     if (s.kind === 'penal') {
-      end(p, year, `The cells were opened, and nobody could tell the prisoners from the guards.`);
-      tell(ctx, year, p, `The Prisoners of ${p.name} Go Free`, /^The Prisoners of /, 300, `${emp.name} took ${p.name} and opened every cell on it. A third of the prisoners asked to stay, and most of those had been the guards.`, emp);
+      end(p, year, `Occupying forces opened the detention blocks and dissolved the penal administration.`);
+      tell(ctx, year, p, `The Prisoners of ${p.name} Go Free`, /^The Prisoners of /, 300, `${emp.name} captured ${p.name} and emptied its detention compounds. With transport scarce, thousands of former inmates and stranded wardens settled around the abandoned camps.`, emp);
       return;
     }
     if (s.kind === 'chancery' || s.kind === 'memorial') return end(p, year, `Its new rulers had no use for ${article(name)}.`);
@@ -199,9 +199,9 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     p.habitability = Math.max(35, p.habitability - 14);
     note(p, year, `Smoke and slag turned the ${was} world into ${article(biomeLabel(p.biome).toLowerCase())} one.`);
     tell(ctx, year, p, `The Choking of ${p.name}`, /^The Choking of /, 400, ctx.phrases.pick('choking', [
-      `The furnaces of ${p.name} drank its rivers and gave back smoke. After ${year - s.since} years, the ${was} world that ${emp.name} had settled was gone. Production was not affected.`,
-      `The last lake on ${p.name} was drained to cool a foundry. ${emp.name} marked the place with a plaque, which has since corroded.`,
-      `Snow on ${p.name} had been gray for generations, and then there was no snow. ${emp.name} moved the thermometers indoors.`,
+      `${year - s.since} years of heavy smelting and cooling-water extraction stripped ${p.name} of its ${was} climate. Atmospheric particulates now require closed-cycle filtration across every settlement of ${emp.name}.`,
+      `Foundry cooling intakes drained the last surface basin on ${p.name}. ${emp.name} reclassified the planet's biome and shifted workers into sealed domes.`,
+      `Acid fallout and waste heat eliminated seasonal ice cover on ${p.name}. ${emp.name} wrote off the remaining surface agriculture and imported rations from neighboring systems.`,
     ]), emp);
   }
 

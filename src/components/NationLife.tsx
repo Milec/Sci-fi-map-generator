@@ -187,10 +187,10 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
           <div>
             {stateFaith ? (
               <span>
-                State creed: <strong>{stateFaith.name}</strong>
+                State faith: <strong>{stateFaith.name}</strong>
               </span>
             ) : (
-              <span>No state creed</span>
+              <span>No state faith</span>
             )}
             {stateFaith && !compact && <div className="life-dim">“{stateFaith.tenet}”</div>}
             <div className="life-chips">
@@ -212,9 +212,9 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
         <div className="life-row">
           <Hourglass size={13} color={empire.age.kind === 'Golden' ? '#fcd34d' : '#94a3b8'} />
           <div>
-            <strong>{empire.age.kind === 'Golden' ? 'Golden age' : 'Dark age'}</strong> <span className="war-years">since {formatYear(empire.age.since)}</span>
+            <strong>{empire.age.kind === 'Golden' ? 'Golden Age' : 'Dark Age'}</strong> <span className="war-years">since {formatYear(empire.age.since)}</span>
             <div className="life-dim">
-              {empire.age.kind === 'Golden' ? 'Research is faster and unrest fades.' : 'Knowledge is being forgotten, unrest grows, and provinces may break away.'}
+              {empire.age.kind === 'Golden' ? 'Faster research and lower unrest.' : 'Technologies can be lost, unrest rises, and provinces may secede.'}
             </div>
           </div>
         </div>
@@ -239,7 +239,7 @@ export const NationLife: React.FC<NationLifeProps> = ({ galaxy, empire, displayY
                         <strong>{TECHNOLOGIES[t.id].name}</strong> <span className="war-years">{formatYear(t.year)}</span>
                         <div className="life-dim">
                           {describeTechnology(t.id)}.
-                          {t.from && t.how && ` ${t.how === 'taught' ? 'Learned' : t.how === 'stolen' ? 'Stolen' : 'Captured'} from ${galaxy.empires.find((e) => e.id === t.from)?.name ?? 'a lost nation'}.`}
+                          {t.from && t.how && ` ${t.how === 'taught' ? 'Learned' : t.how === 'stolen' ? 'Stolen' : 'Captured'} from ${galaxy.empires.find((e) => e.id === t.from)?.name ?? 'an extinct nation'}.`}
                         </div>
                       </li>
                     ))}

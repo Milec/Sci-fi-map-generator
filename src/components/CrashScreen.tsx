@@ -9,13 +9,13 @@ export const CrashCard: React.FC<{ error: Error }> = ({ error }) => (
   <div className="app-loading">
     <div className="progress-card" role="alert">
       <strong>Something went wrong</strong>
-      <p>Your work is saved in this browser as you go. Reloading usually brings it back.</p>
+      <p>Your changes are autosaved locally. Reloading usually restores your session.</p>
       <p className="life-dim">{error.message}</p>
       <div className="button-grid">
         <button className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
         <button className="btn" onClick={startFresh}>Start a new galaxy</button>
       </div>
-      <p className="life-dim">A new galaxy does not delete the maps you saved.</p>
+      <p className="life-dim">Starting a new galaxy will not delete your saved maps.</p>
     </div>
   </div>
 );

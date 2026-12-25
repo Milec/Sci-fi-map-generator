@@ -63,7 +63,7 @@ export const SystemEditCard: React.FC<{
       </label>
       <Toggle
         label="Lock"
-        hint="Locked stars keep their name, worlds, and owner when you paint, delete, or regenerate"
+        hint="Locked stars keep their name, worlds, and owner during painting, deletion, or regeneration"
         checked={!!system.locked}
         onChange={(locked) => edit(locked ? 'Lock star' : 'Unlock star', (g) => patchSystem(g, system.id, { locked }))}
       />
@@ -95,7 +95,7 @@ export const SystemEditCard: React.FC<{
         <button
           className="btn btn-sm btn-danger"
           disabled={guarded}
-          title={guarded ? 'This star or its nation is locked' : 'Undo brings it back'}
+          title={guarded ? 'Star or nation is locked' : 'Can be undone with Ctrl+Z'}
           onClick={() => onDelete(system)}
         >
           <Trash2 size={12} /> Delete star
@@ -171,7 +171,7 @@ export const NationEditCard: React.FC<{
     </fieldset>
     <Toggle
       label="Lock"
-      hint="Locked nations keep their land, people, and past when you paint, delete, or regenerate"
+      hint="Locked nations keep their territory, population, and history during painting, deletion, or regeneration"
       checked={!!empire.locked}
       onChange={(locked) => edit(locked ? 'Lock nation' : 'Unlock nation', (g) => patchNation(g, empire.id, { locked }))}
     />
@@ -182,7 +182,7 @@ export const NationEditCard: React.FC<{
       <button
         className="btn btn-sm btn-danger"
         disabled={empire.locked}
-        title={empire.locked ? 'Unlock this nation first' : 'Undo brings it back'}
+        title={empire.locked ? 'Unlock this nation first' : 'Can be undone with Ctrl+Z'}
         onClick={() => onDelete(empire)}
       >
         <Trash2 size={12} /> Delete nation
@@ -350,7 +350,7 @@ export const MarkerInspector: React.FC<{
 export const MarkerList: React.FC<{ markers: MapMarker[]; onSelect: (t: SelectionTarget) => void }> = ({ markers, onSelect }) => (
   <div className="section-card">
     <div className="section-title">Markers ({markers.length})</div>
-    {markers.length === 0 && <p className="life-dim">Pick the marker tool, then click a star or an empty spot.</p>}
+    {markers.length === 0 && <p className="life-dim">Select the Marker tool, then click a star or empty space.</p>}
     {markers.map((m) => (
       <button key={m.id} className="btn btn-sm row-button" onClick={() => onSelect({ type: 'marker', id: m.id })}>
         <MarkerGlyph icon={m.icon} color={m.color} size={14} />
@@ -369,18 +369,18 @@ export const RegenerateCard: React.FC<{ galaxy: GalaxyData; onRegenerate: (what:
   return (
     <div className="section-card">
       <div className="section-title">
-        <span>Regenerate the rest</span>
+        <span>Regenerate Unlocked</span>
         <Lock size={12} />
       </div>
       <p className="life-dim">
-        Star positions, lanes, markers, and notes on stars always stay. Locked now: {stars} {stars === 1 ? 'star' : 'stars'} and {nations}{' '}
+        Star positions, hyperlanes, markers, and star notes are preserved. Currently locked: {stars} {stars === 1 ? 'star' : 'stars'} and {nations}{' '}
         {nations === 1 ? 'nation' : 'nations'}.
       </p>
       <button className="btn" onClick={() => onRegenerate('history')}>
-        <Shuffle size={13} /> New nations and history
+        <Shuffle size={13} /> Regenerate nations & history
       </button>
       <button className="btn" onClick={() => onRegenerate('worlds')}>
-        <Shuffle size={13} /> New worlds, nations, and history
+        <Shuffle size={13} /> Regenerate worlds, nations & history
       </button>
     </div>
   );
@@ -397,21 +397,21 @@ export const NamesCard: React.FC<{ onRename: (options: Omit<NameOptions, 'seed'>
         <Type size={12} />
       </div>
       <button className="btn" onClick={() => onRename({})}>
-        <Shuffle size={13} /> New random names
+        <Shuffle size={13} /> Randomize star names
       </button>
       <details>
-        <summary>Use my own names</summary>
+        <summary>Use custom name list</summary>
         <div className="style-custom">
           <textarea
             className="textarea"
             rows={5}
-            aria-label="Your names"
+            aria-label="Custom names"
             placeholder={'One name per line, or separated by commas'}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
           <label className="btn btn-sm file-button">
-            Load a text file
+            Load text file
             <input
               type="file"
               accept=".txt,.csv,text/plain"
@@ -421,14 +421,14 @@ export const NamesCard: React.FC<{ onRename: (options: Omit<NameOptions, 'seed'>
               }}
             />
           </label>
-          <Toggle label="Make up similar names for the rest" checked={invent} onChange={setInvent} />
+          <Toggle label="Generate similar names for remaining stars" checked={invent} onChange={setInvent} />
           <button className="btn btn-primary" disabled={list.length < (invent ? 5 : 1)} onClick={() => onRename({ list, invent })}>
             Rename stars with {list.length} {list.length === 1 ? 'name' : 'names'}
           </button>
-          {invent && list.length < 5 && <p className="life-dim">Making up similar names needs at least 5 examples.</p>}
+          {invent && list.length < 5 && <p className="life-dim">Generating similar names requires at least 5 examples.</p>}
         </div>
       </details>
-      <p className="life-dim">Capitals and storied places get your names first. The chronicle is updated to match, and locked stars keep their names.</p>
+      <p className="life-dim">Capitals and major systems receive your names first. Event history updates to match; locked stars keep their names.</p>
     </div>
   );
 };
@@ -447,7 +447,7 @@ export const LanesCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: E
       {lanes.map(({ l, other }) => other && (
         <div key={l.id} className="lane-row">
           <button className="link-button" onClick={() => onSelect(other.id)}>{other.name}</button>
-          <span className="life-dim" title="Ships in an average season, relative to other lanes">{l.traffic ? `traffic ${Math.round(l.traffic).toLocaleString()}` : ''}</span>
+          <span className="life-dim" title="Relative traffic volume compared to other lanes">{l.traffic ? `traffic ${Math.round(l.traffic).toLocaleString()}` : ''}</span>
           {galaxy.playerCopy ? (
             <span>{LANE_TIERS[tierOf(l)].label}</span>
           ) : (
@@ -467,7 +467,7 @@ export const LanesCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: E
           )}
         </div>
       ))}
-      {lanes.length === 0 && <p className="life-dim">No lanes reach this star.</p>}
+      {lanes.length === 0 && <p className="life-dim">No hyperlanes connected to this system.</p>}
     </div>
   );
 };

@@ -59,7 +59,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
           <button className="btn btn-icon" aria-label="Codex front page" onClick={() => { setKind(null); open(''); }}><Home size={15} /></button>
           <div className="codex-search">
             <Search size={12} />
-            <input className="input" aria-label="Search the codex" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setAll(false); }} />
+            <input className="input" aria-label="Search Codex" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setAll(false); }} />
           </div>
         </>
       }
@@ -69,7 +69,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
           <>
             {!q && <button className="link-button" onClick={() => setKind(null)}>All topics</button>}
             <h2>{q ? `Results for “${query.trim()}”` : CODEX_KINDS[kind!]}</h2>
-            {found.length === 0 && <p className="list-empty">Nothing in the codex has that name.</p>}
+            {found.length === 0 && <p className="list-empty">No Codex entries match that search.</p>}
             <EntryList codex={codex} keys={found.slice(0, all ? undefined : LISTED).map((e) => e.key)} onOpen={open} showKind={!!q} />
             {!all && found.length > LISTED && <button className="btn btn-sm" onClick={() => setAll(true)}>Show all {found.length}</button>}
           </>
@@ -78,7 +78,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
             <div className="codex-kind">{CODEX_KINDS[page.entry.kind]}</div>
             <h2>{page.entry.name}</h2>
             <div className="codex-actions">
-              {page.storyOf && <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(page.storyOf!)}><Play size={12} /> Play its story</button>}
+              {page.storyOf && <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(page.storyOf!)}><Play size={12} /> Play Story</button>}
               {page.systemId && <button className="btn btn-sm" onClick={() => onShowSystem(page.systemId!)}><MapPin size={12} /> Show on map</button>}
             </div>
             <p className="codex-lead"><Linked codex={codex} text={page.lead} self={page.entry.key} onOpen={open} /></p>
@@ -94,13 +94,13 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
                     <ol className="codex-events">
                       {s.events.shown.map((e) => (
                         <li key={e.id}>
-                          <button className="codex-year" title="Show this moment on the map" onClick={() => onShowEvent(e)}>Year {e.year}</button>
+                          <button className="codex-year" title="Jump to this event on the map" onClick={() => onShowEvent(e)}>Year {e.year}</button>
                           <div><strong>{e.title}.</strong> <Linked codex={codex} text={e.description} self={page.entry.key} onOpen={open} /></div>
                         </li>
                       ))}
                     </ol>
                     {s.events.total > s.events.shown.length && (
-                      <p className="life-dim">The {s.events.shown.length} most important of {s.events.total} events. The Chronicle has them all.</p>
+                      <p className="life-dim">Showing the {s.events.shown.length} most significant of {s.events.total} events. See History for the full log.</p>
                     )}
                   </>
                 )}
@@ -110,9 +110,9 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
         ) : (
           <>
             <h2>{galaxy.name}</h2>
-            <p className="codex-lead">Every nation, ruler, war, people, and place in this galaxy has a page here. Names in the text are links.</p>
+            <p className="codex-lead">Cross-linked reference for every nation, ruler, war, species, and system in this galaxy. Click any highlighted name to jump to its entry.</p>
             <div className="codex-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(null)}><Play size={12} /> Play the story of the galaxy</button>
+              <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(null)}><Play size={12} /> Play Galactic Story</button>
             </div>
             <div className="codex-topics">
               {(Object.keys(CODEX_KINDS) as CodexKind[]).map((k) => {

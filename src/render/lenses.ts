@@ -11,7 +11,7 @@ import { computeEmpireBorders, type EmpireBorderGeometry } from './empireBorders
 
 export const LENSES: { id: MapLens; label: string; describes: string }[] = [
   { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
-  { id: 'faith', label: 'Faiths', describes: 'Creed followed by most people in each system' },
+  { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
   { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
   { id: 'population', label: 'Population', describes: 'People living in each system' },

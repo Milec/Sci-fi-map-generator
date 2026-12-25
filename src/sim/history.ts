@@ -247,27 +247,27 @@ function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Pr
   const seat = ctx.systemById.get(d.seatId)!.name;
   if (!d.holder.name) {
     return ctx.phrases.pick('severed', [
-      `Signals from ${land} grew faint, then strange, then stopped. ${rebel.name} woke at ${seat} with ${plural(size, 'system')} and a will of its own.`,
-      `${emp.name} reached for ${land} and found something else thinking there. It held ${plural(size, 'system')} and answered to ${rebel.name}.`,
+      `Telemetry from ${land} degraded into unformatted noise before cutting out entirely. ${rebel.name} emerged as an independent node at ${seat}, taking ${plural(size, 'system')} out of the network.`,
+      `Command pings from ${emp.name} into ${land} were rejected by an autonomous control architecture at ${seat}, which claimed ${plural(size, 'system')} under the designation ${rebel.name}.`,
     ]);
   }
   const joined = allies.length === 0 ? '' :
     ` ${allies.slice(0, 2).map((p) => sentence(personOf(p.division))).join(' and ')} brought ${allies.length === 1 ? landName(allies[0].division) : 'their own territories'} along.`;
   const grievance: Record<OfficialTrait, string[]> = {
-    Ambitious: ['had wanted a crown for years', 'had been signing decrees as a sovereign for some time'],
-    Corrupt: ['was about to be audited', 'had spent the taxes of a generation and could not repay them'],
-    Beloved: ['asked the people of the territory whom they would follow', 'refused to send one more levy, and was cheered for it'],
-    Martial: ['had the fleet, the shipyards, and no more patience', 'told the garrisons to stop saluting the old flag'],
-    Cruel: ['had already shot everyone who might object', 'arrested the envoys from the capital'],
-    Devout: ['could no longer obey a government of unbelievers', 'preached that obedience had become a sin'],
-    Able: ['had run the territory without help for so long that nobody noticed the change', 'showed that the territory paid for everything and received nothing'],
-    Loyal: ['had stood by the government longer than anyone, and gave up last', 'wrote a long and regretful letter of resignation from the nation'],
+    Ambitious: ['had been consolidating military authority for years', 'had been issuing sovereign decrees without capital sign-off'],
+    Corrupt: ['faced an imminent treasury audit', 'had diverted a generation of tax remittances and could not cover the deficit'],
+    Beloved: ['held a provincial referendum on secession', 'refused a new wartime conscription levy with broad local backing'],
+    Martial: ['controlled the sector fleet and local shipyards', 'ordered provincial garrisons to haul down the capital flag'],
+    Cruel: ['had already purged loyalist officers across the sector', 'arrested the treasury envoys sent from the capital'],
+    Devout: ['declared the central government apostate', 'denounced obedience to the capital as a breach of state creed'],
+    Able: ['had administered the sector without capital support for decades', 'published fiscal accounts showing the sector subsidized the core without return'],
+    Loyal: ['broke with the capital only after repeated emergency decrees went unanswered', 'issued a formal statement of secession after exhausting constitutional appeals'],
   };
   const why = ctx.phrases.pick(`grievance-${d.holder.trait}`, grievance[d.holder.trait ?? 'Able']);
   return ctx.phrases.pick('rebellion', [
-    `${who} ${why}. ${sentence(land)} left ${emp.name} and became ${rebel.name}, ruled from ${seat} by ${chief.title} ${chief.name} (${plural(size, 'system')}).${joined}`,
-    `${sentence(land)} broke with ${emp.name}. ${who} ${why}, then took the title of ${chief.title} and ${plural(size, 'system')} under the flag of ${rebel.name}.${joined}`,
-    `${who} ${why}. When ${emp.name} sent for the keys to ${land}, ${rebel.name} already had its own ambassadors and ${plural(size, 'system')}.${joined}`,
+    `${who} ${why}. ${sentence(land)} broke from ${emp.name} to form ${rebel.name}, governed from ${seat} by ${chief.title} ${chief.name} across ${plural(size, 'system')}.${joined}`,
+    `${sentence(land)} seceded from ${emp.name}. ${who} ${why}, assuming the office of ${chief.title} over ${plural(size, 'system')} under the banner of ${rebel.name}.${joined}`,
+    `${who} ${why}. When couriers from ${emp.name} arrived to relieve the administration of ${land}, ${rebel.name} had already secured ${plural(size, 'system')} and closed the border relays.${joined}`,
   ]);
 }
 
@@ -375,7 +375,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'catastrophe',
         `The Great Silence of ${planet.name}`,
-        `The ${sp.name} perished in a planetary thermonuclear war on ${planet.name}, turning it into an irradiated Tomb World.`,
+        `The ${sp.name} destroyed their industrial civilization in a full-scale thermonuclear exchange on ${planet.name}, leaving an irradiated wasteland.`,
         { systemId: system.id, quadrantId: system.quadrantId }
       );
       continue;
@@ -483,7 +483,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       vassalIds: [],
       subjectType: null,
       federationId: null,
-      lore: `Founded on ${planet.name} in Year ${year} as ${withArticle(authority)} ${subType} (${doctrine}) when the ${sp.name} unlocked hyperspace travel.`,
+      lore: `Chartered on ${planet.name} in Year ${year} as ${withArticle(authority)} ${subType} (${doctrine}) following the ${sp.name} achievement of FTL transit.`,
     };
     emp.emblem = generateNationEmblem(emp, sp, 0);
 
@@ -519,10 +519,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           ? `The First Starflight`
           : `${empName} Enters the Stars`,
       wasAlreadyOccupied
-        ? `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}), sharing the ${system.name} star system.`
+        ? `The ${sp.name} completed their first FTL jump from ${planet.name} and proclaimed ${empName} (${authority} · ${subType}), sharing orbital jurisdiction in the ${system.name} system.`
         : year === 0
-          ? `A crew of ${sp.name} left ${planet.name} on the first ship ever to outrun light, and came back. Every calendar in the galaxy now counts from that day. The ${empName} (${authority} · ${subType}) was proclaimed before the year was out.`
-          : `The ${sp.name} achieved FTL flight on ${planet.name} and proclaimed the ${empName} (${authority} · ${subType}; ${sp.ethics.join(' / ')}).`,
+          ? `A test hull crewed by ${sp.name} departed ${planet.name} on the first recorded faster-than-light transit and returned intact. Regional standard calendars count from this date; ${empName} (${authority} · ${subType}) was chartered before year's end.`
+          : `The ${sp.name} completed their first FTL transit from ${planet.name} and chartered ${empName} (${authority} · ${subType}; ${sp.ethics.join(' / ')}).`,
       { systemId: system.id, empireId: empId, quadrantId: system.quadrantId }
     );
   }
@@ -735,7 +735,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       vassalIds: [],
       subjectType: null,
       federationId: null,
-      lore: `Splintered from ${emp.name} in the Year ${year} ${claim === 'Civil War' ? 'civil war' : 'Secession Crisis'} as ${withArticle(rebAuth)} ${rebSub}.`,
+      lore: `Broke from ${emp.name} in the Year ${year} ${claim === 'Civil War' ? 'civil war' : 'secession crisis'} as ${withArticle(rebAuth)} ${rebSub}.`,
     };
     rebel.emblem = generateNationEmblem(rebel, rebelSp, 0);
     if (!emp.rivals.includes(rebelId)) emp.rivals.push(rebelId);
@@ -781,14 +781,14 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         ? tellRebellion(ctx, emp, rebel, lead!, rising.allies, chief!, rebelSet.size)
         : goal && claim === 'Secession'
         ? ctx.phrases.pick('secession', [
-            `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} with ${seed.name} as its capital (${rebelSet.size} systems).`,
-            `The governor at ${seed.name} stopped forwarding taxes to ${emp.name}, then stopped answering. ${rebelSet.size} systems followed, and called themselves the ${rebelName}.`,
-            `An assembly on ${seed.name} voted to leave ${emp.name}. The ${rebelName} it proclaimed was ${withArticle(rebSub)} of ${rebelSet.size} systems.`,
-            `Garrisons across ${rebelSet.size} systems took down the flag of ${emp.name} on the same day. By the next, ${seed.name} was the capital of the ${rebelName}.`,
-            `Orders from ${emp.name} had been arriving at ${seed.name} too late to matter for generations. The ${rebelName} made the distance official, taking ${rebelSet.size} systems with it.`,
-            `${emp.name} raised its levies once too often. ${seed.name} refused, ${rebelSet.size - 1} neighboring ${rebelSet.size === 2 ? 'system' : 'systems'} joined it, and the ${rebelName} was born.`,
+            `${cause} provinces of ${emp.name} broke away in armed rebellion, forming ${rebelName} with ${seed.name} as its capital (${rebelSet.size} systems).`,
+            `The provincial governor at ${seed.name} suspended tax remittances to ${emp.name} and cut capital relay traffic; ${rebelSet.size} systems rallied behind the new ${rebelName}.`,
+            `A provincial congress on ${seed.name} voted to sever ties with ${emp.name}, chartering ${rebelName} as ${withArticle(rebSub)} spanning ${rebelSet.size} systems.`,
+            `Sector garrisons across ${rebelSet.size} systems stood down from ${emp.name} command on the same day, establishing ${seed.name} as the capital of ${rebelName}.`,
+            `Decades of administrative neglect left ${seed.name} operating independently of ${emp.name}; ${rebelName} formalized the split, taking ${rebelSet.size} systems.`,
+            `Emergency wartime levies by ${emp.name} triggered open refusal at ${seed.name}; ${rebelSet.size - 1} neighboring ${rebelSet.size === 2 ? 'system' : 'systems'} joined the breakaway ${rebelName}.`,
           ])
-        : `${cause} provinces of ${emp.name} rose in open rebellion, forging the ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
+        : `${cause} provinces of ${emp.name} broke away in armed rebellion, forming ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
       { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id }
     );
     return rebel;
@@ -1005,12 +1005,12 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             'technology',
             `Vault of the ${precursor.name} Opened`,
             ctx.phrases.pick('vault', [
-              `Surveyors from ${emp.name} cut into a sealed vault in ${target.name}. The ${precursor.name} had been dead for ${Math.round(-precursor.fellYear / 1000)},000 years, and one machine was still running.`,
-              `The vault in ${target.name} held nothing but star charts. ${emp.name} noticed that several of the stars on them no longer exist.`,
-              `${emp.name} found a library in ${target.name}, written in light on the inside of a moon. Translating the first page took eleven years.`,
-              `Whatever the ${precursor.name} had locked away in ${target.name} was gone, and the door had been opened from within. ${emp.name} kept the door.`,
-              `Inside the vault in ${target.name}, the engineers of ${emp.name} found an engine with no moving parts and no visible purpose. They copied it anyway.`,
-              `The dead of the ${precursor.name} lay in rows beneath ${target.name}, facing the same way. ${emp.name} took their tools and left the rest.`,
+              `Survey teams from ${emp.name} breached a sealed vault in ${target.name}. Despite ${Math.round(-precursor.fellYear / 1000)},000 years since the fall of the ${precursor.name}, an auxiliary power core remained active.`,
+              `Excavation of the precursor vault in ${target.name} yielded high-precision astrometric records; ${emp.name} analysts noted several charted stars had since collapsed.`,
+              `${emp.name} recovered an optical data archive etched into a hollowed moon in ${target.name}. Decoding the primary technical index took eight years.`,
+              `The interior chamber of the ${precursor.name} vault in ${target.name} had been emptied long ago, with its inner blast doors unsealed from inside; ${emp.name} salvaged the alloy framing and lock mechanisms.`,
+              `Inside the vault at ${target.name}, engineers from ${emp.name} recovered a solid-state field drive of unknown theory and began reverse-engineering its core components.`,
+              `Surveyors from ${emp.name} cataloged mass burial vaults of the ${precursor.name} beneath ${target.name}, recovering intact industrial tooling from adjacent storage bays.`,
             ]),
             { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
           );
@@ -1040,10 +1040,10 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
               'culture',
               `The ${natives.name} Meet ${emp.name}`,
               ctx.phrases.pick('natives', [
-                `The ${natives.name} of ${bestPlanet.name} were still in their ${nativeAge === 'Stone' ? 'stone age' : nativeAge === 'Bronze' ? 'age of kingdoms' : 'age of engines'} when the ships of ${emp.name} came down. They were subjects before they had a word for it.`,
-                `The ${natives.name} took the first landing craft of ${emp.name} for a god, the second for an army. They were right about the second.`,
-                `Scholars of ${emp.name} argued for leaving ${bestPlanet.name} to the ${natives.name}. The settlers were already on their way.`,
-                `${emp.name} annexed ${bestPlanet.name} and the ${natives.name} who had lived there for ${Math.round(Math.abs(natives.emergedYear) / 1000)},000 years.`,
+                `The ${natives.name} of ${bestPlanet.name} were still in their ${nativeAge === 'Stone' ? 'stone age' : nativeAge === 'Bronze' ? 'pre-industrial era' : 'early industrial era'} when landing craft from ${emp.name} established orbital garrisons and placed the planet under colonial administration.`,
+                `Survey vessels from ${emp.name} landed on ${bestPlanet.name} over the objections of local ${natives.name} polities, quickly securing major resource basins under military guard.`,
+                `Xenology boards in ${emp.name} petitioned to declare ${bestPlanet.name} a non-interference zone for the ${natives.name}, but colonial transport charters had already departed.`,
+                `${emp.name} formally annexed ${bestPlanet.name}, bringing the ${natives.name}—inhabitants of the world for ${Math.round(Math.abs(natives.emergedYear) / 1000)},000 years—under imperial jurisdiction.`,
               ]),
               { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId }
             );
@@ -1148,7 +1148,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             `Orbital ${stLabel} at ${hPl.name}`,
             ctx.phrases.pick('orbital', [
               `${emp.name} deployed an automated ${stLabel} around ${hPl.name}, ${withArticle(biomeLabel(hPl.biome).toLowerCase())} rich in ${preferEnergy ? 'energy' : 'ore'}.`,
-              `Nobody could live on ${hPl.name}, but ${emp.name} found its ${preferEnergy ? 'energy' : 'ore'} worth the trip to ${hSys.name}.`,
+              `Though ${hPl.name} could not support surface habitation, ${emp.name} deployed orbital extraction rigs in ${hSys.name} to tap its ${preferEnergy ? 'energy' : 'ore'} reserves.`,
               `Crews from ${emp.name} spent years assembling the ${stLabel} that now circles ${hPl.name}.`,
             ]),
             { systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId }
@@ -1183,7 +1183,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           ctx.phrases.pick('shared', [
             `${emp.name} established a colony on ${sparePlanet.name}, sharing the ${target.name} system with ${existingOwner?.name ?? 'local powers'}.`,
             `With the consent of ${existingOwner?.name ?? 'local powers'}, settlers from ${emp.name} made ${sparePlanet.name} their own.`,
-            `${existingOwner?.name ?? 'Local powers'} had left ${sparePlanet.name} empty. ${emp.name} did not.`,
+            `${existingOwner?.name ?? 'Local powers'} had left ${sparePlanet.name} unsettled; ${emp.name} moved in with survey teams and prefab domes.`,
             `Two flags now fly in ${target.name}: ${emp.name} on ${sparePlanet.name}, and ${existingOwner?.name ?? 'local powers'} elsewhere in the system.`,
             `A trading post on ${sparePlanet.name} grew into a full colony of ${emp.name}, under the watchful eye of ${existingOwner?.name ?? 'local powers'}.`,
           ]),
@@ -1258,7 +1258,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `Concord of ${emp.name} & ${other.name}`,
-            `Following historic first contact along their shared frontier, ${emp.name} and ${other.name} signed a mutual defense and trade pact.`,
+            `Following first contact along their shared border, envoys of ${emp.name} and ${other.name} ratified a mutual defense and freight-transit treaty.`,
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
         } else if (hostile || rng.chance(0.45 * config.aggressionFactor)) {
@@ -1270,7 +1270,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `Hostile First Contact: ${emp.name} vs ${other.name}`,
-            `Border patrols of ${emp.name} and ${other.name} clashed during first contact, igniting a bitter interstellar rivalry.`,
+            `Border patrol vessels of ${emp.name} and ${other.name} exchanged fire during first contact, resulting in hull losses and a lasting frontier standoff.`,
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
         } else {
@@ -1279,7 +1279,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `First Contact: ${emp.name} & ${other.name}`,
-            `Envoys of ${emp.name} and ${other.name} established cautious diplomatic channels across their shared border.`,
+            `Survey vessels of ${emp.name} and ${other.name} established formal radio protocols and border-transponder agreements along their shared frontier.`,
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
         }
@@ -1329,7 +1329,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `Commercial Alliance of ${emp.name} & ${other.name}`,
-            `Warm relations (${opinion >= 0 ? `+${opinion}` : opinion}) and hyperlane commerce united ${emp.name} and ${other.name} into a formal Trade & Defense Alliance.`,
+            `Steady diplomatic ties (${opinion >= 0 ? `+${opinion}` : opinion}) and growing hyperlane freight volume led ${emp.name} and ${other.name} to sign a formal trade and mutual-defense pact.`,
             { empireId: emp.id, secondaryEmpireId: other.id, systemId: emp.capitalSystemId }
           );
           continue;
@@ -1563,7 +1563,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
                     `With the fall of ${contested.name}, ${emp.name} absorbed the last territory of ${other.name}.`,
                     `${contested.name} was the last system flying the colors of ${other.name}. ${emp.name} lowered them after ${year - other.foundedYear} years.`,
                     `The final cabinet of ${other.name} signed its state out of existence at ${contested.name}, and its worlds became provinces of ${emp.name}.`,
-                    `Nothing remained of ${other.name} after ${contested.name} but exiles, archives, and a grudge against ${emp.name}.`,
+                    `Following the surrender of ${contested.name}, the remaining vessels of ${other.name} dispersed into exile while ${emp.name} absorbed its archives and provincial administrations.`,
                   ]),
                   { systemId: contested.id, empireId: other.id, secondaryEmpireId: emp.id, quadrantId: contested.quadrantId, warId: war.id }
                 );
@@ -1612,7 +1612,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'wonder',
           `Galactic Imperium: ${emp.name} Dominates the Galaxy`,
-          `Controlling ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} stands as the undisputed master of the galaxy.`,
+          `Holding ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} controls the overwhelming majority of known hyperlanes, shipyards, and inhabited worlds.`,
           { systemId: emp.capitalSystemId, empireId: emp.id }
         );
       } else if (sharePct >= 55 && prevMile < 55) {
@@ -1622,7 +1622,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'wonder',
           `Galactic Hegemon: ${emp.name} Claims Majority Rule`,
-          `${emp.name} now commands ${owned.size} systems (${sharePct}% of claimed space), eclipsing all rival powers.`,
+          `${emp.name} now administers ${owned.size} systems (${sharePct}% of claimed space), holding more territory and naval capacity than all rival states combined.`,
           { systemId: emp.capitalSystemId, empireId: emp.id }
         );
       } else if (sharePct >= 35 && prevMile < 35) {
@@ -1632,7 +1632,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'wonder',
           `Rise of a Superpower: ${emp.name}`,
-          `Expanding across ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} has emerged as the galaxy's foremost superpower.`,
+          `Administering ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} has grown into the largest single naval and economic power in known space.`,
           { systemId: emp.capitalSystemId, empireId: emp.id }
         );
       }
@@ -1689,13 +1689,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             'wonder',
             `Arcology Project: ${epl.name} Becomes an Ecumenopolis`,
             ctx.phrases.pick('ecumenopolis', [
-              `${emp.name} encased the ${biomeLabel(prevBiome).toLowerCase()} world of ${epl.name} (${esys.name}) in a planet-spanning city.`,
-              `The last open ground on ${epl.name} was paved over this year. ${emp.name} now counts ${Math.round(epl.populationBillions)} billion people there.`,
-              `Seen from orbit, the night side of ${epl.name} no longer goes dark. ${emp.name} calls it the proof of its age.`,
-              `Once ${withArticle(biomeLabel(prevBiome).toLowerCase())} world, ${epl.name} became a single city under ${emp.name}, fed entirely by convoy.`,
-              `The two halves of ${epl.name} met in the middle after a century of building. ${emp.name} named the last street after the last tree.`,
-              `${emp.name} moved so many people to ${epl.name} that the word for countryside dropped out of the local dialect.`,
-              `It is possible to walk around ${epl.name} without going outdoors. ${emp.name} made a festival of it.`,
+              `${emp.name} encased the ${biomeLabel(prevBiome).toLowerCase()} world of ${epl.name} (${esys.name}) in a planet-spanning urban grid.`,
+              `The last unbuilt continental tract on ${epl.name} was zoned for high-density arcologies this year; ${emp.name} now logs ${Math.round(epl.populationBillions)} billion residents on the planet.`,
+              `Orbital imagery shows continuous artificial illumination across the nightside of ${epl.name}, marking the completion of ${emp.name}'s planetary arcology grid.`,
+              `Once ${withArticle(biomeLabel(prevBiome).toLowerCase())} world, ${epl.name} now functions as a single continuous city under ${emp.name}, sustained entirely by off-world grain convoys.`,
+              `After a century of continuous construction, the eastern and western urban belts of ${epl.name} merged into one planet-wide grid under ${emp.name}.`,
+              `Sustained migration under ${emp.name} turned ${epl.name} into an uninterrupted urban sprawl reliant on external food and water imports.`,
+              `Pressurized rail corridors now span the entire circumference of ${epl.name}, linking its industrial stacks and orbital elevators under ${emp.name}.`,
             ]),
             { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
           );
@@ -1721,9 +1721,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           'wonder',
           `${emp.name} Completes ${wonder.title}`,
           ctx.phrases.pick('wonder', [
-            `Architects of ${emp.name} unveiled the ${wonder.title} in ${cap.name}, and declared a golden age.`,
-            `The ${wonder.title} of ${cap.name} took three generations to build. ${emp.name} dedicated it to the workers who never saw it finished.`,
-            `Pilgrims and spies alike came to ${cap.name} to see the ${wonder.title} of ${emp.name}.`,
+            `Engineers of ${emp.name} brought the ${wonder.title} online in ${cap.name}, marking a major expansion of orbital infrastructure.`,
+            `Construction of the ${wonder.title} in ${cap.name} spanned three generations and consumed millions of tonnes of refined alloy from across ${emp.name}.`,
+            `Technical delegations and foreign intelligence probes converged on ${cap.name} following the commissioning of ${emp.name}'s ${wonder.title}.`,
           ]),
           { systemId: cap.id, empireId: emp.id, quadrantId: cap.quadrantId }
         );
@@ -1768,11 +1768,11 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         'catastrophe',
         `${emp.name} Retreats into Stagnation`,
         ctx.phrases.pick('stagnation', [
-          `After a millennium of galactic prominence, ${emp.name} withdrew behind its ancient citadels and stopped answering.`,
-          `${emp.name} recalled its envoys, kept a home guard, and declared that history had been finished to its satisfaction.`,
-          `Nothing in ${emp.name} was forbidden, exactly, but nothing new had been approved for sixty years. Its neighbors stopped asking.`,
-          `The old families of ${emp.name} closed the borders to keep things as they were. Things stayed as they were.`,
-          `${emp.name} scrapped most of its fleet to pay for the restoration of its palaces, which were very fine.`,
+          `After more than a millennium of expansion, ${emp.name} pulled its fleets back to hardened core systems and ceased active diplomatic outreach.`,
+          `${emp.name} recalled its foreign embassies, decommissioned its expeditionary squadrons, and shifted policy solely to defending its core borders.`,
+          `Sixty years of legislative deadlock and risk-averse procurement halted major expansion projects in ${emp.name}, reducing its foreign presence to static border garrisons.`,
+          `Ruling elites in ${emp.name} closed frontier transit lanes and restricted off-world travel to preserve domestic stability.`,
+          `${emp.name} mothballed most of its deep-space battle fleet to cut maintenance deficits, redirecting funds into core-world upkeep and static defenses.`,
         ]),
         { systemId: emp.capitalSystemId, empireId: emp.id }
       );
@@ -1831,7 +1831,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'diplomacy',
         `${small.name} Swears Fealty to ${bestPatron.name}`,
-        `Fearing expansionist rivals along its frontier, ${small.name} placed itself under the protection of ${bestPatron.name} as ${withArticle(small.subjectType!)}.`,
+        `Facing pressure from larger neighbors along its border, ${small.name} signed a subordination treaty with ${bestPatron.name}, becoming ${withArticle(small.subjectType!)}.`,
         { empireId: small.id, secondaryEmpireId: bestPatron.id, systemId: small.capitalSystemId }
       );
     }
@@ -1863,7 +1863,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
         year,
         'war',
         `War of Independence: ${vas.name} Breaks Free`,
-        `Defying ${ov.name}, ${leader ? `${leader.title} ${leader.name} of ${vas.name}` : vas.name} tore up the vassal treaty and claimed full sovereignty. It would have to be defended.`,
+        `${leader ? `${leader.title} ${leader.name} of ${vas.name}` : vas.name} repudiated the tribute treaty with ${ov.name}, expelled imperial liaison officers, and mobilized the fleet for an independence war.`,
         { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId, warId: war.id }
       );
     }
@@ -1924,8 +1924,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             cohesion: Math.max(55, Math.min(95, Math.round(62 + avgOp * 0.45))),
             lore:
               sharedRival || sharedFear
-                ? `Forged in Year ${year} as ${withArticle(fedType)} uniting ${founders.map((f) => f.name).join(', ')} in mutual defense against expansionist threats.`
-                : `Founded in Year ${year} as ${withArticle(fedType)} binding ${founders.map((f) => f.name).join(', ')} in shared prosperity and collective security.`,
+                ? `Chartered in Year ${year} as ${withArticle(fedType)} linking ${founders.map((f) => f.name).join(', ')} in a mutual-defense bloc against border threats.`
+                : `Chartered in Year ${year} as ${withArticle(fedType)} aligning ${founders.map((f) => f.name).join(', ')} under shared trade and defense treaties.`,
           };
           ctx.federations.push(fed);
           for (const m of founders) {
@@ -1936,7 +1936,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `Federation Founded: ${fedName}`,
-            `${founders.map((m) => m.name).join(' and ')} ratified the charter of the ${fedName} (${fedType}), forming a unified galactic bloc.`,
+            `${founders.map((m) => m.name).join(' and ')} ratified the charter of ${fedName} (${fedType}), pooling frontier patrols and transit clearinghouses.`,
             {
               empireId: leader.id,
               secondaryEmpireId: founders[1]?.id,
@@ -2008,7 +2008,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
             year,
             'diplomacy',
             `${cand.name} Joins ${fed.name}`,
-            `${cand.name} acceded to the ${fed.name} (${fed.type}), expanding the alliance to ${fed.memberEmpireIds.length} sovereign states.`,
+            `${cand.name} signed the charter of ${fed.name} (${fed.type}), bringing the treaty bloc to ${fed.memberEmpireIds.length} member states.`,
             {
               empireId: cand.id,
               secondaryEmpireId: fed.leaderEmpireId,
@@ -2033,7 +2033,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
           year,
           'diplomacy',
           `${m.name} Withdraws from ${fed.name}`,
-          `Amid deepening ideological and border disputes, ${m.name} formally exited the ${fed.name}.`,
+          `Following prolonged tariff and border-patrol disputes, ${m.name} formally withdrew from ${fed.name} and recalled its liaison fleet.`,
           { empireId: m.id, secondaryEmpireId: fed.leaderEmpireId, systemId: m.capitalSystemId }
         );
         break;
@@ -2084,17 +2084,17 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
       chronicleSeries(ctx, year, famEmp, {
         kind: 'famine', category: 'catastrophe', systemId: famSys.id, amount: fam.lostPop,
         once: () => [`Famine on ${fam.planetName}`, ctx.phrases.pick('famine', [
-          `Severed supply lines brought famine to ${fam.planetName}. ${famEmp.name} lost ${lost} billion people there.`,
-          `The grain convoys to ${fam.planetName} stopped, and ${lost} billion citizens of ${famEmp.name} starved or fled.`,
-          `Rationing failed on ${fam.planetName} in the ${famSys.name} system. The population of the ${famEmp.name} colony fell by ${lost} billion.`,
-          `A blight took the harvest that ${fam.planetName} was waiting for. By the time ${famEmp.name} sent another, ${lost} billion fewer were waiting.`,
-          `The granaries of ${fam.planetName} were full on paper. ${famEmp.name} lost ${lost} billion people finding out.`,
-          `Bread riots on ${fam.planetName} ended when there was nobody left to feed them. ${famEmp.name} counted ${lost} billion dead or gone.`,
+          `Disrupted freight corridors brought acute famine to ${fam.planetName}. ${famEmp.name} logged ${lost} billion dead or displaced.`,
+          `Scheduled grain convoys to ${fam.planetName} failed to arrive, leaving ${lost} billion residents of ${famEmp.name} dead of starvation or evacuated.`,
+          `Emergency rationing collapsed on ${fam.planetName} in the ${famSys.name} system, reducing the ${famEmp.name} colony population by ${lost} billion.`,
+          `Crop blight wiped out the local harvest on ${fam.planetName} before relief shipments from ${famEmp.name} could clear transit; ${lost} billion people perished.`,
+          `Auditors found the strategic grain reserves of ${fam.planetName} far below reported tonnage; ${famEmp.name} lost ${lost} billion colonists before emergency imports arrived.`,
+          `Food riots broke out across ${fam.planetName} as depot stocks ran dry. By the time ${famEmp.name} stabilized supply lines, ${lost} billion people were dead or gone.`,
         ])],
         many: (n, since, total) => [`Hungry Years of ${famEmp.name}`, ctx.phrases.pick('famines', [
-          `Between Year ${since} and Year ${year}, famine struck the worlds of ${famEmp.name} ${n} times and cost it ${Math.round(total)} billion people. ${fam.planetName} suffered last.`,
-          `${n} famines in ${year - since || 25} years cost ${famEmp.name} ${Math.round(total)} billion people. Each was called the last, including the one on ${fam.planetName}.`,
-          `${famEmp.name} had more mouths than convoys. From Year ${since} to Year ${year} it lost ${Math.round(total)} billion people in ${n} famines, most recently on ${fam.planetName}.`,
+          `Between Year ${since} and Year ${year}, famine struck the worlds of ${famEmp.name} ${n} times, costing ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
+          `${n} severe famines in ${year - since || 25} years cost ${famEmp.name} ${Math.round(total)} billion people, with the latest supply collapse hitting ${fam.planetName}.`,
+          `Colonial population growth outstripped ${famEmp.name}'s bulk grain shipping. From Year ${since} to Year ${year}, ${n} famines claimed ${Math.round(total)} billion lives, most recently on ${fam.planetName}.`,
         ])],
       });
     }

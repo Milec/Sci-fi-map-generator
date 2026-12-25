@@ -132,8 +132,8 @@ function opening(g: GalaxyData): Omit<StoryBeat, 'chapter'>[] {
       year: 0,
       title: g.name,
       text: deep
-        ? `${g.systems.length} stars. Life took hold on ${plural(deep.livingWorlds, 'world')}, and on ${deep.sapientWorlds} of them it learned to think.${deep.precursor.name ? ` The ${deep.precursor.name.replace(/^The /, '')} had ruled here once, and left only ruins.` : ''}`
-        : `${g.systems.length} stars, and nobody had yet crossed between them.`,
+        ? `${g.systems.length} charted star systems. Biological life emerged on ${plural(deep.livingWorlds, 'world')}, producing ${plural(deep.sapientWorlds, 'sapient species', 'sapient species')}.${deep.precursor.name ? ` The ${deep.precursor.name.replace(/^The /, '')} previously held this region and left only ruined vaults.` : ''}`
+        : `${g.systems.length} charted star systems, with no recorded interstellar travel.`,
     },
   ];
   if (first) beats.push({ id: first.id, year: first.year, title: first.title, text: first.description, systemId: first.systemId, empireId: first.empireId });
@@ -149,12 +149,11 @@ function present(g: GalaxyData): Omit<StoryBeat, 'chapter'> {
   const parts = [
     top.length
       ? `${plural(top.length, 'nation')} ${top.length === 1 ? 'shares' : 'share'} the stars. ${top[0].name} is the largest, with ${plural(counts.get(top[0].id)!, 'system')}.`
-      : 'No nation is left among the stars.',
+      : 'No active state remains in the surveyed region.',
   ];
   if (wars.length) parts.push(`${wars.length === 1 ? 'One war is' : `${wars.length} wars are`} still being fought.`);
-  if (invader) parts.push(`${invader.name} has not been stopped.`);
-  if (wild) parts.push(`${plural(wild, 'system')} ${wild === 1 ? 'is' : 'are'} still wild.`);
-  parts.push('What comes next has not been written.');
+  if (invader) parts.push(`${invader.name} remains active.`);
+  if (wild) parts.push(`${plural(wild, 'system')} ${wild === 1 ? 'remains' : 'remain'} unclaimed.`);
   return { id: 'present', year: g.currentYear, title: `${g.focus ? g.name : 'The Galaxy'} in Year ${g.currentYear}`, text: parts.join(' ') };
 }
 
@@ -207,7 +206,7 @@ function nationBeats(g: GalaxyData, nation: Empire, scenes: Scene[]): Omit<Story
     ? { id: 'fall', year: record.endYear, title: `The End of ${shortNationName(nation.name)}`, text: record.epitaph, systemId: record.lastEvent?.systemId ?? nation.capitalSystemId }
     : {
         id: 'present', year: g.currentYear, title: `${shortNationName(nation.name)} in Year ${g.currentYear}`,
-        text: `${nation.name} holds ${plural(held, 'system')}${nation.population?.total ? ` and ${headcount(nation.population.total)} people` : ''}. Its story is still being written.`,
+        text: `${nation.name} holds ${plural(held, 'system')}${nation.population?.total ? ` with a recorded population of ${headcount(nation.population.total)}` : ''}.`,
         systemId: nation.capitalSystemId, empireId: nation.id,
       };
   const middle = cast(scenes.filter((s) => s.id !== start.id && s.year >= start.year && s.year <= end.year && !(record && isEnd(s, nation))), NATION_BEATS, 40);

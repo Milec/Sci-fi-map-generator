@@ -28,9 +28,9 @@ interface MapsDialogProps {
 }
 
 const STATUS: Record<SaveStatus, string> = {
-  saved: 'All changes are saved in this browser.',
-  pending: 'Saving changes…',
-  failed: 'Changes could not be saved in this browser. Download a map file to keep them.',
+  saved: 'All changes autosaved locally.',
+  pending: 'Saving…',
+  failed: 'Autosave failed. Export a map file to keep your changes.',
 };
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -59,7 +59,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
     try {
       setEntries(await listMaps());
     } catch {
-      setMessage('Saved maps are unavailable because this browser is blocking storage.');
+      setMessage('Saved maps unavailable: browser storage is blocked.');
     }
   }, []);
   useEffect(() => void refresh(), [refresh, saveStatus]);
@@ -82,7 +82,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
       const title = name.trim() || galaxy.name;
       await saveMap(sameName?.id ?? newMapId(), 'saved', title, galaxy);
       setMessage(`Saved “${title}”.`);
-    }, 'This map could not be saved. The browser may be out of storage space.');
+    }, 'Could not save map. Browser storage may be full.');
 
   const row = (e: MapEntry) => (
     <li key={e.id} className="map-row">
@@ -114,7 +114,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           void attempt(() => deleteMap(e.id), `“${e.name}” could not be deleted.`);
         }}
       >
-        {confirming === e.id ? 'Delete for good?' : <Trash2 size={12} />}
+        {confirming === e.id ? 'Confirm delete' : <Trash2 size={12} />}
       </button>
     </li>
   );
@@ -129,14 +129,14 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           <div className="section-title">Tools</div>
           <div className="button-grid">
             <button className="btn" onClick={props.onTables}>Tables</button>
-            <button className="btn" onClick={props.onGameMaster}>Game master</button>
-            <button className="btn" onClick={props.onTour}>Show the tour</button>
-            <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Leave player view' : 'Player view'}</button>
+            <button className="btn" onClick={props.onGameMaster}>Game Master</button>
+            <button className="btn" onClick={props.onTour}>Show Tour</button>
+            <button className="btn" onClick={props.onPlayerView}>{isPlayerView ? 'Exit Player View' : 'Player View'}</button>
           </div>
         </section>
 
         <section className="section-card">
-          <div className="section-title">Save a named copy</div>
+          <div className="section-title">Save Named Copy</div>
           <form
             className="inline-form"
             onSubmit={(e) => {
@@ -152,16 +152,16 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
         </section>
 
         <section className="section-card">
-          <div className="section-title">Saved maps</div>
-          {saved.length ? <ul className="map-list">{saved.map(row)}</ul> : <p className="life-dim">None yet.</p>}
-          <button className="btn" onClick={props.onCompare}><GitBranch size={13} /> Compare this map with another</button>
+          <div className="section-title">Saved Maps</div>
+          {saved.length ? <ul className="map-list">{saved.map(row)}</ul> : <p className="life-dim">No saved maps.</p>}
+          <button className="btn" onClick={props.onCompare}><GitBranch size={13} /> Compare with another map</button>
         </section>
 
         {recent.length > 0 && (
           <section className="section-card">
-            <div className="section-title">Recovered work</div>
+            <div className="section-title">Autosaved Sessions</div>
             <p className="life-dim">
-              Unnamed maps you edited earlier. Only the last {MAX_WORKING_COPIES} are kept, so save the ones you want.
+              Recent unsaved sessions. Up to {MAX_WORKING_COPIES} are kept automatically; save any map you want to keep.
             </p>
             <ul className="map-list">{recent.map(row)}</ul>
           </section>
@@ -171,27 +171,25 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           <div className="section-title">Share</div>
           {hash ? (
             <>
-              <p className="life-dim">Anyone who opens the link gets this same galaxy, or a warning if their browser builds it differently.</p>
+              <p className="life-dim">Anyone with this link can open this exact galaxy (if their browser generates the same seed).</p>
               <button className="btn" onClick={() => void share()}>
                 <Link2 size={13} /> Copy link
               </button>
               {link && <input className="input" aria-label="Share link" readOnly value={link} onFocus={(e) => e.target.select()} />}
             </>
           ) : (
-            <p className="life-dim">You have changed this map by hand, so a link cannot recreate it. Send one of these files instead.</p>
+            <p className="life-dim">This map has manual edits and cannot be shared via seed link. Export a map file instead.</p>
           )}
           <div className="button-grid">
             <button className="btn" onClick={props.onExportJSON}>
-              <Download size={13} /> Full map file
+              <Download size={13} /> Full Map (.json)
             </button>
             <button className="btn" onClick={props.onExportPlayerCopy}>
-              <Download size={13} /> Player copy
+              <Download size={13} /> Player Copy (.json)
             </button>
           </div>
           <p className="life-dim">
-            The player copy leaves out secret stars and markers, everything written about secret stars, and your notes on stars and worlds.
-            Your adventures, characters, and the party's journal are left out too, but its route stays in.
-            Notes on markers that are not secret stay in, and so do descriptions of nations and regions.
+            Player copies strip secret systems and markers, GM system/world notes, adventures, NPC secrets, and the party journal (the party route is kept). Public markers and nation/region descriptions remain visible.
           </p>
         </section>
 
@@ -199,13 +197,13 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           <div className="section-title">Files</div>
           <div className="button-grid">
             <button className="btn" onClick={props.onOpenFile}>
-              <Upload size={13} /> Open map file
+              <Upload size={13} /> Import Map (.json)
             </button>
             <button className="btn" onClick={props.onExportPNG}>
-              <ImageIcon size={13} /> PNG of this view{isPlayerView ? ' (players)' : ''}
+              <ImageIcon size={13} /> Export PNG{isPlayerView ? ' (Player)' : ''}
             </button>
             <button className="btn" onClick={props.onExportSVG}>
-              <FileCode2 size={13} /> SVG of {props.regionName ?? 'the whole map'}{isPlayerView ? ' (players)' : ''}
+              <FileCode2 size={13} /> Export SVG — {props.regionName ?? 'Full Map'}{isPlayerView ? ' (Player)' : ''}
             </button>
           </div>
         </section>

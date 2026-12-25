@@ -65,7 +65,7 @@ export const ShapePainter: React.FC<{ shape: string | undefined; onChange: (shap
         width={PX}
         height={PX}
         role="img"
-        aria-label="Drawing of the galaxy's shape"
+        aria-label="Custom galaxy shape canvas"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           stroke(e);
@@ -79,7 +79,7 @@ export const ShapePainter: React.FC<{ shape: string | undefined; onChange: (shap
         <button type="button" className={`btn btn-sm ${erase ? 'btn-active' : ''}`} aria-pressed={erase} onClick={() => setErase(true)}>Erase</button>
         <button type="button" className="btn btn-sm" onClick={() => { setErase(false); onChange(encodeShape([])); }}>Clear</button>
       </div>
-      <p>{empty ? 'Draw a larger shape. Until then, new galaxies are plain round ones.' : 'Stars fill what you draw. Islands are joined by a single lane.'}</p>
+      <p>{empty ? 'Draw a larger area (too small defaults to a standard disk).' : 'Stars generate inside the painted area. Separate islands link via a single hyperlane.'}</p>
     </div>
   );
 };

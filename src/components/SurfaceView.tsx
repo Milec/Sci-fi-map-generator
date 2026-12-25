@@ -197,7 +197,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
         <button className="btn btn-sm" onClick={turnOver}>
           {flat ? <Globe2 size={13} /> : <MapIcon size={13} />} {flat ? 'Globe' : 'Flat map'}
         </button>
-        <select className="select" aria-label="What the colors show" value={layer} onChange={(e) => setLayer(e.target.value as SurfaceLayer)}>
+        <select className="select" aria-label="Surface map layer" value={layer} onChange={(e) => setLayer(e.target.value as SurfaceLayer)}>
           <option value="terrain">Terrain</option>
           <option value="heat">Temperature</option>
           <option value="height">Elevation</option>
@@ -208,7 +208,7 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
         <button className="btn btn-icon" aria-label="Zoom in" onClick={() => zoomBy(1.4)}>+</button>
         <button className="btn btn-icon" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)}>−</button>
         <button
-          className="btn btn-icon" aria-label="Save as an image" title="Save the flat map as an image"
+          className="btn btn-icon" aria-label="Export PNG" title="Export flat map as PNG"
           onClick={() => downloadDataUrl(surfacePicture(texture, surface, planet.name), `${planet.name.replace(/[^\w-]+/g, '-')}-map.png`)}
         >
           <Download size={14} />
@@ -226,15 +226,15 @@ export const SurfaceMap: React.FC<SurfaceMapProps> = ({ planet, surface, picked,
 
 const GROUPS: [string, Place['kind'][]][] = [
   ['Wonders', ['wonder']],
-  ['Now happening', ['event']],
-  ['Scars', ['scar']],
+  ['Active Events', ['event']],
+  ['War Damage', ['scar']],
   ['Mysteries', ['mystery']],
   ['Outposts', ['outpost']],
   ['Cities', ['capital', 'city']],
-  ['Local powers', ['stronghold']],
-  ['Works', ['foundry', 'plant', 'dock', 'depot', 'prison', 'market', 'archive', 'ward', 'core', 'temple', 'resort', 'graves', 'nest', 'silo']],
+  ['Local Powers', ['stronghold']],
+  ['Infrastructure', ['foundry', 'plant', 'dock', 'depot', 'prison', 'market', 'archive', 'ward', 'core', 'temple', 'resort', 'graves', 'nest', 'silo']],
   ['Sites', ['spaceport', 'mine', 'power', 'lab', 'base']],
-  ['Lands', ['continent', 'island', 'region', 'mountain']],
+  ['Geography', ['continent', 'island', 'region', 'mountain']],
   ['Seas', ['ocean', 'sea']],
   ['Wildlife', ['life']],
   ['Ruins', ['ruin']],

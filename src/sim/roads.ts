@@ -260,7 +260,7 @@ function chartRoutes(ctx: HistoryContext, year: number) {
         ctx.phrases.pick('route-end', [
           `Convoys no longer ran the length of the ${r.name}, ${year - r.foundedYear} years after it was first charted. Its outer beacons went dark one by one.`,
           `The last timetable for the ${r.name} listed more cancelled sailings than kept ones. Pilots went back to the local lanes.`,
-          `What war had spared of the ${r.name}, neglect finished. ${name(r.systemIds[0])} and ${name(r.systemIds[r.systemIds.length - 1])} were strangers again.`,
+          `Maintenance lapses finished what raiding had started along the ${r.name}. Direct bulk transit between ${name(r.systemIds[0])} and ${name(r.systemIds[r.systemIds.length - 1])} ceased.`,
         ]),
         { systemId: r.systemIds[Math.floor(r.systemIds.length / 2)] }
       );
@@ -328,7 +328,7 @@ function openRoute(ctx: HistoryContext, ids: string[], year: number) {
   for (let i = 0; i < 30 && (!name || used.has(name)); i++) {
     name = rng.pick([
       `${hub.name} Trade Route`, `${hub.name} Run`, `${first.name} Way`, `${last.name} Way`, `${nation} Trade Spine`,
-      `${hub.name} Corridor`, `${nation} Road`, `${first.name}–${last.name} Passage`, `${rng.pick(['Lantern', 'Pilgrim', 'Silver', 'Long', 'Gilded', 'Old Beacon', 'Merchant'])} Way`,
+      `${hub.name} Corridor`, `${nation} Road`, `${first.name}–${last.name} Passage`, `${rng.pick(['Beacon', 'Freight', 'Silver', 'Long', 'Core', 'Transit', 'Merchant'])} Way`,
     ]);
   }
   if (used.has(name)) name = `${name} ${ctx.majorRoutes.length + 1}`;
@@ -339,8 +339,8 @@ function openRoute(ctx: HistoryContext, ids: string[], year: number) {
     ctx.phrases.pick('route-open', [
       `Pilots had used the lanes between ${first.name} and ${last.name} for generations. With the last beacons lit, charts began to print them as one road, the ${name}.`,
       `${ids.length} systems now lay on a single hyperway through ${hub.name}. ${possessive(nation)} engineers had widened it one crowded lane at a time.`,
-      `So many ships passed ${hub.name} that its harbor kept two clocks. The road that brought them was charted as the ${name}, from ${first.name} to ${last.name}.`,
-      `A journey from ${first.name} to ${last.name} had once taken a career. The ${name} made it a season, and towns grew at every stop.`,
+      `Freight congestion at ${hub.name} forced orbital authorities to add dedicated jump-exit lanes along the ${name}, linking ${first.name} to ${last.name}.`,
+      `Transit from ${first.name} to ${last.name} had once required years of slow local jumps. Relay upgrades along the ${name} cut the run to a single season, bringing fuel depots and orbital yards to every stop.`,
     ]),
     { systemId: hub.id, empireId: holder?.id, quadrantId: hub.quadrantId }
   );

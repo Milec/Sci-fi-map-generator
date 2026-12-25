@@ -68,7 +68,7 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({ story, onBeat, onReadM
     <section className="story-card" aria-label={story.title}>
       <div className="story-head">
         <span>{beat.chapter}</span>
-        <button className="btn btn-icon btn-sm" aria-label="Close the story" onClick={onClose}><X size={14} /></button>
+        <button className="btn btn-icon btn-sm" aria-label="Close story" onClick={onClose}><X size={14} /></button>
       </div>
       <div className="story-scene" key={beat.id} aria-live="polite">
         <h2><span>Year {beat.year}</span> {beat.title}</h2>

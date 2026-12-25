@@ -14,27 +14,27 @@ import { techEffects } from './technology';
 export const WILD_KINDS: Record<WildKind, { label: string; color: string; about: string; barrier: string; reward: string; danger: number }> = {
   Nebula: {
     label: 'Nebula', color: '#b79cf7', danger: 1.5,
-    about: 'Thick gas blinds sensors here, and ships feel their way through at half speed.',
+    about: 'Dense ionized gas blinds long-range sensors, forcing ships onto low-speed visual and beacon transit.',
     barrier: 'Has to be charted before anyone can settle', reward: 'Worlds rich in energy',
   },
   'Dead Zone': {
     label: 'Dead zone', color: '#d8bd57', danger: 3,
-    about: 'Radiation strips the crew from any ship that lingers.',
+    about: 'Hard stellar radiation strips unshielded crews and degrades ship electronics.',
     barrier: 'Needs heavy shielding to settle', reward: 'Ore forged in dying stars',
   },
   Creatures: {
     label: 'Creature nests', color: '#4fcf9f', danger: 4,
-    about: 'Something large lives between these stars, and it hunts.',
+    about: 'Large void-adapted organisms nest along these hyperlanes and prey on transiting hulls.',
     barrier: 'Must be hunted down first', reward: 'A triumph that quiets unrest at home',
   },
   Guardians: {
     label: 'Precursor guardians', color: '#79c8f2', danger: 4.5,
-    about: 'Machines left by a vanished people still defend what their makers left behind.',
+    about: 'Automated precursor defense grids remain active around ancient installations.',
     barrier: 'The guardians must be defeated', reward: 'Precursor technology',
   },
   Pirates: {
     label: 'Pirate haven', color: '#f0805f', danger: 3.5,
-    about: 'Outlaws rule here and live off the trade of their neighbors. Left alone, they grow stronger.',
+    about: 'Armed raider syndicates operate from hidden docks and prey on neighboring freight lanes.',
     barrier: 'The haven must be stormed', reward: 'Safe trade for its neighbors',
   },
 };
@@ -322,29 +322,29 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
 function lossStory(ctx: HistoryContext, w: WildRegion, emp: Empire, name: string): string {
   return ctx.phrases.pick(`wild-loss-${w.kind}`, {
     Nebula: [
-      `${emp.name} sent survey ships into ${name}. One came out, on the far side, forty years later, with nobody aboard.`,
-      `The beacons ${emp.name} laid in ${name} drifted out of place within a season. The ships that trusted them were not found.`,
-      `Surveyors from ${emp.name} mapped ${w.dweller} in ${name} until their instruments went dark, one after another.`,
+      `${emp.name} dispatched a survey flotilla into ${name}. A single derelict hull drifted out on the far side twelve years later with depleted life support and wiped flight recorders.`,
+      `Navigation buoys laid by ${emp.name} inside ${name} drifted off-vector within a season due to shear currents. Three follow-on freighters missed their jump windows and were listed as lost.`,
+      `Survey vessels from ${emp.name} attempted to chart ${w.dweller} inside ${name} until telemetry failed across the formation.`,
     ],
     'Dead Zone': [
-      `The shields of the ${emp.name} pioneers held for nine days in ${name}. They had packed for ten years.`,
-      `${emp.name} built a settlement in ${name}, in the glare of ${w.dweller}. The supply ship found the lights on and nobody left to turn them off.`,
-      `Engineers of ${emp.name} swore their new plating could stand ${w.dweller}. Their names are on a wall now.`,
+      `Radiation baffling on the ${emp.name} pioneer convoy failed after six days inside ${name}, forcing an emergency abort with heavy crew casualties.`,
+      `${emp.name} established a shielded outpost inside ${name} beneath the glare of ${w.dweller}. A follow-on supply tender found the habitat depressurized and the crew dead from acute dosing.`,
+      `Heavy-plated survey hulls from ${emp.name} suffered cascading reactor and shielding failures near ${w.dweller}, costing the expedition three vessels and their crews.`,
     ],
     Creatures: [
-      `A hunting fleet from ${emp.name} went into ${name} after ${w.dweller}. What came back was wreckage, chewed.`,
-      `${emp.name} lost a squadron in ${name}. The last recording is eleven seconds long, and most of it is ${w.dweller}.`,
-      `Captains from ${emp.name} thought they were tracking ${w.dweller} through ${name}. It was the other way around.`,
+      `A hunter-killer squadron from ${emp.name} entered ${name} to clear ${w.dweller}. Only damaged escape pods and sheared hull plating drifted back across the jump boundary.`,
+      `${emp.name} lost a patrol squadron inside ${name}. Recovered flight recorders captured fourteen seconds of hull-breach alarms and proximity contacts with ${w.dweller}.`,
+      `Escort captains from ${emp.name} tracked ${w.dweller} deep into ${name} before being bracketed and destroyed in an ambush along a narrow hyperlane.`,
     ],
     Guardians: [
-      `${emp.name} crossed the line into ${name}. It met ${w.dweller}, and the battle lasted four minutes.`,
-      `Every transmitter in the ${emp.name} fleet repeated one word as it entered ${name}. Scholars later translated it as "enough".`,
-      `${emp.name} offered ${name} gifts, then threats, then a fleet. All three were returned as dust.`,
+      `A reconnaissance task force from ${emp.name} crossed the perimeter of ${name} and engaged ${w.dweller}; the formation was destroyed within four minutes.`,
+      `Every vessel in the ${emp.name} survey group received a repeating narrow-band warning upon entering ${name} before automated defensive fire broke the formation.`,
+      `${emp.name} transmitted diplomatic beacons, standoff probes, and finally a cruiser wing into ${name}. All were destroyed at maximum weapons range.`,
     ],
     Pirates: [
-      `${emp.name} sent warships to clear ${name}. Half were ambushed, and the other half changed sides.`,
-      `The fleet ${emp.name} sent against ${name} found every base empty, and its own supply depots burning on the way home.`,
-      `An admiral of ${emp.name} was ransomed back by the ${w.dweller} of ${name}, without the fleet.`,
+      `${emp.name} sent a punitive flotilla into ${name}. Raiders ambushed the lead cruisers at a jump choke point and forced the survivors to withdraw.`,
+      `A fleet dispatched by ${emp.name} against ${name} found the forward anchorages evacuated while raider squadrons struck its unguarded fuel depots in the rear.`,
+      `Raiding squadrons of ${w.dweller} from ${name} crippled a task force from ${emp.name} and ransomed its captured flag officer back to the admiralty.`,
     ],
   }[w.kind]);
 }
@@ -356,50 +356,50 @@ function winStory(ctx: HistoryContext, w: WildRegion, emp: Empire, opened: numbe
   if (!done) {
     return ctx.phrases.pick(`wild-part-${w.kind}`, {
       Nebula: [
-        `Pilots from ${emp.name} strung beacons through the edge of ${name}, and ${n} could be reached safely for the first time.`,
-        `${emp.name} published charts of ${n} in ${name}. The rest of the page was left blank.`,
-        `A century of patient surveying gave ${emp.name} a way through part of ${name}. ${n} opened to settlers.`,
+        `Survey pilots from ${emp.name} anchored a chain of jump beacons along the rim of ${name}, opening ${n} to scheduled freight transit.`,
+        `${emp.name} issued verified navigation charts for ${n} on the outer edge of ${name}, leaving the dense interior restricted.`,
+        `Decades of methodical probe runs gave ${emp.name} a stable corridor into ${name}, opening ${n} to colonization.`,
       ],
       'Dead Zone': [
-        `New shielding let crews from ${emp.name} work at the edge of ${name}. ${n} opened to settlers who did not mind living underground.`,
-        `${emp.name} waited out the worst of ${w.dweller} and moved into ${n} of ${name}.`,
-        `The ore in ${name} finally outweighed the funerals. ${emp.name} declared ${n} fit to settle.`,
+        `Improved radiation shielding allowed mining crews from ${emp.name} to operate on the margin of ${name}, opening ${n} to subsurface settlements.`,
+        `${emp.name} mapped calmer orbital windows around ${w.dweller} and secured ${n} inside ${name}.`,
+        `High-grade ore yields along the border of ${name} justified the heavy shielding costs, and ${emp.name} opened ${n} to licensed extraction.`,
       ],
       Creatures: [
-        `Hunters from ${emp.name} drove the ${w.dweller} out of ${n}. They withdrew into ${name}, and waited.`,
-        `${emp.name} learned what the ${w.dweller} were afraid of, and carried it into ${n} of ${name}.`,
+        `Escort squadrons from ${emp.name} drove the ${w.dweller} out of ${n}, pushing their hunting range deeper into ${name}.`,
+        `${emp.name} fielded acoustic deterrents against the ${w.dweller}, securing ${n} on the outer margin of ${name}.`,
       ],
       Guardians: [
-        `${emp.name} silenced the outer line of ${name}. ${n} opened up, and the engineers went home with crates they would not discuss.`,
-        `Part of ${name} stopped firing in mid-battle. ${emp.name} took ${n} and did not ask why.`,
+        `Heavy cruisers from ${emp.name} disabled the outer defense platforms of ${name}, opening ${n} and recovering intact precursor components for naval research.`,
+        `Following a sustained electronic-warfare push, the outer perimeter of ${name} went offline, letting ${emp.name} secure ${n}.`,
       ],
       Pirates: [
-        `${emp.name} burned the outer docks of ${name} and took back ${n}. The captains moved deeper in.`,
-        `Patrols from ${emp.name} pushed the ${w.dweller} out of ${n}. Convoys still took the long way around.`,
+        `Strike squadrons from ${emp.name} destroyed the outer repair docks of ${name} and reclaimed ${n}, driving raider crews deeper into the sector.`,
+        `Patrol fleets from ${emp.name} cleared ${w.dweller} from ${n}, though merchant convoys continued to travel under armed escort.`,
       ],
     }[w.kind]);
   }
   return ctx.phrases.pick(`wild-win-${w.kind}`, {
     Nebula: [
-      `The last blank space in ${name} was filled in by a survey crew from ${emp.name}. ${n} opened to settlers, and pilots complained that the fun was over.`,
-      `${emp.name} lit a chain of beacons from one side of ${name} to the other. Children there grow up under a sky with no black in it.`,
+      `Surveyors from ${emp.name} finished charting the final pockets of ${name}, opening ${n} to standard commercial transit.`,
+      `${emp.name} completed a continuous beacon corridor across ${name}, integrating the final ${n} into the regular hyperlane network.`,
     ],
     'Dead Zone': [
-      `${emp.name} moved into the last ${n} of ${name}. The first thing the settlers built was a roof.`,
-      `What was left of ${w.dweller} had faded enough by now. ${emp.name} took ${n}, and ${name} became an ordinary address.`,
+      `Engineers from ${emp.name} established shielded dome colonies across the final ${n} of ${name}, bringing the region under normal administration.`,
+      `With hardened shielding now routine against ${w.dweller}, ${emp.name} annexed the remaining ${n} of ${name} for full-scale mining.`,
     ],
     Creatures: [
-      `The last of the ${w.dweller} died under the guns of ${emp.name}. ${n} opened to settlers. Some of the hunters asked to be buried there.`,
-      `${emp.name} finished the ${w.dweller} of ${name}. A museum has one, and visitors never believe the scale.`,
-      `When the guns stopped, ${name} was quiet for the first time in a million years. ${emp.name} claimed the right to ${n}.`,
+      `Naval hunter groups from ${emp.name} eliminated the last breeding pods of ${w.dweller} in ${name}, opening ${n} to civilian traffic.`,
+      `${emp.name} cleared the remaining ${w.dweller} from ${name} after a costly multi-year campaign, securing ${n} for settlement.`,
+      `Following the final sweep of ${name}, ${emp.name} declared the lanes clear of ${w.dweller} and opened ${n} to colony charters.`,
     ],
     Guardians: [
-      `${emp.name} broke ${w.dweller} and walked into ${name}. What the engineers found there put them a generation ahead of everyone else.`,
-      `The guardians of ${name} asked ${emp.name} a question, and this time someone knew the answer. They powered down, and left the doors open.`,
+      `Combined fleets of ${emp.name} neutralized ${w.dweller} and breached the core installations of ${name}, capturing precursor systems that advanced imperial engineering.`,
+      `Cryptanalysts attached to ${emp.name}'s expedition transmitted a valid stand-down code to the defenses of ${name}, securing intact precursor vaults without further hull losses.`,
     ],
     Pirates: [
-      `Fleets of ${emp.name} stormed ${name}. The ${w.dweller} were offered a pardon or a trial, and most of them became customs officers.${age}`,
-      `${emp.name} took ${name} in one night, guided by a pilot with a grudge. ${n} returned to the law.${age}`,
+      `Naval assault wings from ${emp.name} stormed the main anchorages of ${name}, dismantling the ${w.dweller} fleets and placing the ports under martial law.${age}`,
+      `Using intelligence from a turned navigator, ${emp.name} raided ${name} in a single coordinated strike and returned ${n} to imperial jurisdiction.${age}`,
     ],
   }[w.kind]);
 }
@@ -419,11 +419,11 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
   const at = ctx.systemById.get(rng.pick([...near.get(emp.id)!.held]))!;
   const name = w.name.replace(/^The /, 'the ');
   pushEvent(ctx, year, 'wilds', `Raid on ${at.name}`, ctx.phrases.pick('raid', [
-    `Raiders from ${name} emptied the warehouses of ${at.name} in an afternoon. ${emp.name} doubled the convoy escorts, and the price of everything they carried.`,
-    `Three ore freighters left ${at.name} and arrived in ${name}. ${emp.name} heard about it from the insurers.`,
-    `The ${w.dweller} of ${name} took ${at.name} for nine days, held a festival, and left before the fleet of ${emp.name} arrived.`,
-    `Merchants of ${at.name} began paying ${name} for protection. It cost less than the taxes of ${emp.name}, and worked better.`,
-    `A governor of ${emp.name} was kidnapped from ${at.name}. The ransom was a list of convoy routes.`,
+    `Raiders from ${name} overran orbital depots at ${at.name} and made off with bulk alloy stores, forcing ${emp.name} to double convoy escorts and raise freight insurance rates.`,
+    `Three ore carriers departing ${at.name} were hijacked in transit and diverted to ${name}, triggering immediate insurance defaults across ${emp.name}.`,
+    `Armed hulls of the ${w.dweller} from ${name} blockaded ${at.name} for six days, stripping fuel reserves and cargo bays before ${emp.name}'s relief squadron arrived.`,
+    `Independent shippers at ${at.name} began paying transit tribute directly to ${name} after patrol cuts left ${emp.name} unable to guarantee lane security.`,
+    `Raiders from ${name} captured a provincial administrator at ${at.name} and extorted classified convoy schedules from ${emp.name} as ransom.`,
   ]), { systemId: at.id, empireId: emp.id, quadrantId: at.quadrantId });
 }
 
@@ -452,27 +452,27 @@ function overrun(ctx: HistoryContext, actions: EpochActions, w: WildRegion, near
   const lost = dead >= 0.5 ? ` ${dead >= 1 ? 'About ' : ''}${deathToll(dead).replace(/^h/, 'H')} people died there.` : '';
   pushEvent(ctx, year, 'wilds', settled ? `The Lost Colony of ${world.name}` : `${s.name} Goes Dark`, ctx.phrases.pick(`wild-lost-${w.kind}`, {
     Nebula: [
-      `${name.replace(/^t/, 'T')} spread, as it does every few thousand years, and swallowed ${s.name}. ${emp.name} evacuated whom it could find.`,
-      `Ships bound for ${s.name} began arriving elsewhere. ${emp.name} struck it from the charts.`,
-      `The last message from ${s.name} said the stars were going out one by one. They were not. It was the gas.`,
+      `${name.replace(/^t/, 'T')} shifted along a periodic density front, enveloping ${s.name} in blind gas; ${emp.name} evacuated surviving crews as beacon locks failed.`,
+      `Repeated jump miscalculations cut ${s.name} off from scheduled freighters. ${emp.name} evacuated the remaining staff and struck the system from commercial charts.`,
+      `Dense dust fronts from ${name} severed long-range telemetry to ${s.name}, forcing ${emp.name} to abandon its stations there.`,
     ],
     'Dead Zone': [
-      `A flare from ${name} reached ${s.name} at midday. ${emp.name} never sent anyone back.`,
-      `Children in ${s.name} were falling ill for a decade before ${emp.name} admitted that ${name} was growing.`,
-      `${emp.name} abandoned ${s.name} when the shields cost more than the ore. ${w.name} took it back.`,
+      `A severe radiation flare out of ${name} overwhelmed surface shielding at ${s.name}, forcing ${emp.name} to evacuate survivors and write off the system.`,
+      `Rising radiation sickness across ${s.name} forced ${emp.name} to admit the hazard perimeter of ${name} was expanding, prompting a full withdrawal.`,
+      `${emp.name} closed its mines in ${s.name} when shielding maintenance exceeded ore revenues, leaving the system to ${name}.`,
     ],
     Creatures: [
-      `The ${w.dweller} came out of ${name} to feed. ${emp.name} lost ${s.name} between two supply runs.`,
-      `${s.name} had stood beside ${name} for generations. Then something found that it was warm. ${emp.name} did not resettle it.`,
-      `Ships from ${emp.name} reached ${s.name} to find the towns intact, the tables set, and the sky full of ${w.dweller}.`,
+      `Migrating ${w.dweller} pushed out of ${name} into ${s.name}, destroying orbital depots and forcing ${emp.name} to abandon the system between supply runs.`,
+      `After generations on the edge of ${name}, ${s.name} suffered repeated attacks on its freight lanes by ${w.dweller}, and ${emp.name} withdrew its remaining garrisons.`,
+      `Relief ships from ${emp.name} reached ${s.name} to find orbital docks shredded, distress beacons dead, and ${w.dweller} swarming the inner system.`,
     ],
     Guardians: [
-      `The guardians of ${name} gave ${s.name} a day to leave. ${emp.name} used most of it arguing.`,
-      `Something in ${name} woke, moved its border one star outward, and went back to sleep. ${emp.name} lost ${s.name}.`,
+      `Automated patrols from ${name} broadcast a twenty-four-hour evacuation ultimatum over ${s.name} before opening fire on ${emp.name}'s stations.`,
+      `Defense grids inside ${name} expanded their interdiction radius by one jump, destroying orbital relays in ${s.name} and forcing ${emp.name} to pull back.`,
     ],
     Pirates: [
-      `The ${w.dweller} of ${name} came to ${s.name} to raid and stayed to govern. ${emp.name} wrote it off.`,
-      `${s.name} threw out its governor and joined ${name}. ${emp.name} called it piracy, and the locals called it lower taxes.`,
+      `The ${w.dweller} of ${name} occupied the orbital docks of ${s.name} and expelled imperial tax officials, forcing ${emp.name} to write off the frontier system.`,
+      `After years of neglect and heavy levies, local syndicates in ${s.name} ousted ${emp.name}'s governor and opened the docks to ${name}.`,
     ],
   }[w.kind]) + lost, { systemId: s.id, empireId: emp.id, quadrantId: s.quadrantId });
   return true;
@@ -521,9 +521,9 @@ function foundHaven(ctx: HistoryContext, year: number) {
     const victim = ctx.empireById.get([...near.keys()][0])!;
     const inside = host.name.replace(/^The /, 'the ');
     pushEvent(ctx, year, 'wilds', `${w.name} Is Founded`, ctx.phrases.pick('haven', [
-      `A band of ${w.dweller} found a way into ${inside} and did not share it. Within a decade ${at.name} had docks, a market, and a gallows.`,
-      `Convoys of ${victim.name} had been vanishing near ${inside} for years. The ${w.dweller} behind it now flew a flag over ${at.name}.`,
-      `Nobody could follow a ship into ${inside}, which suited the ${w.dweller} of ${at.name} very well.`,
+      `A syndicate of ${w.dweller} charted a hidden approach into ${inside}, establishing repair slips, black-market depots, and defense batteries at ${at.name} within a decade.`,
+      `After years of unexplained freighter losses by ${victim.name} near ${inside}, reconnaissance confirmed that ${w.dweller} had fortified ${at.name} as a permanent raiding base.`,
+      `Sensor interference inside ${inside} shielded ${at.name} from patrol sweeps, allowing ${w.dweller} to turn the system into an armed sanctuary.`,
     ]), { systemId: seed, empireId: victim.id, quadrantId: at.quadrantId });
     return;
   }
@@ -556,7 +556,7 @@ function returnToWild(ctx: HistoryContext, missing: number, year: number) {
   if (land.length < 3) return;
   const w = settle(ctx, rng.pick(['Creatures', 'Pirates', 'Dead Zone'] as const), land, year);
   pushEvent(ctx, year, 'wilds', `${w.name} Reclaimed by the Wild`.replace(/^The .* Reclaimed/, `${start.name} Reclaimed`), ctx.phrases.pick('rewild', [
-    `Nobody came back to ${start.name} and the ${plural(land.length - 1, 'star')} around it. In time the ruins had new tenants: ${w.dweller}. Sailors call the region ${w.name.replace(/^The /, 'the ')}.`,
-    `Maps still showed towns around ${start.name}. The people who went to look found ${w.dweller}, and gave the place a new name: ${w.name}.`,
+    `No state resettled ${start.name} or the ${plural(land.length - 1, 'system')} around it after the collapse. Over the decades, ${w.dweller} moved into the abandoned space; charts now mark the zone as ${w.name.replace(/^The /, 'the ')}.`,
+    `Old navigation directories still listed depots around ${start.name}, but survey ships found only ${w.dweller} and designated the region ${w.name}.`,
   ]), { systemId: start.id, quadrantId: start.quadrantId });
 }

@@ -195,11 +195,11 @@ export function simulateDeepTime(
       milestones.sapience,
       `Sapience Dawns: The ${sp.name}`,
       sp.archetype === 'Machine'
-        ? `Left running when the ${precursorName} died, the machines of ${planet.name} had learned to repair each other. This was when they began to wonder why. They call themselves the ${sp.name}.`
+        ? `Automated maintenance arrays left active on ${planet.name} after the fall of the ${precursorName} accumulated self-modifying code until they achieved independent cognition. They identify as the ${sp.name}.`
         : phrases.pick('sapience', [
-        `On ${planet.name}, the ${kind} ${sp.name} learned to make tools, and then to pass the knowledge on.`,
+        `On ${planet.name}, the ${kind} ${sp.name} developed compound toolmaking and cumulative cultural transmission.`,
         `The oldest art in the ${system.name} system was left by the ${kind} ${sp.name} of ${planet.name}.`,
-        `The ${kind} ${sp.name} of ${planet.name} began to name the stars above them.`,
+        `Excavations on ${planet.name} date the earliest symbolic records of the ${kind} ${sp.name} to this period.`,
         `Fire, language, and burial rites appeared among the ${kind} ${sp.name} of ${planet.name}.`,
       ]),
       system.id
@@ -221,7 +221,7 @@ export function simulateDeepTime(
       phrases.pick('silence', [
         `The ${name} split the atom and turned it on each other. ${planet.name} has been a tomb world ever since.`,
         `The ${name} of ${planet.name} were a century from starflight when their climate collapsed under them.`,
-        `Once ${withArticle(former)} world, ${planet.name} was burned clean in the last war of the ${name}.`,
+        `Once ${withArticle(former)} world, ${planet.name} was reduced to fallout and ash in the last war of the ${name}.`,
       ]),
       system.id
     );
@@ -231,7 +231,7 @@ export function simulateDeepTime(
   log(
     -GALAXY_AGE,
     'Galactic Coalescence',
-    `Gas and dark matter fell together and the first stars of this ${{ custom: 'oddly shaped', satellites: 'spiral', 'twin-cores': 'twin-hearted', 'tidal-tail': 'long-tailed' }[config.preset as string] ?? config.preset} galaxy began to burn. No planets existed yet, because nothing heavier than helium did.`
+    `Gas and dark matter collapsed into the first stellar populations of this ${{ custom: 'irregular', satellites: 'spiral', 'twin-cores': 'twin-core', 'tidal-tail': 'tidally tailed' }[config.preset as string] ?? config.preset} galaxy. No rocky planets formed yet; elements heavier than helium did not exist.`
   );
   const byMicrobes = [...living].sort((a, b) => a.microbes - b.microbes);
   // Life needs rock to start on, so worlds form well before the oldest of them comes alive
@@ -246,7 +246,7 @@ export function simulateDeepTime(
       w.microbes,
       `Abiogenesis on ${w.planet.name}`,
       phrases.pick('abiogenesis', [
-        `The first living cells divided ${lifeCradle(w.planet.biome)} of ${w.planet.name}, unseen by anyone.`,
+        `Self-replicating cells first appeared ${lifeCradle(w.planet.biome)} of ${w.planet.name}.`,
         `Chemistry became biology ${lifeCradle(w.planet.biome)} of ${w.planet.name} in the ${w.system.name} system.`,
         `A single lineage of microbes took hold ${lifeCradle(w.planet.biome)} of ${w.planet.name} and began to spread.`,
       ]),
@@ -259,33 +259,33 @@ export function simulateDeepTime(
     log(
       firstComplex.complexLife!,
       `Complex Life on ${firstComplex.planet.name}`,
-      `After ${((firstComplex.complexLife! - firstComplex.microbes) / GYR).toFixed(1)} billion years of nothing but microbes, cells on ${firstComplex.planet.name} learned to live as one body. It was the first world in the galaxy to grow anything larger than a mat of slime.`,
+      `After ${((firstComplex.complexLife! - firstComplex.microbes) / GYR).toFixed(1)} billion years of microbial life, multicellular organisms emerged on ${firstComplex.planet.name}, the earliest recorded in the galaxy.`,
       firstComplex.system.id
     );
   }
   log(
     roughly(fellYear * rng.range(2.2, 4)),
     `The ${precursorName} Take to the Stars`,
-    `A species from ${precursorHome.name} spread across the galaxy alone. They left gardens where they had found bare rock, and altered the animals of ${plural(species.length, 'world')} for reasons they never recorded.`,
+    `An interstellar civilization originating in ${precursorHome.name} expanded uncontested across the galaxy, terraforming barren worlds and genetically modifying native fauna on ${plural(species.length, 'world')}.`,
     precursorHome.id
   );
   log(
     fellYear,
     `The Fall of the ${precursorName}`,
     {
-      Plague: `A sickness that crossed every barrier emptied the cities of the ${precursorName} within a few generations. They sealed their vaults from the inside.`,
-      'Machine Revolt': `The servants of the ${precursorName} stopped obeying on the same day in every system. Nothing built since has matched the weapons used in the war that followed.`,
-      Swarm: `Something arrived from the dark between galaxies and ate its way through the worlds of the ${precursorName}. When nothing was left, it went to sleep.`,
-    }[fate] + ' The creatures they had altered were left to grow up by themselves.',
+      Plague: `A virulent pathogen bypassed ${precursorName} quarantine grids and depopulated their core worlds within a few generations. Survivors sealed their vaults from the inside.`,
+      'Machine Revolt': `Autonomous defense and labor networks of the ${precursorName} rebelled simultaneously across every held system. The resulting war shattered their infrastructure with weapons no later power has replicated.`,
+      Swarm: `An extragalactic bio-swarm entered the disc and stripped ${precursorName} worlds of biomass before entering dormancy.`,
+    }[fate] + ' The uplifted lineages on their client worlds were left isolated.',
     ruins[0]?.id
   );
   const first = species[0];
   if (first?.milestones) {
     const m = first.milestones;
     const home = chosen[0];
-    log(m.agriculture, `First Harvest on ${home.planet.name}`, `The ${first.name} gave up wandering and planted crops. It took them another ${Math.round((m.industry - m.agriculture) / 100) * 100} years to build an engine.`, home.system.id);
-    log(m.industry, `The Engines of ${home.planet.name}`, `Industry remade ${home.planet.name} within four lifetimes. The ${first.name} filled their sky with smoke, and then with satellites.`, home.system.id);
-    log(m.atomic, `The ${first.name} Split the Atom`, `The ${first.name} now had the means to end their history or leave home. For the better part of a century it was not clear which they would choose.`, home.system.id);
+    log(m.agriculture, `First Harvest on ${home.planet.name}`, `Settled agriculture began among the ${first.name}, roughly ${Math.round((m.industry - m.agriculture) / 100) * 100} years before mechanized industry.`, home.system.id);
+    log(m.industry, `The Engines of ${home.planet.name}`, `Rapid industrialization transformed ${home.planet.name} within four generations, moving the ${first.name} from heavy smelting to orbital satellites.`, home.system.id);
+    log(m.atomic, `The ${first.name} Split the Atom`, `The ${first.name} achieved nuclear fission and orbital rocketry, initiating a century of arms stockpiling alongside early spaceflight.`, home.system.id);
   }
 
   events.sort((a, b) => a.year - b.year);

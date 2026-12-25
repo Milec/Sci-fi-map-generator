@@ -100,7 +100,7 @@ function voronoi(sites: Point[], hull: Point[]): Point[][] {
   });
 }
 
-const FIRST = ['Salt', 'Lantern', 'Copper', 'Glass', 'Long', 'Broken', 'Silver', 'Amber', 'Low', 'High', 'Bell', 'Ash', 'Green', 'Iron', 'Ninth', 'Old', 'Red', 'Star', 'Tide', 'Quiet', 'Crooked', 'Winter'];
+const FIRST = ['Salt', 'Lantern', 'Copper', 'Glass', 'Long', 'Broken', 'Silver', 'Amber', 'Low', 'High', 'Bell', 'Ash', 'Green', 'Iron', 'North', 'Old', 'Red', 'Star', 'Tide', 'Quiet', 'Crooked', 'Winter'];
 
 export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place: Place): Plan {
   const rng = new PRNG(hashString(`${planet.id}|${place.id}|streets`));
@@ -176,41 +176,41 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   const ruler = nation && currentRuler(nation);
   const seat = take('government', near);
   spot(seat, 'seat', capital ? `Palace of ${shortNationName(nation!.name)}` : once(() => rng.pick([`${place.name} Hall`, `The ${word()} Court`, 'The Prefecture'])),
-    capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Where the city is run from', true);
-  spot(take('market', near), 'market', once(() => rng.pick([`The ${word()} Market`, `${generateSyllableName(rng)} Exchange`])), dev > 0.4 ? 'Goods from every world on the trade lanes' : 'Food, tools, and gossip');
-  if (room > 9) spot(take('old', near), 'old', once(() => `${word()} Gate`), 'The oldest streets in the city');
-  if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Ferries, freight, and fish of a kind');
+    capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Municipal administration and civil offices', true);
+  spot(take('market', near), 'market', once(() => rng.pick([`The ${word()} Market`, `${generateSyllableName(rng)} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
+  if (room > 9) spot(take('old', near), 'old', once(() => `${word()} Gate`), 'Original settlement core and narrow street grid');
+  if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Cargo piers, shuttle ferries, and bulk loading cranes');
 
   const faith = g.faiths?.find((f) => f.id === (planet.faithId ?? nation?.stateFaithId));
-  if (faith) spot(take('temple', (d) => -Math.abs(d.from - 0.4)), 'temple', once(() => rng.pick([`Temple of ${faith.name.replace(/^The /, 'the ')}`, `${faith.name.replace(/^The /, '')} Sanctuary`])), `Main house of ${faith.name.replace(/^The /, 'the ')}`);
+  if (faith) spot(take('temple', (d) => -Math.abs(d.from - 0.4)), 'temple', once(() => rng.pick([`Temple of ${faith.name.replace(/^The /, 'the ')}`, `${faith.name.replace(/^The /, '')} Sanctuary`])), `Primary temple of ${faith.name.replace(/^The /, 'the ')}`);
   const powers = planet.character?.powers ?? [];
   for (const [i, power] of powers.slice(0, room > 16 ? 3 : room > 9 ? 2 : 1).entries()) {
     const d = take('turf', (x) => -Math.abs(x.from - rng.range(0.4, 0.8)));
-    spot(d, `power${i}`, power.name, `${POWERS[power.kind].label}, led by ${power.chief}. ${power.strength >= 75 ? 'Runs this world' : power.strength >= 40 ? 'Hard to refuse' : 'Keeps to its own streets'}`);
+    spot(d, `power${i}`, power.name, `${POWERS[power.kind].label}, led by ${power.chief}. ${power.strength >= 75 ? 'Dominates local politics' : power.strength >= 40 ? 'Major regional influence' : 'Controls its own district'}`);
   }
   if (dev > 0.25) spot(take('spaceport', (d) => d.from - (coastAt ? shoreward(d) / radius : 0)), 'space', once(() => `${word()} Field`), 'Spaceport');
-  if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${generateSyllableName(rng)} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Known well beyond this world' : 'Teaches half the city');
+  if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${generateSyllableName(rng)} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Major regional research institution' : 'Technical college and public schools');
   if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => `Fort ${generateSyllableName(rng)}`), `Garrison of ${shortNationName(nation.name)}`);
   const minority = people.slice(1).find(([, share]) => share > 0.05);
   const other = minority && g.species.find((s) => s.id === minority[0]);
-  if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${generateSyllableName(rng)}`), `Home to most of the city’s ${other.name}`);
+  if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${generateSyllableName(rng)}`), `Primary district of the city’s ${other.name} population`);
   const works = Math.max(1, Math.round(((soc?.jobs.industry ?? 0.2) + (soc?.jobs.extraction ?? 0.1)) * room * 0.4));
   for (let i = 0; i < works && free.size > room * 0.3; i++) {
     const d = take('industry', (x) => x.from + rng.next() * 0.4);
-    if (i === 0) spot(d, 'works', once(() => `${word()} Works`), planet.minerals >= 7 ? 'Smelters that never go out' : 'Workshops and yards');
+    if (i === 0) spot(d, 'works', once(() => `${word()} Works`), planet.minerals >= 7 ? 'Heavy smelters running round-the-clock shifts' : 'Fabrication yards and machine shops');
   }
-  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${generateSyllableName(rng)} Gardens`), planet.character?.life?.state === 'worshipped' ? `Shrine to the ${planet.character.life.name}` : 'Where the city goes to breathe');
+  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${generateSyllableName(rng)} Gardens`), planet.character?.life?.state === 'worshipped' ? `Shrine dedicated to the ${planet.character.life.name}` : 'Public green belt and filtration park');
   const poor = Math.round((1 - (soc?.prosperity ?? 0.5)) * free.size * 0.5), rich = Math.round((soc?.prosperity ?? 0.4) * free.size * 0.3);
   for (let i = 0; i < poor; i++) take('poor', (d) => d.from + rng.next() * 0.3);
   for (let i = 0; i < rich; i++) take('rich', (d) => -Math.abs(d.from - 0.6) + rng.next() * 0.3);
-  if (poor > 1) spot(districts.find((d) => d.use === 'poor') ?? null, 'poor', once(() => rng.pick([`The ${word()} Rows`, 'The Stacks', 'Underside', 'Ladder Town'])), 'Crowded, cheap, and quick to anger');
+  if (poor > 1) spot(districts.find((d) => d.use === 'poor') ?? null, 'poor', once(() => rng.pick([`The ${word()} Rows`, 'The Stacks', 'Lower Ward', 'Tin Town'])), 'Dense high-rise tenements with frequent power cuts');
   // Something that happened here, and is not forgotten
   const past = g.events.filter((e) => e.systemId === planet.systemId && ['war', 'crisis', 'catastrophe', 'wonder', 'dynasty', 'politics'].includes(e.category));
   const told = past.length ? past[Math.floor(rng.next() * past.length)] : null;
-  if (told && room > 11) spot([...free][0] ?? null, 'monument', once(() => rng.pick(['The Standing Stone', 'Remembrance Square', 'The Silent Column'])), `Marks “${told.title}”, Year ${told.year}`);
+  if (told && room > 11) spot([...free][0] ?? null, 'monument', once(() => rng.pick(['Memorial Plaza', 'Remembrance Square', 'Civic Obelisk'])), `Commemorates “${told.title}”, Year ${told.year}`);
   if (room > 13) {
     const inn = [...free][2] ?? null;
-    spot(inn, 'inn', once(() => `The ${rng.pick(['Drowned', 'Laughing', 'Last', 'Spare', 'Honest', 'Weightless'])} ${rng.pick(['Pilot', 'Moon', 'Admiral', 'Comet', 'Tax Collector', 'Airlock'])}`), 'Bar where crews are hired, no questions asked');
+    spot(inn, 'inn', once(() => `The ${rng.pick(['Rusty', 'Dead', 'Dry', 'Broken', 'Cold', 'Low-G'])} ${rng.pick(['Thruster', 'Airlock', 'Gantry', 'Bulkhead', 'Beacon', 'Spanner'])}`), 'Dockside bar where freelance crews and fixers negotiate contracts');
   }
 
   // ---- drawing
@@ -380,7 +380,7 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
       ['Living standard', share(soc?.prosperity)],
       ['Out of work', share(soc?.unemployment)],
       ['Architecture', STYLE_NOTES[style]],
-      ...(domed ? [['Setting', 'Under domes, since the air outside kills'] as [string, string]] : []),
+      ...(domed ? [['Setting', 'Pressurized dome complex; unbreathable exterior atmosphere'] as [string, string]] : []),
     ],
   };
 }

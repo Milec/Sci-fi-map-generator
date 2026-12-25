@@ -244,14 +244,14 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
         murdered ? `Assassination of ${old.title} ${old.name}` : `The Fall of ${old.title} ${old.name}`,
         usurper
           ? ctx.phrases.pick('usurper', [
-              `${next.name} marched on the capital of ${emp.name} from ${landName(usurper.division)} in Year ${when}, and found the gates open. ${old.name} ${murdered ? 'was dead by morning' : 'left by the back'}. ${next.name} took the title of ${next.title}.${change}`,
-              `As ${usurper.division.holder.title}, ${next.name} had run ${landName(usurper.division)} better than ${old.name} ran ${emp.name}. In Year ${when} the army ${murdered ? 'settled the comparison with a knife' : 'agreed'}, and ${next.name} became ${next.title}.${change}`,
-              `The garrisons of ${landName(usurper.division)} stopped taking orders from ${old.title} ${old.name}, and then the rest did. By the end of Year ${when}, ${old.name} was ${murdered ? 'dead' : 'in exile'} and ${next.name} was ${next.title} of ${emp.name}.${change}`,
+              `${next.name} moved loyal squadrons from ${landName(usurper.division)} into the capital system of ${emp.name} in Year ${when}, and the defense grid stood down. ${old.name} ${murdered ? 'was killed during the takeover' : 'fled off-world'}, and ${next.name} assumed office as ${next.title}.${change}`,
+              `Drawing on the fleet and tax base of ${landName(usurper.division)}, ${usurper.division.holder.title} ${next.name} staged a coup against ${old.name} in Year ${when}. Capital garrisons ${murdered ? 'executed the deposed ruler' : 'backed the takeover'}, installing ${next.name} as ${next.title} of ${emp.name}.${change}`,
+              `The regional command of ${landName(usurper.division)} broke with ${old.title} ${old.name} in Year ${when}, and neighboring garrisons followed. By year's end ${old.name} was ${murdered ? 'dead' : 'in exile'} and ${next.name} held power as ${next.title} of ${emp.name}.${change}`,
             ])
           : ctx.phrases.pick('coup', [
           `Crowds and mutinous garrisons ended the rule of ${old.name} over ${emp.name} in Year ${when}. ${next.title} ${next.name} took power.${change}`,
-          `${old.name} had promised ${emp.name} calm and delivered none. By the end of Year ${when}, ${next.name} was ${next.title}.${change}`,
-          `After ${when - old.accededYear < 2 ? 'barely a year' : `${when - old.accededYear} years`} in power, ${old.name} lost the capital of ${emp.name}, then the fleet, then everything. ${next.title} ${next.name} followed.${change}`,
+          `Strikes, ration riots, and officer defections brought down ${old.name} in Year ${when}. ${next.name} took control of ${emp.name} as ${next.title}.${change}`,
+          `After ${when - old.accededYear < 2 ? 'less than a year' : `${when - old.accededYear} years`} in office, ${old.name} lost the backing of the capital garrison and home fleet of ${emp.name}. ${next.title} ${next.name} took power.${change}`,
         ]),
         at
       );
@@ -277,7 +277,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             ? actions.secede(emp, 0.35, 'Civil War')
             : null;
           const rival = rebel && currentRuler(rebel);
-          const died = `${old.title} ${rulerName(old)} died in Year ${when} without an heir anyone could agree on. `;
+          const died = `${old.title} ${rulerName(old)} died in Year ${when} with no undisputed successor. `;
           if (!rebel) {
             // The one that split the nation is the one people remember
             if (splitLately) continue;
@@ -287,19 +287,19 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
               once: () => [`Succession Crisis in ${emp.name}`, next.house
                 ? ctx.phrases.pick('disputed-house', [
                     `${died}House ${old.house ?? 'of the old line'} lost the throne to House ${next.house}, and ${winner} spent the first years of the reign rooting out the losing side.`,
-                    `${died}Three wills were produced, all genuine. ${winner} of House ${next.house} produced an army as well.`,
-                    `${died}House ${next.house} had been lending money to the court of ${emp.name} for a century, and ${winner} came to collect.`,
+                    `${died}Three competing succession instruments were filed with the court. ${winner} of House ${next.house} secured the capital with orbital marines.`,
+                    `${died}Backed by creditors who had financed the treasury of ${emp.name} for a century, ${winner} of House ${next.house} claimed the throne.`,
                   ])
                 : ctx.phrases.pick('disputed', [
                     `${died}${winner} came out on top after a season of arrests.`,
-                    `${died}For eleven weeks ${emp.name} had four rulers. ${winner} was the one with the keys to the armory.`,
-                    `${died}${winner} was chosen because each side believed the new ruler could be controlled. Both sides were soon in prison.`,
-                    `${died}The body was still warm when ${winner} took the oath, and the ink was still wet on the oath.`,
+                    `${died}Four rival claimants issued competing orders across ${emp.name} until ${winner} secured the fleet command codes.`,
+                    `${died}Rival blocs backed ${winner} as a compromise candidate; once sworn in, ${winner} purged both factions.`,
+                    `${died}${winner} pushed an emergency confirmation through the council before rival delegates reached the capital.`,
                   ])],
               many: (n, since) => [`Disputed Successions in ${emp.name}`, ctx.phrases.pick('disputed-many', [
                 `Between Year ${since} and Year ${year}, ${emp.name} changed hands by dispute ${n} times. ${winner} was the latest to win one.`,
                 `No heir in ${emp.name} was safe from Year ${since} on. By Year ${year} the throne had been fought over ${n} times, the last time by ${winner}.`,
-                `${n} disputed successions in ${Math.max(25, year - since)} years taught ${emp.name} to keep the coronation robes in several sizes. ${winner} wore them last.`,
+                `Between Year ${since} and Year ${year}, ${emp.name} suffered ${n} contested transfers of power, each accompanied by purges and fleet standoffs. ${winner} prevailed in the latest.`,
               ])],
             });
             continue;
@@ -310,7 +310,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             'dynasty',
             `Succession Crisis in ${emp.name}`,
             died +
-              `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and marched away with part of the nation as ${rebel.name}.`,
+              `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and broke away with part of the nation as ${rebel.name}.`,
             { ...at, secondaryEmpireId: rebel.id }
           );
           // The death comes before the secession it causes
@@ -332,8 +332,8 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           `Passing of ${old.name} ${epithet}`,
           ctx.phrases.pick('great-ruler', [
             `${old.title} ${old.name} had inherited ${plural(old.systemsAtStart, 'system')} and left ${emp.name} with ${old.systemsAtEnd}. ${next.title} ${next.name} had the harder task of keeping them.`,
-            `The ${when - old.accededYear}-year rule of ${old.name} took ${emp.name} from ${plural(old.systemsAtStart, 'system')} to ${old.systemsAtEnd}. Schoolchildren still learn the date it ended.`,
-            `${emp.name} buried ${old.title} ${old.name} beside the maps of ${old.systemsAtEnd! - old.systemsAtStart} systems won in one lifetime.`,
+            `During ${old.name}'s ${when - old.accededYear}-year tenure, ${emp.name} expanded from ${plural(old.systemsAtStart, 'system')} to ${old.systemsAtEnd}. ${next.title} ${next.name} inherited the overstretched frontier.`,
+            `${old.title} ${old.name} died having added ${old.systemsAtEnd! - old.systemsAtStart} systems to ${emp.name}. ${next.title} ${next.name} succeeded to the office.`,
           ]),
           at
         );

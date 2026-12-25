@@ -42,7 +42,7 @@ async function start(report: Report): Promise<Start> {
     return {
       galaxy: shared ? (await sharedGalaxy(shared, report)).galaxy : await newGalaxy(report),
       workingId: newMapId(),
-      notice: 'This browser is blocking storage, so maps are not saved automatically. Use Maps to download a copy.',
+      notice: 'Browser storage is blocked; autosave is disabled. Use Maps to export a copy.',
     };
   }
 }
@@ -57,7 +57,7 @@ export function Root() {
 
   useEffect(() => {
     // Shared so that a repeated mount does not claim a second working copy
-    onReport = (done, text) => setWork({ title: 'Charting the galaxy…', done, text });
+    onReport = (done, text) => setWork({ title: 'Generating galaxy…', done, text });
     starting ??= start((done, text) => onReport(done, text));
     let live = true;
     starting.then((s) => live && setReady(s)).catch((e: unknown) => live && setFailure(e instanceof Error ? e : new Error(String(e))));
@@ -67,6 +67,6 @@ export function Root() {
   }, []);
 
   if (failure) return <CrashCard error={failure} />;
-  if (!ready) return <div className="app-loading">{work ? <ProgressCard work={work} /> : 'Charting the galaxy…'}</div>;
+  if (!ready) return <div className="app-loading">{work ? <ProgressCard work={work} /> : 'Generating galaxy…'}</div>;
   return <App initialGalaxy={ready.galaxy} initialWorkingId={ready.workingId} initialNotice={ready.notice} />;
 }

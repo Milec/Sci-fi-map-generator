@@ -168,7 +168,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           ? 'Great Power'
           : presentSystems.length >= 4
           ? 'Regional Power'
-          : 'Struggling Minor';
+          : 'Minor Power';
       let populationBillions = 0;
       let colonizedWorlds = 0;
       let ecumenopolisCount = 0;
@@ -318,7 +318,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
           <Flag size={15} color="var(--accent)" />
           <h2 style={{ fontSize: 13, margin: 0, whiteSpace: 'nowrap' }}>{region ? `Nations in ${region.name}` : 'Galactic Nations'}</h2>
           <span className="chip" style={{ whiteSpace: 'nowrap' }}>
-            {listed.length - listedFallen} living · {listedFallen} fallen
+            {listed.length - listedFallen} active · {listedFallen} fallen
           </span>
         </div>
 
@@ -330,7 +330,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
             >
-              {st}
+              {st === 'Living' ? 'Active' : st}
             </button>
           ))}
 
@@ -428,7 +428,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
         <div className="nations-dossier">
           {!activeNation ? (
             <div style={{ color: 'var(--text-muted)', padding: 20, textAlign: 'center' }}>
-              Select a nation to inspect its formation age, capital, population, diplomacy, and chronicle.
+              Select a nation to inspect its age, capital, population, diplomacy, and history.
             </div>
           ) : (
             <>
@@ -452,7 +452,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                     />
                     <button
                       className="btn btn-sm"
-                      title="Re-roll Procedural Heraldic Emblem"
+                      title="Generate new emblem"
                       onClick={() => onRerollEmblem(activeNation.empire.id)}
                     >
                       <Dice5 size={12} /> Emblem
@@ -563,7 +563,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                         onClose();
                       }}
                     >
-                      Go to its last days, Yr {fallenRecord.lastEvent.year}
+                      Jump to Year {fallenRecord.lastEvent.year}
                     </button>
                   )}
                 </div>
@@ -671,7 +671,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <MapPin size={12} /> Fly to {fallenRecord ? 'Last Capital' : 'Capital'} ({activeNation.capitalSystemName})
+                    <MapPin size={12} /> Focus {fallenRecord ? 'Last Capital' : 'Capital'} ({activeNation.capitalSystemName})
                   </button>
                   <button
                     className="btn btn-sm"
@@ -679,7 +679,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
                       onOpenSystem(activeNation.empire.capitalSystemId);
                     }}
                   >
-                    <Orbit size={12} /> Open Capital System View
+                    <Orbit size={12} /> Open Orbital View
                   </button>
                 </div>
               )}
@@ -1110,7 +1110,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({
               {activeEvents.length > 0 && (
                 <div className="section-card" style={{ gap: 5 }}>
                   <div className="section-title">
-                    <span>Nation Chronicle ({activeEvents.length})</span>
+                    <span>History ({activeEvents.length})</span>
                   </div>
                   {activeEvents.slice(0, 12).map((ev) => (
                     <div {...pressable}

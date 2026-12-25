@@ -126,7 +126,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   /** Applies a change as one undo step; repeated edits with the same key merge into it */
   const edit = useCallback(
     (label: string, update: (g: GalaxyData) => GalaxyData, key?: string, cosmetic?: boolean) => {
-      if (isPlayerView) setNotice('This is the player view. Leave it to make changes.');
+      if (isPlayerView) setNotice('Exit Player View to make changes.');
       else dispatch({ type: 'edit', label, update, key, cosmetic, at: Date.now() });
     },
     [isPlayerView]
@@ -165,7 +165,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const openGalaxy = (label: string, nextGalaxy: GalaxyData) => {
     if (isOwnWork(full)) {
       saveMap(workingId, 'auto', full.name, full).catch(() =>
-        setNotice('Your previous map could not be stored in this browser. Undo brings it back until you close this tab.')
+        setNotice('Could not save the previous map in browser storage. Use Undo to restore it before closing this tab.')
       );
       setWorkingId(switchWorkingCopy());
     }
@@ -203,7 +203,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleGenerate = (nextConfig: GalaxyConfig) =>
-    simulate('Charting a new galaxy…', { kind: 'generate', config: nextConfig }, (made) =>
+    simulate('Generating galaxy…', { kind: 'generate', config: nextConfig }, (made) =>
       openGalaxy('New galaxy', { ...made, style: full.style, travel: full.travel })
     );
 
@@ -241,7 +241,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   }, []);
 
   const openLink = (shared: SharedMap) =>
-    simulate('Opening a shared galaxy…', { kind: 'generate', config: shared.config, advances: shared.advances }, (made) => {
+    simulate('Loading shared galaxy…', { kind: 'generate', config: shared.config, advances: shared.advances }, (made) => {
       const opened = finishShared(shared, made);
       openGalaxy('Open shared map', opened.galaxy);
       setNotice(opened.notice ?? null);
@@ -264,14 +264,14 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setIsPlayingHistory(false);
     setFormationFrameIndex(null);
     setReplayYear(null);
-    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+    if (isPlayerView) return setNotice('Exit Player View to make changes.');
     void simulate(`Simulating ${years} years…`, { kind: 'advance', galaxy: full, years }, (next) => edit(`Simulate ${years} years`, () => next, undefined, true));
   };
 
   const [touring, setTouring] = useState(isFirstVisit);
   const [gm, setGm] = useState<{ tab: GameMasterTab; systemId?: string } | null>(null);
   const openGM = (tab: GameMasterTab, systemId?: string) => {
-    if (isPlayerView || full.playerCopy) return setNotice('The game master\'s tools are not part of the player view.');
+    if (isPlayerView || full.playerCopy) return setNotice('GM tools are disabled in Player View.');
     setGm({ tab, systemId });
   };
   const [changing, setChanging] = useState(false);
@@ -285,19 +285,19 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     const present = iv.year >= before.currentYear;
     setChanging(false);
     void simulate(
-      'Rewriting history…',
+      'Resimulating history…',
       present ? { kind: 'advance', galaxy: { ...before, config }, years: furtherYears } : { kind: 'generate', config, advances: before.advances },
       (made) => {
         if (!present && !samePast(before, made, iv.year)) {
-          return setNotice('This map was made by an earlier version of Aether, so its past can’t be replayed. Move the timeline to the last year to change what happens next.');
+          return setNotice('This map was created in an older version of Aether, so past years cannot be resimulated. Move the timeline to the final year to branch from the present.');
         }
         const told = (g: GalaxyData) => g.events.filter((e) => e.changed && e.year >= iv.year && e.year <= iv.year + 25).length;
-        if (told(made) <= told(before)) return setNotice('Nothing came of that. Try another nation or year.');
+        if (told(made) <= told(before)) return setNotice('That intervention had no effect. Try a different nation or year.');
         const mapId = original?.galaxy === before ? original.id : newMapId();
         const change = describeIntervention(before, iv);
         const name = before.branch ? `${before.name}, where ${before.branch.change} in Year ${before.branch.year}` : `${before.name}, original history`;
         if (original?.galaxy !== before) {
-          saveMap(mapId, 'saved', name, before).catch(() => setNotice('The original could not be stored in this browser. Undo brings it back until you close this tab.'));
+          saveMap(mapId, 'saved', name, before).catch(() => setNotice('Could not save the original map in browser storage. Use Undo to restore it before closing this tab.'));
         }
         const { edited: wasEdited, ...rest } = made;
         openGalaxy('Change history', {
@@ -503,7 +503,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     setReplayYear(null);
     if (paintSystems(galaxy, systemIds, empireId) === galaxy) {
       const locked = galaxy.systems.some((s) => systemIds.includes(s.id) && isProtected(galaxy, s, empireId));
-      if (locked) setNotice('That territory is locked. Unlock the star or its nation to change it.');
+      if (locked) setNotice('Territory is locked. Unlock the system or nation to edit.');
       return;
     }
     edit('Paint territory', (g) => paintSystems(g, systemIds, empireId));
@@ -512,7 +512,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const handleDeleteItem = (item: MapItem) => {
     if (item.type === 'marker') return edit('Delete marker', (g) => deleteMarker(g, item.id));
     if (deleteSystem(galaxy, item.id) === galaxy) {
-      setNotice('That star is locked. Unlock it or its nation to delete it.');
+      setNotice('System is locked. Unlock it or its nation to delete.');
       return;
     }
     setReplayYear(null);
@@ -541,7 +541,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   };
 
   const handleRegenerate = (what: Remake) =>
-    simulate(what === 'worlds' ? 'Making new worlds…' : 'Writing a new history…', {
+    simulate(what === 'worlds' ? 'Regenerating worlds…' : 'Regenerating history…', {
       kind: 'regenerate', galaxy, seed: generateRandomSeed(), newWorlds: what === 'worlds',
     }, (next) => {
       setReplayYear(null);
@@ -973,7 +973,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         setShowMaps(false);
       } catch (err) {
         setShowMaps(false);
-        setNotice(err instanceof SyntaxError ? 'That file is not a galaxy map, or it is damaged.' : `That map could not be opened. ${(err as Error).message}`);
+        setNotice(err instanceof SyntaxError ? 'Invalid or corrupted map file.' : `Could not open map. ${(err as Error).message}`);
       }
     };
     reader.readAsText(file);
@@ -1025,7 +1025,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           <button
             className={`btn ${story ? 'btn-active' : ''}`}
             data-tour="story"
-            title="Watch the history of this galaxy, told scene by scene"
+            title="Play a guided recap of galactic history"
             onClick={() => (story ? closeStory() : playStory(null))}
           >
             <Clapperboard size={13} /> Story
@@ -1035,7 +1035,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             className={`btn ${formationFrameIndex !== null ? 'btn-active' : ''}`}
             disabled={!!galaxy.playerCopy}
             aria-label={formationFrameIndex !== null ? 'Stop replay' : 'Replay gravity formation'}
-            title="Watch gravity shape the galaxy"
+            title="Replay gravitational galaxy formation"
             onClick={() => {
               if (formationFrameIndex !== null) {
                 setFormationFrameIndex(null);
@@ -1087,10 +1087,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               setShowChronicle((v) => !v);
             }}
           >
-            <BookOpen size={13} /> Chronicle ({view.events.length})
+            <BookOpen size={13} /> History ({view.events.length})
           </button>
 
-          <button className="btn" title="Read about every nation, ruler, war, and place" onClick={() => setCodexAt('')}>
+          <button className="btn" title="Browse entries for nations, rulers, wars, and systems" onClick={() => setCodexAt('')}>
             <BookText size={13} /> Codex
           </button>
 
@@ -1098,17 +1098,17 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <Table2 size={13} /> Tables
           </button>
 
-          <button data-tour="gm" className={`btn ${gm ? 'btn-active' : ''}`} title="Adventures, encounters, characters, and where the players are" onClick={() => openGM('adventures')}>
-            <Dices size={13} /> Game master
+          <button data-tour="gm" className={`btn ${gm ? 'btn-active' : ''}`} title="Adventures, encounter tables, NPCs, and party tracker" onClick={() => openGM('adventures')}>
+            <Dices size={13} /> Game Master
           </button>
 
           <button
             className={`btn ${isPlayerView ? 'btn-active' : ''}`}
             aria-pressed={isPlayerView}
-            title="Show the map without your notes and secrets"
+            title="Hide GM notes and secret systems"
             onClick={togglePlayerView}
           >
-            <Eye size={13} /> Player view
+            <Eye size={13} /> Player View
           </button>
 
           <button
@@ -1120,7 +1120,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <FolderOpen size={13} /> Maps
           </button>
         </div>
-        <button className="btn btn-icon desktop-only" aria-label="Show the tour" title="Show the tour" onClick={() => setTouring(true)}>
+        <button className="btn btn-icon desktop-only" aria-label="Show tour" title="Show tour" onClick={() => setTouring(true)}>
           <CircleHelp size={14} />
         </button>
         <input
@@ -1181,7 +1181,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               edit('Rename stars', () => next);
               setNotice(
                 `Renamed ${changed} of ${galaxy.systems.length} stars.` +
-                  (options.invent && changed < galaxy.systems.length * 0.9 ? ' A longer list gives more similar names to work from.' : '')
+                  (options.invent && changed < galaxy.systems.length * 0.9 ? ' Provide more example names to generate additional variants.' : '')
               );
             }}
             onCreateCustomEmpire={handleCreateCustomEmpire}
@@ -1351,7 +1351,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               <button
                 className="btn btn-sm btn-icon"
                 aria-label="Go to Year 0"
-                title="Go to Year 0, the first starflight"
+                title="Jump to Year 0 (first FTL)"
                 onClick={() => {
                   setIsPlayingHistory(false);
                   setIsLiveSimulating(false);
@@ -1387,9 +1387,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 <button
                   className="btn btn-sm"
                   aria-label="Change history"
-                  title={`Change what happened in Year ${displayYear}`}
+                  title={`Trigger an alternate-history event in Year ${displayYear}`}
                   onClick={() => {
-                    if (isPlayerView) return setNotice('This is the player view. Leave it to make changes.');
+                    if (isPlayerView) return setNotice('Exit Player View to make changes.');
                     setIsPlayingHistory(false);
                     setIsLiveSimulating(false);
                     setChanging(true);
@@ -1399,7 +1399,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                   <span className="hide-mobile">Change</span>
                 </button>
                 {galaxy.branch && (
-                  <button className="btn btn-sm hide-mobile" title="Compare with the original history" onClick={() => setComparing(true)}>
+                  <button className="btn btn-sm hide-mobile" title="Compare with original timeline" onClick={() => setComparing(true)}>
                     Compare
                   </button>
                 )}
@@ -1419,8 +1419,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
                 </button>
                 <button
                   className={`btn btn-sm ${isLiveSimulating ? 'btn-active' : 'btn-primary'}`}
-                  aria-label={isLiveSimulating ? 'Stop the simulation' : 'Keep simulating'}
-                  title={isLiveSimulating ? 'Stop the simulation' : 'Keep simulating until stopped'}
+                  aria-label={isLiveSimulating ? 'Stop simulation' : 'Run simulation'}
+                  title={isLiveSimulating ? 'Stop continuous simulation' : 'Simulate continuously until stopped'}
                   onClick={() => {
                     setIsPlayingHistory(false);
                     setFormationFrameIndex(null);
@@ -1550,7 +1550,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           }}
         >
           <BookOpen size={16} />
-          <span>Chronicle</span>
+          <span>History</span>
         </button>
         <button
           className={`mobile-nav-btn ${showMaps ? 'active' : ''}`}

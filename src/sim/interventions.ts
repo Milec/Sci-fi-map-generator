@@ -10,7 +10,7 @@ import { declareWar, endWar, warBetween } from './warfare';
 /** Changes a person makes to history. They are part of a map's settings, so the same ones always lead to the same galaxy. */
 
 export const INTERVENTIONS: Record<InterventionKind, { label: string; about: string; needs: ('nation' | 'target' | 'technology')[] }> = {
-  ruler: { label: 'Kill a ruler', about: 'The ruler dies that night, and someone else takes over.', needs: ['nation'] },
+  ruler: { label: 'Kill a ruler', about: 'The current ruler is assassinated and replaced immediately.', needs: ['nation'] },
   war: { label: 'Start a war', about: 'One nation attacks another, even if they were friends.', needs: ['nation', 'target'] },
   peace: { label: 'Make peace', about: 'A war ends where it stands, with a long truce.', needs: ['nation', 'target'] },
   technology: { label: 'Give a technology', about: 'A nation learns something ahead of its time.', needs: ['nation', 'technology'] },
@@ -112,9 +112,9 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       const next = enthrone(ctx, emp, year, old.house);
       addUnrest(emp, 16);
       pushEvent(ctx, year, 'dynasty', `The Night ${old.title} ${old.name} Died`, ctx.phrases.pick('changed-ruler', [
-        `${old.name} went to bed in good health in Year ${year} and did not wake. ${next.title} ${next.name} took over ${emp.name} before noon, and nobody asked how the news had travelled so fast.`,
-        `One glass out of forty was poisoned at the harvest banquet of Year ${year}, and ${old.name} picked it up. ${next.name} became ${next.title} of ${emp.name}.`,
-        `The shuttle carrying ${old.name} left orbit in Year ${year} and never landed. ${emp.name} gave the title of ${next.title} to ${next.name}.`,
+        `${old.name} died of an apparent cardiac arrest in Year ${year}; autopsy records were sealed. ${next.title} ${next.name} assumed control of ${emp.name} the same morning.`,
+        `${old.name} died from a fast-acting toxin at a state reception in Year ${year}. Security forces locked down the capital while ${next.name} was sworn in as ${next.title} of ${emp.name}.`,
+        `The orbital shuttle carrying ${old.name} lost containment during reentry in Year ${year}, leaving no survivors. ${emp.name} installed ${next.name} as ${next.title}.`,
       ]), at);
       return;
     }
@@ -132,7 +132,7 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       endWar(ctx, war, year, 'White peace', 'Both sides stopped where they stood', 150);
       ctx.warGrievances.delete(pairKey(emp.id, other.id));
       pushEvent(ctx, year, 'diplomacy', `The Sudden Peace of Year ${year}`,
-        `Envoys of ${emp.name} and ${other.name} met without telling their generals. ${war.name} ended the next morning, with the fleets still in formation.`,
+        `Back-channel envoys of ${emp.name} and ${other.name} signed a ceasefire without informing fleet command. ${war.name} ended the next morning with battle groups still on station.`,
         { ...at, secondaryEmpireId: other.id, warId: war.id });
       return;
     }
@@ -144,7 +144,7 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       // It teaches them a little about everything around it
       emp.techLevel += 2;
       pushEvent(ctx, year, 'technology', `The ${def.name} Papers`,
-        `A crate with no sender arrived at the academy of ${emp.name} in Year ${year}. Inside was everything needed to build ${def.name}, in the academy's own handwriting.`, at);
+        `Unattributed technical schematics for ${def.name} surfaced in the research archives of ${emp.name} in Year ${year}, complete with fabrication tolerances and test data.`, at);
       return;
     }
     case 'split': {
