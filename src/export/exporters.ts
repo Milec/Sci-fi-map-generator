@@ -3,6 +3,7 @@ import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { svgFontStyle } from '../render/font';
+import { escapeXml } from '../render/svgText';
 import { tierIn } from '../sim/roads';
 import { drawRegionBase, drawRegionTop } from '../render/drawRegions';
 import { buildRegions } from '../render/regions';
@@ -124,14 +125,6 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     dustClouds: Array.isArray(parsed.dustClouds) ? parsed.dustClouds : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
   };
-}
-
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function polyToPoints(poly: Vec2[]): string {

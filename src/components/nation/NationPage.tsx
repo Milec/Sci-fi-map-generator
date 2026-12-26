@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
+import { BookOpen, BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
 import { buildEras, buildWars, describeFallen } from '../../sim/chronicle';
 import { formatYear } from '../../sim/narrative';
 import { GOVERNMENT_CATALOG } from '../../sim/politics';
@@ -36,6 +36,7 @@ export interface NationPageProps extends NationEdits {
   onOpenSystem: (systemId: string) => void;
   onJumpToEvent: (event: HistoryEvent) => void;
   onPlayStory: (empireId: string) => void;
+  onBook: (empireId: string) => void;
   /** Opens a codex page, such as "nation:e-3" */
   onRead: (key: string) => void;
 }
@@ -46,7 +47,7 @@ const FIRST_EVENTS = 25;
 
 /** Everything about one nation. This is the only full account of it; other screens show a summary and lead here. */
 export const NationPage: React.FC<NationPageProps> = ({
-  galaxy, nation, displayYear, edit, onSelect, onNation, onOpenSystem, onJumpToEvent, onPlayStory, onRead, ...edits
+  galaxy, nation, displayYear, edit, onSelect, onNation, onOpenSystem, onJumpToEvent, onPlayStory, onBook, onRead, ...edits
 }) => {
   const e = nation.empire;
   const [tab, setTab] = useState<Tab>('Overview');
@@ -201,6 +202,7 @@ export const NationPage: React.FC<NationPageProps> = ({
           {!crisis && (
             <>
               <button className="btn btn-sm" onClick={() => onPlayStory(e.id)}><Play size={12} /> Story</button>
+              <button className="btn btn-sm" title="Make a book about this nation" onClick={() => onBook(e.id)}><BookOpen size={12} /> Book</button>
               <button className="btn btn-sm" onClick={() => onRead(`nation:${e.id}`)}><BookText size={12} /> Codex</button>
             </>
           )}

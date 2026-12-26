@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { personPortrait, standing } from '../render/likeness';
-import { childrenOf } from '../sim/dynasties';
+import { layOut, TALL, WIDE } from '../render/familyTree';
 import { RULER_TRAIT_NOTES } from '../sim/leaders';
-import type { GalaxyData, House, Person } from '../types/galaxy';
+import type { GalaxyData, House } from '../types/galaxy';
 import { memberNote } from '../sim/etymology';
 import { NameNote } from './NameNote';
 import { Portrait } from './Portrait';
@@ -15,59 +15,6 @@ interface Props {
   start?: string;
   onOpenRuler: (rulerId: string) => void;
   onOpenHouse: (houseId: string, personId?: string) => void;
-}
-
-const WIDE = 104, TALL = 132, GAP = 10, ROW = 176;
-
-interface Spot { person: Person; x: number; y: number; spouse?: boolean }
-
-/** Lays out a person, their descendants, and everyone's spouses, with parents centered over their children. */
-export function layOut(h: House, root: Person, depth: number): { spots: Spot[]; lines: string[]; width: number; height: number } {
-  const spots: Spot[] = [], lines: string[] = [];
-  let edge = 0, rows = 0;
-  const visit = (p: Person, level: number): number => {
-    rows = Math.max(rows, level + 1);
-    const spouses = (p.spouseIds ?? []).flatMap((id) => h.people.find((q) => q.id === id) ?? []);
-    const width = (1 + spouses.length) * (WIDE + GAP);
-    const before = edge, made = spots.length;
-    const kids = level < depth ? childrenOf(h, p.id).filter((c) => !c.origin) : [];
-    const at = kids.map((c) => visit(c, level + 1));
-    if (!kids.length) edge = before + width;
-    // The couple stands over the middle of their children, but never over somebody else's
-    let x = kids.length ? (at[0] + at[at.length - 1]) / 2 - width / 2 : before;
-    if (x < before) {
-      const by = before - x;
-      for (const s of spots.slice(made)) s.x += by;
-      edge += by;
-      x = before;
-    }
-    edge = Math.max(edge, x + width);
-    spots.push({ person: p, x, y: level * ROW });
-    spouses.forEach((s, i) => spots.push({ person: s, x: x + (i + 1) * (WIDE + GAP), y: level * ROW, spouse: true }));
-    return x + width / 2;
-  };
-  visit(root, 0);
-  // Lines are drawn last, once nobody moves any more
-  const where = new Map(spots.map((s) => [s.person.id, s]));
-  for (const s of spots) {
-    if (s.spouse) {
-      lines.push(`M${s.x - GAP} ${s.y + TALL / 2}H${s.x}`);
-      continue;
-    }
-    const family = new Map<string, Spot[]>();
-    for (const c of spots) {
-      if (c.spouse || c.person.parents?.[0] !== s.person.id) continue;
-      family.set(c.person.parents[1], [...(family.get(c.person.parents[1]) ?? []), c]);
-    }
-    for (const [other, kids] of family) {
-      const from = (where.get(other)?.x ?? s.x + WIDE + GAP) - GAP / 2, y = s.y + TALL / 2, bar = s.y + TALL + 20;
-      lines.push(`M${from} ${y}V${bar}`);
-      const xs = [from, ...kids.map((k) => k.x + WIDE / 2)];
-      lines.push(`M${Math.min(...xs)} ${bar}H${Math.max(...xs)}`);
-      for (const k of kids) lines.push(`M${k.x + WIDE / 2} ${bar}V${k.y}`);
-    }
-  }
-  return { spots, lines, width: Math.max(edge, ...spots.map((s) => s.x + WIDE)), height: rows * ROW - (ROW - TALL) };
 }
 
 /** The people of one house around whoever is selected: two generations up, two down. */

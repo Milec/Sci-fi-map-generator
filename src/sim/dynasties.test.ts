@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { layOut } from '../components/FamilyTree';
+import { layOut } from '../render/familyTree';
 import { buildTable } from '../components/tables';
 import { deleteNation } from '../edit/operations';
 import { playerView } from '../edit/playerView';
@@ -16,7 +16,7 @@ import { currentRuler } from './leaders';
 let g: GalaxyData;
 let houses: House[];
 beforeAll(() => {
-  g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'SW-57', historyYears: 2500, superSectorsPerQuadrant: 2, aggressionFactor: 0.9 });
+  g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'SW-58', historyYears: 2500, superSectorsPerQuadrant: 2, aggressionFactor: 0.9 });
   houses = g.houses!;
 }, 60_000);
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileCode2, GitBranch, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, FileCode2, GitBranch, Image as ImageIcon, Link2, Save, Trash2, Upload } from 'lucide-react';
 import type { GalaxyData } from '../types/galaxy';
 import { deleteMap, listMaps, loadMap, MAX_WORKING_COPIES, newMapId, saveMap, type MapEntry } from '../state/mapStore';
 import { shareHash } from '../export/share';
@@ -21,6 +21,7 @@ interface MapsDialogProps {
   onOpen: (galaxy: GalaxyData, label: string) => void;
   onCompare: () => void;
   onOpenFile: () => void;
+  onBook: () => void;
   onExportPNG: () => void;
   onExportSVG: () => void;
   onExportJSON: () => void;
@@ -196,6 +197,9 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
         <section className="section-card">
           <div className="section-title">Files</div>
           <div className="button-grid">
+            <button className="btn" onClick={props.onBook}>
+              <BookOpen size={13} /> Make a Book
+            </button>
             <button className="btn" onClick={props.onOpenFile}>
               <Upload size={13} /> Import Map (.json)
             </button>
