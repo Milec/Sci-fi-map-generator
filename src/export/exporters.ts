@@ -74,6 +74,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       ...DEFAULT_GALAXY_CONFIG,
       // Maps from before wild space existed keep simulating without it
       wildSpace: undefined,
+      earthCultures: undefined,
       ...parsed.config,
     },
     party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? parsed.party : undefined,

@@ -1,3 +1,4 @@
+import { cultureOf } from '../sim/cultures';
 import { POWERS } from '../sim/features';
 import { hashString, PRNG } from '../sim/prng';
 import { speak } from '../sim/tongue';
@@ -173,12 +174,12 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     if (d) spots.push({ id: `${place.id}/${id}`, name: planet.placeNames?.[`${place.id}/${id}`] ?? name, note, x: Math.round(d.at[0]), y: Math.round(d.at[1]), main });
   };
 
-  const room = districts.length;
+  const room = districts.length, own = cultureOf(planet.tongue?.culture);
   const ruler = nation && currentRuler(nation);
   const seat = take('government', near);
-  spot(seat, 'seat', capital ? `Palace of ${shortNationName(nation!.name)}` : once(() => rng.pick([`${place.name} Hall`, `The ${word()} Court`, 'The Prefecture'])),
+  spot(seat, 'seat', capital ? `${own?.places.palace ?? 'Palace'} of ${shortNationName(nation!.name)}` : once(() => own ? `${place.name} ${own.places.hall}` : rng.pick([`${place.name} Hall`, `The ${word()} Court`, 'The Prefecture'])),
     capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Municipal administration and civil offices', true);
-  spot(take('market', near), 'market', once(() => rng.pick([`The ${word()} Market`, `${speak(rng, planet.tongue, 'family')} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
+  spot(take('market', near), 'market', once(() => own ? `The ${word()} ${own.places.market}` : rng.pick([`The ${word()} Market`, `${speak(rng, planet.tongue, 'family')} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
   if (room > 9) spot(take('old', near), 'old', once(() => `${word()} Gate`), 'Original settlement core and narrow street grid');
   if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Cargo piers, shuttle ferries, and bulk loading cranes');
 
@@ -191,7 +192,7 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   }
   if (dev > 0.25) spot(take('spaceport', (d) => d.from - (coastAt ? shoreward(d) / radius : 0)), 'space', once(() => `${word()} Field`), 'Spaceport');
   if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${speak(rng, planet.tongue, 'family')} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Major regional research institution' : 'Technical college and public schools');
-  if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => `Fort ${speak(rng, planet.tongue, 'family')}`), `Garrison of ${shortNationName(nation.name)}`);
+  if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => own ? `${speak(rng, planet.tongue, 'place')} ${own.places.fort}` : `Fort ${speak(rng, planet.tongue, 'family')}`), `Garrison of ${shortNationName(nation.name)}`);
   const minority = people.slice(1).find(([, share]) => share > 0.05);
   const other = minority && g.species.find((s) => s.id === minority[0]);
   if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${speak(rng, other.tongue, 'place')}`), `Primary district of the city’s ${other.name} population`);
@@ -200,7 +201,7 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     const d = take('industry', (x) => x.from + rng.next() * 0.4);
     if (i === 0) spot(d, 'works', once(() => `${word()} Works`), planet.minerals >= 7 ? 'Heavy smelters running round-the-clock shifts' : 'Fabrication yards and machine shops');
   }
-  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${speak(rng, planet.tongue, 'family')} Gardens`), planet.character?.life?.state === 'worshipped' ? `Shrine dedicated to the ${planet.character.life.name}` : 'Public green belt and filtration park');
+  if (room > 8) spot(take('park', (d) => -Math.abs(d.from - 0.55) + rng.next() * 0.3), 'park', once(() => `${speak(rng, planet.tongue, 'family')} ${own?.sight[0] ?? 'Gardens'}`), planet.character?.life?.state === 'worshipped' ? `Shrine dedicated to the ${planet.character.life.name}` : own?.sight[1] ?? 'Public green belt and filtration park');
   const poor = Math.round((1 - (soc?.prosperity ?? 0.5)) * free.size * 0.5), rich = Math.round((soc?.prosperity ?? 0.4) * free.size * 0.3);
   for (let i = 0; i < poor; i++) take('poor', (d) => d.from + rng.next() * 0.3);
   for (let i = 0; i < rich; i++) take('rich', (d) => -Math.abs(d.from - 0.6) + rng.next() * 0.3);

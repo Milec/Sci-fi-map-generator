@@ -94,6 +94,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Trade Tongues, Loanwords & Lost Languages**: traders settle on common languages, words are borrowed with the things they name, and small languages lose their last speakers.
 - **Names With Meanings (`src/sim/tongue.ts`, `src/sim/etymology.ts`)**: each language has a vocabulary, and names are built from it. People, families, stars, nations, species, and cities show the language of their name and its English translation, such as “Long Gate” or “Slow Moon of the Bitter Loom”. Officials are named in the language their nation was governed in when they took office. Maps saved by earlier versions keep their names, which have no translation.
 - **Renamed Stars**: conquerors may rename stars, and freed peoples may restore the old names. Former names stay on record.
+- **Earth-Inspired Cultures (`src/sim/cultures.ts`)**: some species resemble a people of Earth: Roman, Greek, Russian, Norse, German, Welsh, Egyptian, Persian, Arabic, Turkish, Mongolian, Indian, Chinese, Japanese, Māori, Aztec, Inca, or Swahili. Their words, personal and family names, titles, nation names, customs, and city landmarks draw on that culture, with English equivalents beside foreign titles. A culture never sets a species' values, government, or strength. The **Earth-Inspired Cultures** slider sets how many species have one, from 0% to 100%.
 - **Laws, Customs & Calendars**: justice, inheritance, marriage, funerals, hospitality, work, and the count of years belong to a language, not a species, and change over time.
 
 ### Map Views, Styles & Export
@@ -241,6 +242,7 @@ src/
 │   ├── leaders.ts        # Rulers, traits, successions & coups
 │   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
 │   ├── species.ts        # Species appearance, origins, climates & custom species
+│   ├── cultures.ts       # Words, names, titles & customs of cultures inspired by Earth
 │   ├── tongue.ts         # Sounds, words, sound changes & name generation
 │   ├── etymology.ts      # Which language a name comes from & what it means
 │   ├── language.ts       # Language families, official & trade tongues, customs & renamed stars

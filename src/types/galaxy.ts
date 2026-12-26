@@ -43,6 +43,8 @@ export interface GalaxyConfig {
   nationTarget: number; // Nations alive when generation ends; 0 lets history decide
   /** Share of the galaxy that stays unclaimed (0 to 0.6). Absent in older maps, which have no wild space */
   wildSpace?: number;
+  /** Share of species whose culture resembles one from Earth (0 to 1). Absent in older maps, which have none */
+  earthCultures?: number;
   /** Absent on maps of a whole galaxy */
   scope?: MapScope;
   /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
@@ -94,6 +96,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   crisisFactor: 0.5,
   nationTarget: 0,
   wildSpace: 0.2,
+  earthCultures: 0.6,
   ships: 'standard',
   messages: 'courier',
 };
@@ -641,10 +644,14 @@ export interface SpeciesLook {
 
 export type TongueStyle = 'flowing' | 'harsh' | 'clipped' | 'sibilant' | 'resonant' | 'clicking' | 'open' | 'coded';
 
+export type CultureId = 'roman' | 'greek' | 'russian' | 'norse' | 'german' | 'welsh' | 'egyptian' | 'persian' | 'arabic' | 'turkish' | 'mongol' | 'indian' | 'chinese' | 'japanese' | 'maori' | 'nahua' | 'andean' | 'swahili';
+
 /** A language: names made from the same style and seed share their sounds. */
 export interface Tongue {
   style: TongueStyle;
   seed: string;
+  /** The culture of Earth its words, names, and titles are taken from, if any */
+  culture?: CultureId;
   /** Sound changes since the first ancestor, oldest first */
   shifts?: SoundShift[];
   /** Names are made of its words, so they have a meaning. Those of older maps were only sounds. */

@@ -1,4 +1,5 @@
 import type { Cause, Empire, Language, NameSource, Planet, Species, StarSystem, Tongue, WayKey } from '../types/galaxy';
+import { cultureOf } from './cultures';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { newsDays, selfRule } from './distance';
@@ -28,26 +29,33 @@ export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
     { text: 'A written code, the same for everyone', fx: { calm: 0.02 } }, { text: 'Judges follow earlier rulings', fx: { prosperity: 0.006 } },
     { text: 'The family of a victim sets the price', fx: { calm: -0.03 } }, { text: 'Elders decide each case in public' },
     { text: 'Juries drawn by lot from the district', fx: { calm: 0.02 } }, { text: 'Guilds judge their own members', fx: { industry: 0.015 } },
+    { text: 'The head of a household answers for everyone in it' }, { text: 'Citizens vote in the square on every serious case', fx: { calm: 0.01 } }, { text: 'Judges must first pass a state examination', fx: { research: 0.01 } },
+    { text: 'Quarrels may be settled by single combat', fx: { calm: -0.03 } }, { text: 'An assembly of all free adults meets once a year to judge' },
   ] },
   inheritance: { label: 'Inheritance', of: [
     { text: 'The eldest child takes everything', fx: { calm: -0.02 } }, { text: 'All children share equally', fx: { prosperity: 0.004 } }, { text: 'The youngest child, who stayed to care for the parents' },
     { text: 'Property passes through the mother’s line' }, { text: 'Land belongs to the clan and is never inherited', fx: { food: 0.015 } }, { text: 'Half goes to the community', fx: { calm: 0.02 } },
+    { text: 'Whoever the will names, related or not' }, { text: 'Adopted heirs rank with those born to the family', fx: { calm: 0.01 } },
   ] },
   marriage: { label: 'Marriage', of: [
     { text: 'For life, by contract between two families' }, { text: 'For seven years, renewed if both agree' }, { text: 'Group households of four to eight adults', fx: { housing: 0.02 } },
     { text: 'No ceremony, only a shared address' }, { text: 'Couples marry only after their first child' }, { text: 'Each spouse keeps a separate home' },
+    { text: 'Arranged by a matchmaker, who is fined if it fails' }, { text: 'Sealed by sharing bread and salt' }, { text: 'Sworn in seven steps around a fire' },
   ] },
   dead: { label: 'The dead', of: [
     { text: 'Burned, with the ashes kept in the home' }, { text: 'Buried under a tree that carries their name' }, { text: 'Sent into the star' },
     { text: 'Laid in open towers for wild animals' }, { text: 'Kept in vaults and visited every year' }, { text: 'Given to medicine, and never named again', fx: { research: 0.01 } },
+    { text: 'Sent downriver in a burning boat' }, { text: 'Buried under a mound with everything they owned' }, { text: 'Embalmed, with a painted face over their own' }, { text: 'Greeted every morning at a shrine in the home' },
   ] },
   strangers: { label: 'Strangers', of: [
     { text: 'Must be fed for three days before anyone asks their name', fx: { calm: 0.01 } }, { text: 'May trade at the port but not enter the city' }, { text: 'Need a local sponsor who answers for their debts' },
     { text: 'Are addressed only through an interpreter' }, { text: 'Can become citizens after ten years of work', fx: { industry: 0.01 } }, { text: 'Pay a tax for each night they stay' },
+    { text: 'Are owed a meal, a bath, and a gift when they leave', fx: { calm: 0.01 } }, { text: 'Are met at the door with bread and salt' }, { text: 'Live in a quarter of their own, under their own judges' }, { text: 'Must drink with the host before any business is mentioned' },
   ] },
   work: { label: 'Work', of: [
     { text: 'Four days of work, then two of rest' }, { text: 'Work stops for a month at the harvest', fx: { food: 0.01 } }, { text: 'Children learn the trade of a parent', fx: { industry: 0.01 } },
     { text: 'Everyone owes one year in ten to public works', fx: { industry: 0.015 } }, { text: 'Nobody may be paid for teaching or healing', fx: { research: 0.01 } }, { text: 'Night work is forbidden by law' },
+    { text: 'The city closes for public games eight times a year' }, { text: 'Everyone works, then bathes together, every day' }, { text: 'Shops shut through the hottest hours' }, { text: 'Officials step down from office at sixty', fx: { calm: 0.01 } }, { text: 'Neighbors build each new house together', fx: { housing: 0.01 } },
   ] },
 };
 export const WAY_KEYS = Object.keys(WAYS) as WayKey[];
@@ -94,10 +102,11 @@ function rootOf(ctx: HistoryContext, sp: Species): Language {
   const rng = new PRNG(`${at.id}:${at.name}:speech`);
   const tongue = at.tongue ?? pickTongue(rng, at.archetype);
   const since = at.milestones?.agriculture ?? at.emergedYear;
+  const culture = cultureOf(tongue.culture);
   const made = addLanguage(ctx, {
     tongue, root: '', since, speciesId: at.id, homeId: at.homeSystemId, loans: [],
-    ways: Object.fromEntries(WAY_KEYS.map((k) => [k, rng.int(0, WAYS[k].of.length - 1)])) as Language['ways'],
-    era: { from: Math.round(Math.max(since, -rng.int(9, 88) * 100 - rng.int(0, 99))), what: rng.pick(FIRSTS) },
+    ways: Object.fromEntries(WAY_KEYS.map((k) => { const any = rng.int(0, WAYS[k].of.length - 1); return [k, culture?.ways[k] ?? any]; })) as Language['ways'],
+    era: { from: Math.round(Math.max(since, -rng.int(9, 88) * 100 - rng.int(0, 99))), what: rng.pick(culture?.eras ?? FIRSTS) },
   }, tongueName(tongue));
   made.root = made.id;
   return made;

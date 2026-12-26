@@ -1,4 +1,4 @@
-import type { Cause, Chemistry, Crop, Ecology, Empire, HistoryEvent, LifeKind, Planet, PlanetBiome, Species, StarSystem, WarRecord } from '../types/galaxy';
+import type { Cause, Chemistry, Crop, Ecology, Empire, HistoryEvent, LifeKind, Planet, PlanetBiome, Species, StarSystem, Tongue, WarRecord } from '../types/galaxy';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import type { WorldEffects } from './features';
@@ -12,6 +12,9 @@ import { speak } from './tongue';
 import { clamp, upper } from './util';
 import { openWarsOf } from './warfare';
 import { note, tell } from './worlds';
+
+/** Plants and animals are named with everyday words, never with the name of a person. */
+const wildName = (rng: PRNG, t: Tongue | undefined) => speak(rng, t, t?.culture ? 'place' : 'given').replace(/-\d+$/, '');
 
 /**
  * Living worlds. Life arose separately on each of them, so what grows on one may feed, sicken, or
@@ -81,7 +84,7 @@ function stapleOf(ctx: HistoryContext, sp: Species | undefined, year: number): C
   const chemistry = chemistryOfPeople(root, ctx.species)!;
   const crop: Crop = {
     id: `crop-${ctx.crops.length}`, speciesId: root.id, planetId: root.homeworldPlanetId, climate, chemistry, since: year,
-    name: `${speak(rng, root.tongue, 'given').replace(/-\d+$/, '')} ${rng.pick(chemistry === 'silicate' ? PLANTS.silicate : PLANTS[climate])}`,
+    name: `${wildName(rng, root.tongue)} ${rng.pick(chemistry === 'silicate' ? PLANTS.silicate : PLANTS[climate])}`,
   };
   ctx.crops.push(crop);
   return crop;
@@ -340,10 +343,10 @@ export function foodWeb(p: Planet): WebRow[] {
   const e = p.ecology ?? (LIVING.has(p.biome) ? wildEcology(p) : undefined);
   if (!e?.life) return [];
   const rng = new PRNG(`${p.id}:web`);
-  if (e.life === 1) return [{ role: 'Growers', name: `${speak(rng, p.tongue, 'given')} mats`, what: 'microbes that color the shallows; nothing larger has evolved' }];
+  if (e.life === 1) return [{ role: 'Growers', name: `${p.tongue?.culture ? wildName(rng, p.tongue) : speak(rng, p.tongue, 'given')} mats`, what: 'microbes that color the shallows; nothing larger has evolved' }];
   const kind: Kind = p.hydrospherePct > 82 ? 'sea' : CLIMATES[p.biome] ?? 'wet';
   return (['Growers', 'Grazers', 'Hunters', 'Breakers'] as const).map((role) => {
-    const [name, what] = [speak(rng, p.tongue, 'given').replace(/-\d+$/, ''), rng.pick(WEB[role][kind])];
+    const [name, what] = [wildName(rng, p.tongue), rng.pick(WEB[role][kind])];
     const life = p.character?.life;
     return life && ROLE_OF[life.kind] === role ? { role, name: upper(life.name), what: life.state === 'extinct' ? `gone since Year ${life.year}` : 'on which much of the rest depends' } : { role, name, what };
   });

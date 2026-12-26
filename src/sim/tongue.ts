@@ -1,4 +1,5 @@
-import type { Archetype, SoundShift, Tongue, TongueStyle } from '../types/galaxy';
+import type { Archetype, CultureId, SoundShift, Tongue, TongueStyle } from '../types/galaxy';
+import { cultureOf, CULTURES, type Culture } from './cultures';
 import { generateSyllableName, hashString, PRNG } from './prng';
 import { upper } from './util';
 
@@ -72,6 +73,9 @@ const USUAL: Record<Archetype, TongueStyle[]> = {
 };
 
 export const pickTongue = (rng: PRNG, archetype: Archetype): Tongue => ({ style: rng.pick(USUAL[archetype]), seed: rng.int(1, 0x7fffffff).toString(36), lexicon: true });
+
+/** A language with the words and names of a culture from Earth. */
+export const tongueOf = (culture: CultureId, seed: string): Tongue => ({ style: CULTURES[culture].style, seed, culture, lexicon: true });
 
 interface Inventory extends Sounds {
   /** Chances of each number of syllables in a word, and in the longer sounds of older maps */
@@ -173,17 +177,23 @@ interface Lexicon {
   words: Map<string, string>;
   /** Whether "red river" is said "river red" */
   after: boolean;
+  culture?: Culture;
 }
 const lexicons = new Map<string, Lexicon>();
 /** The words of a language and of all its descendants, before any sound changes. */
 function lexiconOf(t: Tongue): Lexicon {
-  const key = `${t.style}:${t.seed}`;
+  const key = `${t.style}:${t.seed}:${t.culture ?? ''}`, culture = cultureOf(t.culture);
   let made = lexicons.get(key);
   if (made) return made;
   if (lexicons.size > 200) lexicons.clear();
-  const rng = new PRNG(`${key}:words`), words = new Map<string, string>(), used = new Set<string>();
-  made = { words, after: rng.chance(0.4) };
+  const rng = new PRNG(`${t.style}:${t.seed}:words`), words = new Map<string, string>(), used = new Set<string>();
+  made = { words, after: rng.chance(0.4), culture };
+  if (culture) {
+    made.after = !!culture.after;
+    for (const [meaning, word] of culture.words) used.add(word), words.set(meaning, word);
+  }
   for (const meaning of LEXICON) {
+    if (words.has(meaning)) continue;
     let word = coin(rng, t);
     for (let i = 0; i < 30 && used.has(word); i++) word = coin(rng, t);
     used.add(word);
@@ -201,11 +211,11 @@ export type NameKind = 'given' | 'family' | 'place' | 'people' | 'speech';
 /** Everyday English words, which would make a sentence about somebody hard to read */
 const WORDS = new Set('her his him she the they them you our its this that these those who was were are not and but for from with out all any has had have war sun moon man men hero dead die kill hate lie lose moron mom dad son heir house home star ship new old none nun here there then than when will would did does may can one two ten year sea sir king zoo gun guns gas bun buns shoe sheet thin thing van vans rat rats'.split(' '));
 
-const LONGEST = 11;
+const LONGEST = 11, LONGEST_REAL = 13;
 /** The finished word, or null when it is too long, too clumsy, or already means something in English. */
 function finished(t: Tongue, base: string): string | null {
   const word = shifted(tidy(base), t.shifts);
-  return word.length < 3 || word.length > LONGEST || CLUMSY.test(word) || UNFIT.test(word) || WORDS.has(word) ? null : upper(word);
+  return word.length < 3 || word.length > (t.culture ? LONGEST_REAL : LONGEST) || CLUMSY.test(word) || UNFIT.test(word) || WORDS.has(word) ? null : upper(word);
 }
 const both = (x: Lexicon, quality: string, thing: string) =>
   x.after ? join(x.words.get(thing)!, x.words.get(quality)!) : join(x.words.get(quality)!, x.words.get(thing)!);
@@ -224,12 +234,59 @@ const one = (t: Tongue, noun: string, ending?: string) => {
   return finished(t, ending ? join(word, ending) : word);
 };
 
+type Names = [name: string, meaning: string][];
+/** Two real words made into one, as the culture does it. */
+function compound(c: Culture, quality: string, noun: string): string {
+  const [first, last] = c.after ? [noun, quality] : [quality, noun];
+  const stem = c.stems.get(first)!, word = c.words.get(last)!;
+  return stem + (c.link && !/[aeiou]$/.test(stem) && !/^[aeiou]/.test(word) ? c.link : '') + word;
+}
+const culturalNames = new Map<string, { weight: number; names: Names }[]>();
+/** Every name of a kind in a language with a culture from Earth, sorted by how it is made. */
+function namesOfCulture(t: Tongue, c: Culture, kind: NameKind): { weight: number; names: Names }[] {
+  const key = `${t.culture}:${t.shifts?.join('.') ?? ''}:${kind}`;
+  let made = culturalNames.get(key);
+  if (made) return made;
+  const p = PATTERNS[kind];
+  const nouns = [...p.nouns, ...(kind === 'place' ? ['city', 'fort'] : [])].filter((n) => c.words.has(n));
+  const qualities = (kind === 'speech' ? p.qualities : [...QUALITIES, 'new', 'holy', 'royal', 'beautiful']).filter((q) => c.words.has(q));
+  const real = (list: Names): Names => list.map(([name, meaning]) => [upper(shifted(name.toLowerCase(), t.shifts)), meaning]);
+  const spell = (list: [string, string][]): Names => list.flatMap(([base, meaning]): Names => { const name = finished(t, base); return name ? [[name, upper(title(meaning))]] : []; });
+  const ended = (ends: string[], gloss: (noun: string) => string) => spell(nouns.flatMap((n) => ends.map((e): [string, string] => [join(c.stems.get(n)!, e), gloss(n)])));
+  const pairs = () => spell(qualities.flatMap((q) => nouns.filter((n) => n !== q).map((n): [string, string] => [compound(c, q, n), `${q} ${n}`])));
+  const { child } = c.family;
+  made = (
+    kind === 'given' ? [{ weight: 1, names: real(c.men) }, { weight: 1, names: real(c.women) }]
+    : kind === 'family' ? [
+      { weight: 1.4, names: real(c.family.list) },
+      { weight: child ? 1 : 0, names: child ? spell(c.men.filter(([n]) => !/[aeiou]$/i.test(n) || !/^[aeiou]/.test(child)).map(([n]) => [join(n.toLowerCase().replace(c.drop ?? /$^/, ''), child).replace(/s{3}/, 'ss'), `child of ${n}`])) : [] },
+      { weight: 1, names: ended(c.family.ends, p.gloss) },
+      { weight: c.family.pair ? 1 : 0, names: c.family.pair ? pairs() : [] },
+    ]
+    : kind === 'people' ? [{ weight: 1, names: ended(c.people, p.gloss) }]
+    : [{ weight: p.single, names: spell(nouns.map((n) => [c.words.get(n)!, n])) }, { weight: 1, names: pairs() }]
+  ).filter((g) => g.weight > 0 && g.names.length > 0);
+  if (culturalNames.size > 160) culturalNames.clear();
+  culturalNames.set(key, made);
+  return made;
+}
+
+/** Which form of a title suits someone with this name, in cultures whose names tell. */
+export function titleForm(t: Tongue | undefined, given: string): 0 | 1 | undefined {
+  const c = cultureOf(t?.culture);
+  if (!c) return undefined;
+  const [men, women] = namesOfCulture(t!, c, 'given').map((g) => g.names.some(([n]) => n === given));
+  return men === women ? undefined : women ? 1 : 0;
+}
+
 /** A name in the language, or in the common mix of sounds when there is none (older saves). Always one word. */
 export function speak(from: PRNG, tongue: Tongue | undefined, kind: NameKind): string {
   if (!tongue) return generateSyllableName(from);
   if (!tongue.lexicon) return speakInSounds(from, tongue, kind);
   // One draw a name, however many tries it takes, so how names are made never changes what happens next
   const rng = new PRNG(from.next() * 2 ** 32);
+  const culture = cultureOf(tongue.culture);
+  if (culture) return rng.pick(rng.pickWeighted(namesOfCulture(tongue, culture, kind).map((g) => ({ value: g.names, weight: g.weight }))))[0];
   const p = PATTERNS[kind], endings = p.ending && soundsOf(tongue)[p.ending];
   for (let i = 0; i < 60; i++) {
     const single = rng.chance(p.single), noun = rng.pick(p.nouns), quality = p.qualities.length ? rng.pick(p.qualities) : '', ending = endings && rng.pick(endings);
@@ -251,13 +308,15 @@ export function speakFamily(rng: PRNG, tongue: Tongue | undefined, given: string
 const known = new Map<string, Map<string, string>>();
 /** Every name of a kind that the language can form, with its English meaning. */
 function namesIn(t: Tongue, kind: NameKind): Map<string, string> {
-  const key = `${t.style}:${t.seed}:${t.shifts?.join('.') ?? ''}:${kind}`;
+  const key = `${t.style}:${t.seed}:${t.culture ?? ''}:${t.shifts?.join('.') ?? ''}:${kind}`;
   let all = known.get(key);
   if (all) return all;
   if (known.size > 160) known.clear();
   const p = PATTERNS[kind], x = lexiconOf(t);
   all = new Map();
   const add = (name: string | null, words: string) => { if (name && !all!.has(name)) all!.set(name, upper(title(p.gloss(words)))); };
+  if (x.culture) for (const g of namesOfCulture(t, x.culture, kind)) for (const [name, meaning] of g.names) if (!all.has(name)) all.set(name, meaning);
+  if (x.culture) return known.set(key, all), all;
   if (p.single) for (const noun of p.nouns) for (const ending of p.ending ? soundsOf(t)[p.ending] : [undefined]) add(one(t, noun, ending), noun);
   for (const quality of p.qualities) for (const noun of p.nouns) if (quality !== noun) add(finished(t, both(x, quality, noun)), `${quality} ${noun}`);
   known.set(key, all);

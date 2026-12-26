@@ -4,7 +4,8 @@ import { nameOffice } from '../edit/operations';
 import { personNote, rulerNote } from '../sim/etymology';
 import { currentRuler } from '../sim/leaders';
 import { DISLOYAL, OFFICIAL_TRAIT_NOTES, tiesOf } from '../sim/officials';
-import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
+import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, titlesOf, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
+import { rulerRank } from '../sim/cultures';
 import { FACTION_KINDS } from '../sim/factions';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
 import { officialPortrait } from '../render/likeness';
@@ -61,7 +62,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
             <strong>{name}</strong>
             <span className="office-holder">
               {holder.crown && <Crown size={10} color="#fbbf24" />} {holder.crown ? `${holder.crown}, held by ` : ''}
-              {holderText(holder)}
+              {holderText(holder)}{holder.rank && <span className="life-dim"> ({holder.rank})</span>}
             </span>
             <NameNote note={personNote(galaxy, holder.name, holder.nameIn, holder.familyIn)} />
             <span className="life-dim">{detail}</span>
@@ -179,12 +180,13 @@ export const AdministrationPanel: React.FC<PanelProps> = ({ galaxy, empire, disp
       <p className="life-note">{style.land} {style.offices}</p>
       {displayYear < galaxy.currentYear && <p className="life-dim">Showing current officials (Year {galaxy.currentYear}). Switch to the Divisions map view for Year {displayYear} borders.</p>}
       <ol className="office-ladder">
-        <li><strong>{ruler?.title ?? 'Ruler'}</strong> <span className="life-dim">entire nation</span></li>
+        <li><strong>{ruler?.title ?? 'Ruler'}</strong> <span className="life-dim">{ruler && rulerRank(ruler.title) ? `${rulerRank(ruler.title)}, ` : ''}entire nation</span></li>
         {[...style.tiers, style.system, style.world].map((o) => {
           const unused = style.tiers.some((t) => t === o) && !tiers.some((t) => t === o);
+          const { titles, rank } = titlesOf(galaxy, empire, o);
           return (
             <li key={o.unit + o.titles[0]} className={unused ? 'is-unused' : ''} title={o.duty}>
-              <strong>{o.titles.join(' or ')}</strong> <span className="life-dim">{o === style.world ? 'one world' : o === style.system ? 'one star system' : o.unit}</span>
+              <strong>{titles.join(' or ')}</strong> <span className="life-dim">{rank ? `${rank}, ` : ''}{o === style.world ? 'one world' : o === style.system ? 'one star system' : o.unit}</span>
               <span className="office-law">{SUCCESSIONS[o.succession].how}</span>
             </li>
           );
@@ -211,7 +213,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
   const row = (c: ChainLink, depth: number) => (
     <li key={c.id} style={{ paddingLeft: depth * 12 }} title={c.duty}>
       {c.seatId === system.id ? <strong>{c.place}</strong> : <button className="link-button" onClick={() => onGoTo(c.seatId)}>{c.place}</button>}
-      <span className="office-holder">{holderText(c.holder)}{c.holder.trait ? `, ${c.holder.trait.toLowerCase()}` : ''}</span>
+      <span className="office-holder">{holderText(c.holder)}{c.holder.rank ? ` (${c.holder.rank})` : ''}{c.holder.trait ? `, ${c.holder.trait.toLowerCase()}` : ''}</span>
       <NameNote note={personNote(galaxy, c.holder.name, c.holder.nameIn, c.holder.familyIn)} />
     </li>
   );
@@ -221,7 +223,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
       <ul className="command-chain">
         <li>
           <strong>{empire.name}</strong>
-          {ruler && <span className="office-holder">{ruler.title} {ruler.name}</span>}
+          {ruler && <span className="office-holder">{ruler.title} {ruler.name}{rulerRank(ruler.title) ? ` (${rulerRank(ruler.title)})` : ''}</span>}
           {ruler && <NameNote note={rulerNote(galaxy, empire, ruler)} />}
         </li>
         {chain.map((c, i) => row(c, i + 1))}

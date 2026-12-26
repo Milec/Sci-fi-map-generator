@@ -16,7 +16,7 @@ import { currentRuler } from './leaders';
 let g: GalaxyData;
 let houses: House[];
 beforeAll(() => {
-  g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'SW-23', historyYears: 2500, superSectorsPerQuadrant: 2, aggressionFactor: 0.9 });
+  g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'SW-57', historyYears: 2500, superSectorsPerQuadrant: 2, aggressionFactor: 0.9 });
   houses = g.houses!;
 }, 60_000);
 

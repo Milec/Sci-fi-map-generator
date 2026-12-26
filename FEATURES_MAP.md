@@ -119,6 +119,7 @@ flowchart TD
     RULERS -->|"Traits modify war, unrest & research"| WARS
     LIFE -->|"Body type & home climate"| TONGUE
     TONGUE -->|"Names, climate preference"| CULTURE
+    EARTH["Earth-Inspired Cultures — (src/sim/cultures.ts)"] -->|"Words, names, titles, customs"| TONGUE
     TONGUE --> SPEECH
     SPEECH -->|"Shared speech, bans"| DIPLO
     NATURE -->|"Harvests, disease"| POP
@@ -447,6 +448,7 @@ flowchart LR
 | **Skies & Climate** | [`src/sim/astronomy.ts`](src/sim/astronomy.ts), [`src/sim/climate.ts`](src/sim/climate.ts) | Stars, orbits, moons, water, industry | Days, seasons, tides, calendars, warming → `features.ts`, `worlds.ts`, `SkyPanel.tsx` |
 | **Ecology** | [`src/sim/ecology.ts`](src/sim/ecology.ts) | Biomes, species, trade routes, crowding, warming | Food webs, crops, blights, pests, native diseases → `features.ts`, `crises.ts`, `surface.ts`, `EcologyPanel.tsx` |
 | **Languages & Customs** | [`src/sim/language.ts`](src/sim/language.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts) | Species languages, borders, distance, trade, conquest | Language families, official and trade tongues, customs, renamed stars → `politics.ts`, `leaders.ts`, `dynasties.ts`, `LanguagePanel.tsx` |
+| **Earth-Inspired Cultures** | [`src/sim/cultures.ts`](src/sim/cultures.ts) | `earthCultures` share, species designer | Vocabulary, personal and family names, titles, nation nouns, customs, city landmarks → `tongue.ts`, `leaders.ts`, `administration.ts`, `politics.ts`, `language.ts`, `cityPlan.ts` |
 | **Name Meanings** | [`src/sim/etymology.ts`](src/sim/etymology.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/NameNote.tsx`](src/components/NameNote.tsx) | Vocabulary of each language, official languages, language each name was made in | Language and English translation of people, families, stars, nations, species, and places |
 | **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |

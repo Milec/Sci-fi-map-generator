@@ -8,7 +8,7 @@ import { generateGalaxy } from './generator';
 import { GOOD_IDS, GOODS, layDeposits } from './goods';
 import { advanceHistory } from './history';
 
-const small = { ...DEFAULT_GALAXY_CONFIG, superSectorsPerQuadrant: 2, sectorsPerSuperSector: 2, systemsPerSubSector: 4, seed: 'MONEY-3' };
+const small = { ...DEFAULT_GALAXY_CONFIG, superSectorsPerQuadrant: 2, sectorsPerSuperSector: 2, systemsPerSubSector: 4, seed: 'MONEY-5' };
 const standard = generateGalaxy(small);
 const living = (g: GalaxyData) => g.empires.filter((e) => e.status === 'Active' && !e.crisisId && g.systems.some((s) => s.empireId === e.id));
 

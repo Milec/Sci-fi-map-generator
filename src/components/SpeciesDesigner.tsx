@@ -6,8 +6,9 @@ import {
 } from '../sim/species';
 import { biomeLabel } from '../sim/narrative';
 import { generateRandomSeed, PRNG } from '../sim/prng';
-import { meaningOf, speak, TONGUE_STYLES } from '../sim/tongue';
-import type { Archetype, CustomSpecies, Ethic, GalaxyData, Niche, SelectionTarget, SkinPattern, SpeciesLook, SpeciesStart, SpeciesTrait, TongueStyle } from '../types/galaxy';
+import { CULTURE_IDS, CULTURES } from '../sim/cultures';
+import { meaningOf, speak, tongueOf, TONGUE_STYLES } from '../sim/tongue';
+import type { Archetype, CultureId, CustomSpecies, Ethic, GalaxyData, Niche, SelectionTarget, SkinPattern, SpeciesLook, SpeciesStart, SpeciesTrait, Tongue, TongueStyle } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { Portrait } from './Portrait';
 
@@ -65,14 +66,17 @@ interface DesignerProps {
   onClose: () => void;
 }
 
+const speechOf = (choice: string, seed: string): Tongue =>
+  CULTURE_IDS.includes(choice as CultureId) ? tongueOf(choice as CultureId, seed) : { style: choice as TongueStyle, seed, lexicon: true };
+
 const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onChange, onClose }) => {
   const set = (part: Partial<CustomSpecies>) => onChange({ ...s, ...part });
   const setLook = (part: Partial<SpeciesLook>) => set({ look: { ...s.look, ...part } });
   const samples = useMemo(() => {
     const tongue = { ...s.tongue, lexicon: true as const };
-    const rng = new PRNG(`${s.tongue.style}:${s.tongue.seed}:samples`);
+    const rng = new PRNG(`${s.tongue.culture ?? s.tongue.style}:${s.tongue.seed}:samples`);
     return {
-      people: Array.from({ length: 3 }, () => { const a = speak(rng, tongue, 'given'), b = speak(rng, tongue, 'family'); return `${a} ${b} (${meaningOf(tongue, a, 'given')} ${meaningOf(tongue, b, 'family')?.replace('Of', 'of')})`; }),
+      people: Array.from({ length: 3 }, () => { const a = speak(rng, tongue, 'given'), b = speak(rng, tongue, 'family'); return `${a} ${b} (${meaningOf(tongue, a, 'given')}; ${meaningOf(tongue, b, 'family')})`; }),
       places: Array.from({ length: 4 }, () => { const a = speak(rng, tongue, 'place'); return `${a} (${meaningOf(tongue, a, 'place')})`; }),
     };
   }, [s.tongue]);
@@ -152,9 +156,16 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
           </fieldset>
 
           <fieldset>
-            <legend>Language</legend>
+            <legend>Language and Culture</legend>
             <div className="design-line">
-              {select<TongueStyle>('Sound', s.tongue.style, (Object.keys(TONGUE_STYLES) as TongueStyle[]).map((k) => [k, TONGUE_STYLES[k].label]), (style) => set({ tongue: { ...s.tongue, style } }), TONGUE_STYLES[s.tongue.style].note)}
+              <label className="design-field">
+                <span>Culture</span>
+                <select className="input" value={s.tongue.culture ?? s.tongue.style} onChange={(e) => set({ tongue: speechOf(e.target.value, s.tongue.seed) })}>
+                  <optgroup label="Inspired by Earth">{CULTURE_IDS.map((id) => <option key={id} value={id}>{CULTURES[id].label}</option>)}</optgroup>
+                  <optgroup label="Invented">{(Object.keys(TONGUE_STYLES) as TongueStyle[]).map((k) => <option key={k} value={k}>{TONGUE_STYLES[k].label}</option>)}</optgroup>
+                </select>
+                <small>{s.tongue.culture ? 'Shapes names, titles, customs, and cities, but not values' : TONGUE_STYLES[s.tongue.style].note}</small>
+              </label>
               <button type="button" className="btn btn-sm" onClick={() => set({ tongue: { ...s.tongue, seed: generateRandomSeed() } })}><Dices size={12} /> New words</button>
             </div>
             <p className="life-dim">People: {samples.people.join(', ')}. Places: {samples.places.join(', ')}.</p>

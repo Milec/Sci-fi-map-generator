@@ -40,7 +40,7 @@ describe('changing history', () => {
   });
 
   it('can end a war', () => {
-    const year = [500, 600, 700, 800, 900, 1000, 1100].find((y) => nationsIn(g, y).some((n) => foesIn(g, n.nation.id, y).length));
+    const year = Array.from({ length: 40 }, (_, i) => 200 + i * 25).find((y) => nationsIn(g, y).some((n) => foesIn(g, n.nation.id, y).length));
     const at = nationsIn(g, year!).find((n) => foesIn(g, n.nation.id, year!).length)!.nation;
     const foe = foesIn(g, at.id, year!)[0];
     const made = change({ year: year!, kind: 'peace', nation: at.id, target: foe });

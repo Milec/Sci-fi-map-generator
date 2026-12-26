@@ -1,9 +1,10 @@
 import type { Empire, GalacticCore, Gateway, GatewayKind, Planet, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
+import { CULTURE_IDS } from './cultures';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { killPeople, movePeople } from './population';
 import { generateSyllableName, PRNG } from './prng';
 import { designLook } from './species';
-import { pickTongue, speak } from './tongue';
+import { pickTongue, speak, tongueOf } from './tongue';
 import { learnFromAfar } from './technology';
 import { formatPeople } from '../components/format';
 
@@ -50,7 +51,9 @@ function peopleOf(ctx: HistoryContext, gate: Gateway, rng: PRNG, year: number, h
   if (known) return known;
   const models = ctx.species.filter((s) => s.archetype !== 'Machine');
   const model = rng.pick(models.length ? models : ctx.species);
-  const tongue = model.tongue && pickTongue(rng, model.archetype);
+  const invented = model.tongue && pickTongue(rng, model.archetype);
+  const spare = CULTURE_IDS.filter((id) => !ctx.species.some((s) => s.tongue?.culture === id));
+  const tongue = invented && spare.length && rng.chance(ctx.config.earthCultures ?? 0) ? tongueOf(rng.pick(spare), invented.seed) : invented;
   const species: Species = {
     id: `sp-${ctx.species.length}`, name: speak(rng, tongue, 'people'), archetype: model.archetype,
     ...(tongue && { tongue, niche: model.niche, climate: model.climate, look: designLook(rng, model.archetype, model.climate) }),

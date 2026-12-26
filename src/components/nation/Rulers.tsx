@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, GitFork, Swords } from 'lucide-react';
+import { rulerRank } from '../../sim/cultures';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../../sim/leaders';
 import { rulerPortrait } from '../../render/likeness';
 import type { Empire, GalaxyData, Ruler } from '../../types/galaxy';
@@ -23,7 +24,8 @@ export const CurrentRuler: React.FC<Props & { onRead?: (key: string) => void }> 
       <div>
         <strong>
           <Crown size={12} color="#fbbf24" aria-hidden="true" /> {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}
-        </strong>
+        </strong>{' '}
+        {rulerRank(ruler.title) && <span className="life-dim">({rulerRank(ruler.title)})</span>}
         {ruler.house && <span> of House {ruler.house}</span>}{' '}
         {ruler.regent && ruler.regentUntil! > displayYear && <span className="life-dim">governed for by {ruler.regent}</span>}{' '}
         {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}

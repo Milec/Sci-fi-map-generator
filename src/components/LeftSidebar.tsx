@@ -115,6 +115,7 @@ const CONTROL_HELP: Record<string, string> = {
   consolidationFactor: 'Controls whether empires consolidate into large superpowers or stay fragmented.',
   powerImbalance: 'Controls the size gap between Galactic Conquerors, Regional Powers, and Minor Powers.',
   crisisFactor: 'Frequency of galaxy-wide crises (plagues, machine revolts, extragalactic invasions). Set to 0% to disable.',
+  earthCultures: 'Share of species whose culture is inspired by one from Earth, such as Roman, Greek, or Russian. It shapes their names, titles, customs, and cities, but not their values or strength. Set to 0% for invented cultures only.',
   wildSpace: 'Target share of the galaxy left untamed (nebulae, dead zones, nests, precursor guardians, pirate havens). Set to 0% to disable.',
   ships: 'How fast ships cross the map. Slow ships keep nations small, make distant provinces hard to hold, and raise prices far from the source.',
   messages: 'How news and orders travel. With courier ships, a governor may wait months for an answer and learns to decide alone. Relay stations are twelve times faster than freight, and instant messages remove the delay.',
@@ -784,6 +785,28 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   value={config.wildSpace ?? 0}
                   onChange={(e) =>
                     onConfigChange({ ...config, wildSpace: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field-row">
+                <div className="field-label">
+                  <span className="field-label-left">
+                    <span>Earth-Inspired Cultures</span>
+                    {renderInfoBtn('earthCultures', 'Earth-Inspired Cultures')}
+                  </span>
+                  <span className="field-val">{Math.round((config.earthCultures ?? 0) * 100)}%</span>
+                </div>
+                {renderInfoBox('earthCultures')}
+                <input
+                  aria-label="Earth-Inspired Cultures"
+                  type="range"
+                  className="range-slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={config.earthCultures ?? 0}
+                  onChange={(e) =>
+                    onConfigChange({ ...config, earthCultures: Number(e.target.value) })
                   }
                 />
               </div>

@@ -1,3 +1,4 @@
+import { cultureOf } from '../sim/cultures';
 import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
 import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
@@ -143,12 +144,12 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id, label: 'Languages',
-        columns: ['Name', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For'],
+        columns: ['Name', 'Culture', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For'],
         rows: all.filter((l) => !g.focus || spoken.has(l.id)).map((l) => ({
           key: l.id,
           target: g.systems.some((s) => s.id === l.homeId) ? { type: 'system', id: l.homeId } : null,
           cells: [
-            l.name, all.find((x) => x.id === l.root)?.name ?? l.name, all.find((x) => x.id === l.parent)?.name ?? '', l.since, l.until ?? '', round(spoken.get(l.id)?.[0] ?? 0), spoken.get(l.id)?.[1] ?? 0, l.peak,
+            l.name, cultureOf(l.tongue.culture)?.label ?? '', all.find((x) => x.id === l.root)?.name ?? l.name, all.find((x) => x.id === l.parent)?.name ?? '', l.since, l.until ?? '', round(spoken.get(l.id)?.[0] ?? 0), spoken.get(l.id)?.[1] ?? 0, l.peak,
             g.empires.filter((e) => e.speech?.id === l.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), l.trade ? `${l.trade.since}–${l.trade.until ?? 'now'}` : '', l.change ?? '',
           ],
         })),

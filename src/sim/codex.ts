@@ -1,3 +1,4 @@
+import { cultureOf, rulerRank } from './cultures';
 import { CHEMISTRY, foodWeb, healthWord, kinshipText } from './ecology';
 import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
@@ -413,7 +414,9 @@ export function buildCodex(g: GalaxyData): Codex {
     const look = lookOf(s), origin = describeOrigin(s);
     if (s.niche) facts.push(['Way of life', NICHES[s.niche].label]);
     if (s.climate) facts.push(['Preferred climate', biomeLabel(s.climate)]);
-    if (s.tongue) facts.push(['First language', `${tongueName(s.tongue)}. ${TONGUE_STYLES[s.tongue.style].note}`]);
+    const culture = cultureOf(s.tongue?.culture);
+    if (culture) facts.push(['Culture', `Resembles the ${culture.label} one of Earth`]);
+    if (s.tongue) facts.push(['First language', culture ? tongueName(s.tongue) : `${tongueName(s.tongue)}. ${TONGUE_STYLES[s.tongue.style].note}`]);
     const kin = g.species.filter((x) => x.parentSpeciesId === id);
     const own = nations.filter((e) => e.speciesId === id);
     const sections: CodexSection[] = [{ title: 'Appearance', paragraphs: [describeLook(s.archetype, look)] }];
@@ -466,7 +469,8 @@ export function buildCodex(g: GalaxyData): Codex {
       return [own, `${meaning}${kin.length ? ` (${kin.map((x) => `${x.name} ${word(x, i)}`).join(', ')})` : ''}`];
     });
     const told = mentions(l.name).filter((e) => e.category === 'culture');
-    const line = lineage(l, all);
+    const line = lineage(l, all), culture = cultureOf(l.tongue.culture);
+    const said = (titles: string) => titles.split('/').join(' or ');
     return {
       lead: other
         ? `${l.name} grew up in the ports as a mixture of ${parent?.name ?? 'one language'} and ${other.name}. ${l.trade?.until === undefined ? 'Few people speak it at home, and almost every pilot speaks it at work.' : `Nobody has used it since Year ${l.trade.until}.`}`
@@ -475,7 +479,7 @@ export function buildCodex(g: GalaxyData): Codex {
           : `${l.name} was the language of the ${first?.name ?? 'first settlers'} before they left ${home?.name ?? 'home'}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`,
       facts: [
         ...(languageNote(g, l) ? [['Name', `“${languageNote(g, l)}”`] as Fact] : []),
-        ['Sound', `${TONGUE_STYLES[l.tongue.style].label}. ${TONGUE_STYLES[l.tongue.style].note}`],
+        culture ? ['Culture', `Resembles the ${culture.label} one of Earth`] : ['Sound', `${TONGUE_STYLES[l.tongue.style].label}. ${TONGUE_STYLES[l.tongue.style].note}`],
         ...(line.length > 1 ? [['Descent', line.map((x) => x.name).join(' › ')] as Fact] : []),
         ['First language of', people > 0 ? `${headcount(people)} people on ${plural(on.length, 'world')}` : 'Nobody today'],
         ...(l.peak > people * 1.2 ? [['Most speakers', `${headcount(l.peak)} people`] as Fact] : []),
@@ -485,6 +489,7 @@ export function buildCodex(g: GalaxyData): Codex {
       ],
       sections: [
         { title: 'Some words', facts: words },
+        ...(culture ? [{ title: 'Titles', facts: (['crown', 'state', 'arms', 'faith', 'trade'] as const).map((r): Fact => [said(culture.rulers[r]), upper(culture.rulers[r].split('/').map((t) => rulerRank(t)).join(' or '))]) }] : []),
         ...(shiftNotes(l.tongue).length ? [{ title: 'How its sounds changed', paragraphs: [`${shiftNotes(l.tongue).join('. ')}.`] }] : []),
         ...(other ? [] : [{ title: 'Laws and customs', facts: waysOf(l).map((w): Fact => {
           const c = l.changes?.filter((x) => x.key === w.key).at(-1), from = c?.from && languages.get(c.from);

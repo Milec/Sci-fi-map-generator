@@ -32,7 +32,8 @@ describe('the character of worlds', () => {
   it('lets features, disasters, and powers change what a world yields', () => {
     const p = { ...like('Continental'), motion: undefined, climate: undefined, specialty: undefined, moons: [] };
     expect(worldEffects(wear(p, { features: ['worldTree'] })).food).toBeGreaterThan(0.3);
-    expect(worldEffects(wear(p, { phenomenon: { kind: 'greatDrought', since: 0, until: 50, dead: 0 } })).food).toBeLessThan(-0.25);
+    // Its soil and crops matter too, so the drought is measured against the same world without one
+    expect(worldEffects(wear(p, { phenomenon: { kind: 'greatDrought', since: 0, until: 50, dead: 0 } })).food).toBeLessThan(worldEffects(wear(p, {})).food - 0.25);
     const union = (strength: number) => worldEffects(wear(p, { powers: [{ kind: 'union', name: 'x', chief: 'y', since: 0, strength }] })).prosperity;
     expect(union(100)).toBeGreaterThan(union(20));
     for (const e of g.empires) if (e.landmarks) expect(e.landmarks.research).toBeLessThanOrEqual(0.1);

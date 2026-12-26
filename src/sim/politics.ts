@@ -5,6 +5,7 @@ import type {
 } from '../types/galaxy';
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
+import { nationNouns } from './cultures';
 import { generateSyllableName, PRNG } from './prng';
 import { speak } from './tongue';
 import { techEffects } from './technology';
@@ -375,7 +376,7 @@ export function generateEmpireIdentityForGovernment(
   tongue?: Tongue
 ): { name: string; government: string } {
   const def = GOVERNMENT_CATALOG[subType];
-  const noun = rng.pick(def.nameNouns);
+  const noun = rng.pick(nationNouns(tongue?.culture, subType) ?? def.nameNouns);
   const pattern = rng.int(0, 2);
   let name: string;
   if (pattern === 0) {

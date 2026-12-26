@@ -1,5 +1,6 @@
 import React from 'react';
 import { nationCulture } from '../sim/culture';
+import { cultureOf } from '../sim/cultures';
 import { languageNote, noteText, starNote } from '../sim/etymology';
 import { lineage, reckon, waysOf } from '../sim/language';
 import type { Empire, GalaxyData, Language, Planet, StarSystem } from '../types/galaxy';
@@ -35,6 +36,7 @@ export const LanguagePanel: React.FC<{ galaxy: GalaxyData; system: StarSystem; p
       <div className="section-title"><span>Language &amp; Customs</span></div>
       <p className="sky-line">
         <strong>{l.name}</strong>{languageNote(galaxy, l) && ` (“${languageNote(galaxy, l)}”)`}{line && <span className="life-dim"> ({line})</span>} is the first language of most people here.
+        {cultureOf(l.tongue.culture) && ` Its culture resembles the ${cultureOf(l.tongue.culture)!.label} one of Earth.`}
         {second && ` Many also speak ${second.name}${second.trade && !second.trade.until ? ', the trade tongue' : ''}.`}
         {before && ` It replaced ${before.name} in Year ${s.since}.`}
         {official && official !== l && ` ${nation!.name} is governed in ${official.name}${nation!.speech!.ban?.id === l.id ? `, and has banned ${l.name}` : ''}.`}
@@ -69,6 +71,7 @@ export const NationLanguages: React.FC<{ galaxy: GalaxyData; empire: Empire; onR
       </div>
       <p className="sky-line">
         Governed in <strong>{official.name}</strong>{languageNote(galaxy, official) && ` (“${languageNote(galaxy, official)}”)`}{line && <span className="life-dim"> ({line})</span>}.
+        {cultureOf(official.tongue.culture) && ` Its culture resembles the ${cultureOf(official.tongue.culture)!.label} one of Earth.`}
         {ban && ` Speaking ${ban.name} is banned until Year ${empire.speech!.ban!.until}.`}
       </p>
       {spoken.length > 0 && (

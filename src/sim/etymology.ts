@@ -17,7 +17,7 @@ export interface NameNote {
   meaning: string;
 }
 
-const same = (a: Tongue | undefined, b: Tongue) => a?.style === b.style && a.seed === b.seed && (a.shifts?.join() ?? '') === (b.shifts?.join() ?? '');
+const same = (a: Tongue | undefined, b: Tongue) => a?.style === b.style && a.seed === b.seed && a.culture === b.culture && (a.shifts?.join() ?? '') === (b.shifts?.join() ?? '');
 
 interface Source { label: string; id?: string; tongue: Tongue }
 /** Names given before anyone kept a list of languages point at the species that gave them. */
@@ -64,7 +64,8 @@ export function personNote(g: Named, name: string, given: NameSource | undefined
   return {
     language: a.language === b.language ? a.language : `${a.language} and ${b.language}`,
     languageId: a.languageId,
-    meaning: `${a.meaning} ${b.meaning.charAt(0).toLowerCase()}${b.meaning.slice(1)}`,
+    meaning: /^(?:Of|From|By) /.test(b.meaning) ? `${a.meaning} ${b.meaning.charAt(0).toLowerCase()}${b.meaning.slice(1)}`
+      : `${a.meaning}, ${b.meaning.replace(/^(?:Son|Child|Daughter) of/, (x) => x.toLowerCase())}`,
   };
 }
 /** Branches of a family add a place to its name, as in "Brokuz-Krudo". */

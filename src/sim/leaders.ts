@@ -1,7 +1,8 @@
+import { rulerTitles } from './cultures';
 import { nameSource } from './etymology';
 import { nationTongue } from './language';
 import { whyLarge } from './motives';
-import type { Empire, NameSource, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
+import type { Empire, GovernmentSubType, NameSource, Ruler, RulerExit, RulerTrait, Tongue } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { reasons } from './causes';
 import { ills } from './finance';
@@ -13,7 +14,8 @@ import {
 import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';
-import { speak, speakFamily } from './tongue';
+import type { PRNG } from './prng';
+import { speak, speakFamily, titleForm } from './tongue';
 import { declareWar, warBetween } from './warfare';
 
 const TITLES: Record<string, string[]> = {
@@ -118,6 +120,12 @@ const OPPOSED: Partial<Record<RulerTrait, RulerTrait>> = {
   Strategist: 'Inept', Inept: 'Strategist', Scholar: 'Inept',
 };
 
+function titleOf(rng: PRNG, emp: Empire, tongue: Tongue | undefined, given: string): string {
+  const plain = TITLES[emp.governmentSubType ?? ''] ?? ['Leader'], drawn = rng.pick(plain);
+  const form = titleForm(tongue, given) ?? plain.indexOf(drawn), own = rulerTitles(tongue?.culture, emp.governmentSubType as GovernmentSubType);
+  return own ? own[form] ?? own[0] : plain[form] ?? plain[0];
+}
+
 /** Someone known before they came to power, usually as the holder of a high office. */
 export interface Appointee {
   /** Empty for minds that have no names of their own */
@@ -172,7 +180,7 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
     id: `${emp.id}-r${rulers.length}`,
     name,
     ...(kind !== 'gestalt' && { nameIn, familyIn: heir ? heir.house.nameIn : (house && rulers.find((r) => r.house === house)?.familyIn) || nameIn }),
-    title: rng.pick(TITLES[emp.governmentSubType ?? ''] ?? ['Leader']),
+    title: titleOf(rng, emp, tongue, name.split(' ')[0]),
     house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, tongue, 'family')) : null,
     traits,
     accededYear: year,
