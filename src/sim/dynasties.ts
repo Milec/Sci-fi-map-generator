@@ -1,5 +1,5 @@
 import { nameSource } from './etymology';
-import { nationTongue } from './language';
+import { nationTongue, wayOf } from './language';
 import type { Empire, House, NameSource, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import type { HistoryContext } from './context';
@@ -32,9 +32,9 @@ export function lifespan(sp: Species | undefined): number {
 }
 
 const speciesOf = (ctx: HistoryContext, id: string) => ctx.species.find((s) => s.id === id);
-const lifeOf = (ctx: HistoryContext, h: House) => lifespan(speciesOf(ctx, h.speciesId));
+export const lifeOf = (ctx: HistoryContext, h: House) => lifespan(speciesOf(ctx, h.speciesId));
 export const houseOf = (ctx: Pick<HistoryContext, 'houses'>, id?: string) => (id ? ctx.houses.find((h) => h.id === id) : undefined);
-const personIn = (h: House | undefined, id?: string) => (id ? h?.people.find((p) => p.id === id) : undefined);
+export const personIn = (h: House | undefined, id?: string) => (id ? h?.people.find((p) => p.id === id) : undefined);
 
 /** "House Vael", but "the Vael family" where power is not inherited by law. */
 export const houseTitle = (h: Pick<House, 'name' | 'kind'>) => (h.kind === 'royal' ? `House ${h.name}` : `the ${h.name} family`);
@@ -44,7 +44,7 @@ export const presentAt = (p: Person, year: number) =>
   p.born <= year && (p.died === null || p.died > year) && !(p.lost !== undefined && p.lost <= year && p.returned === undefined);
 /** Born to the family rather than married into it, and still part of it. */
 const ofBlood = (p: Person) => !p.origin && !p.moved;
-const adult = (p: Person, life: number, year: number) => year - p.born >= life * 0.19;
+export const adult = (p: Person, life: number, year: number) => year - p.born >= life * 0.19;
 export const childrenOf = (h: House, id: string) => h.people.filter((p) => p.parents?.includes(id)).sort((a, b) => a.born - b.born);
 const siblingsOf = (h: House, p: Person) => (p.parents ? h.people.filter((q) => q !== p && !q.origin && q.parents?.some((x) => p.parents!.includes(x))) : []);
 const isHereditary = (e: Empire) => e.authority === 'Imperial';
@@ -55,6 +55,8 @@ export const HEIR_LAW: Record<string, string> = {
   'Electoral Empire': 'Electors choose a ruler from the great houses.',
   'Celestial Sultanate': 'The family backs its most capable member, and siblings compete.',
 };
+/** What the custom of the country makes of that law, where it says something else. */
+export const HEIR_CUSTOM = { youngest: 'By the custom of its people the youngest child comes first.', any: 'By the custom of its people any child may be named.' };
 
 /** The living line of succession, closest first: children and their children, then brothers and sisters, then cousins. */
 function lineOf(h: House, from: Person, year: number): Person[] {
@@ -95,6 +97,12 @@ export function heirOf(ctx: HistoryContext, emp: Empire, ruler: Ruler, year: num
     const close = line.slice(0, 5).filter((p) => adult(p, life, year));
     if (close.length) return { house, person: [...close].sort((a, b) => MERIT[b.trait] - MERIT[a.trait])[0] };
   }
+  const custom = wayOf(ctx.languages, emp, 'inheritance')?.heir, children = line.filter((p) => p.parents?.includes(old.id));
+  if (custom && children.length > 1) {
+    if (custom === 'youngest') return { house, person: children.at(-1)! };
+    const grown = children.filter((p) => adult(p, life, year));
+    if (grown.length) return { house, person: grown.sort((a, b) => MERIT[b.trait] - MERIT[a.trait])[0] };
+  }
   return { house, person: line[0] };
 }
 
@@ -111,6 +119,26 @@ export function pretenderOf(ctx: HistoryContext, emp: Empire, year: number): Hei
     if (person) return { house, person };
   }
   return null;
+}
+
+/** A family that lost power here but still has living members. */
+export const outOfPower = (ctx: HistoryContext, emp: Empire): House | undefined => {
+  for (let i = ctx.houses.length - 1; i >= 0; i--) if (ctx.houses[i].empireId === emp.id && ctx.houses[i].status === 'Out of power') return ctx.houses[i];
+  return undefined;
+};
+/** Whether that family still holds a world of its own, from which it could return. */
+export const hasStronghold = (ctx: HistoryContext, emp: Empire): boolean => {
+  const h = outOfPower(ctx, emp);
+  return !!h && ctx.habitablePlanets.some(({ planet: p }) => p.colonyEmpireId === emp.id && p.character?.powers?.some((w) => w.houseId === h.id));
+};
+
+/** An adult of the ruling family who is free to take a command. */
+export function spareKin(ctx: HistoryContext, emp: Empire, year: number, pick: (n: number) => number): Heir | null {
+  const ruler = currentRuler(emp), house = houseOf(ctx, ruler?.houseId);
+  if (!house) return null;
+  const life = lifeOf(ctx, house);
+  const free = house.people.filter((p) => ofBlood(p) && p.id !== ruler!.personId && !p.rulerId && presentAt(p, year) && adult(p, life, year) && year - p.born < life * 0.6 && p.until > year + 5);
+  return free.length ? { house, person: free[pick(free.length)] } : null;
 }
 
 /** An adult relative who could take the throne instead of `heir`. */
@@ -415,31 +443,48 @@ function place(house: House, p: Person, head?: Person): string {
 
 function findMatch(ctx: HistoryContext, emp: Empire, house: House, p: Person, year: number, first: boolean): Person {
   const rng = ctx.houseRng, life = lifeOf(ctx, house);
-  if (house.kind === 'royal' && house.status === 'Ruling' && isNation(emp) && rng.chance(0.4)) {
+  if (house.kind !== 'political' && house.status === 'Ruling' && isNation(emp) && rng.chance(0.4)) {
     const matches = ctx.houses.flatMap((h) => {
       const other = ctx.empireById.get(h.empireId)!;
       const key = pairKey(emp.id, other.id);
-      if (h === house || h.status !== 'Ruling' || h.kind !== 'royal' || !isNation(other) || !ctx.contactedPairs.has(key) || warBetween(ctx, emp.id, other.id)) return [];
+      // A family that lost power at home still has children to marry, and followers to bring
+      const atHome = other === emp && h !== house && h.status === 'Out of power';
+      if (!atHome && (h === house || h.status !== 'Ruling' || h.kind === 'political' || !isNation(other) || !ctx.contactedPairs.has(key) || warBetween(ctx, emp.id, other.id))) return [];
       // An heir marries someone they can have children with
       if (first && h.speciesId !== house.speciesId) return [];
-      const ruler = currentRuler(other), top = personIn(h, ruler?.personId);
+      const ruler = atHome ? null : currentRuler(other), top = personIn(h, ruler?.personId);
       const next = top && lineOf(h, top, year)[0], span = lifeOf(ctx, h);
       const person = h.people.find((q) => ofBlood(q) && presentAt(q, year) && q.until > year && q !== top && q !== next && !q.spouseIds && adult(q, span, year) && year - q.born < span * 0.45 && !q.rulerId);
-      return person ? [{ value: { h, other, person }, weight: 12 + Math.max(-10, ctx.trustMap.get(key) ?? 0) + (h.speciesId === house.speciesId ? 14 : 0) }] : [];
+      return person ? [{ value: { h, other, person }, weight: (atHome ? 8 : 12 + Math.max(-10, ctx.trustMap.get(key) ?? 0)) + (h.speciesId === house.speciesId ? 14 : 0) }] : [];
     });
     if (matches.length) {
       const { h, other, person } = rng.pickWeighted(matches);
       const key = pairKey(emp.id, other.id);
       const spouse = marry(ctx, house, p, {
         name: person.name, nameIn: person.nameIn, born: person.born, until: person.until, trait: person.trait, wedYear: year,
-        origin: `House ${h.name} of ${other.name}`, kin: { houseId: h.id, personId: person.id },
+        origin: other === emp ? `House ${h.name}` : `House ${h.name} of ${other.name}`, kin: { houseId: h.id, personId: person.id },
       });
       person.moved = { houseId: house.id, personId: spouse.id };
-      ctx.trustMap.set(key, Math.min(35, (ctx.trustMap.get(key) ?? 0) + 14));
+      if (other !== emp) ctx.trustMap.set(key, Math.min(35, (ctx.trustMap.get(key) ?? 0) + 14));
       const feud = house.feuds.some((f) => f.houseId === h.id && f.endedYear === undefined);
       closeFeud(house, h, year);
       if (h.speciesId !== house.speciesId) spouse.childless = true;
       const [a, b] = [shortNationName(emp.name), shortNationName(other.name)];
+      if (other === emp) {
+        addUnrest(emp, -4);
+        chronicleSeries(ctx, year, emp, {
+          kind: 'home-marriage', category: 'dynasty', systemId: emp.capitalSystemId,
+          causes: [{ text: feud ? 'A feud both houses wanted to end' : `A family that lost power in Year ${h.outSince ?? year} and still had followers` }],
+          once: () => [`Marriage of Houses ${house.name} and ${h.name}`, ctx.phrases.pick('home-marriage', [
+            `House ${h.name} had ruled ${a} until Year ${h.outSince ?? year}. In Year ${year} ${person.name} of that house married ${p.name} of House ${house.name}, and its old followers came back to the capital.`,
+            `${p.name} of House ${house.name} married ${person.name} of House ${h.name} in Year ${year}. The two families had taken power in ${a} from each other, and sat on opposite sides of the hall.`,
+          ])],
+          many: (n, since) => [`Reconciliations of ${emp.name}`, ctx.phrases.pick('home-marriages', [
+            `Between Year ${since} and Year ${year}, House ${house.name} married ${n} times into families that had once ruled ${a}. The latest match was ${p.name} with ${person.name} of House ${h.name}.`,
+          ])],
+        });
+        return spouse;
+      }
       chronicleSeries(ctx, year, emp, {
         kind: 'marriage', category: 'dynasty', systemId: emp.capitalSystemId,
         causes: [{ text: feud ? 'A feud both houses wanted to end' : `Two courts on good terms` }],

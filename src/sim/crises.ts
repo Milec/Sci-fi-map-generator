@@ -7,7 +7,8 @@ import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
-import { pairKey } from './util';
+import { pairKey, upper } from './util';
+import { the } from './religion';
 import { generateNationEmblem } from '../render/emblem';
 import { deathToll, plural, withArticle } from './narrative';
 import { killPeople } from './population';
@@ -85,6 +86,17 @@ export function beginPlague(ctx: HistoryContext, year: number, originId?: string
   );
 }
 
+/** People who buried their families look for somebody who can tell them why. */
+function comfort(ctx: HistoryContext, c: GalacticCrisis, year: number): string {
+  if (c.deathsBillions < 5) return '';
+  const near = ctx.systemById.get(c.originSystemId ?? '')?.quadrantId, count = new Map<string, number>();
+  for (const { planet: p, system: s } of ctx.habitablePlanets) if (s.quadrantId === near && p.faithId) count.set(p.faithId, (count.get(p.faithId) ?? 0) + p.populationBillions);
+  const top = [...count].sort((a, b) => b[1] - a[1])[0], faith = ctx.faiths.find((f) => f.id === top?.[0]);
+  if (!faith) return '';
+  faith.zealUntil = Math.max(faith.zealUntil ?? 0, year + 125);
+  return ` ${upper(the(faith))} gained more followers in the years after than in the two centuries before.`;
+}
+
 function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
   const { rng } = ctx;
   const infected = new Set(c.systemIds);
@@ -102,7 +114,10 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
       if (!p.colonyEmpireId || p.populationBillions <= 0) continue;
       const emp = ctx.empireById.get(p.colonyEmpireId);
       if (!emp || emp.crisisId) continue;
-      const toll = rng.range(0.25, 0.55) * (1 - techEffects(emp).medicine);
+      // Partners in a federation send doctors, and the poor and the crowded die first
+      const partners = emp.federationId ? ctx.empires.filter((e) => e !== emp && e.federationId === emp.federationId) : [];
+      const care = Math.max(techEffects(emp).medicine, ...partners.map((e) => techEffects(e).medicine * 0.7));
+      const toll = Math.min(0.7, rng.range(0.25, 0.55) * (1 - care) * (1.2 - (p.society?.prosperity ?? 0.5) * 0.4) * (p.biome === 'Ecumenopolis' ? 1.15 : 1));
       const dead = killPeople(p, p.populationBillions * toll, 'hardship');
       c.deathsBillions += dead;
       addUnrest(emp, 0.8, c.name, outbreak);
@@ -115,18 +130,28 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
   for (const tr of ctx.latestTradeRoutes) {
     if (infected.has(tr.fromSystemId) && !infected.has(tr.toSystemId) && rng.chance(0.6 * exposed(tr.toSystemId))) next.add(tr.toSystemId);
   }
+  // So do pilgrims, who come from everywhere and go home again
+  for (const { planet: p } of ctx.habitablePlanets) {
+    if (!p.holy || p.holy.pilgrims < 5 || !infected.has(p.systemId)) continue;
+    const home = ctx.habitablePlanets.filter((x) => x.planet.colonyEmpireId && p.holy!.faithIds.includes(x.planet.faithId ?? '') && !infected.has(x.system.id));
+    for (let i = 0; i < 3 && home.length; i++) {
+      const at = rng.pick(home).system.id;
+      if (rng.chance(0.6 * exposed(at))) next.add(at);
+    }
+    if (!c.carriers) c.carriers = p.holy.name;
+  }
   c.deathsBillions = Number(c.deathsBillions.toFixed(1));
   if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
     c.endYear = year;
     c.systemIds = [];
-    const dead = c.deathsBillions;
+    const dead = c.deathsBillions, solace = comfort(ctx, c, year);
     pushEvent(
       ctx, year, 'crisis', `${c.name} Burns Out`,
       `The last case was recorded ${year - c.startYear} years after the first. ${ctx.phrases.pick('plague-end', [
         `By then ${deathToll(dead)} people were dead, and mandatory bio-screening remained permanent at every major starport.`,
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
-      ])}`,
+      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : ''}${solace}`,
       { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Nobody left within reach to infect' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;

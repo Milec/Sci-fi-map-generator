@@ -1,5 +1,5 @@
 import type { City, CityMark, Empire, GalaxyData, Planet, StarSystem } from '../types/galaxy';
-import type { HistoryContext } from './context';
+import { addUnrest, type HistoryContext } from './context';
 import { nationTongue } from './language';
 import { shortNationName } from './narrative';
 import { PRNG } from './prng';
@@ -54,6 +54,7 @@ export function stepCities(ctx: HistoryContext, year: number) {
     for (const p of s.planets) {
       if (p.populationBillions <= 0) {
         // Nobody is left to keep the lights on
+        p.ruin = undefined;
         if (p.cities?.some((c) => c.until === undefined)) p.cities = p.cities.map((c) => (c.until === undefined ? { ...c, until: year } : c));
         continue;
       }
@@ -67,16 +68,24 @@ export function stepCities(ctx: HistoryContext, year: number) {
           old.until = undefined;
           mark(old, { year, kind: 'resettled', ...(owner && { by: owner.id }) });
         } else p.cities = [...p.cities!, found(ctx, rng, p, owner, year)];
-      } else if (here.length < want && p.cities!.length < MOST_CITIES && rng.chance(0.55)) {
+      } else if (here.length < want && p.cities!.length < MOST_CITIES && rng.chance(here.length < want / 2 ? 1 : 0.55)) {
         // Maps find a city by its number in this list, so it only ever grows
         p.cities = [...p.cities!, found(ctx, rng, p, owner, year)];
       } else if (here.length > want + 1 && rng.chance(0.5)) {
         here.at(-1)!.until = year;
       }
-      for (const c of living(p)) {
-        const last = inRuins(c);
-        if (last && year > last.year && rng.chance(0.12 + (p.society?.prosperity ?? 0.5) * 0.4)) mark(c, { year, kind: 'rebuilt', ...(owner && { by: owner.id }) });
-      }
+      // Rebuilding waits for money, and an occupier is in no hurry to pay for it
+      const purse = (owner?.finance?.shutOutUntil ? 0.35 : owner?.finance?.slumpUntil ? 0.6 : 1) * (p.occupied ? 0.4 : 1) * (p.systemId === owner?.capitalSystemId ? 1.4 : 1);
+      const stand = living(p);
+      let ruin = 0, all = 0;
+      stand.forEach((c, i) => {
+        const last = c.marks && inRuins(c), weight = 1 / (i + 1) ** 0.85;
+        all += weight;
+        if (!last) return;
+        if (year > last.year && rng.chance((0.12 + (p.society?.prosperity ?? 0.5) * 0.4) * purse)) mark(c, { year, kind: 'rebuilt', ...(owner && { by: owner.id }) });
+        else ruin += weight;
+      });
+      p.ruin = ruin ? Math.round((ruin / all) * 100) / 100 : undefined;
       if (owner && owner.id !== living(p)[0]?.held) takeOver(ctx, rng, p, owner, year);
     }
   }
@@ -116,6 +125,8 @@ export function strike(ctx: HistoryContext, planet: Planet, year: number, kind: 
   const here = living(planet), rng = cityRng(ctx, year);
   if (!here.length || !rng.chance(chance)) return null;
   const city = rng.chance(0.55) ? here[0] : rng.pick(here);
+  const owner = ctx.empireById.get(planet.colonyEmpireId ?? '');
+  if (owner && city === here[0] && planet.systemId === owner.capitalSystemId) addUnrest(owner, 6, `${city.name} in ruins`);
   return { planet, city, mark: mark(city, { year, kind, ...more }) };
 }
 

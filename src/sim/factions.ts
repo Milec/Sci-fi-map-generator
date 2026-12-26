@@ -1,5 +1,5 @@
 import { PRNG } from './prng';
-import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
+import type { Empire, Ethic, FactionKind, LawKey, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
 import { SPECIALTIES } from './specialties';
 import { blame, reasons } from './causes';
 import { ills } from './finance';
@@ -11,6 +11,7 @@ import { currentRuler, rulerHas } from './leaders';
 import { plural } from './narrative';
 import { landName, personOf, type Province, provincesOf, sentence } from './officials';
 import { hashString } from './prng';
+import { standOf, stateFaith } from './religion';
 import { aggressorSide, openWarsOf } from './warfare';
 import { clamp, percent } from './util';
 
@@ -148,6 +149,22 @@ export function sideOf(emp: Empire, d: Province['division'], systemById: Map<str
   return drawn.sort((a, b) => b.n - a.n)[0]?.id;
 }
 
+/** Who carries a demand for better laws into the capital, and who stands in its way. */
+const LAW_SIDES: Record<LawKey, { for: FactionKind[]; against: FactionKind[] }> = {
+  labor: { for: ['Populists', 'Faithful'], against: ['Traditionalists', 'Traders'] },
+  ranks: { for: ['Populists', 'Technologists'], against: ['Traditionalists'] },
+  citizenship: { for: ['Traders', 'Autonomists', 'Populists'], against: ['Traditionalists'] },
+  schooling: { for: ['Technologists', 'Populists'], against: ['Traditionalists'] },
+  justice: { for: ['Traders', 'Populists', 'Autonomists'], against: ['Hawks', 'Traditionalists'] },
+};
+/** The balance of a nation's factions on a law, from about -0.6 to 0.6, and the largest one that wants it changed. */
+export function sidesOn(emp: Empire, key: LawKey): { weight: number; backer?: NationFaction; foe?: NationFaction } {
+  const on = (kinds: FactionKind[]) => (emp.factions ?? []).filter((f) => kinds.includes(f.kind)).sort((a, b) => b.support - a.support);
+  const yes = on(LAW_SIDES[key].for), no = on(LAW_SIDES[key].against);
+  const sum = (list: NationFaction[]) => list.reduce((n, f) => n + f.support * (f.ruling ? 1.5 : 1), 0);
+  return { weight: sum(yes) - sum(no), backer: yes[0], foe: no[0] };
+}
+
 /** What membership does to an official's loyalty to the ruler. */
 export function partyLoyalty(emp: Empire, faction: string | undefined): number {
   const shift = ruledBy(emp, 'Traditionalists') ? 4 : ruledBy(emp, 'Autonomists') ? 7 : 0;
@@ -177,10 +194,16 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
   if (Math.abs(f.favor) >= 3) add(f.favor > 0 ? 'Remembers recent concessions' : 'Remembers recent insults', f.favor);
 
   const { wars, losing, winning, exhaustion, foreign, dissent, prosperity, unemployment } = facts;
+  // Everyone has a view on the law, and it is seldom the same one
+  const law = emp.laws?.level, crime = emp.laws?.crime ?? 0;
+  if (emp.laws?.movement && emp.laws.movement.backer === f.name) add(`Its cause is unheard: ${emp.laws.movement.name}`, -4 - emp.laws.movement.strength / 9);
+  if (facts.warming > 3 && (f.kind === 'Populists' || f.kind === 'Technologists' || f.kind === 'Traditionalists')) add('Worlds that grow hotter each decade', -Math.min(9, facts.warming * 1.4));
+  if (crime > 0.4) add('Crime out of control', -(crime - 0.3) * 30);
   switch (f.kind) {
     case 'Hawks': {
       if (winning) add('A war is being won', 14);
       if (losing) add('A war is being lost', -16);
+      if ((emp.talents?.attack ?? 0) >= 0.1) add('A commander worth following', 3);
       const quiet = year - facts.lastWar;
       if (wars === 0 && quiet >= 100) add(`No war for ${quiet} years`, -Math.min(20, quiet / 16));
       break;
@@ -192,13 +215,19 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
     case 'Faithful':
       if (!emp.stateFaithId) add('No official creed', -14);
       else add(dissent > 0.15 ? 'Other creeds are tolerated' : 'One creed for all', dissent > 0.15 ? -dissent * 34 : 10);
-      if (emp.technologies?.some((t) => t.id === 'syntheticMinds')) add('Machines that think', -7);
+      if (emp.technologies?.some((t) => t.id === 'syntheticMinds')) add('Machines that think', facts.creed.machines > 0 ? 3 : facts.creed.machines < 0 ? -14 : -7);
+      if (facts.creed.persons > 0 && law && law.labor < 2) add('Owned people, whom the faith calls equal', -9);
+      if (wars > 0 && facts.creed.war < 0) add('A war that the faith condemns', -9);
+      if (facts.holyLost) add(`The ${facts.holyLost} is in foreign hands`, -10);
+      else if (facts.holyHeld) add(`Keeps the ${facts.holyHeld}`, 7);
       break;
     case 'Technologists':
       add((emp.population?.education ?? 0.5) >= 0.6 ? 'Good schools' : 'Poor schools', clamp(((emp.population?.education ?? 0.5) - 0.6) * 45, -16, 12));
       if (inAge(emp, 'Dark', year)) add('Knowledge is being lost', -22);
       if (inAge(emp, 'Golden', year)) add('A golden age', 12);
       if (rulerHas(emp, 'Zealot')) add('A zealot rules', -10);
+      if (law && law.schooling !== 1) add(law.schooling === 2 ? 'Free schools' : 'Schools for the few', law.schooling === 2 ? 5 : -7);
+      if (law?.ranks === 0) add('Castes keep talent out', -6);
       break;
     case 'Populists':
       add(prosperity >= 0.6 ? 'Decent living standards' : 'Poor living standards', clamp((prosperity - 0.6) * 75, -22, 12));
@@ -208,10 +237,15 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (rulerHas(emp, 'Tyrant')) add('A tyrant rules', -13);
       if (rulerHas(emp, 'Reformer')) add('A reformer rules', 11);
       if (emp.authority === 'Democratic') add('Free elections', 6);
+      if (law && law.labor < 2) add(law.labor === 0 ? 'Slavery' : 'Workers bound to their debts', law.labor === 0 ? -11 : -5);
+      if (law?.citizenship === 0) add('No voice without property', -7);
+      if (law?.justice === 0) add('Arrests without charge', -5);
       break;
     case 'Traditionalists':
       if (foreign > 0.12) add('Too many foreigners', -Math.min(20, foreign * 38));
       else add('Few foreigners', 7);
+      if (law) add(law.ranks === 2 ? 'Old ranks abolished' : 'Old ranks respected', law.ranks === 2 ? -6 : law.ranks === 1 ? 3 : 7);
+      if (law?.citizenship === 2 && foreign > 0.05) add('Citizenship for anyone who asks', -5);
       if (rulerHas(emp, 'Reformer')) add('A reformer rules', -11);
       if (rulerHas(emp, 'Inept')) add('An inept ruler shames the state', -9);
       if (inAge(emp, 'Dark', year)) add('Standards have collapsed', -9);
@@ -221,6 +255,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (emp.rivals.length) add('Hostile neighbors', -Math.min(14, emp.rivals.length * 4));
       if (wars > 0) add('War closes markets', -10);
       if (emp.raided) add('Pirates raid the lanes', -8);
+      if (law && law.justice !== 1) add(law.justice === 2 ? 'Courts that enforce contracts' : 'Judges who answer to the ruler', law.justice === 2 ? 5 : -6);
+      if (emp.finance?.shutOutUntil) add('Nobody lends to a bankrupt state', -9);
       if (emp.economy?.fiscalHealth === 'Surplus') add('Full treasury', 6);
       if (emp.economy?.fiscalHealth === 'Deficit') add('Empty treasury', -10);
       break;
@@ -230,6 +266,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
         add(far >= 0.12 ? 'Orders take too long to arrive' : 'Ruled from the capital', -Math.min(22, 4 + far * 45));
       }
       if (emp.authority === 'Democratic') add('Provinces have a voice', 9);
+      if (law?.justice === 1) add('Districts keep their own law', 5);
+      if (emp.speech?.ban) add('A language banned', -9);
       if (emp.authority === 'Imperial' || emp.authority === 'Dictatorial') add('Orders come from the throne', -7);
       if (foreign > 0.2) add('Governed by another species', -foreign * 16);
       break;
@@ -241,6 +279,10 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
 interface Facts {
   size: number; wars: number; winning: boolean; losing: boolean; exhaustion: number; lastWar: number;
   foreign: number; dissent: number; prosperity: number; unemployment: number;
+  /** How far industry has warmed its worlds, in degrees, by where people live */
+  warming: number;
+  /** What the state creed teaches, and the holy worlds it cares about */
+  creed: { persons: number; war: number; machines: number }; holyLost?: string; holyHeld?: string;
 }
 
 function nameFaction(ctx: HistoryContext, emp: Empire, kind: FactionKind): string {
@@ -262,13 +304,14 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
   const present = new Set(emp.factions?.map((f) => f.kind));
   const backers = new Map<FactionKind, number>();
   const interest = new Map<FactionKind, number>();
-  let people = 0, foreign = 0, dissent = 0;
+  let people = 0, foreign = 0, dissent = 0, warmth = 0;
   for (const id of owned) {
     const sys = ctx.systemById.get(id)!;
     for (const p of sys.planets) {
       const n = p.populationBillions;
       if (p.colonyEmpireId !== emp.id || n <= 0) continue;
       people += n;
+      warmth += n * (p.climate?.warming ?? 0);
       foreign += n * (1 - (p.demographics?.[emp.speciesId] ?? 1));
       if (emp.stateFaithId && p.faithId !== emp.stateFaithId) dissent += n;
       const lean = leanings(emp, p, sys, capital);
@@ -287,10 +330,14 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
 
   const open = openWarsOf(ctx, emp.id);
   const side = open.map((w) => ({ score: aggressorSide(w).includes(emp.id) ? w.score : -w.score, worn: aggressorSide(w).includes(emp.id) ? w.aggressorExhaustion : w.defenderExhaustion }));
+  const creed = stateFaith(ctx, emp), sites = creed ? ctx.habitablePlanets.filter(({ planet: p }) => p.holy?.faithIds.includes(creed.id)) : [];
   const facts: Facts = {
+    creed: { persons: standOf(creed, 'persons'), war: standOf(creed, 'war'), machines: standOf(creed, 'machines') },
+    holyHeld: sites.find(({ planet: p }) => p.colonyEmpireId === emp.id)?.planet.holy!.name,
+    holyLost: sites.find(({ planet: p }) => p.colonyEmpireId && emp.rivals.includes(p.colonyEmpireId))?.planet.holy!.name,
     size: owned.size, wars: open.length, winning: side.some((s) => s.score >= 12), losing: side.some((s) => s.score <= -12), exhaustion: Math.max(0, ...side.map((s) => s.worn)),
     lastWar: ctx.wars.reduce((y, w) => (aggressorSide(w).includes(emp.id) || w.defenderId === emp.id ? Math.max(y, w.endYear ?? year) : y), emp.foundedYear),
-    foreign: foreign / people, dissent: dissent / people, prosperity: emp.population?.prosperity ?? 0.5, unemployment: emp.population?.unemployment ?? 0,
+    foreign: foreign / people, warming: warmth / people, dissent: dissent / people, prosperity: emp.population?.prosperity ?? 0.5, unemployment: emp.population?.unemployment ?? 0,
   };
 
   let list = (emp.factions ?? []).map((f): NationFaction => {
@@ -316,7 +363,7 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
     .map((value) => ({ value, weight: (interest.get(value)! / people) ** 2 }))
     .filter((x) => x.weight > 0.004);
   const founding = list.length === 0;
-  while (next.length > 0 && emp.factions.length < want && (founding || rng.chance(0.25))) {
+  while (next.length > 0 && emp.factions.length < want && (founding || emp.factions.length < 2 || rng.chance(0.25))) {
     const kind = rng.pickWeighted(next);
     next.splice(next.findIndex((x) => x.value === kind), 1);
     const fresh: NationFaction = {
@@ -331,7 +378,7 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
 const setFaction = (emp: Empire, id: string, change: Partial<NationFaction>) => {
   emp.factions = emp.factions!.map((f) => (f.id === id ? { ...f, ...change } : f));
 };
-const please = (emp: Empire, f: NationFaction, by: number) =>
+export const please = (emp: Empire, f: NationFaction, by: number) =>
   setFaction(emp, f.id, { favor: clamp(f.favor + by, -30, 34), approval: clamp(f.approval + by * 0.6, 0, 100) });
 
 /** Every ruler owes the post to somebody. */
@@ -405,7 +452,7 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   // Members who hold land can do more than shout
   const lead = foe.provinces.filter((p) => p.loyalty! < 45).sort((a, b) => a.loyalty! - b.loyalty!)[0];
   const crowded = ctx.empires.filter(isNation).length >= ctx.maxNativeEmpires + 5;
-  if (lead && size >= 10 && !crowded && f.approval < 24 && rng.chance(0.05 + power * anger * 0.22)) {
+  if (lead && size >= 10 && !crowded && f.approval < 24 && rng.chance(0.033 + power * anger * 0.17)) {
     const rebel = actions.secede(emp, 0.42, 'Civil War', lead);
     if (rebel) {
       adoptValues(rebel, f.kind);
@@ -431,6 +478,9 @@ function confront(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
     ({ Democratic: 0.55, Oligarchic: 0.42, Megacorp: 0.45, Imperial: 0.28, Dictatorial: 0.2, Gestalt: 0 }[emp.authority ?? 'Oligarchic']);
   if (rng.chance(yields)) {
     const changed = rng.chance(0.45) ? adoptValues(emp, f.kind) : '';
+    // What the street has been asking for becomes the price of quiet
+    const cause = emp.laws?.movement;
+    if (cause && cause.backer === f.name) emp.laws = { ...emp.laws!, movement: { ...cause, strength: Math.min(100, cause.strength + 30) } };
     please(emp, f, 30);
     const boss = rulingFaction(emp);
     if (boss) please(emp, boss, -12);

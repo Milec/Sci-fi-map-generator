@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Dices, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { addMarker, newId } from '../edit/operations';
-import { officialPortrait, rulerPortrait } from '../render/likeness';
+import { figurePortrait, officialPortrait, rulerPortrait } from '../render/likeness';
 import { Portrait } from './Portrait';
 import { nationOf, peopleOf, personaOf, type Person } from '../gm/cast';
 import { DANGER_WORDS, encounterTable, type EncounterPlace } from '../gm/encounters';
@@ -303,7 +303,7 @@ const Encounters: React.FC<Props> = ({ galaxy, start }) => {
   );
 };
 
-const KIND_LABELS: [Person['kind'] | '', string][] = [['', 'Everyone'], ['ruler', 'Rulers'], ['official', 'Officials'], ['power', 'Local leaders']];
+const KIND_LABELS: [Person['kind'] | '', string][] = [['', 'Everyone'], ['ruler', 'Rulers'], ['official', 'Officials'], ['power', 'Local leaders'], ['figure', 'Notable people']];
 
 const People: React.FC<Props> = ({ galaxy, start, edit, onGoTo }) => {
   const stars = useStars(galaxy);
@@ -338,7 +338,8 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
   const persona = personaOf(galaxy, p);
   const nation = nationOf(galaxy, p.empireId) ?? undefined;
   const reign = nation?.rulers?.find((r) => r.id === p.rulerId);
-  const likeness = nation && reign ? rulerPortrait(galaxy, nation, reign) : officialPortrait(galaxy, nation, p.name, p.trait);
+  const figure = p.figureId ? galaxy.figures?.find((f) => f.id === p.figureId) : undefined;
+  const likeness = figure ? figurePortrait(galaxy, figure) : nation && reign ? rulerPortrait(galaxy, nation, reign) : officialPortrait(galaxy, nation, p.name, p.trait);
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (open) first.current?.focus(); }, [open]);
@@ -346,7 +347,7 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
   return (
     <article className="section-card hook">
       <div className="section-title">
-        <span><span className="color-dot" style={{ background: nationOf(galaxy, p.empireId)?.color ?? '#94a3b8' }} /> {p.kind === 'power' ? 'Local leader' : p.kind === 'ruler' ? 'Ruler' : 'Official'}</span>
+        <span><span className="color-dot" style={{ background: nationOf(galaxy, p.empireId)?.color ?? '#94a3b8' }} /> {p.kind === 'power' ? 'Local leader' : p.kind === 'ruler' ? 'Ruler' : p.kind === 'figure' ? 'Notable person' : 'Official'}</span>
         <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Done' : 'Edit'}</button>
       </div>
       <div className="person-head">

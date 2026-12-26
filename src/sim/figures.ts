@@ -1,7 +1,7 @@
 import type { Empire, Faith, Figure, FigureRole, HistoryEvent, Planet, StarSystem, TechnologyId, WarRecord, WildRegion } from '../types/galaxy';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
-import { lifespan } from './dynasties';
+import { die, houseOf, houseTitle, lifespan, personIn, spareKin } from './dynasties';
 import { nameSource } from './etymology';
 import { ills } from './finance';
 import { nationTongue } from './language';
@@ -10,6 +10,7 @@ import { isBattle, shortNationName, withArticle } from './narrative';
 import { PRNG } from './prng';
 import { hallow, the } from './religion';
 import { speak, speakFamily } from './tongue';
+import { pairKey } from './util';
 import { TECHNOLOGIES } from './technology';
 
 /**
@@ -96,6 +97,9 @@ const living = (ctx: HistoryContext, emp: Empire, role: FigureRole, year: number
 
 // ---------------------------------------------------------------- where they come from
 
+/** Somebody rich enough to matter to a state. */
+export const moneyedPerson = (ctx: HistoryContext, emp: Empire, year: number) => best(living(ctx, emp, 'merchant', year));
+
 /** A faith begins with someone, and so does every quarrel within it. */
 export function foundedBy(ctx: HistoryContext, f: Faith, emp: Empire, at: { system: StarSystem; planet: Planet }, year: number, parent?: Faith): Figure | null {
   const who = emerge(ctx, emp, parent ? 'reformer' : 'prophet', year, at, { faithId: f.id, fame: 3 });
@@ -114,7 +118,17 @@ const best = (list: Figure[]) => list.reduce<Figure | undefined>((a, b) => (!a |
 /** Finds each side's commander for a battle and records how they did. Call before the battle is told, and `settle` after. */
 export function commanders(ctx: HistoryContext, victor: Empire, loser: Empire, great: boolean, year: number): { victor: Figure | null; loser: Figure | null } {
   const rng = figureRng(ctx, year);
-  const lead = (e: Empire, chance: number) => (isNation(e) ? best(living(ctx, e, 'general', year)) ?? (rng.chance(chance) ? emerge(ctx, e, 'general', year) : null) : null);
+  const raise = (e: Empire) => {
+    // Ruling families like to keep the fleet in the family
+    const kin = rng.chance(e.authority === 'Imperial' ? 0.4 : e.authority === 'Dictatorial' ? 0.25 : 0.04) ? spareKin(ctx, e, year, (n) => rng.int(0, n - 1)) : null;
+    if (!kin || ctx.figures.some((f) => f.kin?.personId === kin.person.id && f.kin.houseId === kin.house.id)) return emerge(ctx, e, 'general', year);
+    const { house, person } = kin, f = emerge(ctx, e, 'general', year, undefined, {
+      name: `${person.name} ${house.name}`, nameIn: person.nameIn, speciesId: house.speciesId, born: person.born, until: person.until, kin: { houseId: house.id, personId: person.id },
+    });
+    if (f) deed(f, year, `Given a command as a member of ${houseTitle(house)}`, undefined, 0);
+    return f;
+  };
+  const lead = (e: Empire, chance: number) => (isNation(e) ? best(living(ctx, e, 'general', year)) ?? (rng.chance(chance) ? raise(e) : null) : null);
   return { victor: lead(victor, great ? 0.75 : 0.35), loser: lead(loser, great ? 0.35 : 0.15) };
 }
 export function afterBattle(ctx: HistoryContext, sides: ReturnType<typeof commanders>, victor: Empire, loser: Empire, event: HistoryEvent, war: WarRecord, year: number) {
@@ -185,10 +199,19 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 /** People come of age, do what they are remembered for, and die. */
 export function stepFigures(ctx: HistoryContext, year: number) {
   const rng = figureRng(ctx, year);
-  for (const f of ctx.figures) if (f.died === null && f.until <= year) f.died = f.until;
+  for (const f of ctx.figures) {
+    if (f.died !== null && f.died < year - 25) continue;
+    const house = f.kin && houseOf(ctx, f.kin.houseId), self = personIn(house, f.kin?.personId);
+    // One life, told in two places
+    if (self && f.died === null && self.died !== null) endLife(f, self.died, self.fate ?? `Died in ${ctx.empireById.get(f.empireId)?.name ?? 'exile'}`);
+    else if (self && f.died !== null && self.died === null && !self.rulerId) die(ctx, house!, self, f.died, f.fate);
+    else if (self?.rulerId && f.died === null) endLife(f, year, `Left the fleet to rule ${ctx.empireById.get(house!.empireId)?.name ?? 'a nation'}`);
+    if (f.died === null && f.until <= year) f.died = f.until;
+  }
 
   for (const emp of ctx.empires) {
     emp.talents = undefined;
+    emp.esteem = (emp.esteem ?? 0) > 0.4 ? round(emp.esteem! * 0.88) : undefined;
     if (!isNation(emp) || emp.authority === 'Gestalt' || !ctx.empireSystems.get(emp.id)?.size) continue;
     const at = { empireId: emp.id, systemId: emp.capitalSystemId }, prosperity = emp.population?.prosperity ?? 0.5;
 
@@ -198,12 +221,20 @@ export function stepFigures(ctx: HistoryContext, year: number) {
       const made = f && work(ctx, f, emp, year);
       if (f && made) {
         deed(f, year, `Finished ${made.name}, ${withArticle(made.kind)}`, made.e?.id);
+        emp.esteem = Math.min(10, (emp.esteem ?? 0) + (f.fame >= 4 ? 4 : 1.5));
+        // Art about an old war keeps it alive on both sides of the border
+        const foe = made.e && isBattle(made.e) ? ctx.empireById.get(made.e.empireId === emp.id ? made.e.secondaryEmpireId ?? '' : made.e.empireId ?? '') : undefined;
+        const sore = f.fame >= 4 && foe && isNation(foe) && foe.authority !== 'Gestalt' ? foe : undefined;
+        if (sore) {
+          const pk = pairKey(emp.id, sore.id);
+          ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 4));
+        }
         if (f.fame >= 4 && !ctx.usedTitles.has(made.name)) {
           pushEvent(ctx, year, 'culture', made.name, ctx.phrases.pick('masterwork', [
             `${f.name} finished ${withArticle(made.kind)} that every school in ${emp.name} still teaches.${made.e ? ` It is about what happened at ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}.` : ''}`,
             `Critics disliked it and everyone else learned it by heart. With this ${made.kind}, ${f.name} gave ${emp.name} the version of its past that people remember${made.e ? `, starting with ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}` : ''}.`,
             `${emp.name} had many good artists that century and one great one. ${f.name} worked on this ${made.kind} for eleven years${made.e ? `, and people who had been at ${ctx.systemById.get(made.e.systemId!)!.name} said that it was accurate` : ''}.`,
-          ]), { ...at, causes: reasons(emp.age?.kind === 'Golden' && { text: 'Rich patrons in a golden age' }, made.e && { text: made.e.title, event: made.e.id }) });
+          ]) + (sore ? ` It was banned in ${sore.name}.` : ''), { ...at, ...(sore && { secondaryEmpireId: sore.id }), causes: reasons(emp.age?.kind === 'Golden' && { text: 'Rich patrons in a golden age' }, made.e && { text: made.e.title, event: made.e.id }) });
         }
       }
     }
@@ -250,7 +281,8 @@ function ambition(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number) {
     return;
   }
   endReign(ctx, emp, year, peaceful ? 'Term ended' : 'Overthrown');
-  const next = enthrone(ctx, emp, year, null, { name: general.name, nameIn: general.nameIn, trait: 'Strategist', office: `commander of the fleet, victor of ${wins} battles` });
+  const line = houseOf(ctx, general.kin?.houseId), self = personIn(line, general.kin?.personId);
+  const next = enthrone(ctx, emp, year, null, { name: general.name, nameIn: general.nameIn, trait: 'Strategist', office: `commander of the fleet, victor of ${wins} battles` }, line && self && self.died === null ? { house: line, person: self } : null);
   const id = pushEvent(ctx, year, 'dynasty', peaceful ? `The Election of ${general.name}` : `${general.name} Turns the Fleet`, peaceful
     ? `${general.name}, who had won ${wins} battles for ${emp.name}, ran for office without a program and won in the first round. Crews were given leave to vote. ${old.name} left the capital the next morning.`
     : `Ordered to stand down, ${general.name} brought the fleet home instead. The guard of ${old.title} ${old.name} counted the ships and opened the gates, and ${emp.name} had a new ${next.title}.`,

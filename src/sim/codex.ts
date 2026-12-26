@@ -11,11 +11,11 @@ import { crimeWord, LAW_KEYS, LAWS, strataOf } from './law';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
 import { customsOf, interestOf, worldNote } from './worlds';
-import { HEIR_LAW, houseTitle } from './dynasties';
+import { HEIR_CUSTOM, HEIR_LAW, houseTitle } from './dynasties';
 import { describeLook, describeOrigin, lookOf, NICHES } from './species';
 import { houseNote, languageNote, nationNote, noteText, peopleNote, personNote, rulerNote, starNote, type NameNote } from './etymology';
 import { shiftNotes, TONGUE_STYLES, tongueName, vocabulary } from './tongue';
-import { lineage, reckon, waysOf } from './language';
+import { lineage, reckon, wayOf, waysOf } from './language';
 import { ROLES } from './figures';
 import { holyWorlds, ISSUES, SHAPES, standsOf } from './religion';
 import { figurePortrait, rulerPortrait, speciesPortrait } from '../render/likeness';
@@ -390,7 +390,8 @@ export function buildCodex(g: GalaxyData): Codex {
     const matches = h.people.filter((p) => p.kin && p.origin).map((p): Fact => [`Year ${p.wedYear}`, `${p.name}, ${p.origin}`, `house:${p.kin!.houseId}`]);
     const missing = h.people.filter((p) => p.lost !== undefined && !p.origin);
     const living = h.people.filter((p) => !p.origin && !p.moved && p.died === null && (p.lost === undefined || p.returned !== undefined)).length;
-    const law = HEIR_LAW[nation.governmentSubType ?? ''];
+    const custom = nation.governmentSubType === 'Absolute Autocracy' ? wayOf(g.languages, nation, 'inheritance')?.heir : undefined;
+    const law = custom ? `The throne stays in the family. ${HEIR_CUSTOM[custom]}` : HEIR_LAW[nation.governmentSubType ?? ''];
     const told = g.events.filter((e) => e.empireId === h.empireId && (e.title.includes(`House ${h.name}`) || e.description.includes(`House ${h.name}`)));
     const end = { Ruling: `It holds power today.`, 'Out of power': isGone(nation) ? `${nation.name} no longer exists, and the family rules nothing.` : `It lost power in Year ${h.outSince}, and still has a claim.`, Faded: `It was last a contender for power in Year ${h.endedYear}.`, Extinct: `Its line ended in Year ${h.endedYear}.` }[h.status];
     return {
@@ -516,6 +517,7 @@ export function buildCodex(g: GalaxyData): Codex {
       facts: [
         ...nameFact(personNote(g, f.name, f.nameIn ?? f.speciesId)), ['Nation', nameOf(f.empireId), `nation:${f.empireId}`],
         ...(species.has(f.speciesId) ? [['Species', species.get(f.speciesId)!.name, `species:${f.speciesId}`] as Fact] : []),
+        ...(f.kin && houses.has(f.kin.houseId) ? [['Family', houseTitle(houses.get(f.kin.houseId)!), `house:${f.kin.houseId}`] as Fact] : []),
         ['Character', f.trait], ...(f.record ? [['Battles', `${f.record[0]} won, ${f.record[1]} lost`] as Fact] : []),
         ...(faith ? [['Faith', faith.name, `faith:${faith.id}`] as Fact] : []), ...(f.fate ? [['End', f.fate] as Fact] : []),
       ],

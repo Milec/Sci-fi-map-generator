@@ -72,7 +72,7 @@ export const WorldFaith: React.FC<{ galaxy: GalaxyData; system: StarSystem; plan
       {holy && (
         <p className="sky-line">
           <strong>{holy.name}.</strong> {holy.why}
-          {holy.pilgrims >= 0.1 && ` ${formatPeople(holy.pilgrims / 1000)} pilgrims come each year.`}
+          {holy.pilgrims >= 0.1 && ` ${formatPeople(holy.pilgrims / 1000)} pilgrims come each year${holy.pilgrims >= 4 ? ', and the ports and inns live on them' : ''}.`}
           {claims.length > 1 && ` ${claims.join(' and ')} each claim it.`}
         </p>
       )}

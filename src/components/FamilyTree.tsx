@@ -3,6 +3,7 @@ import { Crown } from 'lucide-react';
 import { personPortrait, standing } from '../render/likeness';
 import { layOut, TALL, WIDE } from '../render/familyTree';
 import { RULER_TRAIT_NOTES } from '../sim/leaders';
+import { plural } from '../sim/narrative';
 import type { GalaxyData, House } from '../types/galaxy';
 import { memberNote } from '../sim/etymology';
 import { NameNote } from './NameNote';
@@ -49,6 +50,7 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
   const link = focus.moved ?? focus.kin;
   const other = galaxy.houses?.find((h) => h.id === link?.houseId);
   const spouses = (focus.spouseIds ?? []).flatMap((id) => house.people.find((p) => p.id === id) ?? []);
+  const general = galaxy.figures?.find((f) => f.kin?.houseId === house.id && f.kin.personId === focus.id);
   const claimed = focus.returned !== undefined;
 
   return (
@@ -88,6 +90,7 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
           <div className="life-dim">{standing(house, focus)}. Born in Year {focus.born}{focus.died !== null ? `, died in Year ${focus.died} aged ${focus.died - focus.born}` : ''}.{focus.fate ? ` ${focus.fate}.` : ''}</div>
           <div><span className="chip" title={RULER_TRAIT_NOTES[focus.trait]}>{focus.trait}</span></div>
           {spouses.length > 0 && <div>Married {spouses.map((s) => `${s.name}${s.wedYear !== undefined ? ` in Year ${s.wedYear}` : ''}`).join(', then ')}.{focus.childless || spouses.some((s) => s.childless) ? ' The marriage joined two species and was childless.' : ''}</div>}
+          {general && <div>Commanded fleets in {plural((general.record?.[0] ?? 0) + (general.record?.[1] ?? 0), 'battle')} and won {general.record?.[0] ?? 0}.</div>}
           {focus.lost !== undefined && <div>Disappeared in Year {focus.lost}.{focus.claimant !== undefined ? ` Someone claiming the name came forward in Year ${focus.claimant}${claimed ? ' and was accepted by the family' : ' and was executed'}.` : ''}</div>}
           {focus.secret && !galaxy.playerCopy && <div className="gm-only"><b>Game master only:</b> {focus.secret}</div>}
           <div className="hook-tools">

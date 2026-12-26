@@ -10,7 +10,7 @@ import { getSystemEmpires } from './ownership';
 import { hashString, PRNG } from './prng';
 import { dominantSpecies } from './culture';
 import { driftTongue, meaningOf, pickTongue, speak, tongueName } from './tongue';
-import { clamp } from './util';
+import { clamp, pairKey } from './util';
 import { note } from './worlds';
 
 /**
@@ -23,7 +23,16 @@ const MOST_LIVING = 70;
 
 // ---------------------------------------------------------------- ways of life
 
-interface Way { text: string; fx?: Partial<WorldEffects> }
+interface Way {
+  text: string;
+  fx?: Partial<WorldEffects>;
+  /** How readily strangers are taken in, which shapes what people think of citizenship */
+  open?: number;
+  /** What it does to the gap between rich and poor */
+  gap?: number;
+  /** Who inherits, where that is not the eldest */
+  heir?: 'youngest' | 'any';
+}
 export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
   law: { label: 'Justice', of: [
     { text: 'A written code, the same for everyone', fx: { calm: 0.02 } }, { text: 'Judges follow earlier rulings', fx: { prosperity: 0.006 } },
@@ -33,9 +42,9 @@ export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
     { text: 'Quarrels may be settled by single combat', fx: { calm: -0.03 } }, { text: 'An assembly of all free adults meets once a year to judge' },
   ] },
   inheritance: { label: 'Inheritance', of: [
-    { text: 'The eldest child takes everything', fx: { calm: -0.02 } }, { text: 'All children share equally', fx: { prosperity: 0.004 } }, { text: 'The youngest child, who stayed to care for the parents' },
-    { text: 'Property passes through the mother’s line' }, { text: 'Land belongs to the clan and is never inherited', fx: { food: 0.015 } }, { text: 'Half goes to the community', fx: { calm: 0.02 } },
-    { text: 'Whoever the will names, related or not' }, { text: 'Adopted heirs rank with those born to the family', fx: { calm: 0.01 } },
+    { text: 'The eldest child takes everything', gap: 0.03, fx: { calm: -0.02 } }, { text: 'All children share equally', gap: -0.025, heir: 'any', fx: { prosperity: 0.004 } }, { text: 'The youngest child, who stayed to care for the parents', heir: 'youngest' },
+    { text: 'Property passes through the mother’s line' }, { text: 'Land belongs to the clan and is never inherited', gap: -0.02, fx: { food: 0.015 } }, { text: 'Half goes to the community', gap: -0.035, fx: { calm: 0.02 } },
+    { text: 'Whoever the will names, related or not', heir: 'any' }, { text: 'Adopted heirs rank with those born to the family', fx: { calm: 0.01 } },
   ] },
   marriage: { label: 'Marriage', of: [
     { text: 'For life, by contract between two families' }, { text: 'For seven years, renewed if both agree' }, { text: 'Group households of four to eight adults', fx: { housing: 0.02 } },
@@ -48,9 +57,9 @@ export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
     { text: 'Sent downriver in a burning boat' }, { text: 'Buried under a mound with everything they owned' }, { text: 'Embalmed, with a painted face over their own' }, { text: 'Greeted every morning at a shrine in the home' },
   ] },
   strangers: { label: 'Strangers', of: [
-    { text: 'Must be fed for three days before anyone asks their name', fx: { calm: 0.01 } }, { text: 'May trade at the port but not enter the city' }, { text: 'Need a local sponsor who answers for their debts' },
-    { text: 'Are addressed only through an interpreter' }, { text: 'Can become citizens after ten years of work', fx: { industry: 0.01 } }, { text: 'Pay a tax for each night they stay' },
-    { text: 'Are owed a meal, a bath, and a gift when they leave', fx: { calm: 0.01 } }, { text: 'Are met at the door with bread and salt' }, { text: 'Live in a quarter of their own, under their own judges' }, { text: 'Must drink with the host before any business is mentioned' },
+    { text: 'Must be fed for three days before anyone asks their name', open: 0.2, fx: { calm: 0.01 } }, { text: 'May trade at the port but not enter the city', open: -0.25 }, { text: 'Need a local sponsor who answers for their debts', open: -0.1 },
+    { text: 'Are addressed only through an interpreter', open: -0.2 }, { text: 'Can become citizens after ten years of work', open: 0.35, fx: { industry: 0.01 } }, { text: 'Pay a tax for each night they stay', open: -0.1 },
+    { text: 'Are owed a meal, a bath, and a gift when they leave', open: 0.2, fx: { calm: 0.01 } }, { text: 'Are met at the door with bread and salt', open: 0.15 }, { text: 'Live in a quarter of their own, under their own judges' }, { text: 'Must drink with the host before any business is mentioned' },
   ] },
   work: { label: 'Work', of: [
     { text: 'Four days of work, then two of rest' }, { text: 'Work stops for a month at the harvest', fx: { food: 0.01 } }, { text: 'Children learn the trade of a parent', fx: { industry: 0.01 } },
@@ -61,6 +70,19 @@ export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
 export const WAY_KEYS = Object.keys(WAYS) as WayKey[];
 /** The customs of a people, ready to print. */
 export const waysOf = (l: Language) => WAY_KEYS.map((key) => ({ key, label: WAYS[key].label, text: WAYS[key].of[l.ways[key] % WAYS[key].of.length].text }));
+
+/** The custom that a nation's own language carries with it. */
+export function wayOf(languages: Language[] | undefined, e: Pick<Empire, 'speech'>, key: WayKey): Way | undefined {
+  const l = languages?.find((x) => x.id === e.speech?.id), of = WAYS[key].of;
+  return l && of[l.ways[key] % of.length];
+}
+
+/** Share of customs that two nations have in common. Zero where both speak the same language, which counts by itself. */
+export function sharedWays(languages: Language[], a: Pick<Empire, 'speech'>, b: Pick<Empire, 'speech'>): number {
+  if (!a.speech || !b.speech || a.speech.id === b.speech.id) return 0;
+  const x = languages.find((l) => l.id === a.speech!.id), y = languages.find((l) => l.id === b.speech!.id);
+  return x && y ? WAY_KEYS.filter((k) => x.ways[k] === y.ways[k]).length / WAY_KEYS.length : 0;
+}
 
 // ---------------------------------------------------------------- families
 
@@ -282,7 +304,7 @@ function press(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
       const old = ctx.languages.find((x) => x.id === s.id)!;
       const kin = old.root === l.root;
       const chance = 0.04 * (kin ? 1.7 : 1) * (dominantSpecies(w.planet) === emp.speciesId ? 1.5 : 0.6) * (has('Xenophobe') ? 1.6 : has('Xenophile') || has('Egalitarian') ? 0.5 : 1)
-        * (emp.speech!.ban?.id === old.id ? 2.2 : 1) * (1 - selfRule(w.days)) * (1 / (1 + w.planet.populationBillions / 25)) * (old.trade && !old.trade.until ? 0.4 : 1);
+        * (emp.speech!.ban?.id === old.id ? 2.2 : 1) * [0.75, 1, 1.35][emp.laws?.level.schooling ?? 1] * (1 - selfRule(w.days)) * (1 / (1 + w.planet.populationBillions / 25)) * (old.trade && !old.trade.until ? 0.4 : 1);
       if (!rng.chance(chance)) continue;
       w.planet.speech = { ...s, id: l.id, since: year, apart: 0, before: old.id };
       note(w.planet, year, `Most children now grew up speaking ${l.name} rather than ${old.name}.`);
@@ -396,17 +418,21 @@ function borrow(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
     const l = ctx.languages.find((x) => x.id === id)!;
     const seat = speakers.find((w) => w.system.id === l.homeId) ?? speakers[0];
     const ruler = largest(speakers).emp;
+    // Words and fashions come from wherever the best songs do
+    const admired = ctx.empires.filter((e) => (e.esteem ?? 0) >= 3 && isNation(e) && e.speech && e.speech.id !== l.id && ctx.contactedPairs.has(pairKey(e.id, ruler.id))).sort((a, b) => b.esteem! - a.esteem!)[0];
     if (rng.chance(0.06) && l.loans.length < 5) {
       const faith = ctx.faiths.find((f) => f.id === seat.planet.faithId);
       const [from, meanings] = rng.pick<[string | undefined, string[]]>([
         [ruler.speech?.id, ['law', 'war']], [trade?.id, ['ship', 'friend', 'stranger']], [ctx.empireById.get(faith?.founderEmpireId ?? '')?.speech?.id, ['death', 'star']],
+        ...(admired ? [[admired.speech!.id, ['home', 'friend', 'child']] as [string, string[]]] : []),
       ]);
       const meaning = rng.pick(meanings);
       if (from && from !== l.id && from !== l.parent && !l.loans.some((x) => x.meaning === meaning)) l.loans = [...l.loans, { meaning, from, year }];
     }
-    if (rng.chance(0.014)) {
+    if (rng.chance(admired ? 0.022 : 0.014)) {
       const key = rng.pick(WAY_KEYS);
-      const over = ruler.speech && ruler.speech.id !== l.id ? ctx.languages.find((x) => x.id === ruler.speech!.id) : undefined;
+      const model = ruler.speech && ruler.speech.id !== l.id ? ruler.speech.id : admired?.speech!.id;
+      const over = model ? ctx.languages.find((x) => x.id === model) : undefined;
       const to = over ? over.ways[key] : rng.int(0, WAYS[key].of.length - 1);
       if (to !== l.ways[key]) {
         l.ways = { ...l.ways, [key]: to };

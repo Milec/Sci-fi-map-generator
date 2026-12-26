@@ -402,8 +402,13 @@ const clamped = (k: keyof WorldEffects, n: number) => (CLAMPED.has(k) ? Math.max
 
 /** People work slowly for an army that took their world. */
 const OCCUPIED: Fx = { food: -0.15, ore: -0.25, energy: -0.2, industry: -0.35, prosperity: -0.05 };
+/** What burned cities cost a world until they stand again. */
+const RUINED: Fx = { industry: -0.4, prosperity: -0.12, housing: -0.15, calm: -0.8 };
+/** Travelers with a purpose fill the inns and keep the peace. */
+const HOLY: Fx = { prosperity: 0.04, calm: 0.5, research: -0.1 };
+export const pilgrimage = (p: Pick<Planet, 'holy'>) => Math.min(1, (p.holy?.pilgrims ?? 0) / 40);
 /** Calls back with each thing that a world's character does, and how strongly. */
-type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'ecology' | 'speech' | 'biome' | 'occupied'>;
+type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'ecology' | 'speech' | 'biome' | 'occupied' | 'ruin' | 'holy'>;
 function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   eachSpecialtyEffect(p, add);
   if (p.motion) add(skyOf(p as Planet, p.motion).effects, 1);
@@ -412,6 +417,8 @@ function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   if (p.ecology) add(p.ecology.fx, 1);
   if (p.speech) add(p.speech.fx, 1);
   if (p.occupied) add(OCCUPIED, 1);
+  if (p.ruin) add(RUINED, p.ruin);
+  if (p.holy?.pilgrims) add(HOLY, pilgrimage(p));
   const c = p.character;
   if (!c) return;
   for (const id of c.features) if (FEATURES[id]) add(FEATURES[id].fx, 1);

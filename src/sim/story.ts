@@ -36,12 +36,13 @@ function drama(e: HistoryEvent): number {
   if (/ Enters the Stars$| Rises in Shared /.test(e.title)) return 2.5;
   if (e.category === 'wilds') return /^(Last Hunt|Storming|The Fall of)/.test(e.title) ? 5.5 : /^The Lost Colony|Is Founded$/.test(e.title) ? 5 : 2.5;
   if (e.category === 'dynasty') return /Assassination of|The Fall of|Passing of| Takes /.test(e.title) ? 5.5 : 2.5;
-  if (e.category === 'worlds') return /^(Answer to|What the)/.test(e.title) ? 4.5 : /^(End of|Last of|Taming|Shrines|Sanctuary)/.test(e.title) ? 1.5 : 3.5;
-  if (e.category === 'politics') return /^(General Strike|March of|Outlawing of|The .*Great Compact)/.test(e.title) ? 4 : 2.5;
+  if (e.category === 'worlds') return /^(Answer to|What the|The Warming of)/.test(e.title) ? 4.5 : /^(End of|Last of|Taming|Shrines|Sanctuary)/.test(e.title) ? 1.5 : 3.5;
+  if (e.category === 'politics') return /^The (Great Slave Revolt|Manumission Edict|Breaking of the Castes)|Turns the Fleet$|Rising$/.test(e.title) ? 5.5 : /^(General Strike|March of|Outlawing of|The .*Great Compact|The Suppression of|The Trial of|The Election of)/.test(e.title) ? 4 : 2.5;
   if (e.category === 'population') return /^The Cradle Years/.test(e.title) ? 1 : 4;
   // The end of a plague tells how many it killed, so the beginning adds nothing
   if (e.category === 'crisis') return / Appears$/.test(e.title) ? 1 : Math.max(base, 6);
-  if (e.category === 'culture') return /^Founding of|^A New People/.test(e.title) ? 4 : Math.max(base, 1);
+  if (e.category === 'culture') return /^The Death of |^Schism in /.test(e.title) ? 5 : /^Founding of|^A New People|^Pilgrims Barred|^The Pilgrim Road|^The Last Speaker/.test(e.title) ? 4 : / Banned in | Becomes the Trade Tongue$/.test(e.title) ? 3.5 : Math.max(base, 1);
+  if (e.category === 'economy') return /^(Default of|Rescue of)| Pays the Debts of /.test(e.title) ? 4 : /^(Crash of|Panic in|Rise of the)/.test(e.title) ? 3 : Math.max(base, 1);
   if (e.category === 'wonder') return Math.max(base, 2);
   if (e.category === 'technology') return Math.max(base, 3);
   if (e.category === 'trade') return 3;

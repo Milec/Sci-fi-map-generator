@@ -85,7 +85,7 @@ export interface EpochActions {
   collapse(emp: Empire, year: number): void;
   syncSystem(sys: StarSystem): void;
   /** Splits provinces away from `emp`; returns the new nation, or null if none could form */
-  secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War', lead?: Province): Empire | null;
+  secede(emp: Empire, share: number, claim: 'Secession' | 'Civil War', lead?: Province | null): Empire | null;
   markBattle(systemId: string): void;
   /** Ends any alliance or overlordship between two nations */
   breakTies(a: Empire, b: Empire): void;

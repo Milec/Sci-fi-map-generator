@@ -14,6 +14,7 @@ import { warmthFactor, whyStruck } from './climate';
 import { reasons } from './causes';
 import { given, latest, whyPower } from './motives';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
+import { outOfPower, presentAt } from './dynasties';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
 import { hashString, PRNG } from './prng';
 import { speak } from './tongue';
@@ -271,19 +272,19 @@ function fertile(p: Planet, emp: Empire): Record<LocalPowerKind, number> {
   const s = societyOf(p);
   const c = p.character!;
   const has = (e: Empire['ethics'][number]) => (emp.ethics.includes(e) ? 1 : 0);
-  const poor = Math.max(0, 0.62 - s.prosperity);
+  const poor = Math.max(0, 0.62 - s.prosperity), law = emp.laws;
   const ownBirth = p.nativeSpeciesId && (p.demographics?.[p.nativeSpeciesId] ?? 0);
   return {
-    crime: 0.35 + s.unemployment * 6 + poor * 3 + (emp.authority === 'Megacorp' ? 0.3 : 0),
-    union: 0.15 + (s.jobs.extraction + s.jobs.industry) * 1.7 + has('Egalitarian') * 0.5,
+    crime: 0.35 + Math.max(0, (law?.crime ?? 0.2) - 0.2) * 3 + s.unemployment * 6 + poor * 3 + (emp.authority === 'Megacorp' ? 0.3 : 0),
+    union: 0.15 + (s.jobs.extraction + s.jobs.industry) * 1.7 + has('Egalitarian') * 0.5 + (law ? (2 - law.level.labor) * 0.2 : 0),
     cult: 0.2 + has('Spiritualist') * 0.6 + (c.phenomenon ? 0.9 : 0) + (c.mystery && c.mystery.step > 0 ? 0.7 : 0) + poor,
-    house: 0.2 + (emp.authority === 'Imperial' ? 1 : 0) + has('Authoritarian') * 0.4 + s.jobs.farming,
-    natives: ownBirth && !p.isHomeworld && ownBirth > 0.05 ? 1.8 : p.nativeSpeciesId && p.nativeSpeciesId !== emp.speciesId ? 2.4 : 0,
+    house: 0.2 + (emp.authority === 'Imperial' ? 1 : 0) + has('Authoritarian') * 0.4 + s.jobs.farming + (law ? 0.3 - law.level.ranks * 0.3 : 0),
+    natives: ownBirth && !p.isHomeworld && ownBirth > 0.05 ? 1.8 : p.nativeSpeciesId && p.nativeSpeciesId !== emp.speciesId ? 2.4 - (law?.level.citizenship === 2 ? 0.8 : 0) : 0,
     guild: 0.25 + s.prosperity * 0.8 + has('Xenophile') * 0.4 + (emp.authority === 'Megacorp' ? 0.5 : 0),
     militia: 0.15 + s.jobs.military * 5 + has('Militarist') * 0.6 + (emp.unrest ?? 0) * 0.015,
     scholars: 0.05 + s.jobs.research * 4 + has('Materialist') * 0.5 + (c.features.length > 2 ? 0.3 : 0),
     hermits: 0.15 + has('Pacifist') * 0.7 + s.elders * 0.8 + (c.phenomenon?.kind === 'singingSky' ? 1 : 0),
-    smugglers: 0.2 + has('Xenophobe') * 0.5 + has('Authoritarian') * 0.3 + (emp.raided ? 0.6 : 0) + (p.populationBillions < 8 ? 0.3 : 0),
+    smugglers: 0.2 + (law?.level.labor === 0 ? 0.5 : 0) + (emp.speech?.ban ? 0.2 : 0) + has('Xenophobe') * 0.5 + has('Authoritarian') * 0.3 + (emp.raided ? 0.6 : 0) + (p.populationBillions < 8 ? 0.3 : 0),
   };
 }
 
@@ -292,6 +293,12 @@ function raisePower(ctx: HistoryContext, p: Planet, kind: LocalPowerKind, year: 
   const def = POWERS[kind];
   const own = kind === 'natives' ? ctx.species.find((s) => s.id === p.nativeSpeciesId)?.name : undefined;
   const made: LocalPower = { kind, name: rng.pick(own ? def.names.slice(0, 1) : def.names).replace('$', own ?? shortName(rng, p)), chief: `${rng.pick(def.chief)} ${shortName(rng, p)}`, since: year, strength };
+  const lost = kind === 'house' && p.colonyEmpireId ? outOfPower(ctx, ctx.empireById.get(p.colonyEmpireId)!) : undefined;
+  if (lost && !ctx.habitablePlanets.some((x) => x.planet.character?.powers?.some((w) => w.houseId === lost.id))) {
+    // A family that lost the throne goes home, and home is still theirs
+    const head = lost.people.filter((x) => !x.origin && !x.moved && presentAt(x, year)).sort((a, b) => a.born - b.born)[0];
+    Object.assign(made, { name: lost.kind === 'royal' ? `House ${lost.name}` : `The ${lost.name} Family`, houseId: lost.id, strength: strength + 20, ...(head && { chief: `${head.name} ${lost.name}` }) });
+  }
   p.character!.powers = [...(p.character!.powers ?? []), made];
   return made;
 }
@@ -304,18 +311,19 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   const soil = fertile(p, emp);
   const bred = p.specialty && SPECIALTIES[p.specialty.kind].breeds;
   if (bred) soil[bred] += 0.9;
+  if (outOfPower(ctx, emp)) soil.house += 0.9;
   const list = c.powers ?? [];
   if (list.length < (p.populationBillions > 25 ? 3 : 2) && rng.chance(0.045)) {
     const free = POWER_KINDS.filter((k) => soil[k] > 0 && !list.some((w) => w.kind === k));
     const made = raisePower(ctx, p, rng.pickWeighted(free.map((value) => ({ value, weight: soil[value] ** 1.6 }))), year, rng.int(18, 34));
-    note(p, year, `${made.name} was founded: ${withArticle(lower(POWERS[made.kind].label))} that ${lower(POWERS[made.kind].what)}.`);
+    note(p, year, made.houseId ? `${made.name}, which once ruled the nation, withdrew to its lands here.` : `${made.name} was founded: ${withArticle(lower(POWERS[made.kind].label))} that ${lower(POWERS[made.kind].what)}.`);
   }
   if (!c.powers?.length) return;
   const mean = Object.values(soil).reduce((a, b) => a + b, 0) / POWER_KINDS.length;
   c.powers = c.powers.map((w) => ({
     ...w,
     strength: Math.round(clamp(w.strength + (soil[w.kind] / mean - 1) * 4 + (36 - w.strength) * 0.11 + rng.range(-11, 11), 0, 100)),
-    chief: rng.chance(0.4) ? `${rng.pick(POWERS[w.kind].chief)} ${shortName(rng, p)}` : w.chief,
+    chief: rng.chance(0.4) && !w.houseId ? `${rng.pick(POWERS[w.kind].chief)} ${shortName(rng, p)}` : w.chief,
   }));
   for (const w of c.powers.filter((x) => x.strength < 5)) note(p, year, `${w.name} faded away after ${plural(year - w.since, 'year')}.`);
   c.powers = c.powers.filter((w) => w.strength >= 5);

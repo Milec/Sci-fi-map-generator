@@ -3,7 +3,7 @@ import { reasons } from './causes';
 import { newsDays } from './distance';
 import { moneyTroubles, payReparations, wants } from './finance';
 import { GOODS } from './goods';
-import type { Cause, Empire, HistoryEvent, WarGoal, WarRecord, WarResult } from '../types/galaxy';
+import type { Cause, Empire, HistoryEvent, Planet, WarGoal, WarRecord, WarResult } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { pairKey } from './util';
@@ -11,6 +11,8 @@ import { tierOf } from './roads';
 import { claimOn } from './dynasties';
 import { drawUpPeace } from './campaigns';
 import { currentRuler, installClaimant, rulerHas } from './leaders';
+import { worldsOf } from './population';
+import { prizeOf } from './specialize';
 import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS, withArticle } from './narrative';
 
 export const isOpen = (w: WarRecord) => w.endYear === null;
@@ -69,9 +71,10 @@ function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
   const threat = Math.abs(a.relations?.[d.id]?.factors.expansionThreat ?? 0);
   const faithsClash = !!a.stateFaithId && !!d.stateFaithId && a.stateFaithId !== d.stateFaithId;
   const zeal = rulerHas(a, 'Zealot') || a.ethics.includes('Spiritualist');
+  const hungry = (a.economy?.prices?.food ?? 100) >= 150 && (d.economy?.net.food ?? 0) > 2;
   const canSubjugate = !a.overlordId && !d.overlordId && size(d) >= 2 && size(d) <= 18 && size(a) >= size(d) * 1.4;
   return ctx.rng.pickWeighted<WarGoal>([
-    { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 },
+    { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 + (hungry ? 1.6 : 0) },
     { value: 'Subjugation', weight: canSubjugate ? (a.authority === 'Imperial' || a.authority === 'Megacorp' ? 3 : 1.6) : 0 },
     { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
     { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) * zealForWar(ctx, a) + (heldHolyWorld(ctx, a, d) ? 4 : 0) : 0 },
@@ -144,6 +147,11 @@ function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, wa
   const last = [...ctx.wars].reverse().find((w) => w !== war && w.endYear !== null && [w.aggressorId, w.defenderId].includes(a.id) && [w.aggressorId, w.defenderId].includes(d.id));
   const peace = last && [...ctx.events].reverse().find((e) => e.warId === last.id && e.title.includes('Treaty of'));
   const threat = Math.abs(a.relations?.[d.id]?.factors.expansionThreat ?? 0);
+  const envied = goal === 'Conquest' || goal === 'Subjugation' ? worldsOf(ctx, d).filter((p) => p.character?.renown && prizeOf(p) >= 18).sort((x, y) => prizeOf(y) - prizeOf(x))[0] : undefined;
+  const hawks = a.factions?.find((f) => f.ruling && f.kind === 'Hawks');
+  const general = ctx.figures.find((f) => f.empireId === a.id && f.role === 'general' && f.died === null && (f.record?.[0] ?? 0) >= 2);
+  const heat = worldsOf(ctx, a).reduce<Planet | undefined>((top, p) => ((p.climate?.warming ?? 0) > (top?.climate?.warming ?? 5) ? p : top), undefined);
+  const freed = a.laws?.level.labor === 2 && d.laws?.level.labor === 0;
   return reasons(
     goal === 'Resource' && !!good && { text: `${GOODS[good].name} that ${as} could not get elsewhere` },
     goal === 'Trade Route' && { text: `Control of the ${(prizeRoad(ctx, a, d) ?? 'main road').replace(/^The /, '')}` },
@@ -153,6 +161,11 @@ function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, wa
     !!last && { text: `Scores left from ${last.name.replace(/^The /, 'the ')}`, ...(peace && { event: peace.id }) },
     threat >= 14 && { text: `Fear of how fast ${ds} was growing` },
     goal === 'Conquest' && !!ruler && rulerHas(a, 'Conqueror') && { text: `The ambition of ${ruler.title} ${ruler.name}` },
+    !!envied && { text: `Envy of the ${envied.character!.renown!.title.replace(/^The /, '')}` },
+    (a.economy?.prices?.food ?? 100) >= 140 && !!heat && { text: `Harvests lost as ${heat.name} grew hotter`, event: [...ctx.events].reverse().find((e) => e.systemId === heat.systemId && e.title.startsWith('The Warming of'))?.id },
+    !!hawks && { text: `The ${hawks.name.replace(/^The /, '')}, in power in ${as}` },
+    freed && { text: `Slaves who fled from ${ds} and told ${as} what they had seen`, event: a.laws?.event?.labor },
+    !!general && { text: `Confidence in ${general.name}, winner of ${general.record![0]} battles`, event: general.deeds.at(-1)?.event },
     a.rivals.includes(d.id) && !last && { text: `Bad blood between ${as} and ${ds}` },
     (a.economy?.net.food ?? 5) < 1 && { text: `Too little food in ${as}` },
     a.doctrine === 'Galactic Conqueror' && { text: `A state built for expansion` },

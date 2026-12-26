@@ -476,6 +476,8 @@ export function importanceOf(e: HistoryEvent): number {
   if (e.category === 'worlds' && e.title.startsWith('Answer to')) return 2;
   if (isBattle(e)) return Math.min(5, systemsTakenIn(e) * 0.7);
   if (e.title.includes('The Great Silence')) return 4;
+  if (/^The Great Slave Revolt|^The Death of |Turns the Fleet$/.test(e.title)) return 4;
+  if (/^Default of | Pays the Debts of |^The Pilgrim Road|^The Warming of /.test(e.title)) return 2;
   if (e.category === 'ftl') return 3;
   if (e.title.startsWith('Sapience Dawns')) return 2;
   return 0;

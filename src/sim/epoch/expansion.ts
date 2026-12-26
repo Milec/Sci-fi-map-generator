@@ -43,7 +43,9 @@ export function research(ep: Epoch, turn: Turn) {
       // Schools matter more than size: an educated people with many scholars pulls ahead
       (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
       // Friends teach what they know
-      (emp.allies.some((id) => (empireById.get(id)?.techLevel ?? 0) > emp.techLevel + 1) ? 0.12 : 0)) *
+      (emp.allies.some((id) => (empireById.get(id)?.techLevel ?? 0) > emp.techLevel + 1) ? 0.12 : 0) +
+      // Partners in a federation share laboratories and the people who work in them
+      (emp.federationId ? Math.min(0.05, ctx.empires.reduce((n, e) => n + (e !== emp && e.federationId === emp.federationId ? 0.008 + (e.talents?.research ?? 0) * 0.4 : 0), 0)) : 0)) *
       fiscalSlowdown
   );
   if (rng.chance(techRate)) emp.techLevel++;

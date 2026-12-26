@@ -389,7 +389,7 @@ function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
 /** Between nations, people leave hardship for wherever will have them. */
 function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Planet[]>, year: number) {
   const { rng } = ctx;
-  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.laws?.level.labor === 0 ? 0.12 : 0) - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
+  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.laws?.level.labor === 0 ? 0.12 : 0) - Math.max(0, (e.laws?.crime ?? 0.2) - 0.3) * 0.25 - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
   const closed = (e: Empire) => e.ethics.includes('Xenophobe') || e.authority === 'Gestalt';
   for (const from of nations) {
     if (from.authority === 'Gestalt' || !from.population) continue;
@@ -401,7 +401,7 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
       if (to === from || closed(to) || !to.population || worlds.get(to.id)!.length === 0) continue;
       const opinion = from.relations?.[to.id]?.opinion;
       if (opinion === undefined || opinion < -10) continue;
-      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0);
+      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0) + ((to.laws?.level.citizenship ?? 1) - 1) * 0.03 + (to.federationId && to.federationId === from.federationId ? 0.04 : 0);
       if (gain > pull) [best, pull] = [to, gain];
     }
     if (!best) continue;

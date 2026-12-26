@@ -61,7 +61,7 @@ export interface GalaxyConfig {
 export type ShipSpeed = 'slow' | 'standard' | 'fast';
 export type MessageRule = 'courier' | 'relay' | 'instant';
 
-export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash';
 
 /** Something a person made happen at the end of a given year */
 export interface Intervention {
@@ -371,6 +371,8 @@ export interface Planet {
   holy?: HolyWorld;
   /** Its cities, oldest and largest first, those abandoned included. Absent in older saves until their history goes on */
   cities?: City[];
+  /** How much of its city life goes on among ruins, from 0 to 1 */
+  ruin?: number;
   /** Names the user gave to places on the surface, by place id */
   placeNames?: Record<string, string>;
   /** Language of the people who first settled it, in which its places are named */
@@ -443,6 +445,8 @@ export interface LocalPower {
   name: string;
   chief: string;
   since: number;
+  /** The family that runs it, where that family once ruled the nation */
+  houseId?: string;
   /** 0..100; at 75 it is the real government of its world */
   strength: number;
 }
@@ -1057,6 +1061,8 @@ export interface Figure {
   /** Year they die unless something kills them sooner */
   until: number;
   fate?: string;
+  /** Set for members of a family on record */
+  kin?: { houseId: string; personId: string };
   /** Id of the war they are a prisoner of */
   captive?: string;
   trait: string;
@@ -1102,6 +1108,8 @@ export interface GalacticCrisis {
   /** Systems currently infected by a plague */
   systemIds: string[];
   deathsBillions: number;
+  /** The holy place whose pilgrims spread it */
+  carriers?: string;
   /** True when this is the force that ended the precursors */
   returned: boolean;
 }
@@ -1316,6 +1324,8 @@ export interface Empire {
   fleetLimit?: { share: number; until: number; by: string };
   /** What its notable people do for it while they live */
   talents?: { research: number; attack: number; output: number; calm: number };
+  /** How well its art is known abroad, from 0 to 10. Fades a century or two after the last great work */
+  esteem?: number;
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };
   name: string;
@@ -1554,6 +1564,8 @@ export interface ReformMovement {
   /** 0 to 100 */
   strength: number;
   leaderId?: string;
+  /** The faction that speaks for it in the capital */
+  backer?: string;
   /** How often it was put down, and the last time */
   tries?: number;
   event?: string;

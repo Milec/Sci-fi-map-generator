@@ -45,6 +45,7 @@ export const LawPanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displayYea
           <strong>{m.name.charAt(0).toUpperCase() + m.name.slice(1)}</strong> has campaigned since Year {m.since} against {LAWS[m.key].complaint[laws.level[m.key]]?.toLowerCase()}
           {leader && <>, led by {onRead ? <button className="text-link" onClick={() => onRead(`person:${leader.id}`)}>{leader.name}</button> : leader.name}</>}.
           {' '}{m.strength >= 45 ? 'It is close to forcing a decision.' : m.strength >= 22 ? 'It fills squares, but not yet the streets.' : 'It is still small.'}
+          {m.backer && empire.factions?.some((f) => f.name === m.backer) && ` ${m.backer} ${/s$/.test(m.backer) ? 'speak' : 'speaks'} for it in the capital.`}
           {m.tries ? ` The government has put it down ${m.tries === 1 ? 'once' : 'twice'}.` : ''}
         </p>
       )}

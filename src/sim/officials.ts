@@ -11,6 +11,7 @@ import { type Appointee, rulerHas } from './leaders';
 import { plural, shortNationName } from './narrative';
 import { aggressorSide, defenderSide, isOpen } from './warfare';
 import { newsDays, selfRule } from './distance';
+import { standOf, stateFaith } from './religion';
 import { techEffects } from './technology';
 import { clamp } from './util';
 
@@ -138,6 +139,8 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, away: num
   const share_ = (m: Map<string, number>, key: string) => (people > 0 ? (m.get(key) ?? 0) / people : 1);
   const kin = share_(species, emp.speciesId);
   const faithful = emp.stateFaithId ? share_(faiths, emp.stateFaithId) : 1;
+  // A creed with one head teaches obedience, and one without any teaches the opposite
+  const obedience = emp.stateFaithId ? standOf(stateFaith(ctx, emp), 'guidance') * faithful * 4 : 0;
   const fortune = people > 0 ? prosperity / people - (emp.population?.prosperity ?? 0.5) : 0;
 
   const character: Record<OfficialTrait, number> = {
@@ -156,6 +159,9 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, away: num
       Math.max(0, share - 0.2) * 45 +
       techEffects(emp).loyalty +
       partyLoyalty(emp, faction) +
+      obedience +
+      // Titles are worth most to those who inherit them
+      (emp.laws && SUCCESSIONS[d.tier.succession].family ? 4 - emp.laws.level.ranks * 4 : 0) +
       (rulerHas(emp, 'Reformer') ? 6 : 0) -
       (rulerHas(emp, 'Tyrant') ? 6 : 0) -
       (rulerHas(emp, 'Inept') ? 10 : 0),
@@ -425,12 +431,13 @@ function weighGovernance(emp: Empire, provinces: Province[], year?: number) {
   }
   let output = 0;
   let unrest = 0;
-  const idle = emp.strikeYear === year ? 0.9 : 1;
+  const idle = emp.strikeYear === year ? 0.9 : 1, unchecked = [1.3, 1, 0.6][emp.laws?.level.justice ?? 1];
   for (const p of provinces) {
     const t = p.division.holder.trait;
     const withheld = p.loyalty !== null && p.loyalty < DISLOYAL + 5 ? 0.9 : 1;
-    output += p.people * withheld * (t === 'Able' ? 1.1 : t === 'Corrupt' ? 0.88 : 1);
-    unrest += p.people * (t === 'Corrupt' || t === 'Cruel' ? 2.5 : t === 'Beloved' ? -2.5 : t === 'Able' ? -1 : 0);
+    // Courts that may try an official keep the worst of them careful
+    output += p.people * withheld * (t === 'Able' ? 1.1 : t === 'Corrupt' ? 1 - 0.12 * unchecked : 1);
+    unrest += p.people * (t === 'Corrupt' || t === 'Cruel' ? 2.5 * unchecked : t === 'Beloved' ? -2.5 : t === 'Able' ? -1 : 0);
   }
   emp.governance = Math.round(output * idle * (1 + (emp.landmarks?.rule ?? 0) + (emp.talents?.output ?? 0) + (emp.laws?.fx?.output ?? 0)) * 1000) / 1000;
   addUnrest(emp, unrest, 'Corrupt and cruel officials');

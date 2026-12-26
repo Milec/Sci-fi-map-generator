@@ -1,9 +1,10 @@
 import type { Empire, Ethic, LawKey, LawLevel, NationLaws } from '../types/galaxy';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
-import { ruledBy } from './factions';
+import { please, ruledBy, sidesOn } from './factions';
 import { deed, emerge, endLife } from './figures';
 import { ills } from './finance';
+import { wayOf } from './language';
 import { currentRuler, rulerHas } from './leaders';
 import { shortNationName } from './narrative';
 import { PRNG } from './prng';
@@ -112,6 +113,12 @@ function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
   if (faith) n += (faith.doctrine?.stands.persons ?? 0) * l.stand!;
   if (ruledBy(e, 'Populists')) n += 0.25;
   if (ruledBy(e, 'Traditionalists')) n -= 0.25;
+  if (key === 'citizenship') n += wayOf(ctx.languages, e, 'strangers')?.open ?? 0;
+  // Partners in a federation compare their laws, and the harsher ones have to explain themselves
+  if (e.federationId) {
+    const peers = ctx.empires.filter((x) => x !== e && x.federationId === e.federationId && x.laws);
+    if (peers.length) n += clamp(peers.reduce((sum, x) => sum + x.laws!.level[key], 0) / peers.length - (e.laws?.level[key] ?? 1), -1, 1) * 0.3;
+  }
   return n;
 }
 
@@ -145,7 +152,7 @@ export function stepLaws(ctx: HistoryContext, actions: EpochActions, year: numbe
 
     // Crime grows out of want, distance, and officials who take their share
     const aim = 0.1 + Math.max(0, (f?.inequality ?? 0.4) - 0.33) * 0.9 + (e.population?.unemployment ?? 0.05) * 1.1 + (f?.selfRule ?? 0) * 0.22 +
-      (f?.slumpUntil ? 0.08 : 0) + clamp(1 - (e.governance ?? 1), 0, 0.3) * 0.5 - ((e.population?.prosperity ?? 0.5) - 0.5) * 0.25 + fx.crime;
+      (f?.slumpUntil ? 0.08 : 0) + (e.raided ? 0.03 : 0) + underworldOf(ctx, e) * 0.3 + clamp(1 - (e.governance ?? 1), 0, 0.3) * 0.5 - ((e.population?.prosperity ?? 0.5) - 0.5) * 0.25 + fx.crime;
     laws.crime = cut(clamp(laws.crime + (clamp(aim, 0.02, 0.85) - laws.crime) * 0.3));
     laws.fx = { output: cut(fx.output), education: cut(fx.education), research: cut(fx.research) };
 
@@ -157,6 +164,19 @@ export function stepLaws(ctx: HistoryContext, actions: EpochActions, year: numbe
     if (laws.movement) press(ctx, actions, e, laws, rng, year);
     else if (year - laws.from >= 75) stir(ctx, e, laws, rng, year);
   }
+}
+
+/** The part of a nation living under crime families and smugglers, by how strong those are. */
+function underworldOf(ctx: HistoryContext, e: Empire): number {
+  let all = 0, under = 0;
+  for (const id of ctx.empireSystems.get(e.id) ?? []) {
+    for (const p of ctx.systemById.get(id)!.planets) {
+      if (p.colonyEmpireId !== e.id) continue;
+      all += p.populationBillions;
+      for (const w of p.character?.powers ?? []) if (w.kind === 'crime' || w.kind === 'smugglers') under += (p.populationBillions * w.strength) / 100;
+    }
+  }
+  return all ? Math.min(1, under / all) : 0;
 }
 
 function shareOfFounders(ctx: HistoryContext, e: Empire): number {
@@ -175,9 +195,9 @@ function shareOfFounders(ctx: HistoryContext, e: Empire): number {
 function stir(ctx: HistoryContext, e: Empire, laws: NationLaws, rng: PRNG, year: number) {
   const gaps = LAW_KEYS.map((key) => ({ key, gap: ideal(ctx, e, key) - laws.level[key] }));
   const want = gaps.filter((x) => laws.level[x.key] < 2 && x.gap > 0.55).sort((a, b) => b.gap - a.gap)[0];
-  if (want && rng.chance(0.04 + want.gap * 0.07 + Math.min(0.08, (e.unrest ?? 0) * 0.004))) {
+  if (want && rng.chance(0.04 + want.gap * 0.07 + sidesOn(e, want.key).weight * 0.08 + Math.min(0.08, (e.unrest ?? 0) * 0.004))) {
     const leader = rng.chance(0.65) ? emerge(ctx, e, 'reformer', year) : null;
-    laws.movement = { key: want.key, name: `the ${rng.pick(LAWS[want.key].movements)}`, since: year, strength: 14, leaderId: leader?.id };
+    laws.movement = { key: want.key, name: `the ${rng.pick(LAWS[want.key].movements)}`, since: year, strength: 14, leaderId: leader?.id, backer: sidesOn(e, want.key).backer?.name };
     if (leader) deed(leader, year, `Founded ${laws.movement.name} in ${e.name}`);
     return;
   }
@@ -252,14 +272,29 @@ function enact(ctx: HistoryContext, e: Empire, laws: NationLaws, key: LawKey, to
   return id;
 }
 
+/** A nation gives up the harshest of its laws, whoever asked for it. */
+export function reform(ctx: HistoryContext, e: Empire, year: number): boolean {
+  if (!e.laws) return false;
+  const key = [...LAW_KEYS].sort((a, b) => e.laws!.level[a] - e.laws!.level[b])[0], level = e.laws.level[key];
+  if (level === 2) return false;
+  const laws: NationLaws = { ...e.laws, level: { ...e.laws.level }, since: { ...e.laws.since } }, m = laws.movement?.key === key ? laws.movement.name : 'the reform societies';
+  e.laws = laws;
+  enact(ctx, e, laws, key, (level + 1) as LawLevel, year, `${LAWS[key].up[level]} ${shortNationName(e.name)}`, ctx.phrases.pick(`law-won-${key}`, WON[key](m, e.name)), [{ text: LAWS[key].complaint[level] }]);
+  if (laws.movement?.key === key) laws.movement = undefined;
+  addUnrest(e, -6);
+  return true;
+}
+
 /** A movement gathers strength until the government gives way or strikes. */
 function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: NationLaws, rng: PRNG, year: number) {
   const m = { ...laws.movement! }, level = laws.level[m.key], gap = ideal(ctx, e, m.key) - level;
   laws.movement = m;
+  const sides = sidesOn(e, m.key), { backer, foe } = sides;
+  m.backer = backer?.name;
   const leader = ctx.figures.find((f) => f.id === m.leaderId), led = leader && (leader.died === null || leader.died > year);
   m.strength = cut(clamp(
     m.strength + 4 + gap * 9 + ((e.population?.education ?? 0.4) - 0.4) * 14 + (e.unrest ?? 0) * 0.35 + (led ? 4 : 0) +
-    (ruledBy(e, 'Populists') ? 8 : ruledBy(e, 'Traditionalists') ? -9 : 0) + (rulerHas(e, 'Reformer') ? 14 : rulerHas(e, 'Tyrant') ? -10 : 0) + rng.range(-10, 9), 0, 100));
+    sides.weight * 14 + (backer?.ruling ? 6 : foe?.ruling ? -6 : 0) + (rulerHas(e, 'Reformer') ? 14 : rulerHas(e, 'Tyrant') ? -10 : 0) + rng.range(-10, 9), 0, 100));
   // One put down three times has nobody left to lead it
   if (m.strength <= 3 || (m.tries ?? 0) >= 3 || (gap < 0 && rng.chance(0.4))) {
     laws.movement = undefined;
@@ -269,12 +304,14 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
 
   const name = shortNationName(e.name), law = LAWS[m.key], ruler = currentRuler(e);
   const give = 0.42 + (e.ethics.includes('Egalitarian') ? 0.2 : 0) + (e.authority === 'Democratic' ? 0.18 : 0) + (rulerHas(e, 'Reformer') ? 0.3 : 0) - (rulerHas(e, 'Tyrant') ? 0.3 : 0) -
-    (e.ethics.includes('Authoritarian') ? 0.15 : 0) + (m.strength - 62) * 0.008;
-  const causes = reasons({ text: `${year - m.since} years of agitation by ${m.name}`, ...(m.event && { event: m.event }) }, { text: law.complaint[level], ...(laws.event?.[m.key] && { event: laws.event[m.key] }) }, ills(e, 2));
+    (e.ethics.includes('Authoritarian') ? 0.15 : 0) + (m.strength - 62) * 0.008 + (backer?.ruling ? 0.15 : foe?.ruling ? -0.12 : 0);
+  const causes = reasons({ text: `${year - m.since} years of agitation by ${m.name}`, ...(m.event && { event: m.event }) }, { text: law.complaint[level], ...(laws.event?.[m.key] && { event: laws.event[m.key] }) }, !!backer && { text: `The ${backer.name} took up the cause in the capital` }, ills(e, 2));
   if (rng.chance(give)) {
     const to = (level + 1) as LawLevel;
     const id = enact(ctx, e, laws, m.key, to, year, `${law.up[level]} ${name}`, ctx.phrases.pick(`law-won-${m.key}`, WON[m.key](m.name, e.name)), causes);
     addUnrest(e, -8);
+    if (backer) please(e, backer, 14);
+    if (foe) please(e, foe, -9);
     if (led) deed(leader, year, `Saw ${m.name} win: ${law.of[to].name.toLowerCase()} became law in ${name}`, id, 3);
     laws.movement = undefined;
     return;
@@ -315,6 +352,8 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
   m.strength = cut(m.strength * 0.25);
   m.tries = (m.tries ?? 0) + 1;
   addUnrest(e, 6, `The suppression of ${m.name}`, id);
+  if (backer) please(e, backer, -11);
+  if (foe) please(e, foe, 6);
   if (led) {
     deed(leader, year, `Stood trial for ${m.name}`, id, 2);
     if (rng.chance(0.35)) endLife(leader, year, `Died in a prison of ${name}`);

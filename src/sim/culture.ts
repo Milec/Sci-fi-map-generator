@@ -188,6 +188,40 @@ function addFaith(ctx: HistoryContext, at: Colony, year: number, kind: Faith['ki
   return faith;
 }
 
+/** Somebody starts to teach, and people listen. */
+export function beginFaith(ctx: HistoryContext, emp: Empire, homes: Colony[], year: number) {
+  const { rng } = ctx;
+  const kind = rng.chance(emp.ethics.includes('Spiritualist') ? 0.9 : emp.ethics.includes('Materialist') ? 0.2 : 0.5)
+    ? 'Religion' as const : 'Ideology' as const;
+  let name: string;
+  if (kind === 'Religion') {
+    const [head, tails] = rng.pick(RELIGIONS);
+    name = `${head} ${rng.pick(tails)}`;
+  } else name = `${generateSyllableName(rng)} ${rng.pick(IDEOLOGIES)}`;
+  if (ctx.faiths.some((f) => f.name === name)) return;
+  const at = rng.pick(homes);
+  const faith = addFaith(ctx, at, year, kind, name);
+  const founder = foundedBy(ctx, faith, emp, at, year);
+  faith.event = pushEvent(
+    ctx,
+    year,
+    'culture',
+    `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
+    `${founder ? `${founder.name} began to teach on ${at.planet.name} in ${emp.name}, and a ${kind === 'Religion' ? 'religious movement' : 'political doctrine'} grew from it.` : `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}.`} Its core tenet: "${faith.tenet}"`,
+    {
+      systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
+      causes: reasons(
+        because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
+        (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
+        emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
+        { text: 'Teachers with something to say and a crowd to hear it' },
+      ).slice(0, 3),
+    }
+  );
+  if (founder) deed(founder, year, `Founded ${the(faith)}`, faith.event, 0);
+  if (kind === 'Religion') hallow(figureRng(ctx, year), at.planet, faith, year, 'birth', `${founder ? `${founder.name} first taught there` : `${upper(the(faith))} began there`} in Year ${year}.`);
+}
+
 function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year: number) {
   const { rng } = ctx;
   if (ctx.faiths.length >= MAX_FAITHS || year < 75) return;
@@ -199,36 +233,7 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
 
   if (rng.chance(ctx.faiths.length < 3 ? 0.2 : 0.035)) {
     const [id, homes] = rng.pick(hosts);
-    const emp = ctx.empireById.get(id)!;
-    const kind = rng.chance(emp.ethics.includes('Spiritualist') ? 0.9 : emp.ethics.includes('Materialist') ? 0.2 : 0.5)
-      ? 'Religion' as const : 'Ideology' as const;
-    let name: string;
-    if (kind === 'Religion') {
-      const [head, tails] = rng.pick(RELIGIONS);
-      name = `${head} ${rng.pick(tails)}`;
-    } else name = `${generateSyllableName(rng)} ${rng.pick(IDEOLOGIES)}`;
-    if (ctx.faiths.some((f) => f.name === name)) return;
-    const at = rng.pick(homes);
-    const faith = addFaith(ctx, at, year, kind, name);
-    const founder = foundedBy(ctx, faith, emp, at, year);
-    faith.event = pushEvent(
-      ctx,
-      year,
-      'culture',
-      `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
-      `${founder ? `${founder.name} began to teach on ${at.planet.name} in ${emp.name}, and a ${kind === 'Religion' ? 'religious movement' : 'political doctrine'} grew from it.` : `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}.`} Its core tenet: "${faith.tenet}"`,
-      {
-        systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
-        causes: reasons(
-          because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
-          (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
-          emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
-          { text: 'Teachers with something to say and a crowd to hear it' },
-        ).slice(0, 3),
-      }
-    );
-    if (founder) deed(founder, year, `Founded ${the(faith)}`, faith.event, 0);
-    if (kind === 'Religion') hallow(figureRng(ctx, year), at.planet, faith, year, 'birth', `${founder ? `${founder.name} first taught there` : `${upper(the(faith))} began there`} in Year ${year}.`);
+    beginFaith(ctx, ctx.empireById.get(id)!, homes, year);
     return;
   }
 

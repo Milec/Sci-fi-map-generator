@@ -197,8 +197,10 @@ export function fashionOf(g: GalaxyData, e: Empire): { from: Empire; what: Habit
   const weight = new Map<string, number>();
   const add = (id: string | undefined, n: number) => id && id !== e.id && weight.set(id, (weight.get(id) ?? 0) + n);
   for (const supply of Object.values(e.goods ?? {})) add(supply?.from, 1);
+  // Books and songs travel where freight does not
+  for (const x of g.empires) if ((x.esteem ?? 0) >= 2 && e.allies.includes(x.id)) add(x.id, 0.5);
   for (const f of g.federations) if (f.memberEmpireIds.includes(e.id)) for (const id of f.memberEmpireIds) add(id, 0.6);
-  const renown = (x: Empire) => (weight.get(x.id) ?? 0) * (0.5 + (x.population?.prosperity ?? 0.5)) * (x.age?.kind === 'Golden' ? 1.6 : 1);
+  const renown = (x: Empire) => (weight.get(x.id) ?? 0) * (0.5 + (x.population?.prosperity ?? 0.5)) * (x.age?.kind === 'Golden' ? 1.6 : 1) * (1 + (x.esteem ?? 0) * 0.2);
   const partner = g.empires.filter((x) => weight.has(x.id) && x.status === 'Active' && x.speech && x.authority !== 'Gestalt' && x.speech.id !== e.speech?.id).sort((x, y) => renown(y) - renown(x) || x.id.localeCompare(y.id))[0];
   const l = partner && g.languages?.find((x) => x.id === partner.speech!.id), mine = g.languages?.find((x) => x.id === e.speech?.id);
   if (!l || !mine) return null;

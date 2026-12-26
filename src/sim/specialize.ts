@@ -2,6 +2,7 @@ import { given, latest, whyWorkOf } from './motives';
 import type { Cause, Empire, Planet, PlanetBiome, SpecialtyKind, WorldSpecialty } from '../types/galaxy';
 import type { HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
+import { pilgrimage } from './features';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
 import { killPeople, societyOf, worldsOf } from './population';
 import { bestTiers } from './roads';
@@ -80,16 +81,16 @@ function appeal({ ctx, emp, worlds, ports, atWar, mean }: Scene, p: Planet): Par
     shipyard: large * (0.45 + starport + (p.moons.some((m) => m.use === 'shipyard') ? 0.4 : 0) + has('Militarist') * 0.4 + (atWar ? 0.3 : 0)),
     arsenal: large * shortage(emp, 'munitions') * (0.45 + has('Militarist') * 0.5 + (atWar ? 0.35 : 0)),
     fortress: threatened * (0.42 + has('Militarist') * 0.4 + has('Xenophobe') * 0.25 + (atWar ? 0.2 : 0)) * (p.biome === 'Alpine' || feature('worldRidge', 'hollowWorld') ? 1.4 : 1),
-    penal: (100 - p.habitability) / 55 * (0.55 + has('Authoritarian') * 0.8 + (emp.unrest ?? 0) * 0.012) * (large < 0.6 ? 1.3 : 0.6),
+    penal: (100 - p.habitability) / 55 * (0.55 + has('Authoritarian') * 0.8 + (emp.unrest ?? 0) * 0.008 + Math.max(0, (emp.laws?.crime ?? 0.2) - 0.15) * 1.2) * (emp.laws?.level.justice === 2 ? 0.6 : 1) * (large < 0.6 ? 1.3 : 0.6),
     market: port >= 3 ? large * (0.45 + (port - 2) * 0.35 + has('Xenophile') * 0.3 + (emp.authority === 'Megacorp' ? 0.6 : 0)) : 0,
     chancery: worlds.length >= 10 ? large * (0.55 + s.education * 0.5 + (emp.authority === 'Imperial' || has('Authoritarian') ? 0.35 : 0)) : 0,
-    university: (0.4 + s.education) * (0.6 + has('Materialist') * 0.7) * (feature('frozenArchive', 'blackMonolith', 'skyGlyphs', 'buriedMachine') ? 1.5 : 1),
+    university: (0.4 + s.education) * (0.9 + (emp.laws?.level.schooling ?? 1) * 0.1) * (0.6 + has('Materialist') * 0.7) * (feature('frozenArchive', 'blackMonolith', 'skyGlyphs', 'buriedMachine') ? 1.5 : 1),
     hospital: (0.35 + s.education * 0.7) * (feature('medicineJungle') ? 2.4 : 1.1) * (1 + has('Egalitarian') * 0.4 + has('Pacifist') * 0.3),
     nexus: large * 1.1,
-    shrine: p.faithId ? (0.55 + has('Spiritualist') * 0.9 + (p.isHomeworld ? 0.5 : 0) + feature('worldTree', 'faceMountains', 'polarCrowns', 'singingDunes', 'whisperWinds') * 0.7) * (emp.stateFaithId && emp.stateFaithId !== p.faithId ? 0.3 : 1) : 0,
+    shrine: p.faithId ? (0.55 + has('Spiritualist') * 0.9 + (p.isHomeworld ? 0.5 : 0) + pilgrimage(p) * 1.4 + feature('worldTree', 'faceMountains', 'polarCrowns', 'singingDunes', 'whisperWinds') * 0.7) * (emp.stateFaithId && emp.stateFaithId !== p.faithId ? 0.3 : 1) : 0,
     pleasure: (p.habitability / 100) * (0.45 + s.prosperity * 0.7) * (['Ocean', 'Tropical', 'Gaia'].includes(p.biome) ? 1.15 : 0.7) + feature('glowSeas', 'coralLabyrinth', 'thousandFalls') * 0.6,
     garden: (p.biome === 'Gaia' ? 1.2 : 0.6) * (1 + has('Pacifist') * 0.5 + has('Egalitarian') * 0.2) * (large < 0.7 ? 1.2 : 0.5) + (c?.life?.state === 'protected' ? 0.9 : 0),
-    memorial: (['Tomb', 'Relic'].includes(p.biome) ? 0.8 : 0.3) + (c?.taken ?? 0) * 0.18 + (c?.scars?.length ?? 0) * 0.35 + Math.min(1.2, loss * 1.5),
+    memorial: (['Tomb', 'Relic'].includes(p.biome) ? 0.8 : 0.3) + (c?.taken ?? 0) * 0.18 + (c?.scars?.length ?? 0) * 0.35 + (p.ruin ?? 0) * 1.6 + Math.min(1.2, loss * 1.5),
     hive: large >= 1.2 ? large * (0.6 + s.unemployment * 4 + has('Authoritarian') * 0.2) : 0,
     brood: (p.habitability / 100) * 1.35,
   };

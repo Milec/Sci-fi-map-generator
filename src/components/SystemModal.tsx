@@ -499,7 +499,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
                 </div>
 
-                <WorldPanel planet={selectedPlanet} />
+                <WorldPanel planet={selectedPlanet} houses={galaxy.houses} />
                 <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
                 <EcologyPanel galaxy={galaxy} planet={selectedPlanet} />
                 <LanguagePanel galaxy={galaxy} system={sys} planet={selectedPlanet} />

@@ -3,6 +3,7 @@ import { isNation, type HistoryContext } from './context';
 import type { WorldEffects } from './features';
 import { biomeLabel } from './narrative';
 import { reasons } from './causes';
+import { ruledBy } from './factions';
 import { given, latest } from './motives';
 import { motionOf, skyOf } from './astronomy';
 import { societyOf } from './population';
@@ -77,7 +78,7 @@ export function stepClimate(ctx: HistoryContext, year: number) {
 
       // People who can see what is happening, and are asked, sometimes stop it
       if (care === undefined && warming > 3 && !COLD.has(p.biome)) {
-        const will = (societyOf(p).education - 0.35) * 0.14 + (nation.authority === 'Democratic' ? 0.03 : 0) - (nation.ethics.includes('Materialist') ? 0 : 0.01);
+        const will = (societyOf(p).education - 0.35) * 0.14 + (nation.authority === 'Democratic' ? 0.03 : 0) + (ruledBy(nation, 'Populists') || ruledBy(nation, 'Technologists') ? 0.03 : ruledBy(nation, 'Traders') ? -0.03 : 0) - (nation.ethics.includes('Materialist') ? 0 : 0.01);
         if (ctx.worldRng.chance(Math.max(0.004, will))) {
           p.climate = { ...p.climate, care: year };
           note(p, year, 'Its people agreed to limit the smoke.');

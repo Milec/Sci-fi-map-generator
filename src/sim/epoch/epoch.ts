@@ -267,7 +267,8 @@ export function openEpoch(ctx: HistoryContext, year: number) {
     if (seeds.length === 0) return null;
     const limit = Math.floor(owned.size * share);
     // Provinces leave along the lines they were governed by, behind the official who ran them
-    const lead = chosen ?? likelyRebel(ctx, emp)?.lead;
+    // Provinces that rise for an heir need no official to lead them
+    const lead = chosen === null ? undefined : chosen ?? likelyRebel(ctx, emp)?.lead;
     const rising = lead ? rebelLand(ctx, emp, lead, limit) : null;
     const seedId = rising ? lead!.division.seatId : rng.pick(seeds);
     const seed = systemById.get(seedId)!;

@@ -541,7 +541,7 @@ function deriveStance(
 }
 
 /** What a shared creed, shared ancestry, and a likeable ruler are worth between two nations. */
-function culturalBond(viewer: Empire, target: Empire): number {
+function culturalBond(viewer: Empire, target: Empire, customs = 0): number {
   let bond = viewer.speciesId === target.speciesId ? 5 : 0;
   if (viewer.speech && target.speech) bond += viewer.speech.id === target.speech.id ? 5 : viewer.speech.root === target.speech.root ? 2 : 0;
   if (viewer.stateFaithId && target.stateFaithId) {
@@ -553,6 +553,8 @@ function culturalBond(viewer: Empire, target: Empire): number {
   if (ruledBy(target, 'Traders')) bond += 4;
   // Free peoples do not forget who keeps slaves
   if (viewer.laws?.level.labor === 2 && target.laws?.level.labor === 0) bond -= 6;
+  // People who read each other's books and marry by the same rules quarrel less
+  if (viewer.authority !== 'Gestalt') bond += Math.min(5, (target.esteem ?? 0) * 0.6) + customs * 5;
   return bond + techEffects(target).diplomacy;
 }
 
@@ -571,6 +573,8 @@ export interface DiplomacyEvalInput {
   /** Recent expansion conquests per empireId (decays each epoch) */
   recentConquests: Map<string, number>;
   aggressionFactor: number;
+  /** Share of customs that two nations have in common, from 0 to 1 */
+  customs?: (a: Empire, b: Empire) => number;
 }
 
 /**
@@ -743,7 +747,7 @@ export function evaluateAllDiplomacy(input: DiplomacyEvalInput): Map<string, num
           trust: Math.round(trustVal),
           warGrievances: Math.round(rawGrievance),
           unionBond,
-          culture: culturalBond(viewer, target),
+          culture: culturalBond(viewer, target, input.customs?.(viewer, target)),
         };
 
         const opinion = clamp(

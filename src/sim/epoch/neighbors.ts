@@ -181,7 +181,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
         // Wars are paid for in advance, and some of them are about money
         (emp.finance?.shutOutUntil ? 0.6 : 1) *
         // and fought at the end of a supply line
-        supplied(ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(other.capitalSystemId) ?? -1] ?? 0) ** 1.5 * 1.3 *
+        supplied(ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(other.capitalSystemId) ?? -1] ?? 0) ** 1.5 * 1.02 *
         (wants(emp, other) ? 1.4 : 1) *
         zealForWar(ctx, emp) *
         (heldHolyWorld(ctx, emp, other) && other.stateFaithId !== emp.stateFaithId ? 1.35 : 1);

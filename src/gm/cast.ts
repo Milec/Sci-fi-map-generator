@@ -3,6 +3,9 @@ import { FACTION_KINDS } from '../sim/factions';
 import { noteText, personNote, rulerNote, type NameNote } from '../sim/etymology';
 import { POWERS } from '../sim/features';
 import { currentRuler } from '../sim/leaders';
+import { ROLES } from '../sim/figures';
+import { houseTitle } from '../sim/dynasties';
+import { the } from '../sim/religion';
 import { shortNationName } from '../sim/narrative';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
@@ -15,7 +18,7 @@ export interface Person {
   name: string;
   /** "Duke of the Sarun Reach" */
   role: string;
-  kind: 'ruler' | 'official' | 'power';
+  kind: 'ruler' | 'official' | 'power' | 'figure';
   empireId: string | null;
   systemId: string;
   /** Known facts that shape them, readable as they stand */
@@ -24,6 +27,7 @@ export interface Person {
   trait?: string;
   /** Portrait of a ruler, whose family is on record */
   rulerId?: string;
+  figureId?: string;
   power?: LocalPower;
   planet?: Planet;
 }
@@ -70,6 +74,18 @@ export function peopleOf(g: GalaxyData): Person[] {
       facts: [POWERS[w.kind].label, w.strength >= 75 ? `Controls ${p.name} in practice` : w.strength >= 45 ? 'Major local power' : 'Small local faction', ...(p.colonyEmpireId ? [`Subject to ${nation.get(p.colonyEmpireId)?.name}`] : [])],
     });
   }
+  for (const f of g.figures ?? []) {
+    const e = nation.get(f.empireId), home = g.systems.find((s) => s.id === f.systemId);
+    if (f.died !== null || f.until <= g.currentYear || !home || !e || e.status === 'Extinct') continue;
+    const captor = g.wars?.find((w) => w.id === f.captive), faith = g.faiths?.find((x) => x.id === f.faithId), house = g.houses?.find((h) => h.id === f.kin?.houseId);
+    people.push({
+      key: `figure:${f.id}`, name: f.name, role: `${ROLES[f.role].label} from ${home.name}`, kind: 'figure', empireId: e.id, systemId: f.systemId, trait: f.role, figureId: f.id,
+      facts: [
+        ...meant(personNote(g, f.name, f.nameIn ?? f.speciesId)), f.trait, `Aged ${g.currentYear - f.born}`, ...(house ? [`Member of ${houseTitle(house)}`] : []), ...(faith ? [`Teaches ${the(faith)}`] : []),
+        ...(captor ? [`Prisoner of ${captor.name.replace(/^The /, 'the ')}`] : []), ...f.deeds.slice(-2).map((d) => `${d.text} (Year ${d.year})`),
+      ],
+    });
+  }
   cache.set(g, people);
   return people;
 }
@@ -110,6 +126,14 @@ const GOALS: Record<string, string[]> = {
   militia: ['Acquire surplus patrol gunboats and anti-orbital launchers', 'Win formal recognition as the planetary defense force'],
   scholars: ['Obtain excavation permits for a restricted precursor vault', 'Leak suppressed geological survey data sealed by the ministry'],
   hermits: ['Maintain a sealed archive entrusted to the order decades ago', 'Keep the settlement off colonial tax and conscription rolls'],
+  prophet: ['Bring the teaching to a world where it is forbidden', 'Choose a successor before the elders choose one for them'],
+  reformer: ['Get one more signature from someone the government cannot arrest', 'Keep the movement from splitting over how far to go'],
+  scientist: ['Repeat the result before anyone notices that it failed twice', 'Get the work out of the ministry and into print'],
+  explorer: ['Raise the money for one last voyage past the charts', 'Find out what happened to the crew that went before'],
+  general: ['Retire with a pension and without a trial', 'Fight one more campaign before the treaty takes the fleet away'],
+  artist: ['Finish the work that the last patron forbade', 'Interview the last people who were there'],
+  rebel: ['Get the prisoners out before the sentences are carried out', 'Find a neighbor willing to sell rifles and say nothing'],
+  merchant: ['Buy up the bonds of a state that cannot pay', 'Get a daughter married into a family that would once have laughed'],
   smugglers: ['Map an unmonitored jump route bypassing customs checkpoints', 'Extract a high-profile defector before port security locks down'],
 };
 
@@ -155,6 +179,22 @@ export function personaOf(g: GalaxyData, p: Person): Persona {
     const faction = emp?.factions?.find((f) => f.kind === side);
     if (faction) real.push(`Takes covert funding from ${faction.name}, ${FACTION_KINDS[side].label.toLowerCase().replace(/^(?!the )/, 'the ')} in the capital`);
   }
+  const figure = p.figureId ? g.figures?.find((f) => f.id === p.figureId) : undefined;
+  if (figure && emp) {
+    const realm = shortNationName(emp.name), m = emp.laws?.movement;
+    if (m?.leaderId === figure.id) goal = `See ${m.name} win before ${realm} finds a reason to ban it`;
+    if (figure.captive) goal = 'Get a message home without the guards reading it';
+    if (figure.role === 'general' && (emp.unrest ?? 0) >= 12) real.push(`Has been asked by three officers to take power in ${realm}, and has not said no`);
+    if (figure.role === 'merchant' && (emp.finance?.debt ?? 0) > 0.8) real.push(`Holds enough of the debt of ${realm} to bankrupt it in a week`);
+    const about = figure.works?.map((w) => g.events.find((e) => e.id === w.about)?.title).filter(Boolean).pop();
+    if (about) real.push(`Learned something about the ${about.replace(/^The /, '')} that was left out of the finished work`);
+  }
+  if (p.kind === 'ruler' && emp) {
+    const realm = shortNationName(emp.name);
+    if ((emp.finance?.debt ?? 0) > 1.1) real.push(`Knows that the treasury of ${realm} cannot pay next year’s interest`);
+    if (emp.laws?.movement) real.push(`Has an informer among the leaders of ${emp.laws.movement.name}`);
+  }
+  if (p.kind === 'official' && emp?.laws?.level.labor === 0) real.push('Lets runaway slaves pass through the port for a fee');
   if (real.length && rng.chance(0.65)) secret = rng.pick(real);
   return { manner, goal, secret, ...g.cast?.[p.key] };
 }

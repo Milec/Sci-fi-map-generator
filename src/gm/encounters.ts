@@ -1,4 +1,6 @@
-import { LIFE, POWERS } from '../sim/features';
+import { inRuins } from '../sim/cities';
+import { LIFE, PHENOMENA, POWERS } from '../sim/features';
+import { ROLES } from '../sim/figures';
 import { currentRuler } from '../sim/leaders';
 import { shortNationName } from '../sim/narrative';
 import { hashString, PRNG } from '../sim/prng';
@@ -108,6 +110,15 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (r) add(`court-${e.id}`, `An envoy of ${r.title} ${r.name} traveling under forged transponder papers`, 1.5 * near, 1);
     const faith = g.faiths?.find((f) => f.id === e.stateFaithId);
     if (faith) add(`faith-${faith.id}`, `Pilgrims of ${faith.name} broadcasting liturgy across open traffic channels`, 2.5 * near, 1);
+    const laws = e.laws, money = e.finance;
+    if (laws?.level.labor === 0) {
+      add(`slaves-${e.id}`, `A slave transport from ${short} under armed escort, two of its locks welded shut`, 2.5 * near, 3);
+      add(`slaves-${e.id}`, `A lifeboat of runaways from ${short}, out of air by tomorrow and afraid to signal`, 2 * near, 1);
+    }
+    if (laws?.movement) add(`cause-${e.id}`, `A ship chartered by ${laws.movement.name}, crowded with petitioners bound for the capital of ${short}`, 2 * near, 1);
+    if ((laws?.crime ?? 0) > 0.4) add(`crime-${e.id}`, `A “customs launch” of ${short} whose officers wear the wrong boots`, 2.5 * near, 3);
+    if (laws?.level.justice === 0) add(`police-${e.id}`, `Security officers of ${short} with a list of names and no warrant`, 2 * near, 3);
+    if (money && (money.shutOutUntil || money.debt > 1.1)) add(`debt-${e.id}`, `Unpaid sailors from ${short} selling ship’s stores, fuel first`, 2.5 * near, 2);
     add(`tax-${e.id}`, `${an(short)} customs cutter conducting aggressive cargo inspections`, 2 * near * traffic, 1);
   }
 
@@ -132,9 +143,21 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
         const [doing, danger] = act[w.kind] ?? [`operating on ${POWERS[w.kind].label.toLowerCase()} business`, 1];
         add(`power-${w.kind}`, `Agents of ${w.name} from ${p.name}, ${doing}`, (1 + w.strength / 30) / Math.sqrt(around.length), danger);
       }
+      const thin = Math.sqrt(around.length);
+      if (p.populationBillions > 0) {
+        if (p.occupied) add('occupied', `A checkpoint above ${p.name}, where the occupiers search every hold for weapons and newspapers`, 5 / thin, 3);
+        if ((p.holy?.pilgrims ?? 0) >= 1) add('holy', `A convoy of pilgrims bound for the ${p.holy!.name} on ${p.name}, singing on an open channel`, Math.min(5, 1.5 + p.holy!.pilgrims / 15) / thin, 1);
+        const ruined = p.ruin ? p.cities?.find((c) => c.until === undefined && inRuins(c)) : undefined;
+        if (ruined) add('ruin', `Salvagers lifting copper and doors out of the ruins of ${ruined.name} on ${p.name}`, 3 / thin, 2);
+        if (p.character?.phenomenon) add('phenomenon', `Families leaving ${p.name} with what they could carry: ${PHENOMENA[p.character.phenomenon.kind].name.toLowerCase()}`, 3 / thin, 1);
+      }
       const life = p.character?.life;
       if (life?.state === 'wild' && place.kind === 'star') add('life', `On ${p.name}: ${life.name}. ${LIFE[life.kind].what}`, 3, 3);
     }
+  }
+  for (const f of g.figures ?? []) {
+    if (f.died !== null || f.until <= g.currentYear || f.captive || !ids.has(f.systemId)) continue;
+    add(`figure-${f.id}`, `${f.name}, ${an(ROLES[f.role].label.toLowerCase()).replace(/^A/, 'a')} of some fame, traveling under another name`, 2 / Math.sqrt(around.length), 1);
   }
   if (!claimed && place.kind !== 'wild') add('free', 'Armed independent prospectors claiming salvage rights to the belt', 4, 2);
   add('odd', 'An automated distress beacon looping an SOS from a wreck years old', 2, 2);

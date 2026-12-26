@@ -41,7 +41,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Prehistory (`src/sim/deepTime.ts`)**: models billions of years of abiogenesis, complex life, sapience, and a vanished precursor civilization prior to **Year 0 (first FTL flight)**.
   - From Year 0 onward, simulates expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires in 25-year epochs. Overextended empires exceeding one third of the galaxy face fragmentation pressure.
   - **Rulers & Dynasties (`src/sim/leaders.ts`)**: tracks named rulers with traits affecting warfare, unrest, and research. Rulers take power through elections, inheritance, or coups, and disputed successions can fracture states.
-  - **Ruling Families (`src/sim/dynasties.ts`)**: records births, marriages, deaths, and feuds for every ruling house. Lines die out, branches split off, regents govern for children, missing heirs return as claimants, and marriages between crowns can lead to succession wars.
+  - **Ruling Families (`src/sim/dynasties.ts`)**: records births, marriages, deaths, and feuds for every ruling house. Lines die out, branches split off, regents govern for children, missing heirs return as claimants, and marriages between houses end feuds at home and can lead to succession wars abroad. Relatives command fleets, and families that lose power keep a stronghold.
   - **War & Peace (`src/sim/warfare.ts`)**: tracks war goals, allies, war exhaustion, peace treaties, and truces.
   - **Species & Culture (`src/sim/culture.ts`)**: simulates migration, demographic mixing, speciation, and spreading faiths that align or divide states.
   - **Origins & Languages (`src/sim/species.ts`, `src/sim/tongue.ts`)**: each species has an appearance, a home climate that affects where it thrives, an evolutionary way of life that shapes its ethics, and a language that generates its personal and place names. Descendant species inherit altered versions of all four.
@@ -177,18 +177,18 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Undo/redo**, local browser autosave, and a saved-maps library (all data stays client-side unless exported).
 
 ### Alternate History (Branch & Compare)
-- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, or invasion at any year and resimulate forward.
+- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, or bankruptcy at any year and resimulate forward.
 - **Timeline Comparison (`src/sim/compare.ts`, `src/components/CompareDialog.tsx`)**: saves the original timeline automatically and displays both maps, territorial deltas, stats, and unique events side by side for any year.
 - Interventions are encoded in share links. Maps with manual edits can only branch forward from the final year.
 
 ### Game Master & Campaign Tools
-- **Adventures (`src/gm/hooks.ts`)**: procedural plot hooks derived from active wars, factions, mysteries, and wild regions, sorted by proximity to the party. Save, edit, or pin them as secret map markers.
+- **Adventures (`src/gm/hooks.ts`)**: procedural plot hooks derived from active wars, factions, laws, debts, faiths, ruined cities, notable people, mysteries, and wild regions, sorted by proximity to the party. Save, edit, or pin them as secret map markers.
 - **Party Tracker (`src/gm/party.ts`)**: moves the party along hyperlanes, tracks travel days and session notes, and supports fog-of-war discovery filtering in Player View.
 - **Encounters (`src/gm/encounters.ts`)**: d20 encounter tables for any star system, hyperlane, nation, or wild region based on local actors and danger levels.
-- **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, and local leaders.
+- **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, local leaders, and notable people.
 - **Travel Times**: calculates jump routes and durations by ship class with configurable galaxy scale, FTL speed, and hazard avoidance (`src/sim/routing.ts`).
 - **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, houses, technologies, routes, wild space, and markers, with CSV export.
-- **Printable System Sheets**: print-ready single-page reference sheets per star system.
+- **Printable System Sheets**: print-ready reference sheets per star system, with its cities, languages, faiths, and notable people.
 - **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, and party journals on screen or in exported player JSON copies (`src/edit/playerView.ts`).
 - **Share Links**: URL hash links reproduce unedited galaxies deterministically (`src/export/share.ts`); edited maps share via `.json` export.
 
@@ -212,6 +212,11 @@ flowchart LR
     CIV -->|"Offices & Territory"| OFF["Officials, Loyalty & Succession"]
     OFF -->|"Rebellions, Coups & Defections"| MIL
     OFF -->|"Governance"| ECO
+    CIV -->|"Language & Customs"| SOC["Faith, Law, Factions & Notable People"]
+    SOC -->|"Reform, Strikes & Crime"| OFF
+    SOC -->|"Pilgrims, Credit & Schooling"| ECO
+    SOC -->|"Causes for War"| MIL
+    MIL -->|"Ruined Cities & Occupations"| SOC
     AST --> WILD["Wild Space (Nebulae, Nests, Pirates)"]
     WILD -->|"Lost Expeditions & Raids"| MIL
     CIV --> READ["History, Story & Codex"]

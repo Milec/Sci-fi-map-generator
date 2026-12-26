@@ -20,7 +20,7 @@ import { pairKey } from './util';
 import { buildWars } from './chronicle';
 import { activeInvasion, stepCrises } from './crises';
 import { stepCulture } from './culture';
-import { stepLanguages } from './language';
+import { sharedWays, stepLanguages } from './language';
 import { simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
 import type { MapShape } from './administration';
@@ -146,7 +146,7 @@ function nationCap(config: GalaxyConfig, systemCount: number): number {
 
 /** Opinions, stances and rivalries as they stand now. */
 function refreshDiplomacy(ctx: HistoryContext) {
-  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor });
+  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor, customs: (a, b) => sharedWays(ctx.languages, a, b) });
 }
 
 /** Records the worst famines of the last few years. */

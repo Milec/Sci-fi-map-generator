@@ -283,6 +283,40 @@ flowchart LR
 - Everyday life (`daily.ts`) and the book (`book.ts`) are worked out on demand and stored nowhere.
 - Older saves gain laws, teachings, notable people, and city histories as they are simulated further.
 
+### Where the Systems Meet
+
+Each arrow is something that one system reads from another. `src/sim/links.test.ts` checks that the main ones happen in real histories.
+
+```mermaid
+flowchart LR
+    FAC["Factions"] <-->|"back or fight reform; angered by laws, crime & bans"| LAW["Law & Crime"]
+    FAC -->|"hawks in power"| WAR["War"]
+    LAW -->|"fled slaves"| WAR
+    LAW -->|"lawless ports"| PIR["Pirate havens"]
+    LAW -->|"trust in contracts"| MON["Money & Credit"]
+    CUS["Customs"] -->|"who inherits"| HOU["Ruling Houses"]
+    CUS -->|"shared customs"| DIP["Diplomacy"]
+    CUS -->|"welcome or fear of strangers"| LAW
+    HOU -->|"relatives command fleets"| PEO["Notable People"]
+    HOU -->|"ousted families keep a stronghold"| LOC["Local Powers"]
+    HOU -->|"marriages & heirs who lead a civil war"| DIP
+    PEO -->|"famous works"| DIP
+    PEO -->|"bankers rescue or refuse"| MON
+    FAITH["Faith"] -->|"pilgrims spend"| MON
+    FAITH -->|"pilgrims carry"| PLA["Plague"]
+    PLA -->|"comfort"| FAITH
+    FAITH -->|"obedience"| OFF["Officials"]
+    LAW -->|"courts"| OFF
+    CLI["Climate"] -->|"lost harvests"| WAR
+    CLI --> FAC
+    WAR -->|"ruined cities"| CIT["Cities"]
+    CIT -->|"lost industry & memorials"| MON
+    MON -->|"pays for rebuilding"| CIT
+    FED["Federations"] -->|"shared research, medicine & rescues"| MON
+```
+
+- Game Master tools, story mode, and system sheets read the same records: runaway slaves, bankrupt states, banned languages, occupied worlds, holy sites, ruined cities, and living notable people all become adventures, encounters, or characters.
+
 ### A. Economic, Trade Convoy & State Upkeep Loop
 
 Empires operate under binding resource constraints because every system, colony, orbital station, trade convoy, and military fleet draws continuous upkeep per epoch.

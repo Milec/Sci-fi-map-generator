@@ -3,7 +3,7 @@ import { CloudLightning, Eye, Landmark, PawPrint, Sparkles } from 'lucide-react'
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, lifeEffects, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
 import { SpecialtyRow } from './SpecialtiesPanel';
 import { customsOf } from '../sim/worlds';
-import type { Planet, WorldCharacter } from '../types/galaxy';
+import type { House, Planet, WorldCharacter } from '../types/galaxy';
 
 const Row: React.FC<{ icon: React.ReactNode; title: React.ReactNode; note?: string; children?: React.ReactNode }> = ({ icon, title, note, children }) => (
   <div className="life-row">
@@ -17,9 +17,10 @@ const Row: React.FC<{ icon: React.ReactNode; title: React.ReactNode; note?: stri
 );
 
 /** What makes a world unlike any other, and what has happened there. */
-export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
+export const WorldPanel: React.FC<{ planet: Planet; houses?: House[] }> = ({ planet, houses }) => {
   const c = planet.character ?? (planet.specialty ? { features: [], annals: [] } : undefined) as WorldCharacter | undefined;
   if (!c) return null;
+  const ousted = (id?: string) => { const h = id ? houses?.find((x) => x.id === id) : undefined; return h?.status === 'Out of power' ? h.outSince : undefined; };
   const local = customsOf(planet);
   const { phenomenon: now, mystery, life } = c;
   if (!planet.specialty && !c.features.length && !now && !mystery && !life && !c.powers?.length && !c.annals.length && !local) return null;
@@ -54,6 +55,7 @@ export const WorldPanel: React.FC<{ planet: Planet }> = ({ planet }) => {
             <div key={w.name} className="world-power" title={POWERS[w.kind].what}>
               <div><span>{w.name}</span> <span className="life-dim">{w.strength >= 75 ? 'Dominant' : w.strength >= 45 ? 'Strong' : 'Minor'}</span></div>
               <div className="life-dim">{POWERS[w.kind].label} led by {w.chief}, since Year {w.since}. {describeEffects(POWERS[w.kind].fx, w.strength / 100).replace(/^./, (x) => x.toUpperCase())}.</div>
+              {ousted(w.houseId) && <div className="life-dim">The family held power until Year {ousted(w.houseId)}, and has not given up its claim.</div>}
               <div className="world-meter" role="img" aria-label={`Strength ${w.strength} of 100`}><i style={{ width: `${w.strength}%`, background: `rgb(${POWERS[w.kind].hue.join()})` }} /></div>
             </div>
           ))}

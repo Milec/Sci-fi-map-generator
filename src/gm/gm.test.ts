@@ -53,7 +53,7 @@ describe('game master tools', () => {
   it('gives everyone who matters a character that can be changed', () => {
     const people = peopleOf(g);
     expect(new Set(people.map((p) => p.key)).size).toBe(people.length);
-    expect(new Set(people.map((p) => p.kind)).size).toBe(3);
+    expect(new Set(people.map((p) => p.kind)).size).toBe(4);
     for (const p of people) {
       const x = personaOf(g, p);
       expect(x.manner && x.goal && x.secret).toBeTruthy();
