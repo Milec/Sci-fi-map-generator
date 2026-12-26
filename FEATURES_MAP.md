@@ -23,6 +23,10 @@ flowchart TD
         TONGUE["Species Origins & Languages — (src/sim/species.ts, src/sim/tongue.ts)"]
         CULTURE["Migration, Speciation & Faiths — (src/sim/culture.ts)"]
         SPEECH["Language Families & Customs — (src/sim/language.ts)"]
+        FAITH["Religion: Teachings, Sects & Holy Sites — (src/sim/religion.ts)"]
+        FIGURES["Notable People — (src/sim/figures.ts)"]
+        LAW["Law, Classes & Reform — (src/sim/law.ts)"]
+        CITIES["Cities & Everyday Life — (src/sim/cities.ts, daily.ts)"]
         NATURE["Skies, Climate & Ecology — (src/sim/astronomy.ts, climate.ts, ecology.ts)"]
         POP["Population: Demographics, Jobs, Migration & Manpower — (src/sim/population.ts)"]
         TECH["70 Technologies in 7 Fields — (src/sim/technology.ts, breakthroughs.ts)"]
@@ -46,6 +50,7 @@ flowchart TD
     subgraph MIL["4. Physical Fleets & Warfare"]
         FLEETS["Physical Military Fleets & Naval Cap — (src/sim/fleets.ts)"]
         WARS["Wars, Treaties, Shared Systems & Subjugation — (src/sim/warfare.ts, history.ts)"]
+        CAMPAIGNS["Sieges, Occupations & Treaties — (src/sim/campaigns.ts)"]
         CRISES["Plagues, Machine Revolts & Swarms — (src/sim/crises.ts)"]
         WILDS["Wild Space: Nebulae, Dead Zones, Nests, Guardians & Pirates — (src/sim/wilds.ts)"]
     end
@@ -61,6 +66,7 @@ flowchart TD
         STORY["Story Mode — (src/sim/story.ts)"]
         CODEX["Codex — (src/sim/codex.ts)"]
         FACES["Portraits & Family Trees — (src/render/portrait.ts, src/components/FamilyTree.tsx)"]
+        BOOK["The Book — (src/export/book.ts)"]
         SURFACE["Planet Surfaces & Cities — (src/sim/surface.ts, src/render/settlements.ts)"]
         ORBIT["Orbital Planet Globes — (src/render/planetLook.ts)"]
     end
@@ -122,6 +128,20 @@ flowchart TD
     EARTH["Earth-Inspired Cultures — (src/sim/cultures.ts)"] -->|"Words, names, titles, customs"| TONGUE
     TONGUE --> SPEECH
     SPEECH -->|"Shared speech, bans"| DIPLO
+    CULTURE --> FAITH
+    FAITH -->|"Holy worlds & warlike or peaceful creeds"| WARS
+    FAITH -->|"Founders & martyrs"| FIGURES
+    FAITH -->|"Teachings"| LAW
+    FIGURES -->|"Commanders"| CAMPAIGNS
+    FIGURES -->|"Discoveries"| TECH
+    FIGURES -->|"Leaders of reform"| LAW
+    LAW -->|"Labor, schooling, crime"| PROD
+    LAW -->|"Unrest"| FACTIONS
+    WARS --> CAMPAIGNS
+    CAMPAIGNS -->|"Sacked cities"| CITIES
+    CAMPAIGNS -->|"Occupied worlds produce less"| PROD
+    CITIES -->|"Old quarters & ruins"| SURFACE
+    CODEX --> BOOK
     NATURE -->|"Harvests, disease"| POP
     PROD -->|"Industry warms worlds"| NATURE
     TONGUE -->|"Names & lifespans"| DYN
@@ -240,6 +260,28 @@ graph TD
     SPLIT --> WHY["Causes recorded on each event"]
     WHY --> READ["Why? in the Event Log, Why it fell in the Codex"]
 ```
+
+### Faith, People & Society
+
+```mermaid
+flowchart LR
+    G["Grievances: poverty, bonded labor, inequality"] --> M["Reform movement"]
+    P["Notable person"] -->|"leads"| M
+    M -->|"wins"| L["New law"]
+    M -->|"is put down"| U["Unrest & exile"]
+    L --> C["Social classes, schooling & crime"]
+    C --> G
+    F["Faith"] -->|"teachings"| L
+    F -->|"dispute"| S["Sect with its own founder"]
+    S --> F
+    W["War"] -->|"siege & sack"| T["City in ruins"]
+    T -->|"rebuilt over years"| T2["City with old quarters"]
+    W -->|"occupation"| R["Rising or treaty"]
+    U --> W
+```
+
+- Everyday life (`daily.ts`) and the book (`book.ts`) are worked out on demand and stored nowhere.
+- Older saves gain laws, teachings, notable people, and city histories as they are simulated further.
 
 ### A. Economic, Trade Convoy & State Upkeep Loop
 
@@ -450,6 +492,12 @@ flowchart LR
 | **Languages & Customs** | [`src/sim/language.ts`](src/sim/language.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts) | Species languages, borders, distance, trade, conquest | Language families, official and trade tongues, customs, renamed stars → `politics.ts`, `leaders.ts`, `dynasties.ts`, `LanguagePanel.tsx` |
 | **Earth-Inspired Cultures** | [`src/sim/cultures.ts`](src/sim/cultures.ts) | `earthCultures` share, species designer | Vocabulary, personal and family names, titles, nation nouns, customs, city landmarks → `tongue.ts`, `leaders.ts`, `administration.ts`, `politics.ts`, `language.ts`, `cityPlan.ts` |
 | **Name Meanings** | [`src/sim/etymology.ts`](src/sim/etymology.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/NameNote.tsx`](src/components/NameNote.tsx) | Vocabulary of each language, official languages, language each name was made in | Language and English translation of people, families, stars, nations, species, and places |
+| **Religion** | [`src/sim/religion.ts`](src/sim/religion.ts) | Languages, landmarks, conquest, disputes | Teachings, sects, holy sites, pilgrims → `law.ts`, `warfare.ts`, `language.ts`, `FaithPanel.tsx`, `codex.ts` |
+| **Notable People** | [`src/sim/figures.ts`](src/sim/figures.ts) | Faiths, discoveries, battles, expeditions, unrest | Founders, inventors, commanders, rebels, artists → `leaders.ts`, `law.ts`, `campaigns.ts`, `PeoplePanel.tsx` |
+| **Law & Society** | [`src/sim/law.ts`](src/sim/law.ts) | Government, ethics, faith, living conditions, reformers | Classes, crime, schooling, output, unrest, reform movements → `economy.ts`, `population.ts`, `LawPanel.tsx` |
+| **Cities & Everyday Life** | [`src/sim/cities.ts`](src/sim/cities.ts), [`src/sim/daily.ts`](src/sim/daily.ts) | Population, conquest, disasters, climate, crops, languages | City histories, customs, fashions, festivals → `surface.ts`, `cityPlan.ts`, `HabitsPanel.tsx` |
+| **Campaigns** | [`src/sim/campaigns.ts`](src/sim/campaigns.ts), [`src/render/frontMap.ts`](src/render/frontMap.ts) | Battles, commanders, supply distance, fortress worlds | Sieges, occupations, risings, treaty terms, front maps → `history.ts`, `FrontMap.tsx`, `codex.ts` |
+| **The Book** | [`src/export/book.ts`](src/export/book.ts), [`src/render/bookMap.ts`](src/render/bookMap.ts), [`src/render/familyTree.ts`](src/render/familyTree.ts) | Codex pages, chosen subject and chapters | Printable web page and Markdown → `BookDialog.tsx` |
 | **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |
 | **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts), [`src/sim/epoch/`](src/sim/epoch) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Colonization from Year 0 (first FTL), orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & event log → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
