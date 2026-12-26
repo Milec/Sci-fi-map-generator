@@ -99,6 +99,8 @@ describe('planet surfaces', () => {
     const { planet, surface } = made.get('Continental')!;
     const empty = buildSurface({ ...planet, populationBillions: 0, nativeSpeciesId: null });
     expect(empty.terrain).toEqual(surface.terrain);
-    expect(empty.places.map((p) => p.name)).toEqual(surface.places.filter((p) => !/^(city|site|work)-/.test(p.id)).map((p) => p.name));
+    const land = (s: typeof surface) => s.places.filter((p) => !/^(city|site|work)-/.test(p.id)).map((p) => p.name);
+    expect(land(empty)).toEqual(land(surface));
+    expect(empty.places.some((p) => p.kind === 'city' || p.kind === 'capital')).toBe(false);
   });
 });

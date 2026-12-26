@@ -8,6 +8,7 @@ import { AdministrationPanel } from '../AdministrationPanel';
 import type { Edit } from '../EditorPanels';
 import { LawPanel } from '../LawPanel';
 import { NationFaith } from '../FaithPanel';
+import { NationHabits } from '../HabitsPanel';
 import { PeoplePanel } from '../PeoplePanel';
 import { FactionsPanel } from '../FactionsPanel';
 import { NationLanguages } from '../LanguagePanel';
@@ -142,6 +143,7 @@ export const NationPage: React.FC<NationPageProps> = ({
         <NationFaith galaxy={galaxy} empire={e} onRead={onRead} />
         <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />
         <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
+        {!fallen && <NationHabits galaxy={galaxy} empire={e} onRead={onRead} />}
       </>
     ),
     Economy: () => (

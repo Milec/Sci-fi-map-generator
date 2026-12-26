@@ -367,6 +367,8 @@ export interface Planet {
   faithId?: string | null;
   /** Set where something happened that a faith remembers */
   holy?: HolyWorld;
+  /** Its cities, oldest and largest first, those abandoned included. Absent in older saves until their history goes on */
+  cities?: City[];
   /** Names the user gave to places on the surface, by place id */
   placeNames?: Record<string, string>;
   /** Language of the people who first settled it, in which its places are named */
@@ -377,6 +379,30 @@ export interface Planet {
   character?: WorldCharacter;
   /** The one task its nation has given the whole world over to */
   specialty?: WorldSpecialty;
+}
+
+export interface CityMark {
+  year: number;
+  kind: 'sacked' | 'struck' | 'rebuilt' | 'taken' | 'resettled';
+  /** The nation that did it */
+  by?: string;
+  /** The disaster, for a city that was struck */
+  what?: string;
+  event?: string;
+}
+
+export interface City {
+  name: string;
+  /** Language the name is in */
+  nameIn?: string;
+  since: number;
+  until?: number;
+  /** The nation that founded it; null for natives and first settlers */
+  by: string | null;
+  /** The nation that holds the main city of a world, to notice when that changes */
+  held?: string;
+  was?: { name: string; until: number; nameIn?: string }[];
+  marks?: CityMark[];
 }
 
 export type SpecialtyKind =

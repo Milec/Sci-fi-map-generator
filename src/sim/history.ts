@@ -1,5 +1,6 @@
 import { stepFigures } from './figures';
 import { stepLaws } from './law';
+import { stepCities } from './cities';
 import { stepReligion } from './religion';
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
@@ -299,6 +300,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
   stepRoads(ctx, ecoRes.flows, battleSystemIds, year);
   stepOfficials(ctx, year);
+  stepCities(ctx, year);
 
   tellFamines(ctx, ecoRes.famineColonies, year);
   snapshotState(ctx, year, battleSystemIds, ctx.latestTradeRoutes);
@@ -460,6 +462,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
       moons: p.moons.map((m) => ({ ...m })),
       demographics: p.demographics ? { ...p.demographics } : undefined,
       character: p.character && structuredClone(p.character),
+      cities: p.cities && structuredClone(p.cities),
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },

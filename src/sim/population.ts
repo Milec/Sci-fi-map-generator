@@ -1,3 +1,4 @@
+import { strike, type Struck } from './cities';
 import { ills } from './finance';
 import { reasons } from './causes';
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
@@ -295,15 +296,19 @@ export function loseCrews(ctx: HistoryContext, emp: Empire, share: number, war?:
 }
 
 /** An invaded world loses people to the fighting, and more to the roads. */
-export function sackWorlds(ctx: HistoryContext, worlds: Planet[], victim: Empire, war: WarRecord) {
+export function sackWorlds(ctx: HistoryContext, worlds: Planet[], victim: Empire, war: WarRecord, by: Empire, year: number): Struck[] {
   const { rng } = ctx;
+  const burned: Struck[] = [];
   const havens = worldsOf(ctx, victim).filter((w) => !worlds.includes(w));
   for (const w of worlds) {
     war.deathsBillions = round2(
       (war.deathsBillions ?? 0) + killPeople(w, w.populationBillions * rng.range(0.03, 0.12), 'war')
     );
     if (havens.length > 0) movePeople(w, rng.pick(havens), w.populationBillions * rng.range(0.05, 0.2));
+    const hit = strike(ctx, w, year, 'sacked', 0.3, { by: by.id });
+    if (hit) burned.push(hit);
   }
+  return burned;
 }
 
 export function worldsOf(ctx: HistoryContext, emp: Empire): Planet[] {

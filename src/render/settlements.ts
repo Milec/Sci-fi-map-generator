@@ -312,7 +312,8 @@ export function paintSettlements(surface: Surface, biome: PlanetBiome): Settleme
           const spoke = Math.abs(((a / Math.PI) * 4 + 8) % 1 - 0.5) < 0.05 / Math.max(0.2, d) && d > 0.3 && d < 0.9;
           const standing = smooth(a * 3 + 20, d * 5 + salt, 13) > 0.36;
           if ((ring || spoke) && standing) put(i, dx + dy > 0 ? [150, 138, 152] : [204, 192, 206], 0.95);
-          if (d < 0.1) {
+          // Something still runs under the oldest ruins, but not under a town that was merely left
+          if (d < 0.1 && p.city === undefined) {
             put(i, [170, 128, 236], 1);
             shine(i, 0.7);
           }

@@ -1,4 +1,5 @@
 import { cultureOf } from '../sim/cultures';
+import { cityStory, inRuins } from '../sim/cities';
 import { POWERS } from '../sim/features';
 import { hashString, PRNG } from '../sim/prng';
 import { speak } from '../sim/tongue';
@@ -14,7 +15,7 @@ const SIZE = 1000;
 const MID = SIZE / 2;
 
 type Quarter =
-  | 'government' | 'market' | 'old' | 'homes' | 'poor' | 'rich' | 'industry' | 'port' | 'temple' | 'academy' | 'garrison' | 'park' | 'spaceport' | 'aliens' | 'turf' | 'farms';
+  | 'government' | 'market' | 'old' | 'homes' | 'poor' | 'rich' | 'industry' | 'port' | 'temple' | 'academy' | 'garrison' | 'park' | 'spaceport' | 'aliens' | 'turf' | 'farms' | 'ruin' | 'new';
 
 const QUARTERS: Record<Quarter, { roof: string; block: number; label: string }> = {
   government: { roof: '#c9b06a', block: 2600, label: 'Government' },
@@ -32,6 +33,8 @@ const QUARTERS: Record<Quarter, { roof: string; block: number; label: string }> 
   spaceport: { roof: '#7d8794', block: 5200, label: 'Spaceport' },
   aliens: { roof: '#a68fc4', block: 900, label: 'Foreign quarter' },
   turf: { roof: '#8a6f80', block: 700, label: 'Contested streets' },
+  ruin: { roof: '#4a4144', block: 620, label: 'Ruins' },
+  new: { roof: '#a9b6b0', block: 1700, label: 'Rebuilt streets' },
   farms: { roof: '#8d8a4a', block: 5200, label: 'Farms' },
 };
 
@@ -116,6 +119,12 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   const dev = surface.development;
   const once = namer();
   const word = () => rng.pick(FIRST);
+  // What is on record about this city: its age, its masters, and what was done to it
+  const past = place.city === undefined ? undefined : planet.cities?.[place.city];
+  const age = past ? g.currentYear - past.since : 0;
+  const wound = past && inRuins(past);
+  const healed = past?.marks?.filter((m) => m.kind === 'rebuilt').at(-1);
+  const founder = past?.by ? g.empires.find((e) => e.id === past.by) : undefined;
   const capital = place.kind === 'capital' && nation?.capitalSystemId === planet.systemId;
 
   // Where nobody can breathe outside, or there is no ground, the city lives under domes
@@ -180,7 +189,20 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   spot(seat, 'seat', capital ? `${own?.places.palace ?? 'Palace'} of ${shortNationName(nation!.name)}` : once(() => own ? `${place.name} ${own.places.hall}` : rng.pick([`${place.name} Hall`, `The ${word()} Court`, 'The Prefecture'])),
     capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Municipal administration and civil offices', true);
   spot(take('market', near), 'market', once(() => own ? `The ${word()} ${own.places.market}` : rng.pick([`The ${word()} Market`, `${speak(rng, planet.tongue, 'family')} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
-  if (room > 9) spot(take('old', near), 'old', once(() => `${word()} Gate`), 'Original settlement core and narrow street grid');
+  const core = room > 9 ? take('old', near) : null;
+  spot(core, 'old', once(() => `${word()} Gate`), past ? `The first streets, laid out ${past.since < 0 ? `${Math.abs(past.since)} years before starflight` : `in Year ${past.since}`}${founder ? ` by ${shortNationName(founder.name)}` : ''}${past.was?.length ? `, when the city was called ${past.was[0].name}` : ''}` : 'Original settlement core and narrow street grid');
+  // Old cities keep more of their crooked middle
+  if (age > 700 && room > 14) take('old', near);
+  if (age > 1500 && room > 20) take('old', near);
+  if (wound) {
+    const cause = wound.kind === 'sacked' ? `Burned${wound.by ? ` by ${shortNationName(g.empires.find((e) => e.id === wound.by)?.name ?? 'an enemy')}` : ''}` : `Ruined by the ${(wound.what ?? 'disaster').toLowerCase().replace(/^the /, '')}`;
+    spot(take('ruin', (d) => -Math.abs(d.from - 0.45)), 'ruin', once(() => rng.pick([`The ${word()} Cinders`, 'The Burned Quarter', 'The Empty Streets'])), `${cause} in Year ${wound.year} and not yet rebuilt`);
+    for (let i = 0; i < room * 0.14; i++) take('ruin', (d) => -Math.abs(d.from - 0.45) + rng.next() * 0.2);
+  } else if (healed && g.currentYear - healed.year < 900 && room > 8) {
+    const before = past!.marks!.filter((m) => m.year <= healed.year && (m.kind === 'sacked' || m.kind === 'struck')).at(-1);
+    spot(take('new', (d) => -Math.abs(d.from - 0.45)), 'new', once(() => rng.pick([`${word()} New Town`, 'The Straight Streets', 'The Rebuilding'])), `Rebuilt in Year ${healed.year}${before ? `, ${before.kind === 'sacked' ? 'after the sack' : 'after the disaster'} of Year ${before.year}` : ''}`);
+    for (let i = 0; i < room * 0.1; i++) take('new', (d) => -Math.abs(d.from - 0.45) + rng.next() * 0.2);
+  }
   if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Cargo piers, shuttle ferries, and bulk loading cranes');
 
   const faith = g.faiths?.find((f) => f.id === (planet.faithId ?? nation?.stateFaithId));
@@ -207,8 +229,9 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   for (let i = 0; i < rich; i++) take('rich', (d) => -Math.abs(d.from - 0.6) + rng.next() * 0.3);
   if (poor > 1) spot(districts.find((d) => d.use === 'poor') ?? null, 'poor', once(() => rng.pick([`The ${word()} Rows`, 'The Stacks', 'Lower Ward', 'Tin Town'])), 'Dense high-rise tenements with frequent power cuts');
   // Something that happened here, and is not forgotten
-  const past = g.events.filter((e) => e.systemId === planet.systemId && ['war', 'crisis', 'catastrophe', 'wonder', 'dynasty', 'politics'].includes(e.category));
-  const told = past.length ? past[Math.floor(rng.next() * past.length)] : null;
+  const marked = past?.marks?.map((m) => g.events.find((e) => e.id === m.event)).filter((e) => !!e) ?? [];
+  const recalled = marked.length ? marked : g.events.filter((e) => e.systemId === planet.systemId && ['war', 'crisis', 'catastrophe', 'wonder', 'dynasty', 'politics'].includes(e.category));
+  const told = recalled.length ? recalled[Math.floor(rng.next() * recalled.length)] : null;
   if (told && room > 11) spot([...free][0] ?? null, 'monument', once(() => rng.pick(['Memorial Plaza', 'Remembrance Square', 'Civic Obelisk'])), `Commemorates “${told.title}”, Year ${told.year}`);
   if (room > 13) {
     const inn = [...free][2] ?? null;
@@ -283,7 +306,8 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     }
     const blocks: Point[][] = [];
     const angle =
-      style === 'machined' ? 0
+      use === 'new' ? 0.35
+      : style === 'machined' ? 0
       : style === 'winged' ? Math.atan2(at[1] - center[1], at[0] - center[0])
       : style === 'plated' ? Math.PI / 4
       : use === 'poor' || use === 'old' || use === 'turf' ? null
@@ -292,6 +316,14 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     if (base.length < 3) return;
     subdivide(rng, base, q.block, street, angle, blocks);
     for (const b of blocks) {
+      // Most of what burned is gone, and the rest has no roof
+      if (use === 'ruin') {
+        if (rng.chance(0.45)) continue;
+        roof(rng.chance(0.5) ? '#4a4144' : '#38343a', path(b));
+        const open = inset(b, Math.sqrt(Math.abs(area(b))) * 0.2);
+        if (open.length > 2) roof(ground, path(open));
+        continue;
+      }
       const shade = mix(q.roof, rng.chance(0.5) ? '#ffffff' : '#101624', Math.round(rng.next() * 3) * 0.06);
       if (style === 'grown') roof(shade, smoothPath(b));
       else if (style === 'carved') {
@@ -330,6 +362,12 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     art.push(shape(smoothPath(land(rim)), mix('#4b5161', ground, 0.35)));
     for (const d of districts) lay(d.cell, d.use, d.at);
     for (const [color, ds] of roofs) art.push(shape(ds.join(''), color, 'stroke="#141a28" stroke-width="0.8" stroke-opacity="0.55"'));
+    // The line of the first walls, long since built over
+    if (core && age > 500 && !endless) {
+      const r = Math.max(70, Math.hypot(core.at[0] - center[0], core.at[1] - center[1]) + Math.sqrt(Math.abs(area(core.cell))) * 0.55);
+      const ring = land(Array.from({ length: 24 }, (_, i): Point => { const a = (i / 24) * Math.PI * 2, k = r * (1 + Math.sin(i * 2.1 + pop) * 0.05); return [center[0] + Math.cos(a) * k, center[1] + Math.sin(a) * k]; }));
+      art.push(`<path d="${path(ring)}" fill="none" stroke="#cdbb93" stroke-width="5" stroke-dasharray="16 11" stroke-linejoin="round" opacity="0.85"/>`);
+    }
     // Older or more fearful nations wall themselves in
     const walled = dev < 0.45 || nation?.ethics.includes('Militarist') || nation?.ethics.includes('Xenophobe') || style === 'plated';
     if (walled) {
@@ -378,6 +416,7 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     facts: [
       ['People', pop > 0 ? headcount(pop) : 'Few'],
       ['Nation', nation?.name ?? 'None'],
+      ...(past ? cityStory(g, past).slice(-7).map((l, i): [string, string] => [i ? '' : 'History', l.text]) : []),
       ['Mostly', species?.name ?? 'Unknown'],
       ['Living standard', share(soc?.prosperity)],
       ['Out of work', share(soc?.unemployment)],

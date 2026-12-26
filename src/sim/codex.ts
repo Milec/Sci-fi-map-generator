@@ -4,6 +4,8 @@ import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
+import { festivalsOf, habitsOf, settingOf, worksOf } from './daily';
+import { citiesOf, cityStory } from './cities';
 import { crimeWord, LAW_KEYS, LAWS, strataOf } from './law';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
@@ -275,6 +277,7 @@ export function buildCodex(g: GalaxyData): Codex {
           ...(p.speech.second ? [['Second language', languages.get(p.speech.second)?.name ?? '', `language:${p.speech.second}`] as Fact] : []),
           ...(p.speech.before ? [['Spoken before', `${languages.get(p.speech.before)?.name}, until Year ${p.speech.since}`, `language:${p.speech.before}`] as Fact] : []),
         ] as Fact[] }] : []),
+        ...(p.cities?.length ? [{ title: 'Cities', facts: citiesOf([{ ...home, planets: [p] }]).map(({ city, people }): Fact => [city.name, `${people > 0 ? `${headcount(people)} people. ` : ''}${cityStory(g, city).map((l) => l.text).join('. ')}.`]) }] : []),
         ...(c.powers?.length ? [{ title: 'Local powers', facts: c.powers.map((w): Fact => [w.name.replace(/^The /, ''), `${POWERS[w.kind].label} led by ${w.chief}, founded in Year ${w.since}. ${POWERS[w.kind].what}.`]) }] : []),
         ...(c.annals.length ? [{ title: 'History', facts: c.annals.map((a): Fact => [`Year ${a.year}`, a.text]) }] : []),
         ...(told.length ? [{ title: 'Galactic Events', events: pick(told) }] : []),
@@ -336,6 +339,9 @@ export function buildCodex(g: GalaxyData): Codex {
     }
     const known = (g.figures ?? []).filter((f) => f.empireId === e.id).sort((a, b) => b.fame - a.fame);
     if (known.length) sections.push({ title: 'Notable people', entries: keysOf('person', known.slice(0, 24).map((f) => f.id)) });
+    if (!gone && e.authority !== 'Gestalt' && e.speech) sections.push({ title: 'Festivals', facts: festivalsOf(g, e).map((d): Fact => [d.name, `${d.when ? `${d.when}. ` : ''}${d.what}.`]) });
+    const works = worksOf(g, e.id).slice(0, 12);
+    if (works.length) sections.push({ title: 'Great works', facts: works.map(({ by, work: w }): Fact => [w.title, `${upper(w.kind)} by ${by.name}, Year ${w.year}`, `person:${by.id}`]) });
     if (heirs.length) sections.push({ title: 'Nations that broke away', entries: keysOf('nation', [...new Set(heirs)]) });
     if (e.technologies?.length) {
       sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${describeTechnology(t.id)}.${t.from && t.how ? ` ${upper(t.how)} ${t.how === 'taught' ? 'by' : 'from'} ${nameOf(t.from)}.` : ''}`]) });
@@ -550,6 +556,7 @@ export function buildCodex(g: GalaxyData): Codex {
           const c = l.changes?.filter((x) => x.key === w.key).at(-1), from = c?.from && languages.get(c.from);
           return [w.label, `${w.text}${c ? ` (since Year ${c.year}${from ? `, taken from speakers of ${from.name}` : ''})` : ''}`];
         }) }]),
+        { title: 'Everyday life', facts: habitsOf(settingOf(g, l)).map((h): Fact => [h.label, `${h.text}${h.why ? ` (${h.why.charAt(0).toLowerCase()}${h.why.slice(1)})` : ''}`]) },
         ...(official.length ? [{ title: 'Official in', entries: keysOf('nation', official.map((e) => e.id)) }] : []),
         ...(kids.length ? [{ title: 'Languages that grew out of it', entries: keysOf('language', kids.map((x) => x.id)) }] : []),
         ...(told.length ? [{ title: 'History', events: pick(told) }] : []),

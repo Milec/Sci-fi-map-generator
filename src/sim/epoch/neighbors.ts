@@ -328,11 +328,13 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               }
             }
 
-            sackWorlds(
+            const burned = sackWorlds(
               ctx,
               conquered.flatMap((cs) => cs.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0)),
               other,
-              war
+              war,
+              emp,
+              year
             );
             for (const cs of conquered) {
               for (const pl of cs.planets) {
@@ -387,6 +389,18 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               contested.quadrantId,
               war
             );
+
+            if (burned.length) {
+              const fought = ctx.events[ctx.events.length - 1];
+              for (const b of burned) b.mark.event = fought.id;
+              const { city, planet } = [...burned].sort((x, y) => y.planet.populationBillions - x.planet.populationBillions)[0];
+              if (planet.populationBillions >= 3) fought.description += ctx.phrases.pick('sack', [
+                ` ${city.name}, on ${planet.name}, burned for nine days.`,
+                ` Crews were given ${city.name} on ${planet.name} for three days, and took everything that could be carried.`,
+                ` The old quarter of ${city.name} on ${planet.name} did not survive the landing.`,
+                ` ${city.name} on ${planet.name} refused to open its gates and was leveled.`,
+              ]);
+            }
 
             if (otherOwned.size === 0) {
               actions.collapse(other, year);

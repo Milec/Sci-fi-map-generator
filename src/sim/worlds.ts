@@ -1,3 +1,4 @@
+import { strike } from './cities';
 import type {
   Cause, Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
   SpectralClass, StarSystem, WorldCharacter, WorldFeatureId,
@@ -225,6 +226,7 @@ function stepPhenomenon(ctx: HistoryContext, p: Planet, emp: Empire | undefined,
   if (def.deadly && people > 0.3) {
     const care = 1 - (emp?.techLevel ? Math.min(0.55, emp.techLevel * 0.012) : 0);
     let dead = killPeople(p, people * def.deadly * rng.range(0.35, 1) * care, 'hardship');
+    if (def.deadly >= 0.06) strike(ctx, p, year, 'struck', 0.4, { what: def.name });
     // Whoever can leave does
     const haven = emp && worldsOf(ctx, emp).filter((w) => w !== p && !w.character?.phenomenon).sort((a, b) => b.habitability - a.habitability)[0];
     if (haven && def.deadly >= 0.08) movePeople(p, haven, p.populationBillions * rng.range(0.03, 0.12));
