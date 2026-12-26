@@ -6,6 +6,7 @@ import { GOVERNMENT_CATALOG } from '../../sim/politics';
 import type { GalaxyData, HistoryEvent, SelectionTarget } from '../../types/galaxy';
 import { AdministrationPanel } from '../AdministrationPanel';
 import type { Edit } from '../EditorPanels';
+import { LawPanel } from '../LawPanel';
 import { NationFaith } from '../FaithPanel';
 import { PeoplePanel } from '../PeoplePanel';
 import { FactionsPanel } from '../FactionsPanel';
@@ -158,6 +159,7 @@ export const NationPage: React.FC<NationPageProps> = ({
           <CurrentRuler galaxy={galaxy} empire={e} displayYear={displayYear} onRead={onRead} />
           <PastRulers galaxy={galaxy} empire={e} displayYear={displayYear} />
         </div>
+        {!fallen && <LawPanel galaxy={galaxy} empire={e} displayYear={displayYear} edit={edit} onRead={onRead} />}
         <FactionsPanel galaxy={galaxy} empire={e} displayYear={displayYear} />
         {!fallen && <AdministrationPanel galaxy={galaxy} empire={e} displayYear={displayYear} edit={edit} onGoTo={goTo} />}
       </>

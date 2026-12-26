@@ -1,4 +1,5 @@
 import { stepFigures } from './figures';
+import { stepLaws } from './law';
 import { stepReligion } from './religion';
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
@@ -226,6 +227,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepLanguages(ctx, year);
   stepReligion(ctx, year);
   stepFigures(ctx, year);
+  stepLaws(ctx, actions, year);
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);

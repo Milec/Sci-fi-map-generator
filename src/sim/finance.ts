@@ -140,7 +140,7 @@ export function stepFinance(ctx: HistoryContext, actions: EpochActions, year: nu
 
     // War and disaster level fortunes; long peace lets them grow apart again
     const jobless = e.population?.unemployment ?? 0;
-    const aim = gap + jobless * 0.25 + f.credit * 0.06 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
+    const aim = gap + jobless * 0.25 + (e.laws ? (2 - e.laws.level.labor) * 0.02 - (e.laws.level.schooling - 1) * 0.015 : 0) + f.credit * 0.06 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
     f.inequality = cut(clamp(f.inequality + (aim - f.inequality) * 0.22, 0.18, 0.7));
 
     f.output = cut((1 + f.credit * 0.07) * (f.slumpUntil ? 0.91 : 1) * (1 - Math.min(0.1, f.inflation * 0.35)));

@@ -1,5 +1,6 @@
 import { cultureOf } from '../sim/cultures';
 import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { crimeWord, freedomOf, LAW_KEYS, LAWS } from '../sim/law';
 import { ROLES } from '../sim/figures';
 import { holyWorlds, ISSUES, SHAPES } from '../sim/religion';
 import { motionOf, skyOf } from '../sim/astronomy';
@@ -60,7 +61,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded', 'Output (T credits)', 'Tax %', 'Debt %', 'Inflation %', 'Inequality %', 'Local Decisions %', 'Regional Goods'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded', 'Output (T credits)', 'Tax %', 'Debt %', 'Inflation %', 'Inequality %', 'Local Decisions %', 'Freedom', 'Labor', 'Rank', 'Citizenship', 'Schooling', 'Courts', 'Crime', 'Regional Goods'],
         rows: g.empires.filter((e) => !g.focus || g.focus.nations.includes(e.id)).map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
@@ -73,6 +74,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
             ...(e.finance && !fallen.has(e.id)
               ? [Math.round(e.finance.gdp), round(e.finance.tax * 100), Math.round(e.finance.debt * 100), round(e.finance.inflation * 100), Math.round(e.finance.inequality * 100), Math.round(e.finance.selfRule * 100)]
               : ['', '', '', '', '', '']),
+            ...(e.laws && !fallen.has(e.id) ? [freedomOf(e.laws), ...LAW_KEYS.map((k) => LAWS[k].of[e.laws!.level[k]].name), crimeWord(e.laws.crime)] : ['', '', '', '', '', '', '']),
             fallen.has(e.id) ? '' : GOOD_IDS.filter((x) => e.goods?.[x]?.own).map((x) => GOODS[x].name).join(', '),
           ],
         })),

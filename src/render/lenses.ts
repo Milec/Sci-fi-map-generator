@@ -4,6 +4,7 @@ import { borderFrame } from '../sim/focus';
 import { administrationOf, chainOfCommand, holderText } from '../sim/administration';
 import { FACTION_KIND_IDS, FACTION_KINDS, worldBacking } from '../sim/factions';
 import { SPECIALTIES, SPECIALTY_GROUPS, specialtyName, type SpecialtyGroup } from '../sim/specialties';
+import { freedomOf } from '../sim/law';
 import { getSystemEmpires } from '../sim/ownership';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { FactionKind, GalaxyData, MapLens, StarSystem } from '../types/galaxy';
@@ -17,6 +18,7 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
     { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
     { id: 'languages', label: 'Languages', describes: 'First language of most people in each system' },
     { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
+    { id: 'freedom', label: 'Freedom', describes: 'How free people are under the laws of each nation, from 0 to 100' },
     { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   ] },
   { label: 'Economy', lenses: [
@@ -163,6 +165,10 @@ function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
         format: (n) => `${Math.round(n)} days`,
         colors: SCALE,
       };
+    }
+    case 'freedom': {
+      const free = new Map(galaxy.empires.flatMap((e) => (e.laws ? [[e.id, freedomOf(e.laws)] as const] : [])));
+      return { value: (s) => (s.empireId ? free.get(s.empireId) ?? null : null), format: (n) => String(Math.round(n)), colors: SCALE, steps: [30, 50, 70, 90] };
     }
     case 'technology':
       return {

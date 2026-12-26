@@ -4213,6 +4213,23 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   line-height: 1.5;
 }
 
+/* Reads as text until it is needed */
+.law-select {
+  max-width: 100%;
+  padding: 1px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.law-select option {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
 /* A name that opens its own page */
 .text-link {
   padding: 0;

@@ -4,6 +4,7 @@ import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
+import { crimeWord, LAW_KEYS, LAWS, strataOf } from './law';
 import { FACTION_KINDS } from './factions';
 import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHENOMENA, POWERS } from './features';
 import { customsOf, interestOf, worldNote } from './worlds';
@@ -321,6 +322,15 @@ export function buildCodex(g: GalaxyData): Codex {
     if (e.rulers?.length) sections.push({ title: 'Rulers', entries: keysOf('ruler', e.rulers.map((r) => r.id).reverse()) });
     const fought = warsOf(e.id);
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id).reverse()) });
+    if (e.laws && !gone) {
+      const l = e.laws, m = l.movement;
+      sections.push({ title: 'Law and society', facts: [
+        ...LAW_KEYS.map((k): Fact => [LAWS[k].label, `${LAWS[k].of[l.level[k]].name}. ${LAWS[k].of[l.level[k]].text}${l.since[k] !== undefined ? `, since Year ${l.since[k]}` : ''}`]),
+        ...strataOf(e).map((s): Fact => [s.name, `${Math.max(1, Math.round(s.share * 100))}% of the people. ${s.note}`]),
+        ['Crime', crimeWord(l.crime)],
+        ...(m ? [['Asking for change', `${upper(m.name)}, since Year ${m.since}`, m.leaderId && g.figures?.some((f) => f.id === m.leaderId) ? `person:${m.leaderId}` : undefined] as Fact] : []),
+      ] });
+    }
     if (!gone && e.factions?.length) {
       sections.push({ title: 'Factions', facts: [...e.factions].sort((a, b) => b.support - a.support).map((f): Fact => [f.name, `${FACTION_KINDS[f.kind].label}, followed by ${Math.round(f.support * 100)}% of the people${f.ruling ? ' and now in power' : ''}. Approval of the government: ${f.approval} out of 100${f.mood[0] ? ` (${f.mood.slice(0, 2).map(([why]) => why.charAt(0).toLowerCase() + why.slice(1)).join('; ')})` : ''}.`]) });
     }

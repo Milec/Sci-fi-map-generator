@@ -39,6 +39,7 @@ export function research(ep: Epoch, turn: Turn) {
       techEffects(emp).research +
       (emp.landmarks?.research ?? 0) +
       (emp.talents?.research ?? 0) +
+      (emp.laws?.fx?.research ?? 0) +
       // Schools matter more than size: an educated people with many scholars pulls ahead
       (emp.population ? (emp.population.education - 0.6) * 0.25 + (emp.population.jobs.research - 0.08) * 0.8 : 0) +
       // Friends teach what they know

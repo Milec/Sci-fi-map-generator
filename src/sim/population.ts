@@ -199,7 +199,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
     Math.max(0, s.elders - 0.3) * 0.5;
   const prosperity = round3(s.prosperity + (clamp(wellbeing) - s.prosperity) * 0.45);
   const schooling = clamp(
-    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0) + fx.education
+    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0) + fx.education + (emp.laws?.fx?.education ?? 0)
   );
   const education = round3(s.education + (schooling - s.education) * 0.35);
 
@@ -384,7 +384,7 @@ function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
 /** Between nations, people leave hardship for wherever will have them. */
 function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Planet[]>, year: number) {
   const { rng } = ctx;
-  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
+  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.laws?.level.labor === 0 ? 0.12 : 0) - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
   const closed = (e: Empire) => e.ethics.includes('Xenophobe') || e.authority === 'Gestalt';
   for (const from of nations) {
     if (from.authority === 'Gestalt' || !from.population) continue;

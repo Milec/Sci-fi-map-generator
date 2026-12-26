@@ -324,6 +324,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
       techLevel: emp.techLevel,
       technologies: (emp.technologies ?? []).map((t) => ({ ...t, year })),
       stateFaithId: seedWorld?.faithId ?? null,
+      laws: emp.laws && { ...emp.laws, level: { ...emp.laws.level }, movement: undefined, log: [], from: year },
       fleetPower: Math.round(emp.fleetPower * (claim === 'Civil War' ? 0.45 : 0.28)),
       allies: [],
       rivals: [emp.id],

@@ -1309,6 +1309,8 @@ export interface Empire {
   grievances?: (Cause & { weight: number })[];
   /** Public money and private wealth. Absent for minds that share everything */
   finance?: NationFinance;
+  /** Who may be owned, who counts as a citizen, and who goes to school. Absent for shared minds */
+  laws?: NationLaws;
   /** Regional goods a nation has a supply of */
   goods?: Partial<Record<GoodId, GoodSupply>>;
   population?: NationPopulation;
@@ -1495,6 +1497,38 @@ export interface TradeFleet {
   upkeep: ResourceBundle;
   /** Deterministic animation phase along route (0..1) */
   phase: number;
+}
+
+export type LawKey = 'labor' | 'ranks' | 'citizenship' | 'schooling' | 'justice';
+/** 0 is the harshest and 2 the freest */
+export type LawLevel = 0 | 1 | 2;
+
+/** People who want one law changed. */
+export interface ReformMovement {
+  key: LawKey;
+  name: string;
+  since: number;
+  /** 0 to 100 */
+  strength: number;
+  leaderId?: string;
+  /** How often it was put down, and the last time */
+  tries?: number;
+  event?: string;
+}
+
+export interface NationLaws {
+  level: Record<LawKey, LawLevel>;
+  /** Year of the last change to each; missing where a law is as old as the nation */
+  since: Partial<Record<LawKey, number>>;
+  event?: Partial<Record<LawKey, string>>;
+  /** Year these laws were first recorded */
+  from: number;
+  /** 0 to 1 */
+  crime: number;
+  movement?: ReformMovement;
+  log: { key: LawKey; to: LawLevel; year: number; event?: string }[];
+  /** What they did to the nation in the last step */
+  fx?: { output: number; education: number; research: number };
 }
 
 export type HistoryCategory =
@@ -1799,7 +1833,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'freedom' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

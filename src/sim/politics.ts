@@ -551,6 +551,8 @@ function culturalBond(viewer: Empire, target: Empire): number {
   if (rulerHas(target, 'Merchant') || rulerHas(target, 'Peacemaker')) bond += 5;
   if (rulerHas(target, 'Tyrant')) bond -= 5;
   if (ruledBy(target, 'Traders')) bond += 4;
+  // Free peoples do not forget who keeps slaves
+  if (viewer.laws?.level.labor === 2 && target.laws?.level.labor === 0) bond -= 6;
   return bond + techEffects(target).diplomacy;
 }
 
