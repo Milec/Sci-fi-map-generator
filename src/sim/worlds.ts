@@ -1,6 +1,6 @@
 import type {
-  Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
-  StarSystem, WorldCharacter, WorldFeatureId,
+  Cause, Empire, LifeState, LocalPower, LocalPowerKind, MoonUse, MysteryKind, PhenomenonKind, Planet, SpecialtyKind,
+  SpectralClass, StarSystem, WorldCharacter, WorldFeatureId,
 } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -8,6 +8,10 @@ import {
   clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES,
   MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
 } from './features';
+import { layMotions, lockRadius, strain } from './astronomy';
+import { warmthFactor, whyStruck } from './climate';
+import { reasons } from './causes';
+import { given, latest, whyPower } from './motives';
 import { biomeLabel, deathToll, plural, shortNationName, withArticle } from './narrative';
 import { killPeople, movePeople, societyOf, worldsOf } from './population';
 import { hashString, PRNG } from './prng';
@@ -31,17 +35,19 @@ const shortName = (rng: PRNG, p?: Planet) => speak(rng, p?.tongue, 'family');
 // ---------------------------------------------------------------- how a world begins
 
 /** Decides what a world is like before anyone lives there. The same world always gets the same answer. */
-export function rollCharacter(p: Planet, seed: string): WorldCharacter {
+export function rollCharacter(p: Planet, seed: string, star: SpectralClass = 'G'): WorldCharacter {
+  const near = p.orbitRadiusAU < lockRadius(star);
   const rng = new PRNG(`${seed}:world:${p.id}`);
   const features: WorldFeatureId[] = [];
   const known = p.anomaly ? FEATURE_OF_LABEL[p.anomaly] : undefined;
-  if (known && FEATURES[known].on.includes(p.biome)) features.push(known);
+  if (known && FEATURES[known].on.includes(p.biome) && (known !== 'tidalLock' || near)) features.push(known);
   // Dead rocks are mostly just that
   const many = rng.pickWeighted((p.habitability > 0 ? [16, 40, 30, 14] : [50, 38, 12, 0]).map((weight, value) => ({ value, weight })));
   while (features.length < many) {
-    const open = FEATURE_IDS.filter((id) => FEATURES[id].on.includes(p.biome) && !features.some((x) => clash(x, id)));
+    // Only a close star can stop a world from turning, and there it often has
+    const open = FEATURE_IDS.filter((id) => FEATURES[id].on.includes(p.biome) && !features.some((x) => clash(x, id)) && (id !== 'tidalLock' || near));
     if (!open.length) break;
-    features.push(rng.pickWeighted(open.map((value) => ({ value, weight: FEATURES[value].weight }))));
+    features.push(rng.pickWeighted(open.map((value) => ({ value, weight: FEATURES[value].weight * (value === 'tidalLock' ? 14 : 1) }))));
   }
   const c: WorldCharacter = { features, annals: [] };
   if (p.anomaly?.startsWith('Sealed vault of the ')) c.mystery = { kind: 'vault', step: 0 };
@@ -59,9 +65,9 @@ export function rollCharacter(p: Planet, seed: string): WorldCharacter {
 
 /** Gives a character to every world that has none, and small wonders to some moons. */
 export function layWorlds(systems: StarSystem[], seed: string) {
-  for (const p of systems.flatMap((s) => s.planets)) {
+  for (const s of systems) for (const p of s.planets) {
     if (!p.character) {
-      p.character = rollCharacter(p, seed);
+      p.character = rollCharacter(p, seed, s.spectralClass);
       // The old label has become a feature, unless the user wrote it
       if (p.anomaly && FEATURE_OF_LABEL[p.anomaly]) p.anomaly = undefined;
       p.character.owner = p.colonyEmpireId;
@@ -70,6 +76,7 @@ export function layWorlds(systems: StarSystem[], seed: string) {
       for (const m of p.moons) if (!m.feature && rng.chance(0.24)) m.feature = rng.pick(MOON_FEATURES);
     }
   }
+  layMotions(systems);
 }
 
 /** The character of a world with everything that people did to it taken away. */
@@ -96,11 +103,11 @@ export function note(p: Planet, year: number, text: string) {
 const quietFor = (p: Planet, like: RegExp, year: number, gap: number) => !p.character!.annals.some((a) => year - a.year < gap && like.test(a.text));
 
 /** Puts a local matter in the Chronicle, unless something like it was told not long ago. */
-export function tell(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp?: Empire): boolean {
+export function tell(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp?: Empire, causes?: Cause[]): boolean {
   let now = 0;
   for (let i = ctx.events.length - 1; i >= 0 && ctx.events[i].year > year - 50; i--) if (ctx.events[i].category === 'worlds') now++;
   if (now >= 3 || toldLately(ctx, like, year, gap)) return false;
-  pushEvent(ctx, year, 'worlds', title, text, { systemId: p.systemId, empireId: emp?.id, quadrantId: ctx.systemById.get(p.systemId)?.quadrantId });
+  pushEvent(ctx, year, 'worlds', title, text, { systemId: p.systemId, empireId: emp?.id, quadrantId: ctx.systemById.get(p.systemId)?.quadrantId, causes });
   return true;
 }
 
@@ -198,16 +205,17 @@ function stepPhenomenon(ctx: HistoryContext, p: Planet, emp: Empire | undefined,
   const people = p.populationBillions;
   const word = (s: string) => upper(s.replace(/#/g, p.name).replace(/@/g, emp ? emp.name : 'the people there'));
   if (!c.phenomenon) {
-    if (people <= 0 || (emp === undefined && p.colonyEmpireId) || !rng.chance(0.0075)) return;
+    if (people <= 0 || (emp === undefined && p.colonyEmpireId) || !rng.chance(0.0075 * (1 + (p.climate?.warming ?? 0) * 0.12))) return;
     const kinds = PHENOMENON_KINDS.filter((k) => !PHENOMENA[k].special && PHENOMENA[k].on.includes(p.biome) && !(k === 'greatFlood' && p.hydrospherePct > 84));
     if (!kinds.length) return;
     // A place that was struck once is likely to be struck the same way again
-    const kind = rng.pickWeighted(kinds.map((value) => ({ value, weight: PHENOMENA[value].weight * (c.struck?.[value] ? 2.2 : 1) })));
+    const { ice, quake } = strain(p);
+    const kind = rng.pickWeighted(kinds.map((value) => ({ value, weight: PHENOMENA[value].weight * (c.struck?.[value] ? 2.2 : 1) * warmthFactor(p, value) * (value === 'iceAge' ? ice : value === 'quakes' || value === 'supervolcano' ? quake : 1) })));
     beginPhenomenon(ctx, p, kind, year);
     const def = PHENOMENA[kind];
     note(p, year, `${def.name}. ${def.what}`);
     if (people >= 7 || def.weight < 0.5) {
-      tell(ctx, year, p, `${def.name} on ${p.name}`, new RegExp(`^${def.name} on `), 700, `${word(ctx.phrases.pick(`ph-${kind}`, def.begin))} ${def.what}`, emp);
+      tell(ctx, year, p, `${def.name} on ${p.name}`, new RegExp(`^${def.name} on `), 700, `${word(ctx.phrases.pick(`ph-${kind}`, def.begin))} ${def.what}`, emp, whyStruck(ctx, p, kind, year));
     }
     return;
   }
@@ -230,10 +238,10 @@ function stepPhenomenon(ctx: HistoryContext, p: Planet, emp: Empire | undefined,
   if (kind === 'supervolcano' && p.minerals < 10) p.minerals++;
   const found = uncover(ctx, p, kind);
   note(p, year, `The ${def.name} ended after ${year - since} years${dead >= 1 ? ` and ${deathToll(dead)} deaths` : ''}.${found}`);
-  const told = ctx.events.some((e) => e.category === 'worlds' && e.systemId === p.systemId && e.year === since && e.title.startsWith(def.name));
+  const told = ctx.events.find((e) => e.category === 'worlds' && e.systemId === p.systemId && e.year === since && e.title.startsWith(def.name));
   if (told || found) {
     tell(ctx, year, p, found ? `What the ${def.name} Uncovered on ${p.name}` : `End of the ${def.name} on ${p.name}`, found ? /^What the .* Uncovered on / : /^End of the .* on /, found ? 150 : 200,
-      `${word(ctx.phrases.pick(`pe-${kind}`, def.end))}${dead >= 2 ? ` It had killed ${deathToll(dead)} people.` : ''}${found}`, emp);
+      `${word(ctx.phrases.pick(`pe-${kind}`, def.end))}${dead >= 2 ? ` It had killed ${deathToll(dead)} people.` : ''}${found}`, emp, [given(`${year - since} years of it`, told)]);
   }
 }
 
@@ -326,7 +334,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
         `${won.name} and ${inText(lost.name)} had split control of ${p.name}'s ports and labor districts for years. ${won.chief} broke the truce in a coordinated assault and seized full control by winter.`,
         `A dispute over dockside transit fees on ${p.name} escalated into open gun battles. When the fighting stopped, ${inText(won.name)} held the spaceport and ${inText(lost.name)} was driven underground.`,
         `The planetary governor of ${p.name} kept garrison troops in barracks while ${inText(won.name)} and ${inText(lost.name)} fought for the industrial districts. ${dead >= 0.05 ? `Civilian casualties reached ${deathToll(dead)}.` : `${won.chief} dictated new port-tax terms to the governor's office once the streets cleared.`}`,
-      ]), emp);
+      ]), emp, reasons({ text: 'Two groups strong enough to rule, and one planet' }, whyPower(ctx, p, emp, won, year)));
     }
     return;
   }
@@ -343,7 +351,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `For a generation, major contracts on ${p.name} had required clearance from ${inText(top.name)}. ${emp.name} deployed three infantry regiments and a military tribunal to dismantle its hold.`,
       `Security forces of ${emp.name} arrested ${top.chief} on ${p.name} on tax-evasion and port-fraud warrants, seizing the organization's warehouses and transport fleet.`,
       `Troops from ${emp.name} raided the headquarters of ${inText(top.name)} on ${p.name}, seizing weapons caches while senior cadres escaped through ${plural(rng.int(2, 9), 'service tunnel')}.`,
-    ]), emp);
+    ]), emp, reasons({ text: `${top.name} had grown stronger than the governor` }, whyPower(ctx, p, emp, top, year)));
     return;
   }
   const faction = emp.factions?.find((x) => x.kind === POWERS[top.kind].side);
@@ -360,7 +368,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `${top.name} ordered a walkout after an atmospheric-scrubber failure killed shift workers on ${p.name}. Within a month, sympathy strikes idled half the mines of ${emp.name}.`,
       `${top.chief} demanded a shortened shift rotation and hazard pay on ${p.name}. When ${emp.name} refused, ${inText(top.name)} shut down every mine and refinery on the planet.`,
       `Cargo lifts out of ${p.name} halted for a full year as ${top.name} sustained strikers from stockpiled union warehouses.`,
-    ]) + link, emp);
+    ]) + link, emp, whyPower(ctx, p, emp, top, year));
   } else if (top.kind === 'cult') {
     addUnrest(emp, 2.5, `The following of ${inText(top.name)}`);
     if (c.annals.some((a) => a.text.startsWith('Pilgrims') && year - a.year < 300)) return;
@@ -369,7 +377,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `Thousands of industrial workers on ${p.name} abandoned their shifts to join the compounds of ${inText(top.name)} under ${top.chief}'s millenarian preaching.`,
       `Pilgrim transports arrived on ${p.name} from thirty systems to hear ${top.chief}, straining port security and alarming administrators in ${emp.name}.`,
       `${top.name} held no formal charter on ${p.name}, yet its adherents controlled municipal councils and labor halls across the planet.`,
-    ]) + link, emp);
+    ]) + link, emp, whyPower(ctx, p, emp, top, year));
   } else {
     addUnrest(emp, POWERS[top.kind].fx.calm! < 0 ? 1.5 : 0, 'Worlds run by local powers');
     if (c.annals.some((a) => a.text.startsWith(top.name) && a.text.includes('real government'))) return;
@@ -379,7 +387,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `When the planetary governor of ${p.name} moved to audit ${inText(top.name)}, ${top.chief} paralyzed port traffic until ${emp.name} recalled the official and sent a compliant replacement.`,
       `Freighters docking at ${p.name} paid official customs duties to ${emp.name} and a heavier clearance fee directly to ${inText(top.name)}.`,
       `Provincial elections organized by ${emp.name} on ${p.name} returned an assembly composed almost entirely of delegates backed by ${top.chief}.`,
-    ]) + link, emp);
+    ]) + link, emp, whyPower(ctx, p, emp, top, year));
   }
 }
 
@@ -464,7 +472,10 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
   }
   c.mystery = { ...m, step: 3, answer, year };
   note(p, year, `${def.name}: the answer was found. ${answer}`);
-  tell(ctx, year, p, `Answer to ${def.name} on ${p.name}`, end === 'nothing' ? /^Answer to / : new RegExp(`^Answer to ${def.name}`), end === 'nothing' ? 200 : 300, text, emp);
+  tell(ctx, year, p, `Answer to ${def.name} on ${p.name}`, end === 'nothing' ? /^Answer to / : new RegExp(`^Answer to ${def.name}`), end === 'nothing' ? 200 : 300, text, emp, reasons(
+    { text: `Generations of study by ${emp.name}` },
+    given(`${def.name}, left on ${p.name} by somebody else`, latest(ctx, year, 2000, (e) => e.systemId === p.systemId && / Uncovered on /.test(e.title))),
+  ));
 }
 
 // ---------------------------------------------------------------- wildlife
@@ -514,7 +525,13 @@ function stepLife(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   };
   const [short, title, long] = lines[state];
   note(p, year, short);
-  if (p.populationBillions > 4) tell(ctx, year, p, title, new RegExp(`^${title.split(' the ')[0]} the .*${def.noun}`, 'i'), 900, ctx.phrases.pick(`life-${state}`, long), emp);
+  if (p.populationBillions > 4) tell(ctx, year, p, title, new RegExp(`^${title.split(' the ')[0]} the .*${def.noun}`, 'i'), 900, ctx.phrases.pick(`life-${state}`, long), emp, reasons(
+    { text: `${Math.max(1, Math.round(p.populationBillions))} billion settlers in their range` },
+    state === 'worshipped' && has('Spiritualist') && { text: 'A devout nation' },
+    state === 'extinct' && has('Militarist') && { text: 'A nation proud of its hunters' },
+    state === 'tamed' && { text: 'Farms that needed the labor' },
+    state === 'protected' && { text: 'A public that wanted them kept' },
+  ));
 }
 
 // ---------------------------------------------------------------- moons
@@ -531,7 +548,7 @@ function stepMoons(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
         tell(ctx, year, p, `Rising on ${m.useName}`, /^Rising on /, 500, ctx.phrases.pick('prison', [
           `Inmates at ${m.useName} on the moon ${m.name} overpowered the shift garrison and seized the life-support core, holding off ${emp.name}'s assault transports for twelve months.`,
           `Mutinous prisoners seized ${m.useName} above ${p.name} and organized a fortified commune that held the moon for eight months before ${emp.name}'s marines breached the docks.`,
-        ]), emp);
+        ]), emp, reasons({ text: `${year - (m.useSince ?? year)} years of locking people up on ${m.name}` }, (emp.unrest ?? 0) > 12 && { text: 'Unrest that kept the cells full' }));
       }
       continue;
     }

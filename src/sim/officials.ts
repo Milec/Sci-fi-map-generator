@@ -1,3 +1,5 @@
+import { ills } from './finance';
+import { reasons } from './causes';
 import type { Empire, OfficialTie, OfficialTrait, RulerTrait } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import { partyLoyalty, sideOf } from './factions';
@@ -71,6 +73,7 @@ export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.sl
 
 const appointee = (p: Province): Appointee => ({
   name: p.division.holder.name,
+  nameIn: p.division.holder.nameIn,
   trait: p.division.holder.trait && AS_RULER[p.division.holder.trait],
   office: `${p.division.holder.title} of ${landName(p.division)}`,
 });
@@ -163,7 +166,7 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, away: num
 
 /** Picks up where a saved galaxy left off, without giving anyone a reason to change their mind. */
 export function recallOfficials(ctx: HistoryContext, year: number) {
-  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, fleets: ctx.fleets, currentYear: year };
+  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, languages: ctx.languages, fleets: ctx.fleets, currentYear: year };
   for (const emp of ctx.empires) {
     if (!isNation(emp)) continue;
     const divisions = topDivisions(view, emp.id);
@@ -179,9 +182,13 @@ export function recallOfficials(ctx: HistoryContext, year: number) {
 /** Divides every nation along its present borders and settles where each official stands. */
 export function stepOfficials(ctx: HistoryContext, year: number) {
   ctx.provinces.clear();
-  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, fleets: ctx.fleets, currentYear: year };
+  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, languages: ctx.languages, fleets: ctx.fleets, currentYear: year };
   for (const emp of ctx.empires) {
-    if (!isNation(emp)) continue;
+    if (!isNation(emp)) {
+      // A nation that fell or stagnated keeps its last officials, but no ties to those who had already gone
+      if (emp.ties) emp.ties = emp.ties.filter((t) => t.offices.every((k) => emp.officials?.[k]));
+      continue;
+    }
     const size = ctx.empireSystems.get(emp.id)?.size ?? 0;
     let divisions = size >= 4 ? topDivisions(view, emp.id) : [];
     if (divisions.length === 0) {
@@ -322,7 +329,7 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
             `${d.holder.name} bought the guards of ${old.name} one at a time. When the last one was paid, ${landName(d)} had a new ${d.holder.title}.`,
             `${d.holder.name} systematically turned ${old.name}'s financial officers and security detail, taking control of ${landName(d)} as ${d.holder.title} without an open firefight.`,
             `${old.name} disappeared during a site inspection in ${landName(d)}. ${d.holder.name} assumed the post of ${d.holder.title} and filed the incident as a shuttle accident.`,
-          ]), at);
+          ]), { ...at, causes: [{ text: 'An office that belongs to whoever can take it' }] });
       }
       continue;
     }
@@ -339,7 +346,7 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
     addUnrest(emp, 2);
     const heir = d.holder.name, land = landName(d);
     chronicleSeries(ctx, year, emp, {
-      kind: 'inheritance', category: 'dynasty', systemId: at.systemId,
+      kind: 'inheritance', category: 'dynasty', systemId: at.systemId, causes: [{ text: `The death of ${old.name}` }, { text: 'An office that passes by inheritance' }],
       once: () => [`Disputed Inheritance of ${land}`,
         ctx.phrases.pick('two-heirs', [
           `${old.name} left conflicting wills naming two different heirs. `,
@@ -372,6 +379,7 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
   const lost = won === p ? o : p;
   const [w, l] = [won.division, lost.division];
   const at = { empireId: emp.id, systemId: l.seatId };
+  const causes = [{ text: `A quarrel since Year ${feud.since}` }, { text: 'A capital that let them settle it themselves' }];
   const title = `Feud of ${w.holder.name} and ${l.holder.name}`;
   const intro = `The dispute between ${landName(w)} and ${landName(l)} had run since Year ${feud.since}, pitting ${personOf(w)} against ${personOf(l)}.`;
   const kind = rng.pickWeighted([{ value: 'judged', weight: 3 }, { value: 'fought', weight: 2 }, { value: 'killed', weight: 1.2 }]);
@@ -381,7 +389,7 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
 
   if (kind === 'killed') {
     pushEvent(ctx, year, 'dynasty', title,
-      `${intro} ${l.holder.name} was assassinated during a diplomatic dinner; no charges were brought against ${w.holder.name}, and ${landName(l)} passed to a new ${l.holder.title}.`, at);
+      `${intro} ${l.holder.name} was assassinated during a diplomatic dinner; no charges were brought against ${w.holder.name}, and ${landName(l)} passed to a new ${l.holder.title}.`, { ...at, causes });
     ripple(emp, lost.key, -8, 4);
     vacate(emp, lost, year);
     addUnrest(emp, 3, 'Officials at war with each other');
@@ -392,12 +400,12 @@ function quarrel(ctx: HistoryContext, emp: Empire, provinces: Province[], year: 
     nudge(won, -4);
     nudge(lost, -10);
     pushEvent(ctx, year, 'dynasty', title,
-      `${intro} Their private fleets met over ${ctx.systemById.get(l.seatId)!.name} while ${emp.name} looked the other way. ${w.holder.name} won, and ${landName(l)} paid for the damage to both sides.`, at);
+      `${intro} Their private fleets met over ${ctx.systemById.get(l.seatId)!.name} while ${emp.name} looked the other way. ${w.holder.name} won, and ${landName(l)} paid for the damage to both sides.`, { ...at, causes });
   } else {
     nudge(won, 8);
     nudge(lost, -16);
     pushEvent(ctx, year, 'dynasty', title,
-      `${intro} High tribunals in ${emp.name} ruled in favor of ${w.holder.name}. ${l.holder.name} withdrew to ${landName(l)} and ceased sending delegates to the capital.`, at);
+      `${intro} High tribunals in ${emp.name} ruled in favor of ${w.holder.name}. ${l.holder.name} withdrew to ${landName(l)} and ceased sending delegates to the capital.`, { ...at, causes });
   }
   return false;
 }
@@ -454,7 +462,7 @@ function dismissOne(ctx: HistoryContext, emp: Empire, provinces: Province[], yea
         `${who} had begun to receive ambassadors in ${landName(d)}. ${emp.name} put a stop to it before the year was out.`,
         `Three loyal squadrons arrived over ${ctx.systemById.get(d.seatId)!.name} without warning. ${who} resigned from ${landName(d)} the same day.`,
       ]) + (d.holder.trait === 'Beloved' ? ' Local dockyard strikes and street protests greeted the replacement.' : ''),
-      at);
+      { ...at, causes: reasons(!!accuser && { text: `The word of ${personOf(accuser.division)}, an old enemy` }, { text: `Doubts about the loyalty of ${personOf(d)}` }, d.holder.trait === 'Ambitious' && { text: 'Ambition that was hard to miss' }) });
   }
   return true;
 }
@@ -581,7 +589,7 @@ export function stepDefections(ctx: HistoryContext, actions: EpochActions, year:
           `With the war going badly for ${loser.name}, ${personOf(d)} swore allegiance to ${winner.name} and brought ${lost} along.`,
           `${sentence(landName(d))} changed flags overnight. ${sentence(personOf(d))} kept the office, and ${winner.name} gained ${lost} from ${shortNationName(loser.name)}.`,
         ]),
-        { empireId: winner.id, secondaryEmpireId: loser.id, systemId: d.seatId, warId: war.id });
+        { empireId: winner.id, secondaryEmpireId: loser.id, systemId: d.seatId, warId: war.id, causes: reasons({ text: `${shortNationName(loser.name)} was losing` }, { text: `${personOf(d)} had little loyalty left` }, ills(loser, 2)) });
     }
   }
 }

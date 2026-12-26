@@ -4,6 +4,8 @@ import { personPortrait, standing } from '../render/likeness';
 import { childrenOf } from '../sim/dynasties';
 import { RULER_TRAIT_NOTES } from '../sim/leaders';
 import type { GalaxyData, House, Person } from '../types/galaxy';
+import { memberNote } from '../sim/etymology';
+import { NameNote } from './NameNote';
 import { Portrait } from './Portrait';
 
 interface Props {
@@ -135,6 +137,7 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
         <Portrait spec={personPortrait(galaxy, house, focus)} name={focus.name} size={92} />
         <div>
           <strong>{focus.name}{focus.origin ? '' : ` ${house.name}`}</strong>
+          <NameNote note={memberNote(galaxy, house, focus)} />
           <div className="life-dim">{standing(house, focus)}. Born in Year {focus.born}{focus.died !== null ? `, died in Year ${focus.died} aged ${focus.died - focus.born}` : ''}.{focus.fate ? ` ${focus.fate}.` : ''}</div>
           <div><span className="chip" title={RULER_TRAIT_NOTES[focus.trait]}>{focus.trait}</span></div>
           {spouses.length > 0 && <div>Married {spouses.map((s) => `${s.name}${s.wedYear !== undefined ? ` in Year ${s.wedYear}` : ''}`).join(', then ')}.{focus.childless || spouses.some((s) => s.childless) ? ' The marriage joined two species and was childless.' : ''}</div>}

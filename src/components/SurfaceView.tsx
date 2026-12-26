@@ -7,7 +7,9 @@ import {
 } from '../render/surfacePaint';
 import { drawOrbiters, type BallView } from '../render/planetLook';
 import { surfaceOf, TERRAINS, type Place, type Surface, type Terrain } from '../sim/surface';
-import type { Planet } from '../types/galaxy';
+import { placeNote as nameOfPlace } from '../sim/etymology';
+import type { GalaxyData, Planet } from '../types/galaxy';
+import { NameNote } from './NameNote';
 
 interface SurfaceMapProps {
   planet: Planet;
@@ -243,6 +245,8 @@ const GROUPS: [string, Place['kind'][]][] = [
 
 /** The climate and named places of a world, beside its map. */
 export const SurfacePanel: React.FC<{
+  galaxy: GalaxyData;
+  planet: Planet;
   surface: Surface;
   picked: string | null;
   onPick: (placeId: string | null) => void;
@@ -250,7 +254,7 @@ export const SurfacePanel: React.FC<{
   /** Places with a closer map of their own */
   canEnter: (place: Place) => boolean;
   onEnter: (place: Place) => void;
-}> = ({ surface, picked, onPick, onRename, canEnter, onEnter }) => {
+}> = ({ galaxy, planet, surface, picked, onPick, onRename, canEnter, onEnter }) => {
   const tint = (t: Terrain) => `rgb(${terrainColor(surface, t).map(Math.round).join()})`;
   return (
   <>
@@ -276,9 +280,10 @@ export const SurfacePanel: React.FC<{
             <h3>{title}</h3>
             {list.map((p) =>
               p.id === picked ? (
-                <div key={p.id} className={`surface-place surface-place-on ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`}>
+                <div key={p.id} className="surface-place surface-place-on surface-place-tall">
                   <input className="input" aria-label={`Name of ${p.name}`} defaultValue={p.name} onChange={(e) => onRename(p.id, e.target.value)} />
                   <span>{placeNote(p)}</span>
+                  <NameNote note={nameOfPlace(galaxy, planet, p.name)} />
                   {canEnter(p) && <button className="btn btn-sm btn-primary" onClick={() => onEnter(p)}>{p.kind === 'outpost' ? 'Floor plan' : 'City map'}</button>}
                 </div>
               ) : (

@@ -9,8 +9,13 @@ import { getSystemEmpireHoldings } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { biomeLabel, splitWords } from '../sim/narrative';
 import { holderText, localOffice } from '../sim/administration';
+import { personNote, starNote } from '../sim/etymology';
+import { NameNote } from './NameNote';
 import { WorldEconomy } from './FinancePanel';
 import { WorldPanel } from './WorldPanel';
+import { EcologyPanel } from './EcologyPanel';
+import { LanguagePanel } from './LanguagePanel';
+import { SkyPanel } from './SkyPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
 import { SPECIALTIES, specialtyName } from '../sim/specialties';
 import { PopulationPanel } from './PopulationPanel';
@@ -146,6 +151,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h2 className="dialog-title">{sys.name} System</h2>
+                <NameNote note={starNote(galaxy, sys)} />
                 {sys.isCapital && <Crown size={14} color="#fbbf24" />}
                 <span className="chip" style={{ color: meta.color }}>
                   {meta.label}
@@ -233,7 +239,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
             {landed && moon && <div className="section-title"><span>{moon.name}, moon of {body!.name}</span></div>}
-            {landed && surface && <SurfacePanel surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} onEnter={(p) => setInside(p.kind === 'outpost' ? { kind: 'base', id: moon!.id } : { kind: 'city', id: p.id })} canEnter={(p) => (moon ? p.kind === 'outpost' && !!moon.use : p.kind === 'city' || p.kind === 'capital')} />}
+            {landed && surface && <SurfacePanel galaxy={galaxy} planet={world!} surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} onEnter={(p) => setInside(p.kind === 'outpost' ? { kind: 'base', id: moon!.id } : { kind: 'city', id: p.id })} canEnter={(p) => (moon ? p.kind === 'outpost' && !!moon.use : p.kind === 'city' || p.kind === 'capital')} />}
             {selectedPlanet && (
               <>
                 <div className="section-card">
@@ -383,6 +389,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     return (
                       <div style={{ fontSize: 12 }} title={o.duty}>
                         <span className="life-dim">Governor:</span> {holderText(o.holder)}
+                        <NameNote note={personNote(galaxy, o.holder.name, o.holder.nameIn, o.holder.familyIn)} />
                       </div>
                     );
                   })()}
@@ -491,6 +498,9 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </div>
 
                 <WorldPanel planet={selectedPlanet} />
+                <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
+                <EcologyPanel galaxy={galaxy} planet={selectedPlanet} />
+                <LanguagePanel galaxy={galaxy} system={sys} planet={selectedPlanet} />
 
                 {selectedPlanet.economy && <WorldEconomy galaxy={galaxy} system={sys} planet={selectedPlanet} />}
 

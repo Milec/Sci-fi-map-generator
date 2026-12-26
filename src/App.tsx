@@ -103,8 +103,8 @@ interface AppProps {
 const codexKeyOf = (b: StoryBeat, story: Story): string =>
   b.id.startsWith('w-') ? `war:${b.id}` : b.empireId ?? story.empireId ? `nation:${b.empireId ?? story.empireId}` : b.systemId ? `system:${b.systemId}` : '';
 
-/** Maps from before wild space existed have none, but the next galaxy made from the controls should. */
-const controlsFor = (c: GalaxyConfig): GalaxyConfig => ({ ...withoutInterventions(c), wildSpace: c.wildSpace ?? DEFAULT_GALAXY_CONFIG.wildSpace });
+/** Maps from before these settings existed have none, but the next galaxy made from the controls should. */
+const controlsFor = (c: GalaxyConfig): GalaxyConfig => ({ ...withoutInterventions(c), wildSpace: c.wildSpace ?? DEFAULT_GALAXY_CONFIG.wildSpace, earthCultures: c.earthCultures ?? DEFAULT_GALAXY_CONFIG.earthCultures });
 
 export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps) {
   const [config, setConfig] = useState<GalaxyConfig>(controlsFor(initialGalaxy.config));

@@ -420,7 +420,7 @@ export function drawOrbiters(ctx: CanvasRenderingContext2D, planet: Planet, v: B
 
 /** Keeps the day side of a world that does not turn toward its star. */
 export function lockedTurn(planet: Planet, v: BallView): number {
-  if (!planet.character?.features.includes('tidalLock')) return v.turn;
+  if (planet.motion ? planet.motion.dayHours !== null : !planet.character?.features.includes('tidalLock')) return v.turn;
   const [ct, st] = [Math.cos(v.tilt), Math.sin(v.tilt)];
   const [cl, sl] = [Math.cos(v.lean), Math.sin(v.lean)];
   const x = v.sun[0] * cl + v.sun[1] * sl, y = -(v.sun[1] * cl - v.sun[0] * sl), z = v.sun[2];

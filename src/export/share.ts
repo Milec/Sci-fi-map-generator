@@ -37,6 +37,7 @@ const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | '
   crisisFactor: [0, 1],
   nationTarget: [0, 30, true],
   wildSpace: [0, MAX_WILD],
+  earthCultures: [0, 1],
 };
 
 /** Longest time a link may ask to be simulated after generation */
@@ -66,8 +67,9 @@ export function shareHash(g: GalaxyData): string | null {
   }
   if (g.config.ships && g.config.ships !== 'standard') q.set('ships', g.config.ships);
   if (g.config.messages && g.config.messages !== 'courier') q.set('messages', g.config.messages);
-  // Always named, because links made before wild space existed must keep opening galaxies without it
+  // Always named, because links made before these settings existed must keep opening galaxies without them
   q.set('wildSpace', String(g.config.wildSpace ?? 0));
+  q.set('earthCultures', String(g.config.earthCultures ?? 0));
   if (g.config.interventions?.length) {
     q.set('changes', g.config.interventions.map((x) => [x.year, x.kind, x.nation ?? '', x.target ?? ''].join('.')).join('~'));
   }
@@ -90,7 +92,7 @@ export function readShareHash(hash: string): SharedMap | null {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   const seed = q.get('seed')?.slice(0, 80);
   if (!seed) return null;
-  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, seed };
+  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, earthCultures: 0, seed };
   const preset = q.get('preset') as GalaxyPreset;
   if (PRESETS.includes(preset)) config.preset = preset;
   const scope = q.get('scope');

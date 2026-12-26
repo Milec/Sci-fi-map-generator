@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { count, pressable } from './format';
 import { BookOpen, BookText, ChevronDown, ChevronRight, Play, Search, X } from 'lucide-react';
 import { EventTrace, isTraced } from './EventTrace';
+import { turningPoints, type TurningPoint } from '../sim/causes';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
 import { formatYear } from '../sim/narrative';
 import type { GalaxyData, HistoryCategory, HistoryEvent } from '../types/galaxy';
@@ -58,11 +59,12 @@ const FILTER_OPTIONS: (HistoryCategory | 'all')[] = [
   'economy',
 ];
 
-type ChronicleView = 'deep' | 'eras' | 'wars' | 'log';
+type ChronicleView = 'deep' | 'eras' | 'turning' | 'wars' | 'log';
 
 const VIEW_LABEL: Record<ChronicleView, string> = {
   deep: 'Prehistory',
   eras: 'Major Eras',
+  turning: 'Turning Points',
   wars: 'Wars',
   log: 'Event Log',
 };
@@ -104,6 +106,29 @@ const EventRow: React.FC<{ galaxy: GalaxyData; event: HistoryEvent; onJump: (ev:
   );
 };
 
+/** An event that much else followed from, with the way to follow it. */
+const TurningCard: React.FC<{ galaxy: GalaxyData; point: TurningPoint; onJump: (ev: HistoryEvent) => void }> = ({ galaxy, point, onJump }) => {
+  const [open, setOpen] = useState(false);
+  const { event, followed, lastYear, furthest } = point;
+  return (
+    <section className="era">
+      <div className="era-years">Yr {event.year}</div>
+      <div className="era-body">
+        <h3>{event.title}</h3>
+        <p>{event.description}</p>
+        <p className="life-dim">
+          {count(followed, 'later event')} followed from this by Year {lastYear}. The latest was “{furthest.title}”.
+        </p>
+        <div className="era-links">
+          <button type="button" className="era-link" onClick={() => onJump(event)}>Show on map</button>
+          <button type="button" className="era-link" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? 'Hide causes and effects' : 'Causes and effects'}</button>
+        </div>
+        {open && <EventTrace galaxy={galaxy} event={event} />}
+      </div>
+    </section>
+  );
+};
+
 export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
   galaxy,
   displayYear,
@@ -122,6 +147,7 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
   const { events } = galaxy;
   const wars = useMemo(() => buildWars(galaxy, displayYear), [galaxy, displayYear]);
   const eras = useMemo(() => buildEras(galaxy, wars, displayYear), [galaxy, wars, displayYear]);
+  const turning = useMemo(() => (view === 'turning' ? turningPoints(galaxy, displayYear) : []), [galaxy, displayYear, view]);
   const empireById = useMemo(() => new Map(galaxy.empires.map((e) => [e.id, e])), [galaxy.empires]);
 
   const matchingWars = useMemo(() => {
@@ -349,6 +375,14 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
               </div>
             </section>
           ))}
+        </div>
+      )}
+
+      {view === 'turning' && (
+        <div className="chronicle-list era-page">
+          <p className="deep-intro">The events that most later history can be traced back to.</p>
+          {turning.length === 0 && <div className="list-empty">Too little has happened by Year {displayYear} to tell what mattered.</div>}
+          {turning.map((t) => <TurningCard key={t.event.id} galaxy={galaxy} point={t} onJump={onJumpToEvent} />)}
         </div>
       )}
 

@@ -15,6 +15,7 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
   { label: 'People', lenses: [
     { id: 'population', label: 'Population', describes: 'People living in each system' },
     { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
+    { id: 'languages', label: 'Languages', describes: 'First language of most people in each system' },
     { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
     { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   ] },
@@ -22,6 +23,8 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
     { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
     { id: 'prices', label: 'Cost of living', describes: 'What food and everyday goods cost in each system, where 100 is normal' },
     { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
+    { id: 'crops', label: 'Staple crops', describes: 'The crop that feeds most people in each system' },
+    { id: 'nature', label: 'State of nature', describes: 'How healthy native life is, from 0 to 100, on worlds that have any' },
     { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
   ] },
   { label: 'Power', lenses: [
@@ -139,6 +142,16 @@ function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
         colors: DANGER_SCALE,
         steps: [75, 85, 95, 115],
       };
+    case 'nature':
+      return {
+        value: (s) => {
+          const alive = s.planets.filter((p) => p.ecology?.life);
+          return alive.length ? alive.reduce((n, p) => n + p.ecology!.health, 0) / alive.length : null;
+        },
+        format: (n) => String(Math.round(n)),
+        colors: SCALE,
+        steps: [45, 60, 75, 90],
+      };
     case 'distance': {
       const chart = mapChart(galaxy);
       const capital = new Map(galaxy.empires.map((e) => [e.id, e.capitalSystemId]));
@@ -251,7 +264,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
   if (lens === 'divisions') return buildDivisions(galaxy);
   const keyBySystem = new Map<string, string>();
   let legend: Omit<LegendEntry, 'systems'>[];
-  const named = lens === 'species' || lens === 'faith' || lens === 'factions' || lens === 'specialties';
+  const named = lens === 'species' || lens === 'faith' || lens === 'factions' || lens === 'specialties' || lens === 'crops' || lens === 'languages';
 
   if (lens === 'factions') {
     const nations = new Map(galaxy.empires.map((e) => [e.id, e]));
@@ -275,6 +288,8 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
     const counts = new Map<string, number>();
     for (const s of galaxy.systems) {
       const key = tally(s, (p, add) => {
+        if (lens === 'languages') return p.speech && add(p.speech.id, p.populationBillions);
+        if (lens === 'crops') return p.ecology?.crop && add(p.ecology.crop, p.populationBillions);
         if (lens === 'faith') return p.faithId && add(p.faithId, p.populationBillions);
         for (const [id, share] of Object.entries(p.demographics ?? {})) add(id, share * p.populationBillions);
       });
@@ -284,7 +299,7 @@ export function buildLens(galaxy: GalaxyData, lens: MapLens, onLight = false): L
     }
     // Colours follow list order among the shown groups, so they stay put while sizes shift
     const shown = new Set([...counts].sort((a, b) => b[1] - a[1]).slice(0, CATEGORICAL.length).map(([id]) => id));
-    const list: { id: string; name: string }[] = lens === 'faith' ? galaxy.faiths ?? [] : galaxy.species;
+    const list: { id: string; name: string }[] = lens === 'faith' ? galaxy.faiths ?? [] : lens === 'crops' ? galaxy.crops ?? [] : lens === 'languages' ? galaxy.languages ?? [] : galaxy.species;
     legend = list
       .filter((x) => shown.has(x.id))
       .map((x, i) => ({ key: x.id, label: x.name, color: CATEGORICAL[i] }));
@@ -346,6 +361,7 @@ export function lensReadout(galaxy: GalaxyData, lens: MapLens, map: LensMap, sys
   }
   const key = map.keyBySystem.get(sys.id);
   const title = LENSES.find((l) => l.id === lens)!.label;
+  if (!key && lens === 'nature') return `${title}: no native life`;
   if (!key) return getSystemEmpires(sys).length ? `${title}: none` : `${title}: uninhabited`;
   if (lens === 'specialties') return `${title}: ${[...new Set(sys.planets.flatMap((p) => (p.specialty ? [specialtyName(p.specialty.kind, p.biome)] : [])))].join(', ')}`;
   if (map.named) return `${title}: ${map.legend.find((l) => l.key === key)?.label ?? 'Unknown'}`;

@@ -263,7 +263,10 @@ function chartRoutes(ctx: HistoryContext, year: number) {
           `The last timetable for the ${r.name} listed more cancelled sailings than kept ones. Pilots went back to the local lanes.`,
           `Maintenance lapses finished what raiding had started along the ${r.name}. Direct bulk transit between ${name(r.systemIds[0])} and ${name(r.systemIds[r.systemIds.length - 1])} ceased.`,
         ]),
-        { systemId: r.systemIds[Math.floor(r.systemIds.length / 2)] }
+        {
+          systemId: r.systemIds[Math.floor(r.systemIds.length / 2)],
+          causes: [{ text: 'Too few convoys to keep the beacons lit' }, ...endedBy(ctx, r.systemIds, year)],
+        }
       );
       continue;
     }
@@ -343,9 +346,18 @@ function openRoute(ctx: HistoryContext, ids: string[], year: number) {
       `Freight congestion at ${hub.name} forced orbital authorities to add dedicated jump-exit lanes along the ${name}, linking ${first.name} to ${last.name}.`,
       `Transit from ${first.name} to ${last.name} had once required years of slow local jumps. Relay upgrades along the ${name} cut the run to a single season, bringing fuel depots and orbital yards to every stop.`,
     ]),
-    { systemId: hub.id, empireId: holder?.id, quadrantId: hub.quadrantId }
+    { systemId: hub.id, empireId: holder?.id, quadrantId: hub.quadrantId, causes: [{ text: `Generations of traffic through ${hub.name}` }, { text: 'Lanes widened one by one' }] }
   );
 }
+
+/** War or worse along a road, the usual reason for merchants to leave it. */
+const endedBy = (ctx: HistoryContext, along: string[], year: number) => {
+  for (let i = ctx.events.length - 1; i >= 0 && ctx.events[i].year >= year - 150; i--) {
+    const e = ctx.events[i];
+    if (along.includes(e.systemId ?? '') && ['war', 'catastrophe', 'crisis', 'schism', 'wilds'].includes(e.category)) return [{ text: 'Danger along the way', event: e.id }];
+  }
+  return [];
+};
 
 /** Routes as they stood in a year, longest first, each cut into the stretches that were main roads then. */
 export function routesIn(g: Pick<GalaxyData, 'majorRoutes' | 'hyperlanes'>, year: number): { route: MajorRoute; stretches: string[][] }[] {

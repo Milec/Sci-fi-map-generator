@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Crown, GitFork, Swords } from 'lucide-react';
+import { rulerRank } from '../../sim/cultures';
 import { RULER_TRAIT_NOTES, rulerEpithet, rulerInYear, rulerName } from '../../sim/leaders';
 import { rulerPortrait } from '../../render/likeness';
 import type { Empire, GalaxyData, Ruler } from '../../types/galaxy';
 import { count } from '../format';
+import { houseNote, rulerNote } from '../../sim/etymology';
+import { NameNote } from '../NameNote';
 import { Portrait } from '../Portrait';
 
 const reign = (r: Ruler, year: number) => `${r.accededYear}–${r.endedYear === null || r.endedYear > year ? 'now' : r.endedYear}`;
@@ -21,12 +24,15 @@ export const CurrentRuler: React.FC<Props & { onRead?: (key: string) => void }> 
       <div>
         <strong>
           <Crown size={12} color="#fbbf24" aria-hidden="true" /> {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}
-        </strong>
+        </strong>{' '}
+        {rulerRank(ruler.title) && <span className="life-dim">({rulerRank(ruler.title)})</span>}
         {ruler.house && <span> of House {ruler.house}</span>}{' '}
         {ruler.regent && ruler.regentUntil! > displayYear && <span className="life-dim">governed for by {ruler.regent}</span>}{' '}
         {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
         {ruler.faction && <span className="life-dim">for the {ruler.faction}</span>}{' '}
         <span className="war-years">{reign(ruler, displayYear)}</span>
+        <NameNote note={rulerNote(galaxy, empire, ruler)} />
+        {family && !ruler.name.includes(family.name) && <NameNote note={houseNote(galaxy, family)} label={`House ${family.name}`} />}
         <div className="life-chips">
           {ruler.traits.map((t) => <span key={t} className="chip" title={RULER_TRAIT_NOTES[t]}>{t}</span>)}
         </div>
@@ -39,7 +45,7 @@ export const CurrentRuler: React.FC<Props & { onRead?: (key: string) => void }> 
 };
 
 /** Everyone who led the nation before. Elections fill the record with routine terms, so the reigns that mattered come first. */
-export const PastRulers: React.FC<Props> = ({ empire, displayYear }) => {
+export const PastRulers: React.FC<Props> = ({ galaxy, empire, displayYear }) => {
   const [all, setAll] = useState(false);
   const now = rulerInYear(empire, displayYear);
   const past = (empire.rulers ?? []).filter((r) => r.accededYear <= displayYear && r !== now).reverse();
@@ -53,6 +59,7 @@ export const PastRulers: React.FC<Props> = ({ empire, displayYear }) => {
           <span className="war-years">{reign(r, displayYear)}</span> {r.title} {rulerName(r)}
           {r.house ? `, House ${r.house}` : ''}
           <span className="life-dim"> · {r.exit?.toLowerCase()} · {r.systemsAtStart} → {count(r.systemsAtEnd ?? 0, 'system')}</span>
+          <NameNote note={rulerNote(galaxy, empire, r)} />
         </div>
       ))}
       {(past.length > shown.length || all) && (

@@ -9,10 +9,11 @@ import type {
   SpectralClass,
   StarSystem,
 } from '../types/galaxy';
+import { CULTURE_IDS } from './cultures';
 import { biomeLabel, lifeCradle, Phrasebook, plural, withArticle } from './narrative';
 import { generateSpeciesName, generateSyllableName, PRNG } from './prng';
 import { ARCHETYPES, CLIMATES, designLook, originOf, readCustomSpecies } from './species';
-import { pickTongue, speak } from './tongue';
+import { pickTongue, speak, tongueOf } from './tongue';
 
 /*
  * Life runs on a clock of billions of years and empires on one of decades, so they are simulated
@@ -78,6 +79,25 @@ function christen(system: StarSystem, name: string) {
   system.name = name;
   for (const p of system.planets) { swap(p); p.moons.forEach(swap); }
   system.stations.forEach(swap);
+}
+
+/** Every other star is known by the name that the people nearest to it gave it, long before anyone could go there. */
+function nameStars(rng: PRNG, systems: StarSystem[], species: Species[], taken: Set<string>) {
+  const at = new Map(systems.map((s) => [s.id, s]));
+  const homes = species.flatMap((sp) => (sp.tongue && at.has(sp.homeSystemId) ? [{ sp, home: at.get(sp.homeSystemId)! }] : []));
+  const far = (a: StarSystem, b: StarSystem) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+  if (homes.length) for (const s of systems) {
+    if (s.nameIn) continue;
+    const { sp } = homes.reduce((a, b) => (far(s, b.home) < far(s, a.home) ? b : a));
+    for (let n = 0; n < 40; n++) {
+      const name = speak(rng, sp.tongue, 'place');
+      if (taken.has(name)) continue;
+      taken.add(name);
+      christen(s, name);
+      s.nameIn = sp.id;
+      break;
+    }
+  }
 }
 
 /**
@@ -205,6 +225,11 @@ export function simulateDeepTime(
   const chosen: (LivingWorld & { design?: CustomSpecies })[] = [
     ...own.filter((w) => w.design.start === 'first'), ...natural.slice(0, 1), ...own.filter((w) => w.design.start !== 'first'), ...natural.slice(1),
   ];
+  // Some peoples resemble one from Earth, each a different one until there are none left
+  const heritage = new PRNG(`${config.seed}:heritage`), taken = new Set(chosen.map((c) => c.design?.tongue.culture));
+  const open = heritage.shuffle(chosen.flatMap((c, i) => (c.design ? [] : [i])));
+  const spare = heritage.shuffle(CULTURE_IDS.filter((id) => !taken.has(id)));
+  const cultures = new Map(open.slice(0, Math.round(open.length * (config.earthCultures ?? 0))).map((i, n) => [i, spare[n % Math.max(1, spare.length)]]));
   chosen.forEach(({ planet, system, microbes, complexLife, design }, i) => {
     // The first species defines Year 0. Most others follow within centuries; some are far behind.
     const farBehind = !design && i >= 4 && rng.chance(0.18);
@@ -221,8 +246,9 @@ export function simulateDeepTime(
       atomic: Math.round(pace - rng.range(90, 170)),
       starflight,
     };
-    const archetype = design?.archetype ?? rng.pick(ARCHETYPES);
-    const tongue = design?.tongue ?? pickTongue(rng, archetype);
+    const archetype = design?.archetype ?? rng.pick(ARCHETYPES), culture = archetype === 'Machine' ? undefined : cultures.get(i);
+    const invented = design ? undefined : pickTongue(rng, archetype);
+    const tongue = design ? { ...design.tongue, lexicon: true as const } : culture ? tongueOf(culture, invented!.seed) : invented!;
     const peopleName = () => {
       for (let n = 0; n < 40; n++) {
         const name = speak(rng, tongue, 'people');
@@ -237,6 +263,7 @@ export function simulateDeepTime(
         if (starNames.has(name)) continue;
         starNames.add(name);
         christen(system, name);
+        system.nameIn = `sp-${i}`;
         break;
       }
     }
@@ -276,6 +303,8 @@ export function simulateDeepTime(
       system.id
     );
   });
+
+  if (!named) nameStars(new PRNG(`${config.seed}:star names`), systems, species, starNames);
 
   // --- Civilizations that never made it
   const doomed = ranked.filter((w) => !chosen.some((x) => x.planet === w.planet)).slice(0, Math.round(1 + config.aggressionFactor * 3));

@@ -10,7 +10,7 @@ import { computeEmpireNavalCapacity } from './fleets';
 import { TECHNOLOGIES } from './technology';
 
 // Two galaxies between them contain every kind of crisis, civil wars, and finished wars
-const galaxies = ['VEGA-77', 'LYRA-31'].map((seed) =>
+const galaxies = ['VEGA-77', 'VEGA-2'].map((seed) =>
   generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed, crisisFactor: 1 })
 );
 const each = (check: (g: GalaxyData) => void) => galaxies.forEach(check);
@@ -179,7 +179,8 @@ describe('population', () => {
   it('loses output when a war calls up workers or a population grows old', () => {
     const { planet, emp } = colony();
     planet.populationBillions = planet.size * 0.55;
-    planet.society = { ...societyOf(planet), children: 0.27, adults: 0.46, elders: 0.27 };
+    planet.specialty = undefined;
+    planet.society = { ...societyOf(planet), children: 0.27, adults: 0.46, elders: 0.27, education: 0.5, prosperity: 0.5 };
     emp.population = { ...emp.population!, mobilization: 0.04 };
     const peace = assignWork(planet, emp).industry;
     const war = assignWork(planet, { ...emp, population: { ...emp.population, mobilization: 0.12 } }).industry;

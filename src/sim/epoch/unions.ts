@@ -1,8 +1,11 @@
+import { because, ownEvent, whyTogether } from '../motives';
+import { reasons } from '../causes';
+import { ills } from '../finance';
 import type { Empire, Federation } from '../../types/galaxy';
 import { pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
 import { currentRuler } from '../leaders';
-import { withArticle } from '../narrative';
+import { plural, withArticle } from '../narrative';
 import { FEDERATION_COLORS, generateFederationName, pickFederationType } from '../politics';
 import { declareWar } from '../warfare';
 import { type Epoch } from './epoch';
@@ -48,7 +51,10 @@ export function seekProtection(ep: Epoch, liveActive: Empire[]) {
         'diplomacy',
         `${small.name} Swears Fealty to ${bestPatron.name}`,
         `Facing pressure from larger neighbors along its border, ${small.name} signed a subordination treaty with ${bestPatron.name}, becoming ${withArticle(small.subjectType!)}.`,
-        { empireId: small.id, secondaryEmpireId: bestPatron.id, systemId: small.capitalSystemId }
+        {
+          empireId: small.id, secondaryEmpireId: bestPatron.id, systemId: small.capitalSystemId,
+          causes: reasons({ text: `${plural(ctx.empireSystems.get(small.id)?.size ?? 1, 'system')} and a stronger neighbor on every side` }, because(ownEvent(ctx, small, year, 200, /^Treaty of|Secession$|Begins$/), 'What the last war had shown'), ills(small, 1)),
+        }
       );
     }
   }
@@ -84,7 +90,7 @@ export function fightForIndependence(ep: Epoch, liveActive: Empire[]) {
         'war',
         `War of Independence: ${vas.name} Breaks Free`,
         `${leader ? `${leader.title} ${leader.name} of ${vas.name}` : vas.name} repudiated the tribute treaty with ${ov.name}, expelled imperial liaison officers, and mobilized the fleet for an independence war.`,
-        { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId, warId: war.id }
+        { empireId: vas.id, secondaryEmpireId: ov.id, systemId: vas.capitalSystemId, warId: war.id, causes: reasons(because(ownEvent(ctx, vas, year, 2000, /Swears Fealty|^Treaty of/), `Years of rule by ${ov.name}`), { text: 'A fleet strong enough to refuse' }, ills(ov, 1)) }
       );
     }
   }
@@ -165,6 +171,7 @@ export function foundFederations(ep: Epoch, liveActive: Empire[]) {
               empireId: leader.id,
               secondaryEmpireId: founders[1]?.id,
               systemId: leader.capitalSystemId,
+              causes: whyTogether(ctx, founders, year),
             }
           );
           foundedThisEpoch = true;
@@ -241,6 +248,7 @@ export function tendFederations(ep: Epoch, liveActive: Empire[]) {
               empireId: cand.id,
               secondaryEmpireId: fed.leaderEmpireId,
               systemId: cand.capitalSystemId,
+              causes: whyTogether(ctx, [cand, ...members], year),
             }
           );
           break;
@@ -262,7 +270,7 @@ export function tendFederations(ep: Epoch, liveActive: Empire[]) {
           'diplomacy',
           `${m.name} Withdraws from ${fed.name}`,
           `Following prolonged tariff and border-patrol disputes, ${m.name} formally withdrew from ${fed.name} and recalled its liaison fleet.`,
-          { empireId: m.id, secondaryEmpireId: fed.leaderEmpireId, systemId: m.capitalSystemId }
+          { empireId: m.id, secondaryEmpireId: fed.leaderEmpireId, systemId: m.capitalSystemId, causes: reasons({ text: 'Quarrels with the other members' }, because(ownEvent(ctx, m, year, 200, /^Falling-Out|Begins$/), 'Interests that no longer agreed')) }
         );
         break;
       }

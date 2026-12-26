@@ -9,7 +9,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 **Overview**
 - Generate a galaxy from a 3D gravity simulation, then simulate billions of years of prehistory and up to 10,000 years of empires, officials, factions, wars, faiths, and crises.
 - Watch galactic history in **Story** mode, or browse full records in **History** and the cross-linked **Codex**.
-- Drill down from the galaxy map into 3D star systems, planetary globes, surface maps, and city street plans. Planets develop features, disasters, local powers, and dedicated specializations (forge worlds, agri-worlds, fortress worlds, and 17 others).
+- Drill down from the galaxy map into 3D star systems, planetary globes, surface maps, and city street plans. Worlds have days, seasons, tides, food webs, and staple crops, and develop features, disasters, local powers, and dedicated specializations (forge worlds, agri-worlds, fortress worlds, and 17 others).
+- Follow language families as they split, borrow, and die out, and trace why events happened.
 - **Branch history** at any year with custom interventions and compare the resulting timeline side by side with the original.
 - Run tabletop campaigns with built-in **Game Master** tools: adventure hooks, d20 encounter tables, NPC profiles, fog of war, and a party tracker.
 - Edit any system, nation, hyperlane, or map style live, then export to PNG, SVG, CSV, or JSON.
@@ -86,14 +87,22 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Ship Speed** (slow, standard, fast) and **Messages** (courier ships, relay stations, instant) are set in **Create** and kept in share links.
 - **Public Finance (`src/sim/finance.ts`)**: output, taxes, spending, debt, interest, inflation, and income inequality for every nation that uses money. Credit booms end in crashes, crashes spread along trade ties, and overborrowed states default.
 - **Prices & Regional Goods (`src/sim/economy.ts`, `src/sim/goods.ts`)**: each world has its own prices, set by supply and freight distance. Twelve regional goods occur only on certain kinds of world; nations trade, run short of, and go to war over them.
-- **Cause and Effect (`src/sim/causes.ts`)**: events record why they happened and link to the earlier events behind them. **Why?** in the Event Log traces them in both directions, and the Codex explains why extinct nations fell.
+- **Cause and Effect (`src/sim/causes.ts`, `src/sim/motives.ts`)**: events record why they happened and link to the earlier events behind them. **Why?** in the Event Log traces them in both directions, **Turning Points** in History lists the events that led to the most others, and the Codex explains why extinct nations fell.
+
+### Languages & Customs
+- **Language Families (`src/sim/language.ts`, `src/sim/tongue.ts`)**: speech splits after centuries behind a border or far from a capital. Each split applies regular sound changes to every word, so related languages can be compared. Nations choose an official language, and may press or ban others; shared speech brings nations closer.
+- **Trade Tongues, Loanwords & Lost Languages**: traders settle on common languages, words are borrowed with the things they name, and small languages lose their last speakers.
+- **Names With Meanings (`src/sim/tongue.ts`, `src/sim/etymology.ts`)**: each language has a vocabulary, and names are built from it. People, families, stars, nations, species, and cities show the language of their name and its English translation, such as “Long Gate” or “Slow Moon of the Bitter Loom”. Officials are named in the language their nation was governed in when they took office. Maps saved by earlier versions keep their names, which have no translation.
+- **Renamed Stars**: conquerors may rename stars, and freed peoples may restore the old names. Former names stay on record.
+- **Earth-Inspired Cultures (`src/sim/cultures.ts`)**: some species resemble a people of Earth: Roman, Greek, Russian, Norse, German, Welsh, Egyptian, Persian, Arabic, Turkish, Mongolian, Indian, Chinese, Japanese, Māori, Aztec, Inca, or Swahili. Their words, personal and family names, titles, nation names, customs, and city landmarks draw on that culture, with English equivalents beside foreign titles. A culture never sets a species' values, government, or strength. The **Earth-Inspired Cultures** slider sets how many species have one, from 0% to 100%.
+- **Laws, Customs & Calendars**: justice, inheritance, marriage, funerals, hospitality, work, and the count of years belong to a language, not a species, and change over time.
 
 ### Map Views, Styles & Export
-- **3D Galaxy Canvas, 5 Map Modes & 12 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
+- **3D Galaxy Canvas, 5 Map Modes & 15 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
   - 3D pan/zoom/orbit camera, parallax skybox, marching-squares empire borders, **cross-hatched borders for shared multi-nation star systems**, and auto-fitted **procedural nation emblems** and labels.
   - **Political**, **Unions** (merged Federation & Overlord-Vassal bloc borders), **Hierarchy**, and **Space** modes with mode-aware hit testing.
   - **Regions**: flat atlas layout showing concentric regions from Deep Core to Outer Rim, numbered trade routes, outlying powers, and a coordinate grid (`src/render/regions.ts`).
-  - **Color by** data views: divisions, species, faith, factions, specialties, population, wealth, cost of living, technology, distance from the capital, resources, and danger, with an automatic legend (`src/render/lenses.ts`).
+  - **Color by** data views: divisions, species, languages, faith, factions, specialties, population, wealth, cost of living, staple crops, technology, distance from the capital, resources, state of nature, and danger, with an automatic legend (`src/render/lenses.ts`).
   - Five **map styles** (Deep Space, Naval Chart, Parchment, Hologram, Clean Print) with customizable fonts, colors, and border weights (`src/render/mapStyle.ts`), preserved in PNG and SVG exports.
 
 ### Story Mode & Codex
@@ -102,9 +111,12 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: vector portraits for species, rulers, family members, and officials, drawn from species, family, age, and office.
   - **Family Trees (`src/components/FamilyTree.tsx`)**: an interactive tree for every ruling house, opened from the Codex or the page of a nation.
-  - Cross-linked reference covering every nation, ruler, ruling house, war, species, faith, era, technology, crisis, wild region, notable world, federation, region, and star system.
+  - Cross-linked reference covering every nation, ruler, ruling house, war, species, language, faith, crop, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
 ### Star Systems & Planets
+- **Days & Seasons (`src/sim/astronomy.ts`)**: day length, year length, axial tilt, eccentricity, moon orbits, and tides follow from each world's star, orbit, and moons, and affect farming and energy. Settled worlds have their own calendar.
+- **Climate Change (`src/sim/climate.ts`)**: industry warms worlds over centuries, raising storms and seas and shifting climates until nations learn to limit it.
+- **Life & Food (`src/sim/ecology.ts`)**: native life has a biochemistry and a food web that shows what lives there. Compatible life can feed settlers and also infect them. Crops spread between worlds, pests travel with ships, single-crop farming invites blights, and overused land fails.
 - **Planetary Details (`src/sim/worlds.ts`, `src/sim/features.ts`)**
   - **Features**: 65 planetary traits affecting output and surface rendering.
   - **Phenomena**: 17 active planetary events (supervolcanoes, ice ages, etc.) that modify outputs and leave lasting damage.
@@ -218,7 +230,11 @@ src/
 │   ├── distance.ts       # Travel and news delays, local decision-making & fleet supply
 │   ├── finance.ts        # Taxes, debt, inflation, inequality, crashes & defaults
 │   ├── goods.ts          # Regional goods, their deposits & trade
-│   ├── causes.ts         # Reasons behind events & tracing them
+│   ├── causes.ts         # Reasons behind events, tracing them & turning points
+│   ├── motives.ts        # Motives for wars, alliances, expeditions & other choices
+│   ├── astronomy.ts      # Days, years, tilt, moon orbits, tides, seasons & calendars
+│   ├── climate.ts        # Warming from industry & its effects
+│   ├── ecology.ts        # Native life, food webs, diseases, crops, pests & blights
 │   ├── history.ts        # Runs history step by step: setup, order of phases & advanceHistory
 │   ├── epoch/            # The phases of one step: emergence, expansion, neighbors, realm & unions
 │   ├── util.ts           # Small shared helpers (clamp, percent, population figures)
@@ -226,7 +242,10 @@ src/
 │   ├── leaders.ts        # Rulers, traits, successions & coups
 │   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
 │   ├── species.ts        # Species appearance, origins, climates & custom species
-│   ├── tongue.ts         # Species languages & name generation
+│   ├── cultures.ts       # Words, names, titles & customs of cultures inspired by Earth
+│   ├── tongue.ts         # Sounds, words, sound changes & name generation
+│   ├── etymology.ts      # Which language a name comes from & what it means
+│   ├── language.ts       # Language families, official & trade tongues, customs & renamed stars
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
 │   ├── population.ts     # Demographics, jobs, education, migration, manpower & casualties
@@ -297,6 +316,10 @@ src/
 │   ├── FinancePanel.tsx  # A nation's money and trade, and a world's economy
 │   ├── PopulationPanel.tsx# Age distribution, workforce, prosperity & population history
 │   ├── AdministrationPanel.tsx# Divisions, officeholders & chain of command
+│   ├── SkyPanel.tsx      # Days, seasons, tides & calendar of a world
+│   ├── EcologyPanel.tsx  # Native life, crops & diseases of a world
+│   ├── LanguagePanel.tsx # Language & customs of a world or nation
+│   ├── NameNote.tsx      # Language & English meaning shown beside a name
 │   ├── WildPanel.tsx     # Wild space region details & settlement barriers
 │   ├── StoryPlayer.tsx   # Story mode playback bar & captions
 │   ├── FocusBar.tsx      # Region focus breadcrumb navigation

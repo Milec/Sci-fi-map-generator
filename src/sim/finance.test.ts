@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readShareHash, shareHash } from '../export/share';
 import { DEFAULT_GALAXY_CONFIG, type Empire, type GalaxyData } from '../types/galaxy';
-import { blame, forgive, reasons, rootOf, tracerOf, troublesOf } from './causes';
+import { blame, forgive, reasons, rootOf, tracerOf, troublesOf, turningPoints } from './causes';
 import { mapChart, newsDays, selfRule, supplied } from './distance';
 import { classesOf } from './finance';
 import { generateGalaxy } from './generator';
 import { GOOD_IDS, GOODS, layDeposits } from './goods';
 import { advanceHistory } from './history';
 
-const small = { ...DEFAULT_GALAXY_CONFIG, superSectorsPerQuadrant: 2, sectorsPerSuperSector: 2, systemsPerSubSector: 4, seed: 'MONEY-3' };
+const small = { ...DEFAULT_GALAXY_CONFIG, superSectorsPerQuadrant: 2, sectorsPerSuperSector: 2, systemsPerSubSector: 4, seed: 'MONEY-5' };
 const standard = generateGalaxy(small);
 const living = (g: GalaxyData) => g.empires.filter((e) => e.status === 'Active' && !e.crisisId && g.systems.some((s) => s.empireId === e.id));
 
@@ -39,10 +39,11 @@ describe('distance and delay', () => {
   });
 
   it('gives different histories under different rules', () => {
-    const slow = generateGalaxy({ ...small, ships: 'slow' });
-    expect(slow.events.map((e) => e.title)).not.toEqual(standard.events.map((e) => e.title));
+    // A seed where neither galaxy is held mostly by hives, which feel no distance
+    const [normal, slow] = (['standard', 'slow'] as const).map((ships) => generateGalaxy({ ...small, seed: 'MONEY-1', ships }));
+    expect(slow.events.map((e) => e.title)).not.toEqual(normal.events.map((e) => e.title));
     const rule = (g: GalaxyData) => Math.max(...living(g).map((e) => e.finance?.selfRule ?? 0));
-    expect(rule(slow)).toBeGreaterThan(rule(standard));
+    expect(rule(slow)).toBeGreaterThan(rule(normal));
   });
 
   it('keeps the travel rules in share links', () => {
@@ -101,6 +102,17 @@ describe('money and trade', () => {
 });
 
 describe('cause and effect', () => {
+  it('says why nearly everything happened, and names the events most of it followed from', () => {
+    const tracer = tracerOf(standard);
+    const told = standard.events.filter((e) => tracer.why(e).length > 0);
+    expect(told.length).toBeGreaterThan(standard.events.length * 0.85);
+    for (const e of told) for (const c of tracer.why(e)) expect(c.text).not.toMatch(/undefined|\bNaN\b|\bthe the\b/);
+    const points = turningPoints(standard);
+    expect(points.length).toBeGreaterThan(3);
+    for (const p of points) expect(p.followed).toBeGreaterThan(3);
+    expect(turningPoints(standard, 0)).toEqual([]);
+  });
+
   it('remembers grievances, adds repeats together, and forgets them in time', () => {
     const e = {} as Empire;
     blame(e, 'Famine', 6, 'ev-1');

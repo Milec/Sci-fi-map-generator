@@ -5,6 +5,7 @@ import type {
 } from '../types/galaxy';
 import { rulerHas } from './leaders';
 import { getSystemEmpires } from './ownership';
+import { nationNouns } from './cultures';
 import { generateSyllableName, PRNG } from './prng';
 import { speak } from './tongue';
 import { techEffects } from './technology';
@@ -375,7 +376,7 @@ export function generateEmpireIdentityForGovernment(
   tongue?: Tongue
 ): { name: string; government: string } {
   const def = GOVERNMENT_CATALOG[subType];
-  const noun = rng.pick(def.nameNouns);
+  const noun = rng.pick(nationNouns(tongue?.culture, subType) ?? def.nameNouns);
   const pattern = rng.int(0, 2);
   let name: string;
   if (pattern === 0) {
@@ -542,6 +543,7 @@ function deriveStance(
 /** What a shared creed, shared ancestry, and a likeable ruler are worth between two nations. */
 function culturalBond(viewer: Empire, target: Empire): number {
   let bond = viewer.speciesId === target.speciesId ? 5 : 0;
+  if (viewer.speech && target.speech) bond += viewer.speech.id === target.speech.id ? 5 : viewer.speech.root === target.speech.root ? 2 : 0;
   if (viewer.stateFaithId && target.stateFaithId) {
     const devout = viewer.ethics.includes('Spiritualist') || rulerHas(viewer, 'Zealot');
     bond += viewer.stateFaithId === target.stateFaithId ? (devout ? 14 : 9) : devout ? -12 : -3;

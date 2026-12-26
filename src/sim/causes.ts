@@ -88,3 +88,40 @@ export function rootOf(tracer: Tracer, event: HistoryEvent, most = 12): { event:
   }
   return line;
 }
+
+export interface TurningPoint { event: HistoryEvent; followed: number; lastYear: number; furthest: HistoryEvent }
+
+/**
+ * The events that most of history followed from. Each one counts only what no earlier pick already
+ * explains, so the list does not name every link of the same chain.
+ */
+export function turningPoints(g: Pick<GalaxyData, 'events'>, year = Infinity, most = 14): TurningPoint[] {
+  const tracer = tracerOf(g);
+  const events = g.events.filter((e) => e.year <= year);
+  const reach = new Map<HistoryEvent, HistoryEvent[]>();
+  for (const start of events) {
+    const seen = new Set([start]);
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) for (const n of tracer.ledTo(queue[i])) if (n.year <= year && !seen.has(n)) { seen.add(n); queue.push(n); }
+    // One colony always leads to the next, which says little about history
+    const after = queue.slice(1).filter((e) => e.category !== 'colonization');
+    if (after.length > 3) reach.set(start, after);
+  }
+  const told = new Set<HistoryEvent>();
+  const picks: TurningPoint[] = [];
+  while (picks.length < most) {
+    let best: HistoryEvent | undefined, gain = 3;
+    for (const [e, after] of reach) {
+      if (told.has(e)) continue;
+      const n = after.reduce((sum, x) => sum + (told.has(x) ? 0 : 1), 0);
+      if (n > gain) [best, gain] = [e, n];
+    }
+    if (!best) break;
+    const after = reach.get(best)!;
+    const furthest = after.reduce((a, b) => (b.year >= a.year ? b : a));
+    picks.push({ event: best, followed: after.length, lastYear: furthest.year, furthest });
+    told.add(best);
+    after.forEach((e) => told.add(e));
+  }
+  return picks.sort((a, b) => a.event.year - b.event.year);
+}

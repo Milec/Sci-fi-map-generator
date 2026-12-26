@@ -48,7 +48,9 @@ describe('administration', () => {
     expect(chain.map((c) => c.unit)).toEqual(['Duchy', 'County', 'Barony']);
     expect(localOffice(g, largest, world.s, world.p).unit).toBeTruthy();
     const empire = g.empires.find((e) => e.id === largest.id)!;
-    expect(localOffice(g, empire, world.s, world.p).holder.title).toBe('Governor');
+    const { title, rank } = localOffice(g, empire, world.s, world.p).holder;
+    // Peoples with a culture from Earth use their own word for it
+    expect(rank ?? title.toLowerCase()).toBe('governor');
   });
 
   it('names the same people every time, and new ones as years pass', () => {

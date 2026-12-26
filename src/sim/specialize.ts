@@ -1,4 +1,5 @@
-import type { Empire, Planet, PlanetBiome, SpecialtyKind, WorldSpecialty } from '../types/galaxy';
+import { given, latest, whyWorkOf } from './motives';
+import type { Cause, Empire, Planet, PlanetBiome, SpecialtyKind, WorldSpecialty } from '../types/galaxy';
 import type { HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
@@ -19,6 +20,9 @@ const FEWEST_WORLDS = 4;
 /** Years before a world is known for its work, and then famous for it. */
 const GROWN = 175;
 const GREAT = 750;
+
+/** The entry that tells how a world took up its present work, if it was told. */
+const begun = (ctx: HistoryContext, p: Planet, since: number, year: number) => latest(ctx, year, year - since, (e) => e.category === 'worlds' && e.systemId === p.systemId && e.title.startsWith(`${p.name} Becomes`));
 
 const fill = (text: string, p: Planet, emp: Empire) => upper(text.replace(/#/g, p.name).replace(/@/g, emp.name));
 const calls = (p: Planet) => specialtyName(p.specialty!.kind, p.biome);
@@ -43,8 +47,8 @@ const CALLED = Object.fromEntries(SPECIALTY_KINDS.map((k) => [k, [SPECIALTIES[k]
 const TROUBLES = SPECIALTY_KINDS.flatMap((k) => [SPECIALTIES[k].trouble.name, SPECIALTIES[k].mind?.trouble?.name ?? SPECIALTIES[k].trouble.name]).join('|');
 const ANY_NEWS = new RegExp(`( Becomes an?|, Great) (${Object.values(CALLED).join('|')})$|^(${TROUBLES}) on `);
 /** Most of what happens to working worlds is news only there, so the Chronicle hears of one at a time. */
-function report(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp: Empire) {
-  if (!ctx.usedTitles.has(title) && !toldLately(ctx, ANY_NEWS, year, 45)) tell(ctx, year, p, title, like, gap, text, emp);
+function report(ctx: HistoryContext, year: number, p: Planet, title: string, like: RegExp, gap: number, text: string, emp: Empire, causes: Cause[]) {
+  if (!ctx.usedTitles.has(title) && !toldLately(ctx, ANY_NEWS, year, 45)) tell(ctx, year, p, title, like, gap, text, emp, causes);
 }
 
 interface Scene {
@@ -122,7 +126,7 @@ function choose(scene: Scene, year: number) {
   dedicate(p, kind, year);
   const text = fill(ctx.phrases.pick(`sp-${kind}${mind ? '-mind' : ''}`, mind?.begin ?? def.begin), p, emp);
   note(p, year, `Became ${article(calls(p))}.`);
-  if (def.rare || p.populationBillions >= 6) report(ctx, year, p, `${p.name} Becomes ${article(calls(p))}`, new RegExp(` Becomes an? (${CALLED[kind]})$`), def.rare ? 250 : 450, text, emp);
+  if (def.rare || p.populationBillions >= 6) report(ctx, year, p, `${p.name} Becomes ${article(calls(p))}`, new RegExp(` Becomes an? (${CALLED[kind]})$`), def.rare ? 250 : 450, text, emp, whyWorkOf(ctx, p, emp, kind, year));
 }
 const article = (name: string) => `${/^[aeio]/i.test(name) ? 'an' : 'a'} ${name}`;
 
@@ -149,7 +153,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   if (seized) {
     if (s.kind === 'penal') {
       end(p, year, `Occupying forces opened the detention blocks and dissolved the penal administration.`);
-      tell(ctx, year, p, `The Prisoners of ${p.name} Go Free`, /^The Prisoners of /, 300, `${emp.name} captured ${p.name} and emptied its detention compounds. With transport scarce, thousands of former inmates and stranded wardens settled around the abandoned camps.`, emp);
+      tell(ctx, year, p, `The Prisoners of ${p.name} Go Free`, /^The Prisoners of /, 300, `${emp.name} captured ${p.name} and emptied its detention compounds. With transport scarce, thousands of former inmates and stranded wardens settled around the abandoned camps.`, emp, [given('A change of rulers', latest(ctx, year, 50, (e) => e.systemId === p.systemId && e.category === 'war'))]);
       return;
     }
     if (s.kind === 'chancery' || s.kind === 'memorial') return end(p, year, `Its new rulers had no use for ${article(name)}.`);
@@ -176,7 +180,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     const dead = def.trouble.deadly ? killPeople(p, p.populationBillions * def.trouble.deadly * rng.range(1, 2), 'hardship') : 0;
     const what = fill(ctx.phrases.pick(`spt-${ill.name}`, ill.begin), p, emp);
     note(p, year, `${ill.name}. ${what}`);
-    if (s.depth > 1) report(ctx, year, p, `${ill.name} on ${p.name}`, new RegExp(`^${ill.name} on `), 500, `${what}${dead >= 1 ? ` ${upper(deathToll(dead))} people died.` : ''}`, emp);
+    if (s.depth > 1) report(ctx, year, p, `${ill.name} on ${p.name}`, new RegExp(`^${ill.name} on `), 500, `${what}${dead >= 1 ? ` ${upper(deathToll(dead))} people died.` : ''}`, emp, [given(`${year - s.since} years of doing only one thing`, begun(ctx, p, s.since, year))]);
     return;
   }
 
@@ -184,7 +188,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
   if (s.kind === 'mining' && s.depth > 1 && rng.chance(0.03)) {
     if (p.minerals <= 3) {
       end(p, year, 'The last seam was worked out.');
-      tell(ctx, year, p, `${p.name} Mined Out`, / Mined Out$/, 400, `The last seam on ${p.name} ran out after ${year - s.since} years. ${emp.name} left the pits open and the machines where they stood. The miners went looking for another planet.`, emp);
+      tell(ctx, year, p, `${p.name} Mined Out`, / Mined Out$/, 400, `The last seam on ${p.name} ran out after ${year - s.since} years. ${emp.name} left the pits open and the machines where they stood. The miners went looking for another planet.`, emp, [given(`${year - s.since} years of digging`, begun(ctx, p, s.since, year))]);
       return;
     }
     p.minerals--;
@@ -201,7 +205,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
       `${year - s.since} years of heavy smelting and cooling-water extraction stripped ${p.name} of its ${was} climate. Atmospheric particulates now require closed-cycle filtration across every settlement of ${emp.name}.`,
       `Foundry cooling intakes drained the last surface basin on ${p.name}. ${emp.name} reclassified the planet's biome and shifted workers into sealed domes.`,
       `Acid fallout and waste heat eliminated seasonal ice cover on ${p.name}. ${emp.name} wrote off the remaining surface agriculture and imported rations from neighboring systems.`,
-    ]), emp);
+    ]), emp, [given(`${year - s.since} years of furnaces`, begun(ctx, p, s.since, year))]);
   }
 
   // A nation with far more than it can use lets some of its worlds go back to a bit of everything
@@ -214,7 +218,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     p.specialty = { ...s, depth: (s.depth + 1) as WorldSpecialty['depth'] };
     if (s.depth === 2) {
       note(p, year, `Now counted among the great ${name.toLowerCase()}s.`);
-      report(ctx, year, p, `${p.name}, Great ${name}`, new RegExp(`, Great (${CALLED[s.kind]})$`), 700, `${fill(def.great, p, emp)} It has been ${article(name.toLowerCase())} for ${age} years.`, emp);
+      report(ctx, year, p, `${p.name}, Great ${name}`, new RegExp(`, Great (${CALLED[s.kind]})$`), 700, `${fill(def.great, p, emp)} It has been ${article(name.toLowerCase())} for ${age} years.`, emp, [given(`${age} years at the same work`, begun(ctx, p, s.since, year))]);
     }
   }
 }

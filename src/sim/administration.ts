@@ -1,8 +1,11 @@
-import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
+import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, NameSource, OfficialTrait, Planet, StarSystem, Tongue, WorkSector } from '../types/galaxy';
+import { officeTitles, rulerRank } from './cultures';
 import { currentRuler } from './leaders';
 import { isPresentIn } from './ownership';
 import { PRNG } from './prng';
-import { speak } from './tongue';
+import { nameSource } from './etymology';
+import { nationTongue } from './language';
+import { speak, titleForm } from './tongue';
 
 /**
  * How each government divides its territory, and who runs each part.
@@ -296,8 +299,12 @@ export interface OfficeName {
 
 export interface Holder {
   title: string;
+  /** What a title from another language comes to in English */
+  rank?: string;
   /** Empty for minds that have no names of their own */
   name: string;
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   /** Why nobody but the ruler holds this office */
   crown?: string;
   /** Only for the largest divisions, whose holders have the power to act on it */
@@ -328,7 +335,7 @@ export interface Administration {
 
 /** The parts of the map that history does not move */
 export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices' | 'gateways'>;
-type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'> & { focus?: MapFocus };
+type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear' | 'languages'> & { focus?: MapFocus };
 
 interface Land {
   galaxy: Galaxy;
@@ -651,9 +658,15 @@ function traitWeights(emp: Empire, law: SuccessionLaw): { value: OfficialTrait; 
   ];
 }
 
+/** What the culture of the language calls an office, when it has a word of its own for it. */
+export const titlesIn = (tongue: Tongue | undefined, empire: Empire, office: Office) => {
+  const style = styleOf(empire), tier = style.tiers.findIndex((t) => t === office);
+  return officeTitles(tongue?.culture, empire.governmentSubType as GovernmentSubType, tier >= 0 ? tier : office === style.system ? 2 : 3);
+};
+
 /** The same office keeps its line of holders whatever else changes on the map. */
-function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, { titles, succession }: Office, level: string, seat: string, id: string): Holder {
-  const { galaxy, empire } = land;
+function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, office: Office, level: string, seat: string, id: string): Holder {
+  const { galaxy, empire } = land, { titles, succession } = office;
   // Not the galaxy's seed: a player copy must show the same people without giving the seed away
   const line = `${empire.rulers?.[0]?.name ?? empire.foundedYear}:${level}:${seat}`;
   const family = new PRNG(`${line}:family`);
@@ -662,12 +675,19 @@ function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, { titles, succession }:
   // Whoever left early is followed by someone else, though the family may be the same
   const early = empire.vacated?.[`${level}/${seat}`]?.filter((y) => y <= galaxy.currentYear).length;
   const rng = new PRNG(`${line}:${Math.floor((galaxy.currentYear + offset) / term)}${early ? `:${early}` : ''}`);
-  const title = rng.pick(titles);
-  const tongue = galaxy.species.find((s) => s.id === empire.speciesId)?.tongue;
+  const plain = rng.pick(titles);
+  const species = galaxy.species.find((s) => s.id === empire.speciesId);
+  // Names are given at birth, so whoever took office before a change of language keeps the old kind
+  const took = Math.floor((galaxy.currentYear + offset) / term) * term - offset, spoken = empire.speech;
+  const official = spoken && { ...empire, speech: { ...spoken, id: took < spoken.since ? spoken.before ?? spoken.id : spoken.id } };
+  const tongue = nationTongue(galaxy.languages, official, species);
   const surname = speak(dynastic ? family : rng, tongue, 'family');
-  const made = succession === 'Replacement' ? '' : `${speak(rng, tongue, 'given')} ${surname}`;
+  const given = succession === 'Replacement' ? '' : speak(rng, tongue, 'given');
+  const made = given && `${given} ${surname}`;
+  const form = titleForm(tongue, given) ?? Math.max(0, titles.indexOf(plain));
+  const own = titlesIn(tongue, empire, office), english = titles[form] ?? titles[0], title = own ? own[form] ?? own[0] : english;
   const trait = succession === 'Replacement' || level === 'system' || level === 'world' ? undefined : rng.pickWeighted(traitWeights(empire, succession));
-  return { title, name: galaxy.offices?.[id]?.holder ?? made, trait };
+  return { title, ...(own && { rank: english.toLowerCase() }), name: galaxy.offices?.[id]?.holder ?? made, nameIn: nameSource(galaxy.languages, official, species), trait };
 }
 
 const linkCache = new WeakMap<GalaxyData['hyperlanes'], Map<string, string[]>>();
@@ -783,7 +803,7 @@ function build(galaxy: Galaxy, empireId: string, topOnly = false): Administratio
         const id = `${empireId}/${level}/${seat.id}`;
         const holder = holderOf(land, t, String(level), seat.id, id);
         if (depth === 0 && style.crownLand && seat.id === land.capitalId && ruler && !galaxy.offices?.[id]?.holder) {
-          Object.assign(holder, { title: ruler.title, name: ruler.name, crown: style.crownLand, trait: undefined });
+          Object.assign(holder, { title: ruler.title, rank: rulerRank(ruler.title), name: ruler.name, nameIn: ruler.nameIn ?? empire.speciesId, familyIn: ruler.familyIn, crown: style.crownLand, trait: undefined });
         }
         if (depth > 0) holder.trait = undefined;
         const made =
@@ -850,6 +870,12 @@ export function chainOfCommand(galaxy: Galaxy, empireId: string, system: StarSys
     level = d.children;
   }
   return [...chain, localOffice(galaxy, admin.empire, system)];
+}
+
+/** The titles of an office as the nation now uses them, with what they come to in English when they are foreign. */
+export function titlesOf(galaxy: Galaxy, empire: Empire, office: Office): { titles: string[]; rank?: string } {
+  const own = titlesIn(nationTongue(galaxy.languages, empire, galaxy.species.find((s) => s.id === empire.speciesId)), empire, office);
+  return own ? { titles: own, rank: office.titles.join(' or ').toLowerCase() } : { titles: office.titles };
 }
 
 export const holderText = (h: Holder) => (h.name ? `${h.title} ${h.name}` : h.title);

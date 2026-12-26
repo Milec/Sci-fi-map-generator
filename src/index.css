@@ -1583,6 +1583,13 @@ button.deep-title:hover {
   color: var(--text-secondary);
 }
 
+.name-note {
+  display: block;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
 .life-note {
   font-size: 12px;
   line-height: 1.5;
@@ -2940,6 +2947,11 @@ button.chip.is-on {
   color: var(--text-muted);
 }
 
+.surface-place .name-note {
+  flex-basis: 100%;
+  text-align: left;
+}
+
 .surface-place .input {
   flex: 1;
   min-width: 90px;
@@ -4163,4 +4175,86 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   .page-tabs {
     top: 0;
   }
+}
+
+/* Days, seasons, and calendars */
+.sky-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fact-list {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.fact-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fact-list dt {
+  color: var(--text-secondary);
+}
+
+.fact-list dd {
+  margin: 0;
+  text-align: right;
+}
+
+.sky-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.month-list {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding-left: 22px;
+  font-size: 12px;
+}
+
+.life-meter {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-subtle);
+}
+
+.life-meter span {
+  display: block;
+  height: 100%;
+}
+
+.web-list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.web-list > div {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+}
+
+.web-list dt {
+  color: var(--text-muted);
+}
+
+.web-list dd {
+  margin: 0;
+}
+
+.ways-list dt {
+  flex-shrink: 0;
+  margin-right: 12px;
 }

@@ -22,6 +22,8 @@ flowchart TD
         DYN["Ruling Families — (src/sim/dynasties.ts)"]
         TONGUE["Species Origins & Languages — (src/sim/species.ts, src/sim/tongue.ts)"]
         CULTURE["Migration, Speciation & Faiths — (src/sim/culture.ts)"]
+        SPEECH["Language Families & Customs — (src/sim/language.ts)"]
+        NATURE["Skies, Climate & Ecology — (src/sim/astronomy.ts, climate.ts, ecology.ts)"]
         POP["Population: Demographics, Jobs, Migration & Manpower — (src/sim/population.ts)"]
         TECH["70 Technologies in 7 Fields — (src/sim/technology.ts, breakthroughs.ts)"]
         GOV["6x3 Ethics-Aligned Governments — (src/sim/politics.ts)"]
@@ -117,6 +119,11 @@ flowchart TD
     RULERS -->|"Traits modify war, unrest & research"| WARS
     LIFE -->|"Body type & home climate"| TONGUE
     TONGUE -->|"Names, climate preference"| CULTURE
+    EARTH["Earth-Inspired Cultures — (src/sim/cultures.ts)"] -->|"Words, names, titles, customs"| TONGUE
+    TONGUE --> SPEECH
+    SPEECH -->|"Shared speech, bans"| DIPLO
+    NATURE -->|"Harvests, disease"| POP
+    PROD -->|"Industry warms worlds"| NATURE
     TONGUE -->|"Names & lifespans"| DYN
     DYN -->|"Heirs, regents & claimants"| RULERS
     DYN -->|"Marriage claims & succession wars"| WARS
@@ -189,6 +196,28 @@ flowchart TD
 ---
 
 ## 2. Core Simulation Feedback Loops
+
+### Nature & Language
+
+```mermaid
+graph TD
+    STAR["Star, orbit, moons"] --> SKY["Days, seasons, tides (astronomy.ts)"]
+    SKY -->|"Farming, energy"| ECO["Economy & population"]
+    ECO -->|"Industry"| WARM["Warming (climate.ts)"]
+    ECO -->|"Crowding, mining"| LIFE["Native life (ecology.ts)"]
+    WARM -->|"Floods, droughts, new climates"| ECO
+    WARM --> LIFE
+    LIFE -->|"Crops, blights, native disease"| ECO
+    SHIPS["Trade routes"] -->|"Seeds and pests"| LIFE
+    SHIPS --> TRADE["Trade tongues & loanwords"]
+    BORDER["Borders & distance"] --> SPLIT["Languages split (language.ts)"]
+    SPLIT --> MEAN["Names & their meanings (etymology.ts)"]
+    SPLIT --> SPOKEN["Languages & customs of each world"]
+    TRADE --> SPOKEN
+    SPOKEN -->|"Shared speech, bans"| POL["Diplomacy & unrest"]
+    POL -->|"Conquest"| NAMES["Renamed stars, lost languages"]
+    NAMES --> SPOKEN
+```
 
 ### Distance, Money & Causes
 
@@ -416,7 +445,12 @@ flowchart LR
 | **Distance & Delay** | [`src/sim/distance.ts`](src/sim/distance.ts) | Hyperlane classes, nebulae, `ships`, `messages`, signal technologies | News delay, local decision-making, supply strength → `finance.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `warfare.ts`, `history.ts` |
 | **Public Finance** | [`src/sim/finance.ts`](src/sim/finance.ts) | Output, governance, news delay, wars, trade ties | Taxes, debt, inflation, inequality, crashes, defaults → `economy.ts`, `fleets.ts`, `factions.ts`, unrest |
 | **Regional Goods** | [`src/sim/goods.ts`](src/sim/goods.ts) | Biomes, dead stars, borders, distance | Technology-like bonuses, shortages, wars over resources → `technology.ts`, `warfare.ts` |
-| **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
+| **Skies & Climate** | [`src/sim/astronomy.ts`](src/sim/astronomy.ts), [`src/sim/climate.ts`](src/sim/climate.ts) | Stars, orbits, moons, water, industry | Days, seasons, tides, calendars, warming → `features.ts`, `worlds.ts`, `SkyPanel.tsx` |
+| **Ecology** | [`src/sim/ecology.ts`](src/sim/ecology.ts) | Biomes, species, trade routes, crowding, warming | Food webs, crops, blights, pests, native diseases → `features.ts`, `crises.ts`, `surface.ts`, `EcologyPanel.tsx` |
+| **Languages & Customs** | [`src/sim/language.ts`](src/sim/language.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts) | Species languages, borders, distance, trade, conquest | Language families, official and trade tongues, customs, renamed stars → `politics.ts`, `leaders.ts`, `dynasties.ts`, `LanguagePanel.tsx` |
+| **Earth-Inspired Cultures** | [`src/sim/cultures.ts`](src/sim/cultures.ts) | `earthCultures` share, species designer | Vocabulary, personal and family names, titles, nation nouns, customs, city landmarks → `tongue.ts`, `leaders.ts`, `administration.ts`, `politics.ts`, `language.ts`, `cityPlan.ts` |
+| **Name Meanings** | [`src/sim/etymology.ts`](src/sim/etymology.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/NameNote.tsx`](src/components/NameNote.tsx) | Vocabulary of each language, official languages, language each name was made in | Language and English translation of people, families, stars, nations, species, and places |
+| **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |
 | **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts), [`src/sim/epoch/`](src/sim/epoch) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Colonization from Year 0 (first FTL), orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & event log → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
 | **Prehistory** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursor empire, first-FTL dates → `history.ts`, `ChronicleDrawer.tsx` |
@@ -457,7 +491,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-adaptive 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Concentric regions of settled space, tiered hyperlanes, numbered trade routes, outlying powers, coordinate grid | Owning Empire |
-| **Color by…** | Twelve data views: divisions, species, faith, factions, specialties, population, wealth, cost of living, technology, distance, resources, or danger | Owning Empire |
+| **Color by…** | Fifteen data views: divisions, species, languages, faith, factions, specialties, population, wealth, cost of living, staple crops, technology, distance, resources, state of nature, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
 
 Wild regions render as dotted outlines with labels whenever the **Wild Space** layer is enabled. Double-click any star system to open its 3D orbital view, and zoom into a planet or moon to open its surface map.

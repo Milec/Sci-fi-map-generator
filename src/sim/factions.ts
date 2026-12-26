@@ -1,6 +1,6 @@
 import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
 import { SPECIALTIES } from './specialties';
-import { blame } from './causes';
+import { blame, reasons } from './causes';
 import { ills } from './finance';
 import { chronicleSeries, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
@@ -11,7 +11,7 @@ import { plural } from './narrative';
 import { landName, personOf, type Province, provincesOf, sentence } from './officials';
 import { hashString } from './prng';
 import { aggressorSide, openWarsOf } from './warfare';
-import { clamp } from './util';
+import { clamp, percent } from './util';
 
 /**
  * Parties, sects, and cliques within a nation.
@@ -353,7 +353,7 @@ function seatRuler(ctx: HistoryContext, emp: Empire, year: number) {
   please(emp, before, -10);
   const who = `${ruler.title} ${ruler.name}`;
   chronicleSeries(ctx, year, emp, {
-    kind: 'government', category: 'politics', systemId: emp.capitalSystemId,
+    kind: 'government', category: 'politics', systemId: emp.capitalSystemId, causes: reasons({ text: `${percent(winner.support)} of the people behind the ${winner.name}` }, before.lastRuled !== undefined && { text: `The record of the ${before.name} in office` }, ills(emp, 2)),
     once: () => [`Rise of the ${winner.name} in ${emp.name}`, ctx.phrases.pick('new-government', [
       `${who} formed a government backed by the ${winner.name}, dismissing senior ministers of the ${before.name} within twenty-four hours.`,
       `After years of unchallenged rule by the ${before.name}, ${who} brought the ${winner.name} to power and moved immediately to repeal its predecessor's flagship statutes.`,
@@ -485,9 +485,10 @@ function reconcile(ctx: HistoryContext, emp: Empire, year: number) {
   if ((emp.factionStrain ?? 0) < 12 || rulerHas(emp, 'Tyrant') || !ctx.rng.chance(rulerHas(emp, 'Reformer') ? 0.12 : 0.035)) return;
   const names = [...emp.factions!].sort((a, b) => b.support - a.support).slice(0, 2).map((f) => `the ${f.name}`);
   for (const f of emp.factions!) please(emp, f, 20);
+  const was = ills(emp);
   addUnrest(emp, -10);
   chronicleSeries(ctx, year, emp, {
-    kind: 'compact', category: 'politics', systemId: emp.capitalSystemId,
+    kind: 'compact', category: 'politics', systemId: emp.capitalSystemId, causes: reasons({ text: 'Fear of what would happen without one' }, was),
     once: () => [`The Great Compact of ${emp.name}`, ctx.phrases.pick('compact', [
       `${sentence(names.join(' and '))} ratified a power-sharing charter for the first time in decades, establishing formal cabinet quotas and cooling tensions across ${emp.name}.`,
       `Faction leaders across ${emp.name} held a month-long closed constitutional conference, emerging with a binding compromise on budgets and provincial representation.`,

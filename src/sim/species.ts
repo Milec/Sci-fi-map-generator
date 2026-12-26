@@ -1,7 +1,8 @@
-import type { Archetype, CustomSpecies, Ethic, GalaxyConfig, Niche, PlanetBiome, SkinPattern, Species, SpeciesLook, SpeciesTrait } from '../types/galaxy';
+import type { Archetype, CultureId, CustomSpecies, Ethic, GalaxyConfig, Niche, PlanetBiome, SkinPattern, Species, SpeciesLook, SpeciesTrait } from '../types/galaxy';
+import { CULTURE_IDS, CULTURES } from './cultures';
 import { biomeLabel, withArticle } from './narrative';
 import { hashString, PRNG } from './prng';
-import { pickTongue, speak, TONGUE_STYLES } from './tongue';
+import { pickTongue, speak, tongueOf, TONGUE_STYLES } from './tongue';
 
 /** Bodies, origins, and climates of species, and the rules for designing one by hand. */
 
@@ -217,12 +218,12 @@ export function randomSpecies(seed: string): CustomSpecies {
   const rng = new PRNG(seed);
   const archetype = rng.pick(ARCHETYPES);
   const climate = rng.pick(HOME_CLIMATES);
-  const tongue = pickTongue(rng, archetype);
+  const plain = pickTongue(rng, archetype), tongue = rng.chance(0.5) ? tongueOf(rng.pick(CULTURE_IDS), plain.seed) : plain;
   return { name: speak(rng, tongue, 'people'), archetype, ...originOf(rng, archetype), look: designLook(rng, archetype, climate), tongue, climate, start: 'early' };
 }
 
 /** Settings that change history but leave every star where it was */
-const HISTORY_ONLY: (keyof GalaxyConfig)[] = ['historyYears', 'nationTarget', 'lifeProbability', 'aggressionFactor', 'consolidationFactor', 'powerImbalance', 'crisisFactor', 'wildSpace', 'customSpecies', 'interventions'];
+const HISTORY_ONLY: (keyof GalaxyConfig)[] = ['historyYears', 'nationTarget', 'lifeProbability', 'aggressionFactor', 'consolidationFactor', 'powerImbalance', 'crisisFactor', 'wildSpace', 'earthCultures', 'customSpecies', 'interventions'];
 
 /** Whether two galaxies have the same stars, so that a home chosen on one exists on the other. */
 export const sameStars = (a: GalaxyConfig, b: GalaxyConfig) =>
@@ -256,7 +257,7 @@ export function readCustomSpecies(value: unknown): CustomSpecies[] {
         eyeCount: Math.round(within(look.eyeCount, 1, 6, 2)), feature: Math.round(within(look.feature, 0, HEAD_FEATURES[archetype].length - 1, 0)),
         pattern: oneOf(look.pattern, Object.keys(PATTERNS) as SkinPattern[], 'plain'), build: within(look.build, 0, 1, 0.5), heightM: within(look.heightM, low, high, 1.8),
       },
-      tongue: { style: oneOf(x.tongue?.style, Object.keys(TONGUE_STYLES) as (keyof typeof TONGUE_STYLES)[], 'flowing'), seed: String(x.tongue?.seed ?? '1').replace(/[^\w]/g, '').slice(0, 12) || '1' },
+      tongue: { style: oneOf(x.tongue?.style, Object.keys(TONGUE_STYLES) as (keyof typeof TONGUE_STYLES)[], 'flowing'), seed: String(x.tongue?.seed ?? '1').replace(/[^\w]/g, '').slice(0, 12) || '1', lexicon: true, ...(CULTURE_IDS.includes(x.tongue?.culture as CultureId) && { culture: x.tongue!.culture, style: CULTURES[x.tongue!.culture!].style }) },
       ...(HOME_CLIMATES.includes(x.climate as PlanetBiome) && { climate: x.climate }),
       ...(typeof x.home === 'string' && /^[\w-]{1,60}$/.test(x.home) && { home: x.home }),
       start: oneOf(x.start, Object.keys(STARTS) as (keyof typeof STARTS)[], 'early'),

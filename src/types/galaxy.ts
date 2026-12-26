@@ -43,6 +43,8 @@ export interface GalaxyConfig {
   nationTarget: number; // Nations alive when generation ends; 0 lets history decide
   /** Share of the galaxy that stays unclaimed (0 to 0.6). Absent in older maps, which have no wild space */
   wildSpace?: number;
+  /** Share of species whose culture resembles one from Earth (0 to 1). Absent in older maps, which have none */
+  earthCultures?: number;
   /** Absent on maps of a whole galaxy */
   scope?: MapScope;
   /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
@@ -94,6 +96,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   crisisFactor: 0.5,
   nationTarget: 0,
   wildSpace: 0.2,
+  earthCultures: 0.6,
   ships: 'standard',
   messages: 'courier',
 };
@@ -277,7 +280,56 @@ export interface Moon {
   energy?: number;
 }
 
+/** What life is built from. Only like can feed, or infect, like. */
+export type Chemistry = 'left' | 'right' | 'silicate';
+
+export interface Ecology {
+  /** 0 for a dead world, 1 for microbes, 2 for a full web of life */
+  life: 0 | 1 | 2;
+  /** Out of 100 */
+  health: number;
+  /** Crop that feeds its people */
+  crop?: string;
+  invaders?: { name: string; from: string; since: number }[];
+  /** The native disease that settlers met, and when */
+  fever?: { name: string; year: number };
+  /** Year in which its web of life came apart */
+  fallen?: number;
+  /** What all of this does for its people, worked out once a generation */
+  fx: { food?: number; research?: number; calm?: number };
+}
+
+export interface Crop {
+  id: string;
+  name: string;
+  /** The people who first grew it, and the world it comes from */
+  speciesId: string;
+  planetId: string;
+  climate: 'dry' | 'wet' | 'cold';
+  chemistry: Chemistry;
+  since: number;
+  /** Year in which another people took it up */
+  spread?: number;
+  blight?: { since: number; until: number; event: string };
+}
+
+/** How a world turns and travels, in standard days, hours, and degrees. */
+export interface PlanetMotion {
+  yearDays: number;
+  /** From one noon to the next; null when one side always faces the star */
+  dayHours: number | null;
+  tilt: number;
+  eccentricity: number;
+}
+
 export interface Planet {
+  /** Absent in older saves until their history goes on, when it is worked out from the orbit */
+  motion?: PlanetMotion;
+  /** Degrees its industry has warmed it by, and the year its people agreed to do something about it */
+  climate?: { warming: number; care?: number };
+  /** Only on worlds that can bear life */
+  ecology?: Ecology;
+  speech?: Speech;
   /** Something found here and in few other regions; null once the world has been checked for one */
   deposit?: GoodId | null;
   id: string;
@@ -446,6 +498,10 @@ export interface SpaceStation {
 }
 
 export interface StarSystem {
+  /** Names it had before, oldest first, with the language each was given up in and the one that replaced it */
+  formerNames?: { name: string; until: number; languageId: string; givenIn: string; nameIn?: NameSource }[];
+  /** The language its name comes from */
+  nameIn?: NameSource;
   id: string;
   name: string;
   x: number;
@@ -588,10 +644,69 @@ export interface SpeciesLook {
 
 export type TongueStyle = 'flowing' | 'harsh' | 'clipped' | 'sibilant' | 'resonant' | 'clicking' | 'open' | 'coded';
 
+export type CultureId = 'roman' | 'greek' | 'russian' | 'norse' | 'german' | 'welsh' | 'egyptian' | 'persian' | 'arabic' | 'turkish' | 'mongol' | 'indian' | 'chinese' | 'japanese' | 'maori' | 'nahua' | 'andean' | 'swahili';
+
 /** A language: names made from the same style and seed share their sounds. */
 export interface Tongue {
   style: TongueStyle;
   seed: string;
+  /** The culture of Earth its words, names, and titles are taken from, if any */
+  culture?: CultureId;
+  /** Sound changes since the first ancestor, oldest first */
+  shifts?: SoundShift[];
+  /** Names are made of its words, so they have a meaning. Those of older maps were only sounds. */
+  lexicon?: true;
+}
+
+/** The language a name was made in: its id, that of the species that spoke it first, or a copy when neither is on the map any more */
+export type NameSource = string | { name: string; tongue: Tongue };
+
+export type SoundShift = 'pf' | 'tth' | 'kh' | 'bv' | 'dz' | 'gy' | 'kch' | 'vw' | 'rl' | 'sh' | 'ending' | 'ao' | 'ou' | 'ei' | 'merge' | 'zs' | 'mn' | 'lw';
+
+export type WayKey = 'law' | 'inheritance' | 'marriage' | 'dead' | 'strangers' | 'work';
+
+/** A language, and the people it makes of those who speak it */
+export interface Language {
+  id: string;
+  name: string;
+  tongue: Tongue;
+  /** The language it grew out of, and the first of its family */
+  parent?: string;
+  root: string;
+  since: number;
+  /** Year in which nobody was left who spoke it from childhood */
+  until?: number;
+  /** The species whose language it first was */
+  speciesId: string;
+  /** Star system where it is spoken as it should be */
+  homeId: string;
+  loans: { meaning: string; from: string; year: number }[];
+  /** How it came to sound unlike its parent */
+  change?: string;
+  /** Set while, or after, merchants of many nations used it */
+  trade?: { since: number; until?: number };
+  /** The second parent of a trade mixture */
+  mixed?: string;
+  ways: Record<WayKey, number>;
+  changes?: { key: WayKey; year: number; from?: string }[];
+  /** What its speakers count their years from */
+  era: { from: number; what: string };
+  /** Most speakers it ever had, in billions */
+  peak: number;
+}
+
+/** What is spoken on one world */
+export interface Speech {
+  id: string;
+  since: number;
+  /** Second language that many people also know */
+  second?: string;
+  before?: string;
+  /** Years of growing apart from the center of the language */
+  apart: number;
+  ruler: string;
+  ruled: number;
+  fx: { food?: number; ore?: number; energy?: number; industry?: number; housing?: number; prosperity?: number; research?: number; calm?: number };
 }
 
 export type Niche = 'hunter' | 'ambusher' | 'grazer' | 'forager' | 'scavenger' | 'burrower' | 'filterer' | 'swarm' | 'rooted' | 'caretaker';
@@ -710,6 +825,9 @@ export type RulerExit =
 export interface Ruler {
   id: string;
   name: string;
+  /** The languages that their name, and their family's, come from */
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   title: string;
   /** Ruling dynasty; null where office is not inherited */
   house: string | null;
@@ -738,6 +856,8 @@ export interface Person {
   id: string;
   /** One name for those born to the family, two for those who married into it from outside */
   name: string;
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   born: number;
   died: number | null;
   /** Year they die unless something kills them sooner */
@@ -770,6 +890,7 @@ export interface Person {
 export interface House {
   id: string;
   name: string;
+  nameIn?: NameSource;
   empireId: string;
   speciesId: string;
   /** Royal houses inherit by law; ruling and political families do it in practice */
@@ -1078,6 +1199,8 @@ export interface NationAge {
 }
 
 export interface Empire {
+  /** The language it is governed in, the one before that, and any it forbids */
+  speech?: { id: string; root: string; since: number; before?: string; ban?: { id: string; until: number } };
   id: string;
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };
@@ -1473,6 +1596,9 @@ export interface GalaxyData {
   crises?: GalacticCrisis[];
   /** Families that hold or have held power */
   houses?: House[];
+  /** Plants that peoples live on */
+  crops?: Crop[];
+  languages?: Language[];
   wilds?: WildRegion[];
   /** True once anything was changed by hand, so the settings no longer recreate it */
   edited?: boolean;
@@ -1599,7 +1725,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

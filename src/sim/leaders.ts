@@ -1,4 +1,8 @@
-import type { Empire, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
+import { rulerTitles } from './cultures';
+import { nameSource } from './etymology';
+import { nationTongue } from './language';
+import { whyLarge } from './motives';
+import type { Empire, GovernmentSubType, NameSource, Ruler, RulerExit, RulerTrait, Tongue } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { reasons } from './causes';
 import { ills } from './finance';
@@ -10,7 +14,8 @@ import {
 import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';
-import { speak } from './tongue';
+import type { PRNG } from './prng';
+import { speak, speakFamily, titleForm } from './tongue';
 import { declareWar, warBetween } from './warfare';
 
 const TITLES: Record<string, string[]> = {
@@ -115,10 +120,17 @@ const OPPOSED: Partial<Record<RulerTrait, RulerTrait>> = {
   Strategist: 'Inept', Inept: 'Strategist', Scholar: 'Inept',
 };
 
+function titleOf(rng: PRNG, emp: Empire, tongue: Tongue | undefined, given: string): string {
+  const plain = TITLES[emp.governmentSubType ?? ''] ?? ['Leader'], drawn = rng.pick(plain);
+  const form = titleForm(tongue, given) ?? plain.indexOf(drawn), own = rulerTitles(tongue?.culture, emp.governmentSubType as GovernmentSubType);
+  return own ? own[form] ?? own[0] : plain[form] ?? plain[0];
+}
+
 /** Someone known before they came to power, usually as the holder of a high office. */
 export interface Appointee {
   /** Empty for minds that have no names of their own */
   name: string;
+  nameIn?: NameSource;
   trait?: RulerTrait;
   office: string;
 }
@@ -146,25 +158,30 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
 
   const rulers = (emp.rulers ??= []);
   const [knownGiven, ...knownHouse] = person?.name.split(' ') ?? [];
-  const given = heir?.person.name || knownGiven || speak(rng, species?.tongue, 'given');
+  const tongue = nationTongue(ctx.languages, emp, species);
+  const given = heir?.person.name || knownGiven || speak(rng, tongue, 'given');
+  const source = nameSource(ctx.languages, emp, species);
+  let nameIn = heir ? heir.person.nameIn : knownGiven ? person!.nameIn : source;
   let name = given;
   if (kind === 'hereditary') {
     // Royal houses reuse names, so regnal numbers count within the realm
     const regnal = rulers.filter((r) => r.house === house).map((r) => r.name.split(' ')[0]);
     const base = !person && !heir && regnal.length > 0 && rng.chance(0.45) ? rng.pick(regnal) : given;
+    if (base !== given) nameIn = rulers.find((r) => r.name.split(' ')[0] === base)?.nameIn;
     const count = rulers.filter((r) => r.name.split(' ')[0] === base).length;
     name = count > 0 ? `${base} ${roman(count + 1)}` : base;
   } else if (kind === 'gestalt') {
     name = `${shortNationName(emp.name)} ${ordinalWord(rulers.length + 1)}`;
   } else {
-    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speak(rng, species?.tongue, 'family')}`;
+    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speakFamily(rng, tongue, given)}`;
   }
 
   const ruler: Ruler = {
     id: `${emp.id}-r${rulers.length}`,
     name,
-    title: rng.pick(TITLES[emp.governmentSubType ?? ''] ?? ['Leader']),
-    house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, species?.tongue, 'family')) : null,
+    ...(kind !== 'gestalt' && { nameIn, familyIn: heir ? heir.house.nameIn : (house && rulers.find((r) => r.house === house)?.familyIn) || nameIn }),
+    title: titleOf(rng, emp, tongue, name.split(' ')[0]),
+    house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, tongue, 'family')) : null,
     traits,
     accededYear: year,
     endedYear: null,
@@ -180,7 +197,7 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
   else if (kind === 'hereditary' || (kind !== 'gestalt' && emp.status === 'Active' && ctx.houseRng.chance(kind === 'strongman' ? 0.3 : 0.03))) {
     const [givenOnly, ...rest] = name.split(' ');
     const until = kind === 'elected' ? year + Math.round(life * ctx.houseRng.range(0.24, 0.5)) : ruler.naturalEnd;
-    seat(ctx, emp, ruler, foundHouse(ctx, emp, year, { name: givenOnly, house: ruler.house ?? rest.join(' '), trait: first, until }), year);
+    seat(ctx, emp, ruler, foundHouse(ctx, emp, year, { name: givenOnly, house: ruler.house ?? rest.join(' '), trait: first, until, nameIn }), year);
   }
   return ruler;
 }
@@ -220,13 +237,14 @@ function fillThrone(ctx: HistoryContext, actions: EpochActions, emp: Empire, old
   const abroad = gone ? kinAbroad(ctx, gone, when) : [];
   const died = `${old.title} ${rulerName(old)} died in Year ${when}, the last of House ${old.house}. `;
   const at = { empireId: emp.id, systemId: emp.capitalSystemId };
+  const why = [{ text: 'A ruler without living heirs' }, ...(gone?.people.some((p) => p.lost !== undefined) ? [{ text: 'Relatives who had vanished' }] : gone?.feuds.length ? [{ text: 'Deaths in old feuds' }] : [])];
   const kin = abroad[0], home = kin && ctx.empireById.get(kin.house.empireId)!;
   if (kin && rng.chance(0.6)) {
     const next = enthrone(ctx, emp, when, null, undefined, branchHouse(ctx, emp, kin, when));
     pushEvent(ctx, year, 'dynasty', `End of House ${old.house}`, died + ctx.phrases.pick('line-kin', [
       `The crown of ${emp.name} passed through an old marriage to ${next.name}, a relative from House ${kin.house.name} of ${home!.name}, who founded House ${next.house}.`,
       `Genealogists traced the nearest living descendant to the court of ${home!.name}. ${next.name} of House ${kin.house.name} accepted the throne of ${emp.name}.`,
-    ]), { ...at, secondaryEmpireId: home!.id });
+    ]), { ...at, secondaryEmpireId: home!.id, causes: why });
     return next;
   }
   const back = pretenderOf(ctx, emp, when);
@@ -237,7 +255,7 @@ function fillThrone(ctx: HistoryContext, actions: EpochActions, emp: Empire, old
     : ctx.phrases.pick('line-new', [
         `The council of ${emp.name} offered the crown to ${next.name}${next.formerOffice ? `, ${next.formerOffice}` : ''}, and House ${next.house} took the throne.`,
         `With no heir on record, the fleet and the treasury of ${emp.name} settled on ${next.name}${next.formerOffice ? `, ${next.formerOffice}` : ''}, head of House ${next.house}.`,
-      ])), at);
+      ])), { ...at, causes: why });
   // Relatives abroad who were passed over may come to take what they consider theirs
   if (kin && home && isNation(home) && isNation(emp) && !actions.areInSameBloc(home, emp) && !warBetween(ctx, home.id, emp.id) && rng.chance(0.45 + ctx.config.aggressionFactor * 0.5)) {
     openFeud(ctx, kin.house, houseOf(ctx, next.houseId)!, when, `the empty throne of ${emp.name}`);
@@ -281,7 +299,7 @@ function familyCoup(ctx: HistoryContext, emp: Empire, year: number): boolean {
     `${old.name} of ${emp.name} was found dead in Year ${when}. ${next.title} ${next.name}, a ${kin}, took the throne the same day${heirs.length ? ' and had the rest of the immediate family detained' : ''}.`,
     `${next.name} had waited long enough. In Year ${when} household troops loyal to them killed ${old.name}, their ${kin === 'child' ? 'parent' : 'sibling'}, and secured the palace of ${emp.name}.`,
     `The inquiry into the death of ${old.name} in Year ${when} was closed by its main suspect. ${next.name}, a ${kin} of the dead ruler, was by then ${next.title} of ${emp.name}.`,
-  ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+  ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: `${next.name} would not wait to inherit` }, { text: `A reign of ${when - old.accededYear} years` }] });
   return true;
 }
 
@@ -308,7 +326,7 @@ function passing(ctx: HistoryContext, emp: Empire, old: Ruler, next: Ruler, epit
         `During ${old.name}'s ${when - old.accededYear}-year tenure, ${emp.name} expanded from ${plural(old.systemsAtStart, 'system')} to ${old.systemsAtEnd}. ${next.title} ${next.name} inherited the overstretched frontier.`,
         `${old.title} ${old.name} died having added ${old.systemsAtEnd! - old.systemsAtStart} systems to ${emp.name}. ${next.title} ${next.name} succeeded to the office.`,
       ]),
-      { empireId: emp.id, systemId: emp.capitalSystemId }
+      { empireId: emp.id, systemId: emp.capitalSystemId, causes: whyLarge(ctx, emp, year) }
     );
   }
 }
@@ -408,6 +426,13 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           const victor = houseOf(ctx, next.houseId);
           if (line && victor && kind === 'hereditary') openFeud(ctx, line, victor, when, `the succession of Year ${when} in ${emp.name}`);
           const passed = heir && heir.person !== taker?.person ? heir : null;
+          const quarrelled = reasons(
+            !!young && { text: `An heir who was only ${when - heir!.person.born}` },
+            !!sibling && { text: 'Grown siblings with claims of their own' },
+            kind === 'strongman' && { text: 'No law to say who came next' },
+            ills(emp, 2),
+            kind === 'hereditary' && !young && !sibling && { text: 'A law of succession with more than one reading' },
+          );
           addUnrest(emp, 14, 'A disputed succession');
           const splitLately = ctx.events.some((e) => e.empireId === emp.id && e.secondaryEmpireId && year - e.year < 500 && e.title.includes('Succession Crisis in'));
           const rebel = size >= 12 && !splitLately && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
@@ -416,7 +441,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           if (rebel && !currentRuler(rebel) && passed && presentAt(passed.person, year)) {
             // The one who was passed over leads the provinces that stayed loyal to the law
             if (successionOf(rebel) === 'hereditary') enthrone(ctx, rebel, year, null, undefined, branchHouse(ctx, rebel, passed, year));
-            else enthrone(ctx, rebel, year, null, { name: `${passed.person.name} ${passed.house.name}`, trait: passed.person.trait, office: `heir of ${houseTitle(passed.house)}` });
+            else enthrone(ctx, rebel, year, null, { name: `${passed.person.name} ${passed.house.name}`, nameIn: passed.person.nameIn, trait: passed.person.trait, office: `heir of ${houseTitle(passed.house)}` });
           }
           const rival = rebel && currentRuler(rebel);
           const died = `${old.title} ${rulerName(old)} died in Year ${when} with no undisputed successor. `;
@@ -425,7 +450,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             if (splitLately) continue;
             const winner = `${next.title} ${next.name}`;
             chronicleSeries(ctx, year, emp, {
-              kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId,
+              kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId, causes: quarrelled,
               once: () => [`Succession Crisis in ${emp.name}`, next.house && next.house === old.house
                 ? ctx.phrases.pick('disputed-kin', [
                     `${died}By law the throne belonged to ${passed?.person.name ?? 'the eldest child'}. ${winner} had the household troops, and the law was amended.`,
@@ -458,7 +483,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
             `Succession Crisis in ${emp.name}`,
             died +
               `${next.house ? `House ${next.house}` : next.name} held the capital, but ${rival ? `${rival.name}${rival.formerOffice ? `, ${rival.formerOffice},` : ''} claimed it too` : 'the outer provinces crowned their own candidate'} and broke away with part of the nation as ${rebel.name}.`,
-            { ...at, secondaryEmpireId: rebel.id }
+            { ...at, secondaryEmpireId: rebel.id, causes: quarrelled }
           );
           // The death comes before the secession it causes
           ctx.events.splice(-2, 2, ctx.events[ctx.events.length - 1], ctx.events[ctx.events.length - 2]);

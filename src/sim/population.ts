@@ -1,3 +1,5 @@
+import { ills } from './finance';
+import { reasons } from './causes';
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
 import { comfort } from './species';
 import { SPECIALTIES } from './specialties';
@@ -7,7 +9,7 @@ import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { biomeLabel, deathToll, shortNationName } from './narrative';
 import { hasTech, techEffects } from './technology';
 import { isOpen } from './warfare';
-import { clamp, round2, round3 } from './util';
+import { clamp, percent, round2, round3 } from './util';
 
 /**
  * How people live, work, move, and die.
@@ -318,7 +320,9 @@ const pressure = (p: Planet) => p.populationBillions / livingSpace(p);
 
 /** Settlers for a new world leave the most crowded old one. */
 export function sendSettlers(ctx: HistoryContext, emp: Empire, to: Planet, billions: number) {
-  const source = worldsOf(ctx, emp).filter((p) => p !== to).sort((a, b) => b.populationBillions * pressure(b) - a.populationBillions * pressure(a))[0];
+  const own = worldsOf(ctx, emp).filter((p) => p !== to);
+  const push = own.map((p) => p.populationBillions * pressure(p));
+  const source = own[push.indexOf(Math.max(...push))];
   if (source) movePeople(source, to, Math.min(billions, source.populationBillions * 0.12));
   // The first landing always leaves someone behind, however small the nation that sent it
   to.populationBillions = Math.max(0.1, to.populationBillions);
@@ -366,7 +370,8 @@ function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
   if (worlds.length < 2) return;
   // Work gathers where the ships stop, so people put up with more crowding on a main road
   const crowding = (p: Planet) => pressure(p) - 0.07 * ((ports.get(p.systemId) ?? 1) - 1);
-  const byPressure = [...worlds].sort((a, b) => crowding(b) - crowding(a));
+  const crowded = new Map(worlds.map((p) => [p, crowding(p)]));
+  const byPressure = [...worlds].sort((a, b) => crowded.get(b)! - crowded.get(a)!);
   const routes = Math.min(6, Math.ceil(worlds.length / 6));
   for (let i = 0; i < routes && i < byPressure.length - 1 - i; i++) {
     const [from, to] = [byPressure[i], byPressure[byPressure.length - 1 - i]];
@@ -409,7 +414,14 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
           `Higher wages and open labor contracts in ${t} drew ${deathToll(moved)} emigrants out of ${f} over a single generation.`,
           `${from.name} imposed exit tariffs and passenger quotas, but ${deathToll(moved)} citizens still emigrated to ${best.name}.`,
         ]),
-        { empireId: from.id, secondaryEmpireId: best.id, systemId: from.capitalSystemId });
+        {
+          empireId: from.id, secondaryEmpireId: best.id, systemId: from.capitalSystemId,
+          causes: reasons(
+            from.population.unemployment > 0.08 && { text: `${percent(from.population.unemployment)} of adults without work in ${f}` },
+            best.population!.prosperity > from.population.prosperity + 0.05 && { text: `Better living in ${t}` },
+            ills(from, 2),
+          ),
+        });
     }
   }
 }
@@ -436,7 +448,7 @@ function markMilestones(ctx: HistoryContext, emp: Empire, worlds: Planet[], year
         `War had now killed ${deathToll(p.warDead)} citizens of ${emp.name}. Shipyards launched hulls with nobody to crew them.`,
         `${emp.name} twice lowered its conscription age as fleet casualties mounted, stripping technical schools of students.`,
         `Barely ${Math.max(2, Math.round(p.reserves * 10))} in 10 reservists of ${n} remained fit for deployment; the rest were dead or invalided out.`,
-      ]), at);
+      ]), { ...at, causes: ctx.wars.filter((w) => year - (w.endYear ?? year) <= 100 && [w.aggressorId, w.defenderId].includes(emp.id)).slice(-3).map((w) => ({ text: `Losses in ${w.name.replace(/^The /, 'the ')}`, event: ctx.events.find((e) => e.warId === w.id)?.id })) });
   }
   if (p.elders > 0.35 && !recently(ctx, 'Graying', year, 100) && emp.authority !== 'Gestalt' && mark(emp, 'aging')) {
     pushEvent(ctx, year, 'population', `The Graying of ${n}`,
@@ -444,15 +456,15 @@ function markMilestones(ctx: HistoryContext, emp: Empire, worlds: Planet[], year
         `More than one in three citizens of ${emp.name} were now past working age. Factories closed for want of hands, and the fleet competed with hospitals for recruits.`,
         `${emp.name} converted its thousandth school into a home for the elderly. Cities offered land to anyone who would raise a child on it.`,
         `Long peace and small families had made ${n} comfortable and old. For the first time its workers were outnumbered by those they supported.`,
-      ]), at);
+      ]), { ...at, causes: reasons({ text: 'Small families and long lives' }, p.education > 0.6 && { text: 'Parents who studied longer and had children later' }, p.warDead > p.total * 0.03 && { text: 'Generations lost in war' }) });
   }
   if (p.total >= 1000 && !ctx.empires.some((e) => e.population?.marks.includes('trillion')) && mark(emp, 'trillion')) {
     pushEvent(ctx, year, 'population', `The Trillionth Citizen`,
-      `Census keepers in ${emp.name} registered the birth of its trillionth living citizen. No nation had ever counted so many.`, at);
+      `Census keepers in ${emp.name} registered the birth of its trillionth living citizen. No nation had ever counted so many.`, { ...at, causes: [{ text: `${worlds.length} settled worlds with food enough for all of them` }] });
   }
   if (p.education > 0.72 && !ctx.empires.some((e) => e.population?.marks.includes('learned')) && mark(emp, 'learned')) {
     pushEvent(ctx, year, 'population', `The Learned Age of ${n}`,
-      `${emp.name} became the first nation where most adults had studied past the age of thirty. Its laboratories and its fleet both felt the difference.`, at);
+      `${emp.name} became the first nation where most adults had studied past the age of thirty. Its laboratories and its fleet both felt the difference.`, { ...at, causes: [{ text: 'Generations of money spent on schools' }] });
   }
   // One frontier boom per nation, told from the world that led it
   const boom = worlds.find((w) => !w.isHomeworld && w.society && w.society.children > 0.42 && w.populationBillions >= 5);
@@ -461,7 +473,7 @@ function markMilestones(ctx: HistoryContext, emp: Empire, worlds: Planet[], year
       ctx.phrases.pick('boom', [
         `Nearly half the people of ${boom.name} were children. Settlers on this ${biomeLabel(boom.biome).toLowerCase()} world of ${emp.name} had land to fill and large families to fill it.`,
         `Birth rates on ${boom.name} outstripped municipal construction. Within a generation the colony of ${emp.name} exhausted its original water grid and housing allocations.`,
-      ]), { ...at, systemId: boom.systemId });
+      ]), { ...at, systemId: boom.systemId, causes: [{ text: `A young colony, settled in Year ${boom.settledYear ?? emp.foundedYear}`, event: ctx.events.find((e) => e.category === 'colonization' && e.systemId === boom.systemId && e.empireId === emp.id)?.id }, { text: 'Room and work for large families' }] });
   }
 }
 

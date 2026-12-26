@@ -1,5 +1,6 @@
+import { shortNationName } from './narrative';
 import type { PRNG } from './prng';
-import type { AdoptedTechnology, Empire, Ethic, GoodId, GoodSupply, HistoryEvent, TechnologyId } from '../types/galaxy';
+import type { AdoptedTechnology, Cause, Empire, Ethic, GoodId, GoodSupply, HistoryEvent, TechnologyId } from '../types/galaxy';
 import { GOODS, IMPORTED } from './goods';
 import type { HistoryContext } from './context';
 import { pushEvent } from './context';
@@ -269,14 +270,28 @@ export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: 
         `Engineers in ${emp.name} reconstructed ${def.name} from degraded archival schematics and salvaged hardware after generations without a working unit.`,
         `${emp.name} brought ${def.name} back into service, replicating a capability last documented in earlier imperial records before the intervening decline.`,
         `Using partial maintenance logs and recovered core components, research teams in ${emp.name} re-engineered ${def.name} for production.`,
-      ]), { empireId: emp.id, systemId: emp.capitalSystemId });
+      ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: 'Old machines that could still be taken apart' }, { text: 'Records from before it was lost', event: ctx.events.find((e) => e.title === `First Mastery of ${def.name}`)?.id }] });
     }
     return;
   }
   pushEvent(ctx, year, 'technology', `First Mastery of ${def.name}`, `${emp.name} was the first in the galaxy to master ${def.name}. ${def.story}`, {
     empireId: emp.id,
     systemId: emp.capitalSystemId,
+    causes: whyLearn(ctx, emp, def),
   });
+}
+
+/** What made one nation the first to know something. */
+function whyLearn(ctx: HistoryContext, emp: Empire, def: TechnologyDef): Cause[] {
+  const basis = def.requires && TECHNOLOGIES[def.requires].name;
+  const ethic = def.favoredBy?.find((e) => emp.ethics.includes(e));
+  return [
+    ...(basis ? [{ text: `Earlier work on ${basis}`, event: ctx.events.find((e) => e.title === `First Mastery of ${basis}`)?.id }] : []),
+    ...(emp.age?.kind === 'Golden' ? [{ text: 'The research budgets of a golden age', event: [...ctx.events].reverse().find((e) => e.empireId === emp.id && e.title.includes('Golden Age of'))?.id }] : []),
+    ...(ethic ? [{ text: `${ethic} values` }] : []),
+    ...((emp.population?.education ?? 0) > 0.62 ? [{ text: 'An educated people' }] : []),
+    { text: `${Math.round(emp.techLevel)} generations of steady research` },
+  ].slice(0, 3);
 }
 
 /**
@@ -350,7 +365,7 @@ export function stealTechnology(ctx: HistoryContext, emp: Empire, year: number) 
     `Forensic inspection of captured ${emp.name} hardware revealed ${name} built directly from ${from.name} specifications, including an uncorrected design flaw in the cooling manifold.`,
     `An eight-year counter-espionage audit in ${from.name} uncovered a mole ring inside its technical archives that had exfiltrated the full specification for ${name} to ${emp.name}.`,
     `When ${emp.name} rolled out operational units using ${name}, ${from.name} traced the leak to its own procurement office and expelled the ${emp.name} trade mission.`,
-  ]), { empireId: emp.id, secondaryEmpireId: from.id, systemId: from.capitalSystemId });
+  ]), { empireId: emp.id, secondaryEmpireId: from.id, systemId: from.capitalSystemId, causes: [{ text: `${shortNationName(from.name)} had it and ${shortNationName(emp.name)} did not` }, { text: emp.rivals.includes(from.id) ? 'Rivalry between them' : 'An easy border for spies to cross' }] });
 }
 
 /** Whoever takes a capital takes its laboratories. */

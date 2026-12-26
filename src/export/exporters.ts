@@ -74,6 +74,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       ...DEFAULT_GALAXY_CONFIG,
       // Maps from before wild space existed keep simulating without it
       wildSpace: undefined,
+      earthCultures: undefined,
       ...parsed.config,
     },
     party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? parsed.party : undefined,
@@ -92,6 +93,8 @@ export function parseGalaxyJSON(text: string): GalaxyData {
           }
     ),
     houses: (Array.isArray(parsed.houses) ? parsed.houses : []).filter((h) => h?.id && Array.isArray(h.people) && Array.isArray(h.feuds) && parsed.empires?.some((e) => e.id === h.empireId)),
+    languages: (Array.isArray(parsed.languages) ? parsed.languages : []).filter((l) => l?.id && l.tongue && l.ways && l.era && Array.isArray(l.loans)),
+    crops: (Array.isArray(parsed.crops) ? parsed.crops : []).filter((c) => c?.id && c.name),
     wilds: (Array.isArray(parsed.wilds) ? parsed.wilds : []).filter((w) => w?.id && w.kind in WILD_KINDS && Array.isArray(w.systemIds) && w.until && typeof w.until === 'object'),
     majorRoutes: (Array.isArray(parsed.majorRoutes) ? parsed.majorRoutes : []).filter((r) => r?.id && Array.isArray(r.systemIds)),
     federations: Array.isArray(parsed.federations) ? parsed.federations : [],

@@ -1,3 +1,6 @@
+import { cultureOf } from '../sim/cultures';
+import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
 import { specialtyName } from '../sim/specialties';
@@ -13,7 +16,7 @@ import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
-import type { Empire, GalaxyData, SelectionTarget } from '../types/galaxy';
+import type { Empire, GalaxyData, Planet, SelectionTarget, SpectralClass } from '../types/galaxy';
 
 type Cell = string | number;
 
@@ -31,7 +34,13 @@ export interface Table {
   rows: Row[];
 }
 
+const named = (n: NameNote | undefined) => [n?.language ?? '', n?.meaning ?? ''];
 const round = (n: number, d = 1) => Number(n.toFixed(d));
+
+const skyCells = (p: Planet, star: SpectralClass) => {
+  const m = motionOf(p, star);
+  return [m.dayHours === null ? 'No day' : round(m.dayHours, 1), round(m.yearDays, 1), m.tilt, skyOf(p, m).tide, round(p.climate?.warming ?? 0, 1)];
+};
 
 export function buildTable(g: GalaxyData, id: string): Table {
   const nation = new Map(g.empires.map((e) => [e.id, e]));
@@ -74,27 +83,27 @@ export function buildTable(g: GalaxyData, id: string): Table {
           {
             key: d.id,
             target: { type: 'system', id: d.seatId } as SelectionTarget,
-            cells: [d.name, d.tier.unit, holderText(d.holder), d.holder.trait ?? '', e.officials?.[d.id.slice(e.id.length + 1)]?.loyalty ?? '', SUCCESSIONS[d.tier.succession].how, e.name, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
+            cells: [d.name, d.tier.unit, holderText(d.holder), d.holder.trait ?? '', e.officials?.[d.id.slice(e.id.length + 1)]?.loyalty ?? '', SUCCESSIONS[d.tier.succession].how, ...named(personNote(g, d.holder.name, d.holder.nameIn, d.holder.familyIn)), e.name, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
           },
           ...list(e, d.children, d.name),
         ]);
       return {
         id, label: 'Divisions',
-        columns: ['Name', 'Kind', 'Holder', 'Trait', 'Loyalty', 'Succession', 'Nation', 'Parent', 'Seat', 'Systems', 'Colonies', 'Population (B)'],
+        columns: ['Name', 'Kind', 'Holder', 'Trait', 'Loyalty', 'Succession', 'Name Language', 'Name Meaning', 'Nation', 'Parent', 'Seat', 'Systems', 'Colonies', 'Population (B)'],
         rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')).filter((r) => !g.focus || place.has(r.target!.id)),
       };
     }
     case 'worlds':
       return {
         id, label: 'Worlds',
-        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
+        columns: ['Name', 'System', 'Type', 'Size', 'Habitability %', 'Temperature (K)', 'Gravity (g)', 'Day (hours)', 'Year (days)', 'Axis Tilt', 'Tides (m)', 'Warming (K)', 'Nature (0-100)', 'Staple Crop', 'Native Disease', 'Owner', 'Population (B)', 'Specialty', 'Faith', 'Language', 'Known As', 'Features', 'Active Event', 'Local Powers', 'Wildlife', 'Mystery', 'Anomaly', 'Deposit', 'Food Price'],
         rows: g.systems.flatMap((s) =>
           s.planets.map((p) => ({
             key: p.id,
             target: { type: 'system' as const, id: s.id },
             cells: [
-              p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, owner(p.colonyEmpireId),
-              round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', p.character?.renown?.title ?? '',
+              p.name, s.name, biomeLabel(p.biome), p.size, p.habitability, p.temperatureK, p.gravityG, ...skyCells(p, s.spectralClass), p.ecology?.life ? p.ecology.health : '', g.crops?.find((c) => c.id === p.ecology?.crop)?.name ?? '', p.ecology?.fever?.name.replace(/^the /, '') ?? '', owner(p.colonyEmpireId),
+              round(p.populationBillions, 2), p.specialty ? specialtyName(p.specialty.kind, p.biome) : '', (p.faithId && faith.get(p.faithId)) || '', g.languages?.find((l) => l.id === p.speech?.id)?.name ?? '', p.character?.renown?.title ?? '',
               p.character?.features.map((x) => FEATURES[x].name).join(', ') ?? '', p.character?.phenomenon ? PHENOMENA[p.character.phenomenon.kind].name : '',
               p.character?.powers?.map((w) => w.name).join(', ') ?? '', p.character?.life ? `${p.character.life.name} (${LIFE_STATE[p.character.life.state].toLowerCase()})` : '',
               p.character?.mystery ? `${MYSTERIES[p.character.mystery.kind].name} (${p.character.mystery.answer ? 'solved' : 'unsolved'})` : '', p.anomaly ?? '',
@@ -114,13 +123,34 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id, label: 'Species',
-        columns: ['Name', 'Kind', 'Traits', 'Population (B)', 'Worlds', 'Parent Species'],
+        columns: ['Name', 'Name Meaning', 'Kind', 'Traits', 'Population (B)', 'Worlds', 'Parent Species'],
         rows: g.species.filter((s) => !g.focus || total.get(s.id)).map((s) => ({
           key: s.id,
           target: g.systems.some((x) => x.id === s.homeSystemId) ? { type: 'system', id: s.homeSystemId } : null,
           cells: [
-            s.name, s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
+            s.name, peopleNote(g, s)?.meaning ?? '', s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
             (s.parentSpeciesId && species.get(s.parentSpeciesId)?.name) || '',
+          ],
+        })),
+      };
+    }
+    case 'languages': {
+      const all = g.languages ?? [];
+      const spoken = new Map<string, [people: number, worlds: number]>();
+      for (const p of g.systems.flatMap((s) => s.planets)) {
+        if (!p.speech) continue;
+        const [n, w] = spoken.get(p.speech.id) ?? [0, 0];
+        spoken.set(p.speech.id, [n + p.populationBillions, w + 1]);
+      }
+      return {
+        id, label: 'Languages',
+        columns: ['Name', 'Culture', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For'],
+        rows: all.filter((l) => !g.focus || spoken.has(l.id)).map((l) => ({
+          key: l.id,
+          target: g.systems.some((s) => s.id === l.homeId) ? { type: 'system', id: l.homeId } : null,
+          cells: [
+            l.name, cultureOf(l.tongue.culture)?.label ?? '', all.find((x) => x.id === l.root)?.name ?? l.name, all.find((x) => x.id === l.parent)?.name ?? '', l.since, l.until ?? '', round(spoken.get(l.id)?.[0] ?? 0), spoken.get(l.id)?.[1] ?? 0, l.peak,
+            g.empires.filter((e) => e.speech?.id === l.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), l.trade ? `${l.trade.since}–${l.trade.until ?? 'now'}` : '', l.change ?? '',
           ],
         })),
       };
@@ -225,12 +255,12 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id: 'systems', label: 'Systems',
-        columns: ['Name', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'Population (B)', 'Stations', 'Lanes', 'Best Lane', 'Traffic', 'Square', 'Notes'],
+        columns: ['Name', 'Name Language', 'Name Meaning', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'Population (B)', 'Stations', 'Lanes', 'Best Lane', 'Traffic', 'Square', 'Notes'],
         rows: g.systems.map((s) => ({
           key: s.id,
           target: { type: 'system', id: s.id },
           cells: [
-            s.name, SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
+            s.name, ...named(starNote(g, s)), SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
             region.get(s.quadrantId) ?? '', s.planets.length, s.planets.filter((p) => p.habitability >= 50).length,
             round(people(s)), s.stations.length, lanes.get(s.id) ?? 0,
             LANE_TIERS[(best.get(s.id) ?? 1) as 1 | 2 | 3 | 4].label, Math.round(ships.get(s.id) ?? 0), gridRef(g, s), s.lore,
@@ -242,7 +272,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['languages', 'Languages'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

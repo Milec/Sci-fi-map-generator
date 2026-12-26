@@ -1,8 +1,10 @@
 import { FEATURES, PHENOMENA } from '../sim/features';
 import React, { useMemo, useState } from 'react';
+import { duration, motionOf } from '../sim/astronomy';
 import { DEPTHS, specialtyName } from '../sim/specialties';
 import { Printer } from 'lucide-react';
 import { chainOfCommand, holderText } from '../sim/administration';
+import { noteText, personNote } from '../sim/etymology';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { DEFAULT_TRAVEL, formatDays } from '../sim/routing';
@@ -11,6 +13,7 @@ import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
 import type { GalaxyData } from '../types/galaxy';
+import { formatPeople } from './format';
 import { Dialog } from './Dialog';
 
 const MAP = 260;
@@ -83,7 +86,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
               <strong>{owners}</strong>
               {sys.isCapital ? ' (capital)' : ''} · Year {galaxy.currentYear}
             </p>
-            {command.length > 0 && <p>{command.map((c) => `${c.place}: ${holderText(c.holder)}`).join(' · ')}</p>}
+            {command.length > 0 && <p>{command.map((c) => { const n = personNote(galaxy, c.holder.name, c.holder.nameIn, c.holder.familyIn); return `${c.place}: ${holderText(c.holder)}${n ? ` (${noteText(n)})` : ''}`; }).join(' · ')}</p>}
             {neighbours.length > 0 && (
               <>
                 <h2>Hyperlanes</h2>
@@ -125,7 +128,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
         <h2>Worlds</h2>
         <table>
           <thead>
-            <tr><th>Name</th><th>Type</th><th>Habitability</th><th>Gravity</th><th>Temperature</th><th>Held by</th><th>People</th></tr>
+            <tr><th>Name</th><th>Type</th><th>Habitability</th><th>Gravity</th><th>Temperature</th><th>Day</th><th>Year</th><th>Held by</th><th>People</th></tr>
           </thead>
           <tbody>
             {sys.planets.map((p) => (
@@ -136,12 +139,14 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
                   <td>{p.habitability}%</td>
                   <td>{p.gravityG} g</td>
                   <td>{p.temperatureK - 273} °C</td>
+                  <td>{motionOf(p, sys.spectralClass).dayHours === null ? 'None' : duration(motionOf(p, sys.spectralClass).dayHours! / 24)}</td>
+                  <td>{duration(motionOf(p, sys.spectralClass).yearDays)}</td>
                   <td>{name(p.colonyEmpireId) ?? ''}</td>
-                  <td>{p.populationBillions > 0 ? `${p.populationBillions} billion` : ''}</td>
+                  <td>{p.populationBillions > 0 ? formatPeople(p.populationBillions) : ''}</td>
                 </tr>
                 {(p.anomaly || p.specialty || !!p.character?.features.length || p.character?.phenomenon || (withNotes && p.notes)) && (
                   <tr className="sheet-note">
-                    <td colSpan={7}>{[p.specialty && `${DEPTHS[p.specialty.depth].word} ${specialtyName(p.specialty.kind, p.biome).toLowerCase()}, since Year ${p.specialty.since}.`, p.character?.renown && `Known as “${p.character.renown.title}”.`, !!p.character?.features.length && `${p.character.features.map((x) => FEATURES[x].name).join(', ')}.`, p.character?.phenomenon && `Now: ${PHENOMENA[p.character.phenomenon.kind].name}.`, p.anomaly && `Anomaly: ${p.anomaly}.`, withNotes && p.notes].filter(Boolean).join(' ')}</td>
+                    <td colSpan={9}>{[p.specialty && `${DEPTHS[p.specialty.depth].word} ${specialtyName(p.specialty.kind, p.biome).toLowerCase()}, since Year ${p.specialty.since}.`, p.character?.renown && `Known as “${p.character.renown.title}”.`, !!p.character?.features.length && `${p.character.features.map((x) => FEATURES[x].name).join(', ')}.`, p.character?.phenomenon && `Now: ${PHENOMENA[p.character.phenomenon.kind].name}.`, p.anomaly && `Anomaly: ${p.anomaly}.`, withNotes && p.notes].filter(Boolean).join(' ')}</td>
                   </tr>
                 )}
               </React.Fragment>

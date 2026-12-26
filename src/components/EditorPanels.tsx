@@ -1,4 +1,5 @@
 import { clash, FEATURE_IDS, FEATURES, PHENOMENA, PHENOMENON_KINDS } from '../sim/features';
+import { motionOf } from '../sim/astronomy';
 import { canBe, SPECIALTY_KINDS, specialtyName } from '../sim/specialties';
 import type { PhenomenonKind, SpecialtyKind, WorldCharacter, WorldFeatureId } from '../types/galaxy';
 import { LANE_TIERS, tierOf } from '../sim/roads';
@@ -200,6 +201,7 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
   ));
   const change = (patch: Parameters<typeof updatePlanet>[3], key?: string) =>
     planet && edit('Edit world', (g) => updatePlanet(g, system.id, planet.id, patch), key && `${key}-${planet.id}`);
+  const motion = planet && motionOf(planet, system.spectralClass);
   const own: WorldCharacter = planet?.character ?? { features: [], annals: [] };
   const setFeatures = (to: (list: WorldFeatureId[]) => WorldFeatureId[]) => change({ character: { ...own, features: to(own.features) } });
   return (
@@ -228,6 +230,28 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
               onChange={(e) => change({ populationBillions: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) }, 'pop')}
             />
           </label>
+          <label className="style-row">
+            <span>Day (hours)</span>
+            <input
+              className="input" type="number" min={4} max={20000} step={0.1} disabled={motion!.dayHours === null}
+              value={motion!.dayHours ?? ''} placeholder="One side faces the star"
+              onChange={(e) => Number(e.target.value) >= 1 && change({ motion: { ...motion!, dayHours: Math.min(20000, Number(e.target.value)) } }, 'day')}
+            />
+          </label>
+          <label className="style-row">
+            <span>Axis tilt ({motion!.tilt}°)</span>
+            <input className="range-slider" type="range" min={0} max={98} value={motion!.tilt} onChange={(e) => change({ motion: { ...motion!, tilt: Number(e.target.value) } }, 'tilt')} />
+          </label>
+          <Toggle
+            label="One side always faces the star" checked={motion!.dayHours === null}
+            onChange={(on) => change({ motion: { ...motion!, dayHours: on ? null : 24 }, character: { ...own, features: own.features.filter((x) => on || x !== 'tidalLock') } })}
+          />
+          {!!planet.ecology?.life && (
+            <label className="style-row">
+              <span>Health of nature ({planet.ecology.health})</span>
+              <input className="range-slider" type="range" min={3} max={100} value={planet.ecology.health} onChange={(e) => change({ ecology: { ...planet.ecology!, health: Number(e.target.value), fallen: Number(e.target.value) > 58 ? undefined : planet.ecology!.fallen } }, 'nature')} />
+            </label>
+          )}
           <Toggle label="Rings" checked={planet.hasRings} onChange={(hasRings) => change({ hasRings })} />
           <div className="life-chips">
             {(planet.character?.features ?? []).map((id) => (

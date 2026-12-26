@@ -7,13 +7,15 @@ import { rulerHas } from '../leaders';
 import { biomeLabel, withArticle } from '../narrative';
 import { cityLimit } from '../ages';
 import { hasTech } from '../technology';
+import { because, ownEvent, whyBuild, whyLarge, whyWeary } from '../motives';
+import { reasons } from '../causes';
 import { EPOCH_YEARS, type Epoch, type Turn } from './epoch';
 
-const WONDERS: { title: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citadel' | 'ResearchArray' }[] = [
-  { title: 'Dyson Swarm Array', stationType: 'DysonSwarm' },
-  { title: 'Grand Hyperspace Gate', stationType: 'JumpGate' },
-  { title: 'Bastion Citadel', stationType: 'Citadel' },
-  { title: 'Galactic Archive Spire', stationType: 'ResearchArray' },
+const WONDERS: { title: string; why: string; stationType: 'DysonSwarm' | 'JumpGate' | 'Citadel' | 'ResearchArray' }[] = [
+  { title: 'Dyson Swarm Array', why: 'A capital that needed more energy every year', stationType: 'DysonSwarm' },
+  { title: 'Grand Hyperspace Gate', why: 'Provinces too far from the capital', stationType: 'JumpGate' },
+  { title: 'Bastion Citadel', why: 'Fear for the safety of the capital', stationType: 'Citadel' },
+  { title: 'Galactic Archive Spire', why: 'Records from every province with nowhere to keep them', stationType: 'ResearchArray' },
 ];
 
 /** Marks the points at which one nation comes to dominate known space. */
@@ -31,7 +33,7 @@ export function markSupremacy(ep: Epoch, turn: Turn, totalClaimedInGalaxy: numbe
         'wonder',
         `Galactic Imperium: ${emp.name} Dominates the Galaxy`,
         `Holding ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} controls the overwhelming majority of known hyperlanes, shipyards, and inhabited worlds.`,
-        { systemId: emp.capitalSystemId, empireId: emp.id }
+        { systemId: emp.capitalSystemId, empireId: emp.id, causes: whyLarge(ctx, emp, year) }
       );
     } else if (sharePct >= 55 && prevMile < 55) {
       emp.hegemonyMilestone = 55;
@@ -41,7 +43,7 @@ export function markSupremacy(ep: Epoch, turn: Turn, totalClaimedInGalaxy: numbe
         'wonder',
         `Galactic Hegemon: ${emp.name} Claims Majority Rule`,
         `${emp.name} now administers ${owned.size} systems (${sharePct}% of claimed space), holding more territory and naval capacity than all rival states combined.`,
-        { systemId: emp.capitalSystemId, empireId: emp.id }
+        { systemId: emp.capitalSystemId, empireId: emp.id, causes: whyLarge(ctx, emp, year) }
       );
     } else if (sharePct >= 35 && prevMile < 35) {
       emp.hegemonyMilestone = 35;
@@ -51,7 +53,7 @@ export function markSupremacy(ep: Epoch, turn: Turn, totalClaimedInGalaxy: numbe
         'wonder',
         `Rise of a Superpower: ${emp.name}`,
         `Administering ${owned.size} star systems (${sharePct}% of claimed space), ${emp.name} has grown into the largest single naval and economic power in known space.`,
-        { systemId: emp.capitalSystemId, empireId: emp.id }
+        { systemId: emp.capitalSystemId, empireId: emp.id, causes: whyLarge(ctx, emp, year) }
       );
     }
   }
@@ -95,8 +97,9 @@ export function raiseCityWorld(ep: Epoch, turn: Turn) {
       }
       if (candidate) {
         const { sys: esys, planet: epl } = candidate;
-        const prevBiome = epl.biome;
+        const prevBiome = epl.biome, crowd = epl.populationBillions;
         epl.biome = 'Ecumenopolis';
+        epl.ecology = undefined;
         epl.habitability = 100;
         epl.atmosphere = 'Breathable';
         epl.energy = 10;
@@ -120,7 +123,14 @@ export function raiseCityWorld(ep: Epoch, turn: Turn) {
             `Sustained migration under ${emp.name} turned ${epl.name} into an uninterrupted urban sprawl reliant on external food and water imports.`,
             `Pressurized rail corridors now span the entire circumference of ${epl.name}, linking its industrial stacks and orbital elevators under ${emp.name}.`,
           ]),
-          { systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId }
+          {
+            systemId: esys.id, empireId: emp.id, quadrantId: esys.quadrantId,
+            causes: reasons(
+              { text: `${Math.round(crowd)} billion people already lived there` },
+              { text: 'More food than the nation could eat' },
+              because(ownEvent(ctx, emp, year, 400, /^First Mastery of Arcology|^Golden Age of/), 'The means to build on such a scale'),
+            ),
+          }
         );
       }
     }
@@ -154,7 +164,7 @@ export function buildWonder(ep: Epoch, turn: Turn) {
           `Construction of the ${wonder.title} in ${cap.name} spanned three generations and consumed millions of tonnes of refined alloy from across ${emp.name}.`,
           `Technical delegations and foreign intelligence probes converged on ${cap.name} following the commissioning of ${emp.name}'s ${wonder.title}.`,
         ]),
-        { systemId: cap.id, empireId: emp.id, quadrantId: cap.quadrantId }
+        { systemId: cap.id, empireId: emp.id, quadrantId: cap.quadrantId, causes: whyBuild(ctx, emp, year, wonder.why) }
       );
     }
   }
@@ -218,7 +228,7 @@ export function stagnate(ep: Epoch, turn: Turn) {
         `Ruling elites in ${emp.name} closed frontier transit lanes and restricted off-world travel to preserve domestic stability.`,
         `${emp.name} mothballed most of its deep-space battle fleet to cut maintenance deficits, redirecting funds into core-world upkeep and static defenses.`,
       ]),
-      { systemId: emp.capitalSystemId, empireId: emp.id }
+      { systemId: emp.capitalSystemId, empireId: emp.id, causes: whyWeary(ctx, emp, year) }
     );
   }
 }

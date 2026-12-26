@@ -7,6 +7,7 @@ import type { GalaxyData, HistoryEvent, SelectionTarget } from '../../types/gala
 import { AdministrationPanel } from '../AdministrationPanel';
 import type { Edit } from '../EditorPanels';
 import { FactionsPanel } from '../FactionsPanel';
+import { NationLanguages } from '../LanguagePanel';
 import { FinancePanel } from '../FinancePanel';
 import { count, formatPeople, pressable } from '../format';
 import { ShipsPanel } from '../ShipsPanel';
@@ -135,6 +136,7 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <PopulationCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <SocietyCard galaxy={galaxy} empire={e} />
+        <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
       </>
     ),
     Economy: () => (
