@@ -1,9 +1,10 @@
 import { given, latest, whyMeeting } from '../motives';
-import type { Empire, StarSystem, WarRecord } from '../../types/galaxy';
+import type { BattleRecord, Empire, StarSystem, WarRecord } from '../../types/galaxy';
 import { isNation, pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
 import { defenceOf } from '../officials';
 import { sackWorlds } from '../population';
+import { layBesiege, occupy, siegeText } from '../campaigns';
 import { wallsOf } from '../specialties';
 import { basesOf, supplied, supplyDays } from '../distance';
 import { ills, wants } from '../finance';
@@ -18,7 +19,8 @@ import { captureTechnology, techEffects } from '../technology';
 import { aggressorSide, alliedStrength, declareWar, openWarsOf, recordEngagement, truceUntil, warBetween } from '../warfare';
 import { type Epoch, type Turn } from './epoch';
 
-function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord) {
+type Course = Pick<BattleRecord, 'forces' | 'siegeDays' | 'supplyDays'>;
+function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord, course: Course) {
   recordEngagement(war, facts.victor.id, facts.systemsTaken);
   const [victor, loser] = [ctx.empireById.get(facts.victor.id)!, ctx.empireById.get(facts.loser.id)!];
   const led = commanders(ctx, victor, loser, facts.systemsTaken > 1 || !!facts.tookCapital, facts.year);
@@ -39,13 +41,14 @@ function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string,
         result: facts.result,
         systemsTaken: facts.systemsTaken,
         place: facts.prize ?? facts.systemName,
+        ...course,
         ...((led.victor || led.loser) && { leaders: [led.victor?.id ?? null, led.loser?.id ?? null] as [string | null, string | null] }),
       },
     }
   );
   const event = ctx.events[ctx.events.length - 1];
   afterBattle(ctx, led, victor, loser, event, war, facts.year);
-  event.description += ledBy(led, facts.year);
+  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + ledBy(led, facts.year);
 }
 
 function foundingSystemId(ctx: HistoryContext, empireId: string): string | undefined {
@@ -252,6 +255,9 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           const atkStrength = myEff * reachOf(emp, owned) * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack + (emp.talents?.attack ?? 0));
           const defStrength = theirEff * reachOf(other, otherOwned) * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + (other.talents?.attack ?? 0) + wallsOf(contested, other.id));
           const ratio = atkStrength / Math.max(1, defStrength);
+          const far = supplyDays(ctx.chart!, emp, contested.id, basesOf(emp, [...owned].map((id) => systemById.get(id)!)));
+          const [atk, def] = [Math.round(atkStrength), Math.round(defStrength)];
+          const course: Course = { forces: ratio > 1 ? [atk, def] : [def, atk], ...(Number.isFinite(far) && { supplyDays: Math.round(far) }) };
 
           if (ratio > 1.0) {
             const otherPlanetsInSys = contested.planets.filter((p) => p.colonyEmpireId === other.id);
@@ -291,7 +297,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
                   loserRemaining: otherOwned.size,
                 },
                 contested.quadrantId,
-                war
+                war,
+                course
               );
               continue;
             }
@@ -328,6 +335,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               }
             }
 
+            const siegeDays = layBesiege(ctx, war, contested, other, ratio, year);
             const burned = sackWorlds(
               ctx,
               conquered.flatMap((cs) => cs.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0)),
@@ -350,6 +358,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               syncSystemMembership(cs);
               battleSystemIds.push(cs.id);
             }
+            occupy(war, conquered, other, emp, year);
 
             ctx.recentConquests.set(
               emp.id,
@@ -387,7 +396,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
                   : undefined,
               },
               contested.quadrantId,
-              war
+              war,
+              { ...course, ...(siegeDays && { siegeDays }) }
             );
 
             if (burned.length) {
@@ -443,7 +453,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
                 loserRemaining: owned.size,
               },
               contested.quadrantId,
-              war
+              war,
+              course
             );
           }
         }

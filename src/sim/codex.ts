@@ -4,6 +4,7 @@ import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
+import { battleNote, campaignsOf } from './campaigns';
 import { festivalsOf, habitsOf, settingOf, worksOf } from './daily';
 import { citiesOf, cityStory } from './cities';
 import { crimeWord, LAW_KEYS, LAWS, strataOf } from './law';
@@ -68,6 +69,8 @@ export interface CodexPage {
   portrait?: PortraitSpec | null;
   /** Set for families, whose tree is drawn on the page */
   houseId?: string;
+  /** Set on wars, to draw the front */
+  war?: GalacticWar;
   /** Set when the entry has its own story to play */
   storyOf?: string;
 }
@@ -416,6 +419,15 @@ export function buildCodex(g: GalaxyData): Codex {
     return led.size ? [{ title: 'Commanders', facts: [...led].sort((a, b) => b[1] - a[1]).map(([id, n]): Fact => [people.get(id)!.name, `${shortNationName(nameOf(people.get(id)!.empireId))}, led ${n} ${n === 1 ? 'battle' : 'battles'}`, `person:${id}`]) }] : [];
   };
 
+  const courseOf = (w: GalacticWar): CodexSection[] => {
+    const run = campaignsOf(w.events, people, systems), treaty = g.wars?.find((x) => x.id === w.id)?.treaty;
+    const hard = w.events.map((e): Fact => [`${e.title}, Year ${e.year}`, upper(battleNote(e))]).filter((f) => f[1]);
+    return [
+      ...(run.length ? [{ title: 'Campaigns', facts: run.map((c): Fact => [c.name, `${c.from === c.to ? `Year ${c.from}` : `Years ${c.from}–${c.to}`}. ${nameOf(c.by)} attacked, in ${plural(c.battles.length, 'battle')}, and took ${c.taken ? plural(c.taken, 'system') : 'nothing'}.`, c.leaderId && people.has(c.leaderId) ? `person:${c.leaderId}` : undefined]) }] : []),
+      ...(treaty?.length ? [{ title: 'Terms of peace', paragraphs: treaty.map((c, i) => `${i + 1}. ${c.text}.`) }] : []),
+      ...(hard.length ? [{ title: 'Strength and supply', facts: hard }] : []),
+    ];
+  };
   const warPage = (w: GalacticWar): Omit<CodexPage, 'entry'> => ({
     lead: `${nameOf(w.aggressorId)} went to war with ${nameOf(w.defenderId)} in Year ${w.startYear}. ${w.ongoing ? 'The fighting has not ended.' : `${upper(w.outcome)}.`}`,
     facts: [
@@ -426,7 +438,8 @@ export function buildCodex(g: GalaxyData): Codex {
       ['Battles won', `${w.aggressorWins} by the attacker, ${w.defenderWins} by the defender`],
       ...((w.deathsBillions ?? 0) >= 1 ? [['Dead', deathToll(w.deathsBillions!)] as Fact] : []),
     ],
-    sections: [...commandersOf(w), { title: 'Course of the war', events: { shown: w.events, total: w.events.length } }],
+    war: w,
+    sections: [...courseOf(w), ...commandersOf(w), { title: 'Course of the war', events: { shown: w.events, total: w.events.length } }],
     systemId: w.events.find((e) => e.systemId)?.systemId,
   });
 

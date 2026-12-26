@@ -400,8 +400,10 @@ const KEYS = Object.keys(NOTHING) as (keyof WorldEffects)[];
 const CLAMPED = new Set<keyof WorldEffects>(['food', 'ore', 'energy', 'industry', 'housing']);
 const clamped = (k: keyof WorldEffects, n: number) => (CLAMPED.has(k) ? Math.max(-0.6, Math.min(0.8, n)) : n);
 
+/** People work slowly for an army that took their world. */
+const OCCUPIED: Fx = { food: -0.15, ore: -0.25, energy: -0.2, industry: -0.35, prosperity: -0.05 };
 /** Calls back with each thing that a world's character does, and how strongly. */
-type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'ecology' | 'speech' | 'biome'>;
+type Shaped = Pick<Planet, 'character' | 'moons' | 'specialty' | 'motion' | 'climate' | 'ecology' | 'speech' | 'biome' | 'occupied'>;
 function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   eachSpecialtyEffect(p, add);
   if (p.motion) add(skyOf(p as Planet, p.motion).effects, 1);
@@ -409,6 +411,7 @@ function eachEffect(p: Shaped, add: (fx: Fx, by: number) => void) {
   if (warm) add(warm, 1);
   if (p.ecology) add(p.ecology.fx, 1);
   if (p.speech) add(p.speech.fx, 1);
+  if (p.occupied) add(OCCUPIED, 1);
   const c = p.character;
   if (!c) return;
   for (const id of c.features) if (FEATURES[id]) add(FEATURES[id].fx, 1);

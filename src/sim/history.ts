@@ -41,6 +41,7 @@ import { layWilds, stepWilds } from './wilds';
 import { stepFactions } from './factions';
 import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
+import { stepOccupations } from './campaigns';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
 import { buildHarvesters, research, settleFrontier, shareSystems, surveyFrontier } from './epoch/expansion';
@@ -271,6 +272,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   stepDefections(ctx, actions, year, mustEndure);
   settleWars(ctx, actions, year);
+  stepOccupations(ctx, actions, year);
   const liveActive = empires.filter(isNation);
   seekProtection(ep, liveActive);
   fightForIndependence(ep, liveActive);
@@ -529,7 +531,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     upkeep: { ...f.upkeep },
   }));
 
-  const wars: WarRecord[] = (galaxy.wars ?? []).map((w) => ({ ...w }));
+  const wars: WarRecord[] = (galaxy.wars ?? []).map((w) => ({ ...w, taken: w.taken?.map((t) => ({ ...t })) }));
   const events: HistoryEvent[] = galaxy.events.slice();
   const snapshots: HistorySnapshot[] = galaxy.snapshots.slice();
 

@@ -26,14 +26,18 @@ describe('changing history', () => {
   });
 
   const kinds = (Object.keys(INTERVENTIONS) as InterventionKind[]).filter((k) => k !== 'ruler' && k !== 'peace');
+  // There is only ever one invasion at a time, so it has to wait for a year without one
+  const quiet = (y: number): number => (g.crises!.some((c) => c.kind !== 'Plague' && c.startYear <= y && (c.endYear === null || c.endYear >= y)) ? quiet(y + 25) : y);
   it.each(kinds)('can cause: %s', (kind) => {
+    const at = kind === 'invasion' ? quiet(YEAR) : YEAR;
+    expect(at).toBeLessThan(1200);
     const made = change({
-      year: YEAR, kind, nation: first.id,
+      year: at, kind, nation: first.id,
       target: kind === 'technology' ? giftsFor(first, YEAR)[0] : second.id,
     });
     const told = made.events.filter((e) => e.changed);
     expect(told.length).toBeGreaterThan(0);
-    expect(samePast(g, made, YEAR)).toBe(true);
+    expect(samePast(g, made, at)).toBe(true);
     if (kind === 'war') expect(foesIn(made, first.id, YEAR)).toContain(second.id);
     if (kind === 'plague') expect(made.crises!.some((c) => c.startYear === YEAR && c.originSystemId === first.capitalSystemId)).toBe(true);
     if (kind === 'split') expect(made.empires.filter((e) => e.foundedYear === YEAR + 25).length).toBeGreaterThan(0);

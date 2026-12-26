@@ -9,6 +9,7 @@ import { addUnrest, isNation, pushEvent } from './context';
 import { pairKey } from './util';
 import { tierOf } from './roads';
 import { claimOn } from './dynasties';
+import { drawUpPeace } from './campaigns';
 import { currentRuler, installClaimant, rulerHas } from './leaders';
 import { isBattle, ordinalName, plural, possessive, shortNationName, WAR_EPITHETS, withArticle } from './narrative';
 
@@ -331,51 +332,54 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
     const lost = won === a ? d : a;
     let terms: string;
     if (!won) {
-      terms = 'Borders were confirmed as they stood';
-      endWar(ctx, war, year, 'White peace', terms, rng.int(3, 5) * 25);
+      const peace = drawUpPeace(ctx, actions, war, null, lost, null, year);
+      terms = peace.returned ? 'Both sides went back to the borders they had before the war' : 'Borders were confirmed as they stood';
+      war.treaty = [{ kind: 'main', text: terms }, ...peace.clauses];
+      endWar(ctx, war, year, 'White peace', terms, rng.int(3, 5) * 25 + peace.quiet);
     } else {
+      let main: string | null = null;
       const [w, l] = [shortNationName(won.name), shortNationName(lost.name)];
       const size = (e: Empire) => ctx.empireSystems.get(e.id)?.size ?? 0;
       const mayBind = !won.overlordId && !lost.overlordId && size(won) >= size(lost) * 1.25;
       if (won === a && war.goal === 'Subjugation' && mayBind) {
         actions.bindVassal(won, lost);
-        terms = `${l} became ${withArticle(lost.subjectType!)} of ${w}`;
+        main = `${l} became ${withArticle(lost.subjectType!)} of ${w}`;
       } else if (won === d && war.goal === 'Independence' && mayBind) {
         actions.bindVassal(won, lost);
-        terms = `${l} returned to vassalage under ${w}`;
+        main = `${l} returned to vassalage under ${w}`;
       } else if (won === a && war.goal === 'Independence') {
-        terms = `${l} recognized the independence of ${w}`;
+        main = `${l} recognized the independence of ${w}`;
       } else if (won === d && war.goal === 'Reunification') {
-        terms = `${l} recognized ${w} as a sovereign nation`;
+        main = `${l} recognized ${w} as a sovereign nation`;
       } else if (won === a && war.goal === 'Holy War' && won.stateFaithId) {
         const faith = ctx.faiths.find((f) => f.id === won.stateFaithId);
         lost.stateFaithId = won.stateFaithId;
         addUnrest(lost, 8, 'A faith imposed by the victor');
-        terms = `${l} was made to adopt ${faith?.name ?? 'the faith of the victor'}`;
+        main = `${l} was made to adopt ${faith?.name ?? 'the faith of the victor'}`;
       } else if (won === a && war.goal === 'Succession') {
         const crowned = installClaimant(ctx, won, lost, year);
         ctx.trustMap.set(pairKey(won.id, lost.id), 15);
-        terms = crowned ? `${l} accepted ${crowned} as its ruler` : `${l} recognized the claim of ${w} and paid for its release`;
+        main = crowned ? `${l} accepted ${crowned} as its ruler` : `${l} recognized the claim of ${w} and paid for its release`;
       } else if (won === a && war.goal === 'Containment') {
         lost.ambition = Math.max(0.6, Number(((lost.ambition ?? 1) * 0.88).toFixed(2)));
         ctx.recentConquests.delete(lost.id);
-        terms = `${l} accepted limits on its fleets and borders`;
+        main = `${l} accepted limits on its fleets and borders`;
       } else if (won === a && war.goal === 'Humiliation') {
         addUnrest(lost, 12);
-        terms = `${l} issued a formal diplomatic retraction and paid war reparations to ${w}`;
+        main = `${l} issued a formal diplomatic retraction and paid war reparations to ${w}`;
       } else if (won === d) {
-        terms = `${l} paid reparations and gave up its claims on ${w}`;
-      } else {
-        const winners = aggressorSide(war);
-        const net = ctx.events
-          .filter((e) => e.warId === war.id && isBattle(e))
-          .reduce((n, e) => n + (e.battle?.systemsTaken ?? 0) * (winners.includes(e.empireId!) ? 1 : -1), 0);
-        terms = net > 0 ? `${l} ceded ${plural(net, 'system')} to ${w}` + (winners.length > 1 ? ' and its allies' : '') : `${l} conceded defeat and accepted ${possessive(w)} terms`;
+        main = `${l} paid reparations and gave up its claims on ${w}`;
       }
+      const peace = drawUpPeace(ctx, actions, war, won, lost, main, year);
+      war.treaty = peace.clauses;
+      const allies = (won === a ? war.aggressorAllyIds : war.defenderAllyIds).length > 0 ? ' and its allies' : '';
+      terms = main ?? (peace.kept > 0 ? `${l} ceded ${plural(peace.kept, 'system')} to ${w}${allies}` : `${l} conceded defeat and accepted ${possessive(w)} terms`);
+      if (main && peace.returned && won === d) terms += `, and returned ${plural(peace.returned, 'system')}`;
       addUnrest(lost, 8);
       addUnrest(won, -6);
       endWar(ctx, war, year, won === a ? 'Aggressor victory' : 'Defender victory', terms, rng.int(3, 6) * 25);
     }
+    const limits = war.treaty.filter((c) => c.kind === 'fleets' || c.kind === 'pilgrims' || c.kind === 'trade' || c.kind === 'border');
     const place = ctx.systemById.get(lost.capitalSystemId)?.name ?? 'the border';
     const last = [...ctx.events].reverse().find((e) => e.warId === war.id && isBattle(e));
     const treaty = pushEvent(
@@ -383,7 +387,7 @@ export function settleWars(ctx: HistoryContext, actions: EpochActions, year: num
       year,
       'diplomacy',
       `Treaty of ${place}`,
-      `${war.name} ended after ${lasted} years. ${terms}. ${ctx.phrases.pick('treaty', [
+      `${war.name} ended after ${lasted} years. ${terms}. ${limits.length ? `${limits[0].text}. ` : ''}${ctx.phrases.pick('treaty', [
         `The treaty fixed an armistice through Year ${war.truceUntil}.`,
         `Both sides swore to keep the truce until Year ${war.truceUntil}, and both began rebuilding their fleets.`,
         `The armistice prohibited cross-border naval movements before Year ${war.truceUntil}.`,

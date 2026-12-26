@@ -92,7 +92,7 @@ export function endLife(f: Figure, year: number, fate: string) {
   f.until = f.died;
   f.fate = fate;
 }
-const living = (ctx: HistoryContext, emp: Empire, role: FigureRole, year: number) => ctx.figures.filter((f) => f.empireId === emp.id && f.role === role && alive(f, year));
+const living = (ctx: HistoryContext, emp: Empire, role: FigureRole, year: number) => ctx.figures.filter((f) => f.empireId === emp.id && f.role === role && !f.captive && alive(f, year));
 
 // ---------------------------------------------------------------- where they come from
 
@@ -131,6 +131,9 @@ export function afterBattle(ctx: HistoryContext, sides: ReturnType<typeof comman
     if (rng.chance(0.22)) {
       endLife(sides.loser, year, `Killed at ${event.battle?.place ?? 'the front'} in ${war.name.replace(/^The /, 'the ')}`);
       addUnrest(loser, Math.min(4, sides.loser.fame * 0.6), `The death of ${sides.loser.name}`, event.id);
+    } else if (rng.chance(0.14)) {
+      sides.loser.captive = war.id;
+      sides.loser.deeds.push({ year, text: `Taken prisoner by ${victor.name}`, event: event.id });
     } else if (lost + 1 >= 3 && rng.chance(0.4)) endLife(sides.loser, year + rng.int(1, 20), 'Dismissed after the defeat, and died in obscurity');
   }
 }
@@ -140,7 +143,7 @@ export function ledBy(sides: ReturnType<typeof commanders>, year: number): strin
   const { victor: v, loser: l } = sides, fell = l && !alive(l, year) && l.fate?.startsWith('Killed');
   if (!v && !l) return '';
   const wins = v?.record?.[0] ?? 1;
-  return ` ${v ? `${v.name} commanded the winning side${wins > 2 ? `, for the ${wins === 3 ? 'third' : `${wins}th`} time` : ''}${l ? `, against ${l.name}${fell ? ', who was killed' : ''}` : ''}.` : `${l!.name} led the defeated fleet${fell ? ' and died with it' : ''}.`}`;
+  return ` ${v ? `${v.name} commanded the winning side${wins > 2 ? `, for the ${wins === 3 ? 'third' : `${wins}th`} time` : ''}${l ? `, against ${l.name}${fell ? ', who was killed' : l.captive ? ', who was taken prisoner' : ''}` : ''}.` : `${l!.name} led the defeated fleet${fell ? ' and died with it' : l!.captive ? ' and was taken prisoner' : ''}.`}`;
 }
 
 /** An expedition into the wild has a leader, who may not come back. */

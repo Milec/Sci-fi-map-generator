@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Home, MapPin, Play, Search } from 'lucide-react'
 import { buildCodex, CODEX_KINDS, type Codex as CodexData, type CodexKind, type Fact } from '../sim/codex';
 import type { GalaxyData, HistoryEvent } from '../types/galaxy';
 import { Dialog } from './Dialog';
+import { FrontMap } from './FrontMap';
 import { FamilyTree } from './FamilyTree';
 import { count } from './format';
 import { EventTrace, isTraced } from './EventTrace';
@@ -25,6 +26,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
   const [trail, setTrail] = useState<{ pages: string[]; at: number }>({ pages: [start ?? ''], at: 0 });
   const here = trail.pages[trail.at];
   const page = useMemo(() => (here ? codex.page(here) : null), [codex, here]);
+  const war = page?.war;
   const house = page?.houseId ? galaxy.houses?.find((h) => h.id === page.houseId) : undefined;
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<CodexKind | null>(null);
@@ -89,6 +91,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
             </div>
             <p className="codex-lead"><Linked codex={codex} text={page.lead} self={page.entry.key} onOpen={open} /></p>
             <Facts codex={codex} facts={page.facts} self={page.entry.key} onOpen={open} />
+            {war && <FrontMap galaxy={galaxy} war={war} />}
             {house && (
               <section>
                 <h3>Family tree</h3>

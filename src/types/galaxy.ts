@@ -365,6 +365,8 @@ export interface Planet {
   society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
+  /** Held by an enemy army, and not yet given to it by treaty */
+  occupied?: { warId: string; from: string; since: number };
   /** Set where something happened that a faith remembers */
   holy?: HolyWorld;
   /** Its cities, oldest and largest first, those abandoned included. Absent in older saves until their history goes on */
@@ -972,6 +974,17 @@ export interface WarRecord {
   truceUntil: number | null;
   /** Soldiers and civilians killed, in billions */
   deathsBillions?: number;
+  /** Systems taken from the nation that held them before the war, and when they were lost again or given back */
+  taken?: { systemId: string; from: string; by: string; year: number; until?: number }[];
+  /** What the peace says, clause by clause */
+  treaty?: TreatyClause[];
+}
+
+export interface TreatyClause {
+  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners';
+  text: string;
+  systemIds?: string[];
+  until?: number;
 }
 
 export interface Faith {
@@ -1044,6 +1057,8 @@ export interface Figure {
   /** Year they die unless something kills them sooner */
   until: number;
   fate?: string;
+  /** Id of the war they are a prisoner of */
+  captive?: string;
   trait: string;
   deeds: { year: number; text: string; event?: string }[];
   works?: { title: string; kind: string; year: number; about?: string }[];
@@ -1297,6 +1312,8 @@ export interface Empire {
   /** The language it is governed in, the one before that, and any it forbids */
   speech?: { id: string; root: string; since: number; before?: string; ban?: { id: string; until: number } };
   id: string;
+  /** Share of its fleet that a treaty lets it keep, and the nation that sees to it */
+  fleetLimit?: { share: number; until: number; by: string };
   /** What its notable people do for it while they live */
   talents?: { research: number; attack: number; output: number; calm: number };
   /** What the character of its worlds adds to research, and how much unrest it calms */
@@ -1585,6 +1602,12 @@ export interface BattleRecord {
   systemsTaken: number;
   /** World, station, or system fought over */
   place: string;
+  /** Fleet power on each side, the winner's first */
+  forces?: [number, number];
+  /** Days the place held out, if it was besieged */
+  siegeDays?: number;
+  /** Days of travel between the attackers and their nearest docks */
+  supplyDays?: number;
   /** Ids of the notable people who led the winner and the loser */
   leaders?: [string | null, string | null];
 }

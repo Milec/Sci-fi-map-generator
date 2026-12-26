@@ -222,6 +222,7 @@ export function computeEmpireNavalCapacity(
   if (emp.doctrine === 'Struggling Minor') cap *= 0.78;
 
   cap *= 1 + techEffects(emp).naval;
+  if (emp.fleetLimit) cap *= emp.fleetLimit.share;
 
   return Math.max(12, Math.round(cap));
 }

@@ -1,5 +1,7 @@
 import { cultureOf } from '../sim/cultures';
 import { cityNote, peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { campaignsOf } from '../sim/campaigns';
+import { buildWars } from '../sim/chronicle';
 import { habitsOf, HABIT_LABELS, settingOf, worksOf } from '../sim/daily';
 import { citiesOf, inRuins } from '../sim/cities';
 import { crimeWord, freedomOf, LAW_KEYS, LAWS } from '../sim/law';
@@ -117,6 +119,22 @@ export function buildTable(g: GalaxyData, id: string): Table {
             ],
           }))
         ),
+      };
+    case 'wars':
+      return {
+        id, label: 'Wars',
+        columns: ['Name', 'Aim', 'Attacker', 'Defender', 'Began', 'Ended', 'Battles', 'Campaigns', 'Dead (B)', 'Outcome', 'Terms', 'Truce Until'],
+        rows: buildWars(g).map((w) => {
+          const at = w.events.find((e) => e.systemId && g.systems.some((s) => s.id === e.systemId))?.systemId, r = g.wars?.find((x) => x.id === w.id);
+          const side = (ids: string[]) => ids.map(owner).join(', ');
+          return {
+            key: w.id, target: at ? { type: 'system' as const, id: at } : null,
+            cells: [
+              w.name, w.goal ?? '', side([w.aggressorId, ...w.aggressorAllyIds]), side([w.defenderId, ...w.defenderAllyIds]), w.startYear, w.ongoing ? '' : w.endYear, w.battles,
+              campaignsOf(w.events, new Map(), new Map()).length, round(w.deathsBillions ?? 0), w.outcome, r?.treaty?.map((c) => c.text).join('; ') ?? '', w.truceUntil ?? '',
+            ],
+          };
+        }),
       };
     case 'works':
       return {
@@ -335,7 +353,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of art'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of art'], ['wars', 'Wars'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {
