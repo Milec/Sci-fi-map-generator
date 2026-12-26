@@ -1,3 +1,4 @@
+import { PRNG } from './prng';
 import type { Empire, Ethic, FactionKind, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
 import { SPECIALTIES } from './specialties';
 import { blame, reasons } from './causes';
@@ -334,7 +335,7 @@ const please = (emp: Empire, f: NationFaction, by: number) =>
   setFaction(emp, f.id, { favor: clamp(f.favor + by, -30, 34), approval: clamp(f.approval + by * 0.6, 0, 100) });
 
 /** Every ruler owes the post to somebody. */
-function seatRuler(ctx: HistoryContext, emp: Empire, year: number) {
+function seatRuler(ctx: HistoryContext, emp: Empire, year: number, rng = ctx.rng) {
   const ruler = currentRuler(emp);
   if (!ruler || !emp.factions?.length || (ruler.faction && rulingFaction(emp))) return;
   const before = rulingFaction(emp);
@@ -342,7 +343,7 @@ function seatRuler(ctx: HistoryContext, emp: Empire, year: number) {
   const pool = legal.length > 0 ? legal : emp.factions;
   const kinds = ruler.traits.map((t) => RULER_SIDE[t]);
   const elected = emp.authority === 'Democratic' || emp.authority === 'Oligarchic' || emp.authority === 'Megacorp';
-  const winner = pool.find((f) => f.id === emp.plotters) ?? pool.find((f) => f.kind === kinds[0]) ?? ctx.rng.pickWeighted(
+  const winner = pool.find((f) => f.id === emp.plotters) ?? pool.find((f) => f.kind === kinds[0]) ?? rng.pickWeighted(
     pool.map((value) => ({ value, weight: 0.02 + value.support ** (elected ? 2 : 1) * (kinds.includes(value.kind) ? 3 : 1) * (value.ruling ? 1.3 : 1) }))
   );
   emp.plotters = undefined;
@@ -530,6 +531,12 @@ export function stepFactions(ctx: HistoryContext, actions: EpochActions, year: n
     emp.factionStrain = strainOf(emp, ctx.provinces.get(emp.id) ?? []);
     addUnrest(emp, emp.factionStrain * 0.12, 'Factions at odds');
   }
+}
+
+/** Nations founded during this epoch have a government at once, like their first ruler. */
+export function seatFirstParties(ctx: HistoryContext, year: number) {
+  const rng = new PRNG(`${ctx.config.seed}:parties:${year}`);
+  for (const emp of ctx.empires) if (isNation(emp) && emp.factions?.length && !rulingFaction(emp)) seatRuler(ctx, emp, year, rng);
 }
 
 /** How much more a kind of ruler is wanted when a strong faction stands behind it. */

@@ -38,7 +38,7 @@ import { evaluateAllDiplomacy } from './politics';
 import { PRNG } from './prng';
 import { stepDynasties, trimHouses } from './dynasties';
 import { layWilds, stepWilds } from './wilds';
-import { stepFactions } from './factions';
+import { seatFirstParties, stepFactions } from './factions';
 import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
 import { stepOccupations } from './campaigns';
@@ -294,6 +294,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   });
 
   seatFounders(ctx, year);
+  seatFirstParties(ctx, year);
   applyGovernance(ctx, year);
   stepFinance(ctx, actions, year);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
