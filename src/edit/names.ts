@@ -66,6 +66,7 @@ export function renameSystems(g: GalaxyData, names: Map<string, string>): Galaxy
   const fixed = [
     ...g.empires.flatMap((e) => [e.name, ...(e.rulers ?? []).map((r) => r.name)]),
     ...(g.faiths ?? []).map((f) => f.name),
+    ...(g.figures ?? []).map((f) => f.name),
   ];
   const all = [...new Set([...fixed, ...swaps.keys()])].filter(Boolean).sort((a, b) => b.length - a.length);
   const pattern = new RegExp(`(?<![\\p{L}\\d-])(?:${all.map(escape).join('|')})(?![\\p{L}\\d-])`, 'gu');
@@ -81,7 +82,7 @@ export function renameSystems(g: GalaxyData, names: Map<string, string>): Galaxy
       return {
         ...s,
         name,
-        planets: s.planets.map((p) => ({ ...p, name: own(p.name), moons: p.moons.map((m) => ({ ...m, name: own(m.name) })) })),
+        planets: s.planets.map((p) => ({ ...p, name: own(p.name), moons: p.moons.map((m) => ({ ...m, name: own(m.name) })), ...(p.holy && { holy: rewrite(p.holy, swap) }) })),
         stations: s.stations.map((st) => ({ ...st, name: own(st.name) })),
       };
     }),
@@ -89,6 +90,8 @@ export function renameSystems(g: GalaxyData, names: Map<string, string>): Galaxy
     wars: rewrite(g.wars, swap),
     crises: rewrite(g.crises, swap),
     wilds: rewrite(g.wilds, swap),
+    faiths: rewrite(g.faiths, swap),
+    figures: rewrite(g.figures, swap),
     deepTime: rewrite(g.deepTime, swap),
     fleets: g.fleets.map((f) => ({ ...f, name: swap(f.name) })),
     tradeFleets: g.tradeFleets.map((f) => ({ ...f, name: swap(f.name) })),

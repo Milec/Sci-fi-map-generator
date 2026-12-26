@@ -1,3 +1,4 @@
+import { cityCount, cityShares, inRuins } from './cities';
 import type { Planet, PlanetBiome, SpecialtyKind } from '../types/galaxy';
 import { appearanceOf, elevatorLon, type Appearance, type Mark, type MarkLook, type RGB } from './features';
 import { generateSyllableName, PRNG } from './prng';
@@ -84,6 +85,8 @@ export interface Place {
   /** Degrees, north and east positive */
   lat: number;
   lon: number;
+  /** Where to find it among the recorded cities of its world */
+  city?: number;
   /** Billions of people, for cities */
   people?: number;
   /** How far the built-up area of a city or site spreads, in degrees */
@@ -246,7 +249,7 @@ export function surfaceOf(planet: Planet): Surface {
 export const surfaceKey = (planet: Planet): string =>
   JSON.stringify([
     planet.id, planet.biome, planet.size, planet.temperatureK, planet.hydrospherePct, planet.gravityG, planet.populationBillions,
-    planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames,
+    planet.techAge, planet.colonyEmpireId, planet.minerals, planet.energy, planet.society?.prosperity, planet.society?.jobs, planet.nativeSpeciesId, planet.isHomeworld, planet.anomaly, planet.placeNames, planet.cities,
     planet.specialty && [planet.specialty.kind, planet.specialty.depth], planet.motion?.dayHours === null, planet.ecology && planet.ecology.life > 0 && Math.min(9, Math.floor(planet.ecology.health / 5)),
     planet.character && [planet.character.features, planet.character.phenomenon?.kind, planet.character.scars, planet.character.powers?.filter((w) => w.strength >= 30).map((w) => [w.name, w.chief, Math.round(w.strength / 12)]), planet.character.mystery, planet.character.life, planet.character.base],
   ]);
@@ -438,13 +441,14 @@ function solidGround(planet: Planet, profile: Profile, noise: ReturnType<typeof 
   const rivers = living && liquid > 0 && !cities ? runRivers(height, isSea, wetness, (i) => local(heat[i]), cos) : [];
   const places = namePlaces({ planet, family, height, terrain, shore, isSea, cos, liquid, rng });
   const settled = settle({ planet, height, terrain, shore, isSea, wetness, heat: (i) => local(heat[i]), rivers });
-  const sites = buildSites(planet, settled, height, terrain, shore, isSea);
+  const standing = settled.filter((p) => p.kind !== 'ruin');
+  const sites = buildSites(planet, standing, height, terrain, shore, isSea);
   const marks = placeMarks(planet, look.marks, [...settled, ...sites], height, terrain, shore, isSea, shaped);
   return {
     height, terrain, heat, rivers,
     places: [...settled, ...sites, ...marks, ...places],
-    roads: settled.length > 1 && planet.techAge !== 'Stone' ? layRoads(settled, height, terrain, isSea, cos) : [],
-    development: settled.length > 0 ? developmentOf(planet) : 0,
+    roads: standing.length > 1 && planet.techAge !== 'Stone' ? layRoads(standing, height, terrain, isSea, cos) : [],
+    development: standing.length > 0 ? developmentOf(planet) : 0,
     farming: planet.society?.jobs.farming ?? 0.2,
   };
 }
@@ -877,9 +881,11 @@ interface Settling {
 function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }: Settling): Place[] {
   const people = planet.populationBillions;
   const natives = people <= 0 && planet.nativeSpeciesId !== null && planet.techAge !== 'None';
-  if (people <= 0 && !natives) return [];
+  if (people <= 0 && !natives && !planet.cities?.length) return [];
   const rng = new PRNG(`${planet.id}|cities`);
-  const many = natives ? 5 : Math.round(clamp(4 + Math.log2(1 + people) * 2.6, 3, planet.biome === 'Ecumenopolis' ? 18 : 14));
+  // A world with a recorded past has the cities of that past, and the ruins
+  const known = natives ? undefined : planet.cities?.length ? planet.cities : undefined;
+  const many = known ? known.length : natives ? 5 : cityCount(planet);
 
   const fresh = new Float32Array(N);
   for (const r of rivers) for (const [x, y] of r.points) fresh[y * SURFACE_W + x] = 0.35 + (r.points[0][0] === x ? 0.2 : 0);
@@ -893,8 +899,8 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
   if (picked.length < Math.min(many, 4)) picked = spread(cells, score, many, 4);
 
   // Each city is somewhat smaller than the one before, and part of the people live outside the named ones
-  const share = picked.map((_, k) => 1 / (k + 1) ** 0.85);
-  const total = share.reduce((a, b) => a + b, 0) * (planet.biome === 'Ecumenopolis' ? 1.3 : 2.6);
+  const stands = picked.map((_, k) => !known || known[k].until === undefined);
+  const shares = cityShares(stands.filter(Boolean).length, planet.biome === 'Ecumenopolis');
   const word = natives
     ? { Stone: 'Camp', Bronze: 'Walled town', Industrial: 'Industrial city' }[planet.techAge as string] ?? 'City'
     : '';
@@ -902,18 +908,26 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
   const crowd = ({ hive: 1.4, garden: 0.55, memorial: 0.7, penal: 0.7 } as Partial<Record<SpecialtyKind, number>>)[planet.specialty?.kind as SpecialtyKind] ?? 1;
   const size = (n: number) => clamp((1.3 + 6 * n ** 0.5) * comfort * crowd, 0.7, 14) * (planet.biome === 'Ecumenopolis' ? 0.42 : 1);
   const rank = (n: number) => (planet.biome === 'Ecumenopolis' ? 'City district' : n >= 0.8 ? 'Megacity' : n >= 0.15 ? 'Metropolis' : n >= 0.02 ? 'City' : 'Outpost');
-  return picked.map((i, k): Place => {
-    const mine = natives ? 0 : (people * share[k]) / total;
-    const capital = k === 0 && !(natives && planet.techAge === 'Stone');
+  const order = picked.map((_, k) => stands.slice(0, k).filter(Boolean).length);
+  return picked.map((i, k): Place | null => {
+    const name = speak(rng, planet.tongue, 'place') + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : '');
+    const city = known?.[k];
+    if (city && stands[k] && people <= 0) return null;
+    if (city && !stands[k]) return { id: `city-${k}`, kind: 'ruin', name: `Ruins of ${city.name}`, note: `Abandoned in Year ${city.until}`, ...spot(i), weight: 44 - k, city: k };
+    const rankOf = order[k];
+    const mine = natives ? 0 : people * shares[rankOf];
+    const capital = rankOf === 0 && !(natives && planet.techAge === 'Stone');
+    const burned = city && inRuins(city);
     return {
       id: `city-${k}`,
       kind: capital ? 'capital' : 'city',
-      name: speak(rng, planet.tongue, 'place') + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : ''),
-      note: capital ? (natives ? 'Largest settlement' : `Capital, ${rank(mine).toLowerCase()}`) : natives ? word : rank(mine),
+      name: city?.name ?? name,
+      note: (capital ? (natives ? 'Largest settlement' : `Capital, ${rank(mine).toLowerCase()}`) : natives ? word : rank(mine)) + (burned ? `, partly in ruins since Year ${burned.year}` : ''),
+      ...(city && { city: k }),
       ...spot(i),
       people: natives ? undefined : mine,
       reach: natives ? ({ Stone: 0.6, Bronze: 0.9, Industrial: 1.6, Atomic: 2.3 }[planet.techAge as string] ?? 2.6) * (capital ? 1.4 : 1) : size(mine),
-      weight: capital ? 120 : 62 - k * 2,
+      weight: capital ? 120 : 62 - rankOf * 2,
     };
-  });
+  }).filter((x) => x !== null);
 }

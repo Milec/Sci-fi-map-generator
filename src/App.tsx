@@ -39,6 +39,7 @@ import type { Remake } from './components/EditorPanels';
 import { GalaxyCoreModal } from './components/GalaxyCoreModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { SystemSheet } from './components/SystemSheet';
+import { BookDialog } from './components/BookDialog';
 import { TablesDialog } from './components/TablesDialog';
 import { GameMasterDialog, type GameMasterTab } from './components/GameMasterDialog';
 import { isFirstVisit, Tour } from './components/Tour';
@@ -122,6 +123,8 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
   const [showMaps, setShowMaps] = useState(false);
   const [showTables, setShowTables] = useState(false);
+  /** Nation that a book is being made about, or "" for the whole galaxy */
+  const [bookOf, setBookOf] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
 
   /** Applies a change as one undo step; repeated edits with the same key merge into it */
@@ -1249,7 +1252,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {story && (
             <StoryPlayer
               story={story}
-              held={codexAt !== null || openSystemId !== null || openCoreId !== null || showMaps || showTables || work !== null}
+              held={codexAt !== null || openSystemId !== null || openCoreId !== null || showMaps || showTables || bookOf !== null || work !== null}
               onBeat={showBeat}
               onReadMore={(b) => setCodexAt(codexKeyOf(b, story))}
               onClose={closeStory}
@@ -1326,6 +1329,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
               onRerollEmblem={handleRerollEmpireEmblem}
               edit={edit}
               onPlayStory={playStory}
+              onBook={setBookOf}
               onRead={setCodexAt}
               onClose={() => setShowNations(false)}
             />
@@ -1650,6 +1654,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             setComparing(true);
           }}
           onOpenFile={() => fileInputRef.current?.click()}
+          onBook={() => {
+            setShowMaps(false);
+            setBookOf('');
+          }}
           onExportPNG={() => {
             const url = canvasRef.current?.exportPNG();
             const slug = view.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -1661,6 +1669,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
         />
       )}
 
+      {bookOf !== null && <BookDialog galaxy={view} start={bookOf || null} isPlayerView={isPlayerView} onClose={() => setBookOf(null)} />}
       {showTables && (
         <TablesDialog
           galaxy={view}

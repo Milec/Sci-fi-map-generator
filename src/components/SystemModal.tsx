@@ -14,6 +14,8 @@ import { NameNote } from './NameNote';
 import { WorldEconomy } from './FinancePanel';
 import { WorldPanel } from './WorldPanel';
 import { EcologyPanel } from './EcologyPanel';
+import { WorldHabits } from './HabitsPanel';
+import { WorldFaith } from './FaithPanel';
 import { LanguagePanel } from './LanguagePanel';
 import { SkyPanel } from './SkyPanel';
 import { describeEffects, FEATURES, MOON_USES, moonWorld } from '../sim/features';
@@ -497,10 +499,12 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                   )}
                 </div>
 
-                <WorldPanel planet={selectedPlanet} />
+                <WorldPanel planet={selectedPlanet} houses={galaxy.houses} />
                 <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
                 <EcologyPanel galaxy={galaxy} planet={selectedPlanet} />
                 <LanguagePanel galaxy={galaxy} system={sys} planet={selectedPlanet} />
+                <WorldHabits galaxy={galaxy} planet={selectedPlanet} />
+                <WorldFaith galaxy={galaxy} system={sys} planet={selectedPlanet} />
 
                 {selectedPlanet.economy && <WorldEconomy galaxy={galaxy} system={sys} planet={selectedPlanet} />}
 

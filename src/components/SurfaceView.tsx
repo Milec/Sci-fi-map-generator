@@ -7,7 +7,8 @@ import {
 } from '../render/surfacePaint';
 import { drawOrbiters, type BallView } from '../render/planetLook';
 import { surfaceOf, TERRAINS, type Place, type Surface, type Terrain } from '../sim/surface';
-import { placeNote as nameOfPlace } from '../sim/etymology';
+import { cityStory } from '../sim/cities';
+import { cityNote, placeNote as nameOfPlace } from '../sim/etymology';
 import type { GalaxyData, Planet } from '../types/galaxy';
 import { NameNote } from './NameNote';
 
@@ -283,7 +284,8 @@ export const SurfacePanel: React.FC<{
                 <div key={p.id} className="surface-place surface-place-on surface-place-tall">
                   <input className="input" aria-label={`Name of ${p.name}`} defaultValue={p.name} onChange={(e) => onRename(p.id, e.target.value)} />
                   <span>{placeNote(p)}</span>
-                  <NameNote note={nameOfPlace(galaxy, planet, p.name)} />
+                  <NameNote note={p.city !== undefined && planet.cities?.[p.city]?.name === p.name ? cityNote(galaxy, planet.cities[p.city]) : nameOfPlace(galaxy, planet, p.name)} />
+                  {p.city !== undefined && planet.cities?.[p.city] && <ul className="plain-list life-dim">{cityStory(galaxy, planet.cities[p.city]).slice(-7).map((l, i) => <li key={i}>{l.text}</li>)}</ul>}
                   {canEnter(p) && <button className="btn btn-sm btn-primary" onClick={() => onEnter(p)}>{p.kind === 'outpost' ? 'Floor plan' : 'City map'}</button>}
                 </div>
               ) : (

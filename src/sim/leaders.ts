@@ -9,7 +9,7 @@ import { ills } from './finance';
 import { chronicleSeries } from './ages';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
-  branchHouse, die, foundHouse, type Heir, heirOf, houseOf, houseTitle, kinAbroad, lifespan, openFeud, presentAt, pretenderOf, purge, rivalOf, seat,
+  branchHouse, die, foundHouse, hasStronghold, type Heir, heirOf, houseOf, kinAbroad, lifespan, openFeud, presentAt, pretenderOf, purge, rivalOf, seat,
 } from './dynasties';
 import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
@@ -357,7 +357,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
       endReign(ctx, emp, when, murdered ? 'Assassinated' : 'Overthrown');
       const fallen = houseOf(ctx, old.houseId);
       // An older family may have been waiting for exactly this
-      const found = kind === 'hereditary' && scheme === 0 && rng.chance(0.45) ? pretenderOf(ctx, emp, when) : null;
+      const found = kind === 'hereditary' && scheme === 0 && rng.chance(hasStronghold(ctx, emp) ? 0.8 : 0.4) ? pretenderOf(ctx, emp, when) : null;
       const back = found && { ...found, since: found.house.outSince ?? found.house.foundedYear };
       const usurper = back ? null : findUsurper(ctx, emp, scheme > 0 ? plot!.faction.id : undefined);
       emp.plotters = scheme > 0 ? plot!.faction.id : undefined;
@@ -436,12 +436,12 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           addUnrest(emp, 14, 'A disputed succession');
           const splitLately = ctx.events.some((e) => e.empireId === emp.id && e.secondaryEmpireId && year - e.year < 500 && e.title.includes('Succession Crisis in'));
           const rebel = size >= 12 && !splitLately && rng.chance(0.25 + ctx.config.aggressionFactor * 0.3)
-            ? actions.secede(emp, 0.35, 'Civil War')
+            ? actions.secede(emp, 0.35, 'Civil War', passed && presentAt(passed.person, year) ? null : undefined)
             : null;
           if (rebel && !currentRuler(rebel) && passed && presentAt(passed.person, year)) {
             // The one who was passed over leads the provinces that stayed loyal to the law
-            if (successionOf(rebel) === 'hereditary') enthrone(ctx, rebel, year, null, undefined, branchHouse(ctx, rebel, passed, year));
-            else enthrone(ctx, rebel, year, null, { name: `${passed.person.name} ${passed.house.name}`, nameIn: passed.person.nameIn, trait: passed.person.trait, office: `heir of ${houseTitle(passed.house)}` });
+            // and takes the family name along, whatever the new nation calls its ruler
+            enthrone(ctx, rebel, year, null, undefined, branchHouse(ctx, rebel, passed, year));
           }
           const rival = rebel && currentRuler(rebel);
           const died = `${old.title} ${rulerName(old)} died in Year ${when} with no undisputed successor. `;

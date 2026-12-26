@@ -1,5 +1,12 @@
 import { cultureOf } from '../sim/cultures';
-import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { cityNote, peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { campaignsOf } from '../sim/campaigns';
+import { buildWars } from '../sim/chronicle';
+import { habitsOf, HABIT_LABELS, settingOf, worksOf } from '../sim/daily';
+import { citiesOf, inRuins } from '../sim/cities';
+import { crimeWord, freedomOf, LAW_KEYS, LAWS } from '../sim/law';
+import { ROLES } from '../sim/figures';
+import { holyWorlds, ISSUES, SHAPES } from '../sim/religion';
 import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
@@ -58,7 +65,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
       const capital = new Map(g.systems.map((s) => [s.id, s.name]));
       return {
         id, label: 'Nations',
-        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded', 'Output (T credits)', 'Tax %', 'Debt %', 'Inflation %', 'Inequality %', 'Local Decisions %', 'Regional Goods'],
+        columns: ['Name', 'Status', 'Government', 'Species', 'Ruler', 'Ruling Faction', 'Capital', 'Systems', 'Population (B)', 'Tech', 'Fleet Power', 'Stability', 'Founded', 'Output (T credits)', 'Tax %', 'Debt %', 'Inflation %', 'Inequality %', 'Local Decisions %', 'Freedom', 'Labor', 'Rank', 'Citizenship', 'Schooling', 'Courts', 'Crime', 'Regional Goods'],
         rows: g.empires.filter((e) => !g.focus || g.focus.nations.includes(e.id)).map((e) => ({
           key: e.id,
           target: { type: 'empire', id: e.id },
@@ -71,6 +78,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
             ...(e.finance && !fallen.has(e.id)
               ? [Math.round(e.finance.gdp), round(e.finance.tax * 100), Math.round(e.finance.debt * 100), round(e.finance.inflation * 100), Math.round(e.finance.inequality * 100), Math.round(e.finance.selfRule * 100)]
               : ['', '', '', '', '', '']),
+            ...(e.laws && !fallen.has(e.id) ? [freedomOf(e.laws), ...LAW_KEYS.map((k) => LAWS[k].of[e.laws!.level[k]].name), crimeWord(e.laws.crime)] : ['', '', '', '', '', '', '']),
             fallen.has(e.id) ? '' : GOOD_IDS.filter((x) => e.goods?.[x]?.own).map((x) => GOODS[x].name).join(', '),
           ],
         })),
@@ -112,6 +120,44 @@ export function buildTable(g: GalaxyData, id: string): Table {
           }))
         ),
       };
+    case 'wars':
+      return {
+        id, label: 'Wars',
+        columns: ['Name', 'Aim', 'Attacker', 'Defender', 'Began', 'Ended', 'Battles', 'Campaigns', 'Dead (B)', 'Outcome', 'Terms', 'Truce Until'],
+        rows: buildWars(g).map((w) => {
+          const at = w.events.find((e) => e.systemId && g.systems.some((s) => s.id === e.systemId))?.systemId, r = g.wars?.find((x) => x.id === w.id);
+          const side = (ids: string[]) => ids.map(owner).join(', ');
+          return {
+            key: w.id, target: at ? { type: 'system' as const, id: at } : null,
+            cells: [
+              w.name, w.goal ?? '', side([w.aggressorId, ...w.aggressorAllyIds]), side([w.defenderId, ...w.defenderAllyIds]), w.startYear, w.ongoing ? '' : w.endYear, w.battles,
+              campaignsOf(w.events, new Map(), new Map()).length, round(w.deathsBillions ?? 0), w.outcome, r?.treaty?.map((c) => c.text).join('; ') ?? '', w.truceUntil ?? '',
+            ],
+          };
+        }),
+      };
+    case 'works':
+      return {
+        id, label: 'Works of Art',
+        columns: ['Name', 'Kind', 'Year', 'By', 'Nation', 'About'],
+        rows: worksOf(g).map(({ by, work: w }) => {
+          const about = w.about ? g.events.find((e) => e.id === w.about) : undefined;
+          return { key: w.title, target: g.empires.some((e) => e.id === by.empireId) ? { type: 'empire' as const, id: by.empireId } : null, cells: [w.title, w.kind, w.year, by.name, owner(by.empireId), about ? `${about.title}, Year ${about.year}` : ''] };
+        }),
+      };
+    case 'cities':
+      return {
+        id, label: 'Cities',
+        columns: ['Name', 'Name Language', 'Name Meaning', 'World', 'System', 'Nation', 'People (M)', 'Founded', 'Founded By', 'Times Sacked', 'State', 'Former Names'],
+        rows: citiesOf(g.systems).map(({ city: c, planet: p, system: s, people: n }, i) => ({
+          key: `${p.id}:${i}`,
+          target: { type: 'system' as const, id: s.id },
+          cells: [
+            c.name, ...named(cityNote(g, c)), p.name, s.name, owner(p.colonyEmpireId), Math.round(n * 1000), c.since, owner(c.by), c.marks?.filter((m) => m.kind === 'sacked').length ?? 0,
+            c.until !== undefined ? 'Abandoned' : inRuins(c) ? 'Partly in ruins' : 'Standing', c.was?.map((w) => w.name).join(', ') ?? '',
+          ],
+        })),
+      };
     case 'species': {
       const total = new Map<string, number>();
       const worlds = new Map<string, number>();
@@ -144,17 +190,52 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id, label: 'Languages',
-        columns: ['Name', 'Culture', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For'],
+        columns: ['Name', 'Culture', 'Family', 'Parent', 'Since', 'Died Out', 'First Speakers (B)', 'Worlds', 'Most Ever (B)', 'Official In', 'Trade Tongue', 'Known For', ...HABIT_LABELS],
         rows: all.filter((l) => !g.focus || spoken.has(l.id)).map((l) => ({
           key: l.id,
           target: g.systems.some((s) => s.id === l.homeId) ? { type: 'system', id: l.homeId } : null,
           cells: [
             l.name, cultureOf(l.tongue.culture)?.label ?? '', all.find((x) => x.id === l.root)?.name ?? l.name, all.find((x) => x.id === l.parent)?.name ?? '', l.since, l.until ?? '', round(spoken.get(l.id)?.[0] ?? 0), spoken.get(l.id)?.[1] ?? 0, l.peak,
             g.empires.filter((e) => e.speech?.id === l.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), l.trade ? `${l.trade.since}–${l.trade.until ?? 'now'}` : '', l.change ?? '',
+            ...habitsOf(settingOf(g, l)).map((h) => h.text),
           ],
         })),
       };
     }
+    case 'faiths': {
+      const held = new Map<string, [people: number, worlds: number]>();
+      for (const p of g.systems.flatMap((s) => s.planets)) {
+        if (!p.faithId || p.populationBillions <= 0) continue;
+        const [n, w] = held.get(p.faithId) ?? [0, 0];
+        held.set(p.faithId, [n + p.populationBillions, w + 1]);
+      }
+      return {
+        id, label: 'Faiths',
+        columns: ['Name', 'Kind', 'Founded', 'Founder', 'Broke From', 'Over', 'People on its Worlds (B)', 'Worlds', 'Holy Worlds', 'State Faith In', 'Clergy', 'After Death'],
+        rows: (g.faiths ?? []).filter((f) => !g.focus || held.has(f.id)).map((f) => ({
+          key: f.id,
+          target: g.systems.some((s) => s.id === f.originSystemId) ? { type: 'system', id: f.originSystemId } : null,
+          cells: [
+            f.name, f.doctrine ? SHAPES[f.doctrine.shape].label : f.kind, f.foundedYear, g.figures?.find((x) => x.id === f.founderId)?.name ?? '', (f.parentFaithId && faith.get(f.parentFaithId)) || '', f.splitOver ? ISSUES[f.splitOver].label : '',
+            round(held.get(f.id)?.[0] ?? 0), held.get(f.id)?.[1] ?? 0, holyWorlds(g.systems, f.id).length,
+            g.empires.filter((e) => e.stateFaithId === f.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), f.doctrine?.clergy.title ?? '', f.doctrine?.after ?? '',
+          ],
+        })),
+      };
+    }
+    case 'people':
+      return {
+        id, label: 'Notable People',
+        columns: ['Name', 'Name Language', 'Name Meaning', 'Role', 'Nation', 'Species', 'Born', 'Died', 'Character', 'Battles Won', 'Battles Lost', 'Fame', 'Known For', 'End'],
+        rows: (g.figures ?? []).filter((f) => !g.focus || g.systems.some((s) => s.id === f.systemId)).map((f) => ({
+          key: f.id,
+          target: g.systems.some((s) => s.id === f.systemId) ? { type: 'system', id: f.systemId } : null,
+          cells: [
+            f.name, ...named(personNote(g, f.name, f.nameIn ?? f.speciesId)), ROLES[f.role].label, owner(f.empireId), species.get(f.speciesId)?.name ?? '', f.born, f.died ?? '', f.trait,
+            f.record?.[0] ?? '', f.record?.[1] ?? '', f.fame, f.works?.[0]?.title ?? f.deeds[0]?.text ?? '', f.fate ?? '',
+          ],
+        })),
+      };
     case 'houses':
       return {
         id, label: 'Houses',
@@ -272,7 +353,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['languages', 'Languages'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of art'], ['wars', 'Wars'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

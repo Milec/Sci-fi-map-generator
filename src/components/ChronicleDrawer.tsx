@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { count, pressable } from './format';
 import { BookOpen, BookText, ChevronDown, ChevronRight, Play, Search, X } from 'lucide-react';
+import { FrontMap, WarCourse } from './FrontMap';
 import { EventTrace, isTraced } from './EventTrace';
 import { turningPoints, type TurningPoint } from '../sim/causes';
 import { buildEras, buildWars, type GalacticWar } from '../sim/chronicle';
@@ -228,6 +229,8 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
         </button>
         {isOpen && (
           <div className="war-battles">
+            <FrontMap galaxy={galaxy} war={w} uptoYear={displayYear} />
+            <WarCourse galaxy={galaxy} war={w} uptoYear={displayYear} />
             {w.events.map((ev) => (
               <EventRow key={ev.id} galaxy={galaxy} event={ev} onJump={onJumpToEvent} />
             ))}

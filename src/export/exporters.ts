@@ -3,6 +3,7 @@ import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
 import { computeEmpireBorders } from '../render/empireBorders';
 import { svgFontStyle } from '../render/font';
+import { escapeXml } from '../render/svgText';
 import { tierIn } from '../sim/roads';
 import { drawRegionBase, drawRegionTop } from '../render/drawRegions';
 import { buildRegions } from '../render/regions';
@@ -93,6 +94,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
           }
     ),
     houses: (Array.isArray(parsed.houses) ? parsed.houses : []).filter((h) => h?.id && Array.isArray(h.people) && Array.isArray(h.feuds) && parsed.empires?.some((e) => e.id === h.empireId)),
+    figures: (Array.isArray(parsed.figures) ? parsed.figures : []).filter((f) => f?.id && f.name && Array.isArray(f.deeds)),
     languages: (Array.isArray(parsed.languages) ? parsed.languages : []).filter((l) => l?.id && l.tongue && l.ways && l.era && Array.isArray(l.loans)),
     crops: (Array.isArray(parsed.crops) ? parsed.crops : []).filter((c) => c?.id && c.name),
     wilds: (Array.isArray(parsed.wilds) ? parsed.wilds : []).filter((w) => w?.id && w.kind in WILD_KINDS && Array.isArray(w.systemIds) && w.until && typeof w.until === 'object'),
@@ -123,14 +125,6 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     dustClouds: Array.isArray(parsed.dustClouds) ? parsed.dustClouds : [],
     gravityField: Array.isArray(parsed.gravityField) ? parsed.gravityField : [],
   };
-}
-
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function polyToPoints(poly: Vec2[]): string {

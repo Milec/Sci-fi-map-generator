@@ -102,6 +102,7 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
     houses: history.houses,
     crops: history.crops,
     languages: history.languages,
+    figures: history.figures,
     wilds: history.wilds,
     majorRoutes: history.majorRoutes,
     currentYear: history.currentYear,

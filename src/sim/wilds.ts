@@ -1,7 +1,8 @@
+import { wentInto } from './figures';
 import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
-import { deathToll, plural } from './narrative';
+import { deathToll, plural, shortNationName } from './narrative';
 import { killPeople, movePeople, worldsOf } from './population';
 import { generateSyllableName, type PRNG } from './prng';
 import { techEffects } from './technology';
@@ -292,7 +293,8 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     w.lostExpeditions++;
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
     const causes = whyExpedition(ctx, emp, w, year, false);
-    pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
+    const id = pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
+    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false);
     return;
   }
 
@@ -318,7 +320,8 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Pirates' ? `Storming of ${name}`
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
-  pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
+  const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
+  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true);
 }
 
 function lossStory(ctx: HistoryContext, w: WildRegion, emp: Empire, name: string): string {
@@ -510,7 +513,9 @@ function abandon(ctx: HistoryContext, actions: EpochActions, emp: Empire, s: Sta
 function foundHaven(ctx: HistoryContext, year: number) {
   const { wildRng: rng } = ctx;
   const open = ctx.wilds.filter((w) => w.kind === 'Pirates' && w.endYear === null).length;
-  if (open >= Math.max(1, Math.round(ctx.systems.length / 180)) || !rng.chance(0.09)) return;
+  // Where nobody keeps order, there is always somebody with a ship and nothing to lose
+  const nations = ctx.empires.filter((e) => isNation(e) && e.laws), lawless = nations.reduce((n, e) => n + e.laws!.crime, 0) / Math.max(1, nations.length);
+  if (open >= Math.max(1, Math.round(ctx.systems.length / 180)) || !rng.chance(0.045 + lawless * 0.18)) return;
   const hosts = ctx.wilds.filter((w) => w.endYear === null && (w.kind === 'Nebula' || w.kind === 'Dead Zone'));
   for (const host of rng.shuffle(hosts)) {
     const land = host.systemIds.filter((id) => ctx.wild.get(id) === host);
@@ -528,7 +533,7 @@ function foundHaven(ctx: HistoryContext, year: number) {
       `A syndicate of ${w.dweller} charted a hidden approach into ${inside}, establishing repair slips, black-market depots, and defense batteries at ${at.name} within a decade.`,
       `After years of unexplained freighter losses by ${victim.name} near ${inside}, reconnaissance confirmed that ${w.dweller} had fortified ${at.name} as a permanent raiding base.`,
       `Sensor interference inside ${inside} shielded ${at.name} from patrol sweeps, allowing ${w.dweller} to turn the system into an armed sanctuary.`,
-    ]), { systemId: seed, empireId: victim.id, quadrantId: at.quadrantId, causes: [{ text: `${host.name}, where patrols could not follow` }, { text: `Rich convoys passing through ${victim.name}` }] });
+    ]), { systemId: seed, empireId: victim.id, quadrantId: at.quadrantId, causes: [{ text: `${host.name}, where patrols could not follow` }, { text: `Rich convoys passing through ${victim.name}` }, ...((victim.laws?.crime ?? 0) > 0.3 ? [{ text: `Crews who had learned the trade in the ports of ${shortNationName(victim.name)}` }] : [])] });
     return;
   }
 }

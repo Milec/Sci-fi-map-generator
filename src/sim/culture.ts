@@ -8,12 +8,16 @@ import { normalizeMix } from './population';
 import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
 import { biomeLabel } from './narrative';
+import { upper } from './util';
 import { generateSyllableName } from './prng';
 import { CLIMATES, driftLook } from './species';
 import { hasTech, techEffects } from './technology';
+import { deed, figureRng, foundedBy } from './figures';
+import { nationTongue } from './language';
+import { hallow, ISSUES, rebaseCalendar, sectName, standOf, teach, the } from './religion';
 
-const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc'];
-const MAX_FAITHS = 12;
+const FAITH_COLORS = ['#fbbf24', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#fb923c', '#2dd4bf', '#e879f9', '#a3e635', '#f87171', '#22d3ee', '#c084fc', '#facc15', '#4ade80', '#38bdf8', '#fda4af'];
+const MAX_FAITHS = 16;
 const MAX_SPECIES = 48;
 /** Years a colony must stand before its people can become a species of their own */
 /** Evolution alone takes far longer than any nation lasts. Engineers who fit settlers to a world do it in a few centuries. */
@@ -97,7 +101,7 @@ export function stepCulture(ctx: HistoryContext, year: number) {
   if (colonies.length === 0) return;
   driftSpecies(ctx, colonies, year);
   foundFaiths(ctx, byEmpire, year);
-  spreadFaiths(ctx, colonies);
+  spreadFaiths(ctx, colonies, year);
   weighFaiths(ctx, byEmpire, year);
   weighRule(ctx, byEmpire);
 }
@@ -171,9 +175,51 @@ function addFaith(ctx: HistoryContext, at: Colony, year: number, kind: Faith['ki
     foundedYear: year,
     parentFaithId: parent?.id,
   };
+  const own = figureRng(ctx, year), l = ctx.languages.find((x) => x.id === at.planet.speech?.id);
+  const species = ctx.species.find((s) => s.id === at.empire.speciesId);
+  Object.assign(faith, teach(own, kind, at.empire, l?.tongue ?? nationTongue(ctx.languages, at.empire, species), l?.id ?? species?.id, at.planet.name, (ctx.deepTime?.precursor.ruinSystemIds ?? []).includes(at.system.id), parent));
+  if (parent) {
+    faith.name = sectName(parent, faith.splitOver, standOf(faith, faith.splitOver ?? 'guidance'));
+    // An answer taken twice needs another name
+    if (ctx.faiths.some((f) => f.name === faith.name)) faith.name = `${at.planet.name} ${parent.name}`;
+  }
   ctx.faiths.push(faith);
   at.planet.faithId = faith.id;
   return faith;
+}
+
+/** Somebody starts to teach, and people listen. */
+export function beginFaith(ctx: HistoryContext, emp: Empire, homes: Colony[], year: number) {
+  const { rng } = ctx;
+  const kind = rng.chance(emp.ethics.includes('Spiritualist') ? 0.9 : emp.ethics.includes('Materialist') ? 0.2 : 0.5)
+    ? 'Religion' as const : 'Ideology' as const;
+  let name: string;
+  if (kind === 'Religion') {
+    const [head, tails] = rng.pick(RELIGIONS);
+    name = `${head} ${rng.pick(tails)}`;
+  } else name = `${generateSyllableName(rng)} ${rng.pick(IDEOLOGIES)}`;
+  if (ctx.faiths.some((f) => f.name === name)) return;
+  const at = rng.pick(homes);
+  const faith = addFaith(ctx, at, year, kind, name);
+  const founder = foundedBy(ctx, faith, emp, at, year);
+  faith.event = pushEvent(
+    ctx,
+    year,
+    'culture',
+    `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
+    `${founder ? `${founder.name} began to teach on ${at.planet.name} in ${emp.name}, and a ${kind === 'Religion' ? 'religious movement' : 'political doctrine'} grew from it.` : `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}.`} Its core tenet: "${faith.tenet}"`,
+    {
+      systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
+      causes: reasons(
+        because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
+        (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
+        emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
+        { text: 'Teachers with something to say and a crowd to hear it' },
+      ).slice(0, 3),
+    }
+  );
+  if (founder) deed(founder, year, `Founded ${the(faith)}`, faith.event, 0);
+  if (kind === 'Religion') hallow(figureRng(ctx, year), at.planet, faith, year, 'birth', `${founder ? `${founder.name} first taught there` : `${upper(the(faith))} began there`} in Year ${year}.`);
 }
 
 function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year: number) {
@@ -187,57 +233,32 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
 
   if (rng.chance(ctx.faiths.length < 3 ? 0.2 : 0.035)) {
     const [id, homes] = rng.pick(hosts);
-    const emp = ctx.empireById.get(id)!;
-    const kind = rng.chance(emp.ethics.includes('Spiritualist') ? 0.9 : emp.ethics.includes('Materialist') ? 0.2 : 0.5)
-      ? 'Religion' as const : 'Ideology' as const;
-    let name: string;
-    if (kind === 'Religion') {
-      const [head, tails] = rng.pick(RELIGIONS);
-      name = `${head} ${rng.pick(tails)}`;
-    } else name = `${generateSyllableName(rng)} ${rng.pick(IDEOLOGIES)}`;
-    if (ctx.faiths.some((f) => f.name === name)) return;
-    const at = rng.pick(homes);
-    const faith = addFaith(ctx, at, year, kind, name);
-    pushEvent(
-      ctx,
-      year,
-      'culture',
-      `Founding of ${kind === 'Religion' ? 'the ' : ''}${name}`,
-      `${kind === 'Religion' ? 'A new religious movement' : 'A new political doctrine'} formed on ${at.planet.name} in ${emp.name}. Its core tenet: "${faith.tenet}"`,
-      {
-        systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
-        causes: reasons(
-          because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
-          (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
-          emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
-          { text: 'Teachers with something to say and a crowd to hear it' },
-        ).slice(0, 3),
-      }
-    );
+    beginFaith(ctx, ctx.empireById.get(id)!, homes, year);
     return;
   }
 
   // A faith that spans several nations sooner or later argues with itself
   const parent = ctx.faiths.find((f) => {
-    if (f.parentFaithId || ctx.faiths.some((x) => x.parentFaithId === f.id) || year - f.foundedYear < 400) return false;
+    if (ctx.faiths.some((x) => x.parentFaithId === f.id && year - x.foundedYear < 900) || year - f.foundedYear < 400) return false;
     return hosts.filter(([, cs]) => cs.some((c) => c.planet.faithId === f.id)).length >= 3;
   });
   if (parent && rng.chance(0.05)) {
     const at = rng.pick(hosts.flatMap(([, cs]) => cs).filter((c) => c.planet.faithId === parent.id));
-    const name = `Reformed ${parent.name}`;
-    addFaith(ctx, at, year, parent.kind, name, parent);
-    pushEvent(
+    const sect = addFaith(ctx, at, year, parent.kind, '', parent), over = ISSUES[sect.splitOver ?? 'guidance'];
+    const leader = foundedBy(ctx, sect, at.empire, at, year, parent), sides = [standOf(parent, sect.splitOver ?? 'guidance'), standOf(sect, sect.splitOver ?? 'guidance')].map((n) => over.of[n + 1].text);
+    sect.event = pushEvent(
       ctx,
       year,
       'culture',
-      `The ${parent.name} Divides`,
-      `Clerics and organizers on ${at.planet.name} split from the ${parent.name} over doctrinal authority. The breakaway faction organized as the ${name}, and both sides declared the other illegitimate.`,
-      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId, causes: [given(`${year - parent.foundedYear} years of one creed under many governments`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(parent.name)))] }
+      `Schism in ${the(parent)}`,
+      `${leader ? leader.name : 'A council'} on ${at.planet.name} broke with ${the(parent)} over ${over.ask}. The old teaching: “${sides[0]}.” The new one: “${sides[1]}.” The new body called itself ${the(sect)}, and each side declared the other illegitimate.`,
+      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId, causes: [given(`${year - parent.foundedYear} years of one creed under many governments`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(parent.name))), { text: `A quarrel over ${over.ask}` }] }
     );
+    if (leader) deed(leader, year, `Led ${the(sect)} out of ${the(parent)}`, sect.event, 1);
   }
 }
 
-function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
+function spreadFaiths(ctx: HistoryContext, colonies: Colony[], year: number) {
   const { rng } = ctx;
   const bySystem = new Map<string, Colony[]>();
   for (const c of colonies) bySystem.set(c.system.id, [...(bySystem.get(c.system.id) ?? []), c]);
@@ -258,6 +279,10 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[]) {
     if (src.empire.id !== c.empire.id) p *= c.empire.rivals.includes(src.empire.id) ? 0.3 : 0.7;
     if (c.empire.stateFaithId) p *= c.empire.stateFaithId === faith ? 3 : 0.5;
     if (rulerHas(src.empire, 'Zealot')) p *= 1.6;
+    const creed = ctx.faiths.find((f) => f.id === faith);
+    p *= 1 + standOf(creed, 'converts') * 0.3;
+    if ((creed?.zealUntil ?? 0) > year) p *= 1.7;
+    if (c.planet.holy && !c.planet.holy.faithIds.includes(faith)) p *= 0.35;
     if (ruledBy(src.empire, 'Faithful')) p *= 1.3;
     // Pilgrims come home changed, and a holy world is the last to change its mind
     if (src.planet.specialty?.kind === 'shrine') p *= 1.8;
@@ -310,16 +335,15 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       const old = ctx.faiths.find((f) => f.id === emp.stateFaithId);
       const faith = ctx.faiths.find((f) => f.id === topId)!;
       emp.stateFaithId = topId;
-      const the = faith.kind === 'Religion' ? 'the ' : '';
       pushEvent(
         ctx,
         year,
         'culture',
-        `${emp.name} Embraces ${the}${faith.name}`,
-        old
-          ? `Most worlds of ${emp.name} had already abandoned the ${old.name}. The government followed them, and adopted ${the}${faith.name} in its place.`
-          : `With ${n} of its ${homes.length} settled worlds already converted, ${emp.name} made ${the}${faith.name} its official creed.`,
-        { empireId: emp.id, systemId: emp.capitalSystemId, causes: [given(`${n} of ${homes.length} worlds already followed it`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(faith.name.replace(/^Reformed /, ''))))] }
+        `${emp.name} Embraces ${the(faith)}`,
+        (old
+          ? `Most worlds of ${emp.name} had already abandoned the ${old.name}. The government followed them, and adopted ${the(faith)} in its place.`
+          : `With ${n} of its ${homes.length} settled worlds already converted, ${emp.name} made ${the(faith)} its official creed.`) + rebaseCalendar(ctx, emp, faith, year),
+        { empireId: emp.id, systemId: emp.capitalSystemId, causes: [given(`${n} of ${homes.length} worlds already followed it`, ctx.events.find((e) => (faith.event ? e.id === faith.event : e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(faith.name.replace(/^Reformed /, '')))))] }
       );
     }
     if (!emp.stateFaithId) continue;

@@ -1,4 +1,4 @@
-import type { Cause, Empire, GovernmentSubType, NationFinance, Planet, ResourceBundle } from '../types/galaxy';
+import type { Cause, Empire, GovernmentSubType, NationFinance, Planet, ResourceBundle, StarSystem } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
 import { pairKey } from './util';
 import { chronicleSeries } from './ages';
@@ -6,7 +6,11 @@ import { blame, reasons, troublesOf } from './causes';
 import { remotenessOf } from './distance';
 import { coveted, GOODS, supplyGoods } from './goods';
 import { possessive, shortNationName } from './narrative';
+import { wayOf } from './language';
 import { hashString } from './prng';
+import { please } from './factions';
+import { deed, moneyedPerson } from './figures';
+import { standOf, stateFaith } from './religion';
 import { openWarsOf } from './warfare';
 import { clamp } from './util';
 
@@ -109,11 +113,12 @@ export function stepFinance(ctx: HistoryContext, actions: EpochActions, year: nu
     // A growing economy shrinks its old debts, and a shrinking one is left with them
     f.debt *= clamp(was / f.gdp, 0.6, 1.5);
 
+    const creed = standOf(stateFaith(ctx, e), 'wealth'), brokers = (e.talents?.output ?? 0) * 8;
     // Taxes: raised in need, and never fully collected far from the capital
     const { tax, gap } = habitsOf(e);
     const want = tax + (e.ethics.includes('Egalitarian') ? 0.02 : 0) + (wars.length ? 0.06 : 0) + clamp(f.debt * (f.debt < 0 ? 0.14 : 0.05), -0.07, 0.08);
     f.tax = cut(f.tax + clamp(want - f.tax, -0.03, 0.035));
-    f.revenue = cut(f.tax * (1 - f.selfRule * 0.6) * clamp(e.governance ?? 1, 0.6, 1.1) * (f.slumpUntil ? 0.88 : 1));
+    f.revenue = cut(f.tax * (1 - f.selfRule * 0.6) * clamp(e.governance ?? 1, 0.6, 1.1) * (f.slumpUntil ? 0.88 : 1) + Math.min(0.012, pilgrimsTo(owned, e) / Math.max(1, e.population?.total ?? 1) / 25));
 
     // Spending follows habit, war, and distance, and is only cut when there is no other way
     const size = owned.length;
@@ -126,7 +131,7 @@ export function stepFinance(ctx: HistoryContext, actions: EpochActions, year: nu
     );
 
     // Lenders ask more of those who owe more, and nobody lends to a defaulter
-    f.rate = cut(0.022 + Math.max(0, f.debt) * 0.022 + (wars.length ? 0.008 : 0) + (f.shutOutUntil ? 0.05 : 0));
+    f.rate = cut(0.022 + Math.max(0, f.debt) * 0.022 + (wars.length ? 0.008 : 0) + (f.shutOutUntil ? 0.05 : 0) - brokers * 0.012 + (e.laws ? (1 - e.laws.level.justice) * 0.004 + Math.max(0, e.laws.crime - 0.3) * 0.02 : 0));
     const balance = f.revenue - f.spending - Math.max(0, f.debt) * f.rate;
     const printed = balance < 0 ? -balance * (f.shutOutUntil ? 0.9 : f.debt > 1.1 ? 0.45 : 0.1) : 0;
     f.debt = cut(clamp(f.debt + (balance + printed) * -25 * (balance > 0 && f.debt < 0 ? 0.3 : 0.75), -0.6, 3.2));
@@ -136,11 +141,11 @@ export function stepFinance(ctx: HistoryContext, actions: EpochActions, year: nu
     // In quiet years people lend and borrow more than they should
     const trader = e.authority === 'Megacorp' || e.ethics.includes('Xenophile') ? 1.4 : 1;
     const calm = !wars.length && !f.slumpUntil && !f.shutOutUntil && (e.population?.prosperity ?? 0) >= 0.45;
-    f.credit = cut(clamp(f.credit + (calm ? ctx.rng.range(0.015, 0.065) * trader : -0.08), 0.02, 1));
+    f.credit = cut(clamp(f.credit + (calm ? ctx.rng.range(0.015, 0.065) * trader * (1 + brokers + creed * 0.15) : -0.08), 0.02, 1));
 
     // War and disaster level fortunes; long peace lets them grow apart again
     const jobless = e.population?.unemployment ?? 0;
-    const aim = gap + jobless * 0.25 + f.credit * 0.06 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
+    const aim = gap + jobless * 0.25 + (e.laws ? (2 - e.laws.level.labor) * 0.02 - (e.laws.level.schooling - 1) * 0.015 : 0) + (wayOf(ctx.languages, e, 'inheritance')?.gap ?? 0) + creed * 0.02 + f.credit * 0.06 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
     f.inequality = cut(clamp(f.inequality + (aim - f.inequality) * 0.22, 0.18, 0.7));
 
     f.output = cut((1 + f.credit * 0.07) * (f.slumpUntil ? 0.91 : 1) * (1 - Math.min(0.1, f.inflation * 0.35)));
@@ -199,6 +204,40 @@ function cutFrom(ctx: HistoryContext, e: Empire, good: keyof typeof GOODS, year:
   ]), { empireId: e.id, systemId: e.capitalSystemId, causes: reasons(start ? { text: `War with its suppliers and their allies`, event: start.id } : { text: 'No seller within reach' }) });
 }
 
+/** Pilgrims who come to a nation's holy places each year, in millions. They pay for beds, passage, and relics. */
+const pilgrimsTo = (owned: StarSystem[], e: Empire) => owned.reduce((n, s) => n + s.planets.reduce((m, p) => m + (p.holy && p.colonyEmpireId === e.id ? p.holy.pilgrims : 0), 0), 0);
+
+/** Before a state goes under, somebody with more to lose may pay. */
+function rescue(ctx: HistoryContext, { e, f }: Books, all: Books[], causes: Cause[], year: number): boolean {
+  const debts = Math.round(f.debt * 100);
+  const partner = e.federationId ? all.filter((o) => o.e !== e && o.e.federationId === e.federationId && o.f.debt < 0.1).sort((a, b) => b.f.gdp - a.f.gdp)[0] : undefined;
+  if (partner && ctx.rng.chance(0.5)) {
+    const fed = ctx.federations.find((x) => x.id === e.federationId)!, sum = Math.min(f.gdp * f.debt * 0.45, partner.f.gdp * 0.3);
+    f.debt = cut(f.debt - sum / f.gdp);
+    partner.f.debt = cut(partner.f.debt + sum / partner.f.gdp);
+    const pk = pairKey(e.id, partner.e.id);
+    ctx.trustMap.set(pk, (ctx.trustMap.get(pk) ?? 0) + 8);
+    const id = pushEvent(ctx, year, 'economy', `Rescue of the ${f.currency}`, ctx.phrases.pick('rescue', [
+      `${e.name} owed ${debts}% of a year's output and could not pay. ${partner.e.name} took over part of the debt on behalf of ${fed.name}, and sent auditors with the money.`,
+      `The other members of ${fed.name} met for nine days and agreed to save ${possessive(e.name)} treasury. ${partner.e.name} paid most of it and asked for a seat on the budget committee.`,
+    ]), { empireId: e.id, secondaryEmpireId: partner.e.id, systemId: e.capitalSystemId, causes: [...causes.slice(0, 2), { text: `Membership of ${fed.name}` }] });
+    blame(partner.e, `Paying the debts of ${shortNationName(e.name)}`, 2, id);
+    return true;
+  }
+  const banker = moneyedPerson(ctx, e, year);
+  if (!banker || !ctx.rng.chance(0.5)) return false;
+  f.debt = cut(f.debt * 0.6);
+  f.inequality = cut(Math.min(0.7, f.inequality + 0.05));
+  const traders = e.factions?.find((x) => x.kind === 'Traders');
+  if (traders) please(e, traders, 12);
+  const id = pushEvent(ctx, year, 'economy', `${banker.name} Pays the Debts of ${e.name}`, ctx.phrases.pick('banker', [
+    `With public debt at ${debts}% of a year's output, ${banker.name} bought ${possessive(e.name)} bonds at a third of their price and tore up the rest. The customs houses were leased to ${banker.name} in return.`,
+    `${e.name} was four days from default when ${banker.name} covered the interest. The terms were not published. The mines at three systems changed owners that spring.`,
+  ]), { empireId: e.id, systemId: e.capitalSystemId, causes: [...causes.slice(0, 2), { text: `A private fortune larger than the treasury`, ...(banker.deeds[0]?.event && { event: banker.deeds[0].event }) }] });
+  deed(banker, year, `Paid the debts of ${shortNationName(e.name)}, and named the terms`, id, 2);
+  return true;
+}
+
 /** Why a treasury is empty. */
 function whyBroke(ctx: HistoryContext, e: Empire, f: NationFinance): Cause[] {
   const war = openWarsOf(ctx, e.id)[0] ?? ctx.wars.filter((w) => w.endYear !== null && [w.aggressorId, w.defenderId].includes(e.id)).pop();
@@ -217,8 +256,20 @@ function settleDebts(ctx: HistoryContext, { e, f }: Books, all: Books[], fallen:
   if (f.shutOutUntil || f.debt < 1.25) return;
   const burden = (f.debt * f.rate) / Math.max(0.03, f.revenue);
   if (!ctx.rng.chance(clamp((burden - 0.25) * 0.9, 0.02, 0.6))) return;
-  const owed = f.debt * f.gdp;
   const causes = whyBroke(ctx, e, f);
+  if (!rescue(ctx, { e, f, atWar: false }, all, causes, year)) goBankrupt(ctx, { e, f }, all, fallen, causes, year);
+}
+
+/** A nation stops paying, whatever the state of its books. */
+export function forceDefault(ctx: HistoryContext, e: Empire, year: number) {
+  if (!e.finance || !hasMoney(e)) return;
+  const all = ctx.empires.filter((x) => x.finance && hasMoney(x)).map((x): Books => ({ e: x, f: (x.finance = { ...x.finance! }), atWar: false }));
+  e.finance.debt = Math.max(1.3, e.finance.debt);
+  goBankrupt(ctx, { e, f: e.finance }, all, new Map(), whyBroke(ctx, e, e.finance), year);
+}
+
+function goBankrupt(ctx: HistoryContext, { e, f }: Pick<Books, 'e' | 'f'>, all: Books[], fallen: Map<string, { id: string; name: string }>, causes: Cause[], year: number) {
+  const burden = (f.debt * f.rate) / Math.max(0.03, f.revenue), owed = f.debt * f.gdp;
   // Those with savings and open trade are the ones who lent
   const lenders = all
     .filter((o) => o.e !== e && o.f.debt < 0.4 && ctx.contactedPairs.has(pairKey(e.id, o.e.id)) && !e.rivals.includes(o.e.id))

@@ -1,3 +1,7 @@
+import { stepFigures } from './figures';
+import { stepLaws } from './law';
+import { stepCities } from './cities';
+import { stepReligion } from './religion';
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
 import { stepClimate } from './climate';
@@ -5,7 +9,7 @@ import { blightOn, layEcologies, stepEcology } from './ecology';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
-  Empire, EmpireStatus, Faith, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
+  Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
   Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
   WarRecord, WildRegion,
 } from '../types/galaxy';
@@ -16,7 +20,7 @@ import { pairKey } from './util';
 import { buildWars } from './chronicle';
 import { activeInvasion, stepCrises } from './crises';
 import { stepCulture } from './culture';
-import { stepLanguages } from './language';
+import { sharedWays, stepLanguages } from './language';
 import { simulateDeepTime } from './deepTime';
 import { reconcileGalaxyMilitaryFleets } from './fleets';
 import type { MapShape } from './administration';
@@ -34,9 +38,10 @@ import { evaluateAllDiplomacy } from './politics';
 import { PRNG } from './prng';
 import { stepDynasties, trimHouses } from './dynasties';
 import { layWilds, stepWilds } from './wilds';
-import { stepFactions } from './factions';
+import { seatFirstParties, stepFactions } from './factions';
 import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
+import { stepOccupations } from './campaigns';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
 import { buildHarvesters, research, settleFrontier, shareSystems, surveyFrontier } from './epoch/expansion';
@@ -58,6 +63,7 @@ export interface HistorySimResult {
   deepTime: DeepTime;
   wars: WarRecord[];
   faiths: Faith[];
+  figures: Figure[];
   crises: GalacticCrisis[];
   houses: House[];
   crops: Crop[];
@@ -140,7 +146,7 @@ function nationCap(config: GalaxyConfig, systemCount: number): number {
 
 /** Opinions, stances and rivalries as they stand now. */
 function refreshDiplomacy(ctx: HistoryContext) {
-  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor });
+  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor, customs: (a, b) => sharedWays(ctx.languages, a, b) });
 }
 
 /** Records the worst famines of the last few years. */
@@ -221,6 +227,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepPopulation(ctx, year);
   stepCulture(ctx, year);
   stepLanguages(ctx, year);
+  stepReligion(ctx, year);
+  stepFigures(ctx, year);
+  stepLaws(ctx, actions, year);
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
@@ -263,6 +272,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
 
   stepDefections(ctx, actions, year, mustEndure);
   settleWars(ctx, actions, year);
+  stepOccupations(ctx, actions, year);
   const liveActive = empires.filter(isNation);
   seekProtection(ep, liveActive);
   fightForIndependence(ep, liveActive);
@@ -284,6 +294,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   });
 
   seatFounders(ctx, year);
+  seatFirstParties(ctx, year);
   applyGovernance(ctx, year);
   stepFinance(ctx, actions, year);
   const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
@@ -292,6 +303,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
   stepRoads(ctx, ecoRes.flows, battleSystemIds, year);
   stepOfficials(ctx, year);
+  stepCities(ctx, year);
 
   tellFamines(ctx, ecoRes.famineColonies, year);
   snapshotState(ctx, year, battleSystemIds, ctx.latestTradeRoutes);
@@ -370,6 +382,7 @@ export function simulateHistory(
     wars: [],
     usedWarNames: new Set(),
     faiths: [],
+    figures: [],
     crises: [],
     houses: [],
     crops: [],
@@ -407,6 +420,7 @@ export function simulateHistory(
     deepTime,
     wars: ctx.wars,
     faiths: ctx.faiths,
+    figures: ctx.figures,
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, maxYear) ?? [],
     crops: ctx.crops,
@@ -451,6 +465,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
       moons: p.moons.map((m) => ({ ...m })),
       demographics: p.demographics ? { ...p.demographics } : undefined,
       character: p.character && structuredClone(p.character),
+      cities: p.cities && structuredClone(p.cities),
       economy: {
         capacity: { ...p.economy.capacity },
         production: { ...p.economy.production },
@@ -517,7 +532,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     upkeep: { ...f.upkeep },
   }));
 
-  const wars: WarRecord[] = (galaxy.wars ?? []).map((w) => ({ ...w }));
+  const wars: WarRecord[] = (galaxy.wars ?? []).map((w) => ({ ...w, taken: w.taken?.map((t) => ({ ...t })) }));
   const events: HistoryEvent[] = galaxy.events.slice();
   const snapshots: HistorySnapshot[] = galaxy.snapshots.slice();
 
@@ -623,6 +638,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     // Includes the names given to wars that older saves never recorded
     usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
     faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
+    figures: (galaxy.figures ?? []).map((f) => ({ ...f })),
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
     houses: structuredClone(galaxy.houses ?? []),
     crops: structuredClone(galaxy.crops ?? []),
@@ -662,6 +678,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     tradeFleets: ctx.latestTradeFleets,
     wars: ctx.wars,
     faiths: ctx.faiths,
+    figures: ctx.figures,
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, year) ?? [],
     crops: ctx.crops,

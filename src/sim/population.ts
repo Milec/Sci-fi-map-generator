@@ -1,3 +1,4 @@
+import { strike, type Struck } from './cities';
 import { ills } from './finance';
 import { reasons } from './causes';
 import type { Empire, NationPopulation, Planet, Society, WarRecord, WorkSector, LaneTier } from '../types/galaxy';
@@ -199,7 +200,7 @@ export function growPopulation(planet: Planet, emp: Empire, foodCap: number, goo
     Math.max(0, s.elders - 0.3) * 0.5;
   const prosperity = round3(s.prosperity + (clamp(wellbeing) - s.prosperity) * 0.45);
   const schooling = clamp(
-    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0) + fx.education
+    0.2 + prosperity * 0.35 + Math.min(0.3, emp.techLevel * 0.012) + (emp.ethics.includes('Materialist') ? 0.08 : 0) + fx.education + (emp.laws?.fx?.education ?? 0)
   );
   const education = round3(s.education + (schooling - s.education) * 0.35);
 
@@ -295,15 +296,19 @@ export function loseCrews(ctx: HistoryContext, emp: Empire, share: number, war?:
 }
 
 /** An invaded world loses people to the fighting, and more to the roads. */
-export function sackWorlds(ctx: HistoryContext, worlds: Planet[], victim: Empire, war: WarRecord) {
+export function sackWorlds(ctx: HistoryContext, worlds: Planet[], victim: Empire, war: WarRecord, by: Empire, year: number): Struck[] {
   const { rng } = ctx;
+  const burned: Struck[] = [];
   const havens = worldsOf(ctx, victim).filter((w) => !worlds.includes(w));
   for (const w of worlds) {
     war.deathsBillions = round2(
       (war.deathsBillions ?? 0) + killPeople(w, w.populationBillions * rng.range(0.03, 0.12), 'war')
     );
     if (havens.length > 0) movePeople(w, rng.pick(havens), w.populationBillions * rng.range(0.05, 0.2));
+    const hit = strike(ctx, w, year, 'sacked', 0.3, { by: by.id });
+    if (hit) burned.push(hit);
   }
+  return burned;
 }
 
 export function worldsOf(ctx: HistoryContext, emp: Empire): Planet[] {
@@ -384,7 +389,7 @@ function resettle(worlds: Planet[], ports: Map<string, LaneTier>) {
 /** Between nations, people leave hardship for wherever will have them. */
 function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Planet[]>, year: number) {
   const { rng } = ctx;
-  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
+  const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.laws?.level.labor === 0 ? 0.12 : 0) - Math.max(0, (e.laws?.crime ?? 0.2) - 0.3) * 0.25 - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
   const closed = (e: Empire) => e.ethics.includes('Xenophobe') || e.authority === 'Gestalt';
   for (const from of nations) {
     if (from.authority === 'Gestalt' || !from.population) continue;
@@ -396,7 +401,7 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
       if (to === from || closed(to) || !to.population || worlds.get(to.id)!.length === 0) continue;
       const opinion = from.relations?.[to.id]?.opinion;
       if (opinion === undefined || opinion < -10) continue;
-      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0);
+      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0) + ((to.laws?.level.citizenship ?? 1) - 1) * 0.03 + (to.federationId && to.federationId === from.federationId ? 0.04 : 0);
       if (gain > pull) [best, pull] = [to, gain];
     }
     if (!best) continue;

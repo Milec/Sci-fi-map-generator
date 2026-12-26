@@ -61,7 +61,7 @@ export interface GalaxyConfig {
 export type ShipSpeed = 'slow' | 'standard' | 'fast';
 export type MessageRule = 'courier' | 'relay' | 'instant';
 
-export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion';
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash';
 
 /** Something a person made happen at the end of a given year */
 export interface Intervention {
@@ -365,6 +365,14 @@ export interface Planet {
   society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
+  /** Held by an enemy army, and not yet given to it by treaty */
+  occupied?: { warId: string; from: string; since: number };
+  /** Set where something happened that a faith remembers */
+  holy?: HolyWorld;
+  /** Its cities, oldest and largest first, those abandoned included. Absent in older saves until their history goes on */
+  cities?: City[];
+  /** How much of its city life goes on among ruins, from 0 to 1 */
+  ruin?: number;
   /** Names the user gave to places on the surface, by place id */
   placeNames?: Record<string, string>;
   /** Language of the people who first settled it, in which its places are named */
@@ -375,6 +383,30 @@ export interface Planet {
   character?: WorldCharacter;
   /** The one task its nation has given the whole world over to */
   specialty?: WorldSpecialty;
+}
+
+export interface CityMark {
+  year: number;
+  kind: 'sacked' | 'struck' | 'rebuilt' | 'taken' | 'resettled';
+  /** The nation that did it */
+  by?: string;
+  /** The disaster, for a city that was struck */
+  what?: string;
+  event?: string;
+}
+
+export interface City {
+  name: string;
+  /** Language the name is in */
+  nameIn?: string;
+  since: number;
+  until?: number;
+  /** The nation that founded it; null for natives and first settlers */
+  by: string | null;
+  /** The nation that holds the main city of a world, to notice when that changes */
+  held?: string;
+  was?: { name: string; until: number; nameIn?: string }[];
+  marks?: CityMark[];
 }
 
 export type SpecialtyKind =
@@ -413,6 +445,8 @@ export interface LocalPower {
   name: string;
   chief: string;
   since: number;
+  /** The family that runs it, where that family once ruled the nation */
+  houseId?: string;
   /** 0..100; at 75 it is the real government of its world */
   strength: number;
 }
@@ -944,6 +978,17 @@ export interface WarRecord {
   truceUntil: number | null;
   /** Soldiers and civilians killed, in billions */
   deathsBillions?: number;
+  /** Systems taken from the nation that held them before the war, and when they were lost again or given back */
+  taken?: { systemId: string; from: string; by: string; year: number; until?: number }[];
+  /** What the peace says, clause by clause */
+  treaty?: TreatyClause[];
+}
+
+export interface TreatyClause {
+  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners';
+  text: string;
+  systemIds?: string[];
+  until?: number;
 }
 
 export interface Faith {
@@ -957,6 +1002,77 @@ export interface Faith {
   foundedYear: number;
   /** Set on sects that broke away from an older faith */
   parentFaithId?: string;
+  /** What it teaches. Absent in saves made before faiths had teachings */
+  doctrine?: Doctrine;
+  /** The notable person who founded it */
+  founderId?: string;
+  /** The event that tells of its founding */
+  event?: string;
+  /** The question over which it left its parent */
+  splitOver?: FaithIssue;
+  /** Year until which a recent martyrdom or revival wins it more converts */
+  zealUntil?: number;
+}
+
+/** Questions that faiths answer differently, and split over */
+export type FaithIssue = 'persons' | 'war' | 'wealth' | 'guidance' | 'converts' | 'machines';
+export type DivineShape = 'one' | 'pair' | 'many' | 'spirits' | 'ancestors' | 'cosmos' | 'makers' | 'none';
+
+export interface Doctrine {
+  shape: DivineShape;
+  /** Gods, saints, or first teachers */
+  figures: { name: string; of: string }[];
+  nameIn?: NameSource;
+  creation: string;
+  after: string;
+  /** -1, 0, or 1 on each question */
+  stands: Record<FaithIssue, number>;
+  /** What its clergy are called, and how they are chosen */
+  clergy: { title: string; how: string };
+  /** `at` is how far into the year the day falls, 0 to 1 */
+  holyDays: { name: string; at: number; what: string }[];
+}
+
+/** A world where something happened that a faith remembers. More than one faith may claim it. */
+export interface HolyWorld {
+  name: string;
+  why: string;
+  since: number;
+  faithIds: string[];
+  /** Pilgrims a year, in millions */
+  pilgrims: number;
+}
+
+export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant';
+
+/** Somebody who is remembered for what they did rather than for the office they held. */
+export interface Figure {
+  id: string;
+  name: string;
+  nameIn?: NameSource;
+  role: FigureRole;
+  empireId: string;
+  speciesId: string;
+  /** Where they came from */
+  systemId: string;
+  planetId?: string;
+  born: number;
+  died: number | null;
+  /** Year they die unless something kills them sooner */
+  until: number;
+  fate?: string;
+  /** Set for members of a family on record */
+  kin?: { houseId: string; personId: string };
+  /** Id of the war they are a prisoner of */
+  captive?: string;
+  trait: string;
+  deeds: { year: number; text: string; event?: string }[];
+  works?: { title: string; kind: string; year: number; about?: string }[];
+  faithId?: string;
+  /** Battles won and lost */
+  record?: [number, number];
+  /** Rises with every deed */
+  fame: number;
 }
 
 export type TechnologyId =
@@ -992,6 +1108,8 @@ export interface GalacticCrisis {
   /** Systems currently infected by a plague */
   systemIds: string[];
   deathsBillions: number;
+  /** The holy place whose pilgrims spread it */
+  carriers?: string;
   /** True when this is the force that ended the precursors */
   returned: boolean;
 }
@@ -1202,6 +1320,12 @@ export interface Empire {
   /** The language it is governed in, the one before that, and any it forbids */
   speech?: { id: string; root: string; since: number; before?: string; ban?: { id: string; until: number } };
   id: string;
+  /** Share of its fleet that a treaty lets it keep, and the nation that sees to it */
+  fleetLimit?: { share: number; until: number; by: string };
+  /** What its notable people do for it while they live */
+  talents?: { research: number; attack: number; output: number; calm: number };
+  /** How well its art is known abroad, from 0 to 10. Fades a century or two after the last great work */
+  esteem?: number;
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };
   name: string;
@@ -1238,6 +1362,8 @@ export interface Empire {
   grievances?: (Cause & { weight: number })[];
   /** Public money and private wealth. Absent for minds that share everything */
   finance?: NationFinance;
+  /** Who may be owned, who counts as a citizen, and who goes to school. Absent for shared minds */
+  laws?: NationLaws;
   /** Regional goods a nation has a supply of */
   goods?: Partial<Record<GoodId, GoodSupply>>;
   population?: NationPopulation;
@@ -1426,6 +1552,40 @@ export interface TradeFleet {
   phase: number;
 }
 
+export type LawKey = 'labor' | 'ranks' | 'citizenship' | 'schooling' | 'justice';
+/** 0 is the harshest and 2 the freest */
+export type LawLevel = 0 | 1 | 2;
+
+/** People who want one law changed. */
+export interface ReformMovement {
+  key: LawKey;
+  name: string;
+  since: number;
+  /** 0 to 100 */
+  strength: number;
+  leaderId?: string;
+  /** The faction that speaks for it in the capital */
+  backer?: string;
+  /** How often it was put down, and the last time */
+  tries?: number;
+  event?: string;
+}
+
+export interface NationLaws {
+  level: Record<LawKey, LawLevel>;
+  /** Year of the last change to each; missing where a law is as old as the nation */
+  since: Partial<Record<LawKey, number>>;
+  event?: Partial<Record<LawKey, string>>;
+  /** Year these laws were first recorded */
+  from: number;
+  /** 0 to 1 */
+  crime: number;
+  movement?: ReformMovement;
+  log: { key: LawKey; to: LawLevel; year: number; event?: string }[];
+  /** What they did to the nation in the last step */
+  fx?: { output: number; education: number; research: number };
+}
+
 export type HistoryCategory =
   | 'formation'
   | 'life'
@@ -1454,6 +1614,14 @@ export interface BattleRecord {
   systemsTaken: number;
   /** World, station, or system fought over */
   place: string;
+  /** Fleet power on each side, the winner's first */
+  forces?: [number, number];
+  /** Days the place held out, if it was besieged */
+  siegeDays?: number;
+  /** Days of travel between the attackers and their nearest docks */
+  supplyDays?: number;
+  /** Ids of the notable people who led the winner and the loser */
+  leaders?: [string | null, string | null];
 }
 
 export interface HistoryEvent {
@@ -1593,6 +1761,7 @@ export interface GalaxyData {
   deepTime?: DeepTime;
   wars?: WarRecord[];
   faiths?: Faith[];
+  figures?: Figure[];
   crises?: GalacticCrisis[];
   /** Families that hold or have held power */
   houses?: House[];
@@ -1725,7 +1894,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'freedom' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 

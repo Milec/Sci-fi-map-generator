@@ -4213,6 +4213,63 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   line-height: 1.5;
 }
 
+/* Reads as text until it is needed */
+.law-select {
+  max-width: 100%;
+  padding: 1px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.law-select option {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+/* A name that opens its own page */
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #7dd3fc);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.plain-list,
+.people-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.people-list {
+  gap: 9px;
+}
+
+.people-list > li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.people-list > li > div {
+  min-width: 0;
+}
+
 .month-list {
   display: grid;
   gap: 3px;
@@ -4258,3 +4315,20 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   flex-shrink: 0;
   margin-right: 12px;
 }
+
+/* The front of a war */
+.front-map { margin: 0 0 10px; }
+.front-map svg { display: block; width: 100%; max-width: 760px; background: #0b1120; border: 1px solid var(--border, rgba(110,148,224,0.2)); border-radius: 8px; }
+.front-map figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 6px; font-size: 12px; }
+.front-key { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; }
+.front-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.front-map input[type='range'] { flex: 1 1 160px; max-width: 320px; }
+.war-course { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 20px; margin-bottom: 10px; }
+.war-course h4 { margin: 4px 0; font-size: 12px; }
+.treaty { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.5; }
+
+/* Choosing the chapters of a book */
+.book-chapters { min-width: 0; margin: 0; }
+.book-chapters legend { float: left; width: 100%; }
+.book-chapters > div { clear: both; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 14px; }
+.book-chapters label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }

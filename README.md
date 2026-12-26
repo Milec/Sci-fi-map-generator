@@ -11,6 +11,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - Watch galactic history in **Story** mode, or browse full records in **History** and the cross-linked **Codex**.
 - Drill down from the galaxy map into 3D star systems, planetary globes, surface maps, and city street plans. Worlds have days, seasons, tides, food webs, and staple crops, and develop features, disasters, local powers, and dedicated specializations (forge worlds, agri-worlds, fortress worlds, and 17 others).
 - Follow language families as they split, borrow, and die out, and trace why events happened.
+- Read about faiths with creation stories and holy days, notable people from prophets to inventors, laws and social classes, cities with a past, and everyday customs.
+- **Make a book** of the galaxy or one nation, with maps, family trees, timelines, and word lists, to print or keep as notes.
 - **Branch history** at any year with custom interventions and compare the resulting timeline side by side with the original.
 - Run tabletop campaigns with built-in **Game Master** tools: adventure hooks, d20 encounter tables, NPC profiles, fog of war, and a party tracker.
 - Edit any system, nation, hyperlane, or map style live, then export to PNG, SVG, CSV, or JSON.
@@ -39,7 +41,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Prehistory (`src/sim/deepTime.ts`)**: models billions of years of abiogenesis, complex life, sapience, and a vanished precursor civilization prior to **Year 0 (first FTL flight)**.
   - From Year 0 onward, simulates expansion, wars, sieges, megastructures, **Ecumenopolis** conversions, schisms, and fallen empires in 25-year epochs. Overextended empires exceeding one third of the galaxy face fragmentation pressure.
   - **Rulers & Dynasties (`src/sim/leaders.ts`)**: tracks named rulers with traits affecting warfare, unrest, and research. Rulers take power through elections, inheritance, or coups, and disputed successions can fracture states.
-  - **Ruling Families (`src/sim/dynasties.ts`)**: records births, marriages, deaths, and feuds for every ruling house. Lines die out, branches split off, regents govern for children, missing heirs return as claimants, and marriages between crowns can lead to succession wars.
+  - **Ruling Families (`src/sim/dynasties.ts`)**: records births, marriages, deaths, and feuds for every ruling house. Lines die out, branches split off, regents govern for children, missing heirs return as claimants, and marriages between houses end feuds at home and can lead to succession wars abroad. Relatives command fleets, and families that lose power keep a stronghold.
   - **War & Peace (`src/sim/warfare.ts`)**: tracks war goals, allies, war exhaustion, peace treaties, and truces.
   - **Species & Culture (`src/sim/culture.ts`)**: simulates migration, demographic mixing, speciation, and spreading faiths that align or divide states.
   - **Origins & Languages (`src/sim/species.ts`, `src/sim/tongue.ts`)**: each species has an appearance, a home climate that affects where it thrives, an evolutionary way of life that shapes its ethics, and a language that generates its personal and place names. Descendant species inherit altered versions of all four.
@@ -96,6 +98,19 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Renamed Stars**: conquerors may rename stars, and freed peoples may restore the old names. Former names stay on record.
 - **Earth-Inspired Cultures (`src/sim/cultures.ts`)**: some species resemble a people of Earth: Roman, Greek, Russian, Norse, German, Welsh, Egyptian, Persian, Arabic, Turkish, Mongolian, Indian, Chinese, Japanese, Māori, Aztec, Inca, or Swahili. Their words, personal and family names, titles, nation names, customs, and city landmarks draw on that culture, with English equivalents beside foreign titles. A culture never sets a species' values, government, or strength. The **Earth-Inspired Cultures** slider sets how many species have one, from 0% to 100%.
 - **Laws, Customs & Calendars**: justice, inheritance, marriage, funerals, hospitality, work, and the count of years belong to a language, not a species, and change over time.
+
+### Faith, People & Society
+- **Religion (`src/sim/religion.ts`)**: every faith has gods or teachings, a creation story, an account of death, clergy, taboos, holy days, and holy sites that draw pilgrims. Sects break away over a named disagreement. Creeds bear on law, war, and the count of years, and nations fight over holy worlds.
+- **Notable People (`src/sim/figures.ts`)**: prophets, scientists, explorers, commanders, artists, reformers, merchants, and rebels with dated lives. They found faiths, lead discoveries, win or lose battles, are taken prisoner, and may seize power.
+- **Law & Society (`src/sim/law.ts`)**: each nation has laws on labor, rank, citizenship, schooling, and courts. They set its social classes, crime, output, and unrest. Reform movements grow from grievances and win, fail, or are put down.
+- **Cities With a Past (`src/sim/cities.ts`)**: cities have founders, founding dates, former names, sackings, disasters, and rebuilding. City maps show old quarters and ruins.
+- **Everyday Life (`src/sim/daily.ts`)**: food, dress, homes, music, stories, and festivals follow from climate, crops, bodies, faith, and language. Nations take up the fashions of their neighbors.
+
+### War in Detail
+- **Campaigns (`src/sim/campaigns.ts`, `src/components/FrontMap.tsx`)**: battles record forces, commanders, days under siege, and distance from supply. Taken stars are occupied until a treaty settles them, and occupied people may rise. Peace treaties list each term. A map of every war shows how its front moved.
+
+### The Book
+- **Make a Book (`src/export/book.ts`, `src/components/BookDialog.tsx`)**: from **Maps**, or **Book** on a nation's page. Choose the chapters, then read or print it, save it as one web page that works offline, or download it as Markdown for a notes app. Books made in Player View leave out secrets.
 
 ### Map Views, Styles & Export
 - **3D Galaxy Canvas, 5 Map Modes & 15 Data Views (`src/render/GalaxyCanvas.tsx`, `src/render/empireBorders.ts`, `src/render/emblem.ts`)**
@@ -162,18 +177,18 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Undo/redo**, local browser autosave, and a saved-maps library (all data stays client-side unless exported).
 
 ### Alternate History (Branch & Compare)
-- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, or invasion at any year and resimulate forward.
+- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, or bankruptcy at any year and resimulate forward.
 - **Timeline Comparison (`src/sim/compare.ts`, `src/components/CompareDialog.tsx`)**: saves the original timeline automatically and displays both maps, territorial deltas, stats, and unique events side by side for any year.
 - Interventions are encoded in share links. Maps with manual edits can only branch forward from the final year.
 
 ### Game Master & Campaign Tools
-- **Adventures (`src/gm/hooks.ts`)**: procedural plot hooks derived from active wars, factions, mysteries, and wild regions, sorted by proximity to the party. Save, edit, or pin them as secret map markers.
+- **Adventures (`src/gm/hooks.ts`)**: procedural plot hooks derived from active wars, factions, laws, debts, faiths, ruined cities, notable people, mysteries, and wild regions, sorted by proximity to the party. Save, edit, or pin them as secret map markers.
 - **Party Tracker (`src/gm/party.ts`)**: moves the party along hyperlanes, tracks travel days and session notes, and supports fog-of-war discovery filtering in Player View.
 - **Encounters (`src/gm/encounters.ts`)**: d20 encounter tables for any star system, hyperlane, nation, or wild region based on local actors and danger levels.
-- **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, and local leaders.
+- **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, local leaders, and notable people.
 - **Travel Times**: calculates jump routes and durations by ship class with configurable galaxy scale, FTL speed, and hazard avoidance (`src/sim/routing.ts`).
 - **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, houses, technologies, routes, wild space, and markers, with CSV export.
-- **Printable System Sheets**: print-ready single-page reference sheets per star system.
+- **Printable System Sheets**: print-ready reference sheets per star system, with its cities, languages, faiths, and notable people.
 - **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, and party journals on screen or in exported player JSON copies (`src/edit/playerView.ts`).
 - **Share Links**: URL hash links reproduce unedited galaxies deterministically (`src/export/share.ts`); edited maps share via `.json` export.
 
@@ -197,6 +212,11 @@ flowchart LR
     CIV -->|"Offices & Territory"| OFF["Officials, Loyalty & Succession"]
     OFF -->|"Rebellions, Coups & Defections"| MIL
     OFF -->|"Governance"| ECO
+    CIV -->|"Language & Customs"| SOC["Faith, Law, Factions & Notable People"]
+    SOC -->|"Reform, Strikes & Crime"| OFF
+    SOC -->|"Pilgrims, Credit & Schooling"| ECO
+    SOC -->|"Causes for War"| MIL
+    MIL -->|"Ruined Cities & Occupations"| SOC
     AST --> WILD["Wild Space (Nebulae, Nests, Pirates)"]
     WILD -->|"Lost Expeditions & Raids"| MIL
     CIV --> READ["History, Story & Codex"]
@@ -246,6 +266,12 @@ src/
 │   ├── tongue.ts         # Sounds, words, sound changes & name generation
 │   ├── etymology.ts      # Which language a name comes from & what it means
 │   ├── language.ts       # Language families, official & trade tongues, customs & renamed stars
+│   ├── religion.ts       # Teachings, sects, holy sites & pilgrimages
+│   ├── figures.ts        # Notable people and what they did
+│   ├── law.ts            # Laws, social classes, crime & reform movements
+│   ├── cities.ts         # Founding, naming, sacking & rebuilding of cities
+│   ├── daily.ts          # Food, dress, homes, arts, fashions & festivals
+│   ├── campaigns.ts      # Sieges, occupations, peace terms & campaigns
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
 │   ├── population.ts     # Demographics, jobs, education, migration, manpower & casualties
@@ -284,6 +310,9 @@ src/
 │   ├── lenses.ts         # Data overlay views (divisions, species, faith, population, etc.)
 │   ├── portrait.ts       # Vector portraits for 8 body types
 │   ├── likeness.ts       # Maps rulers, relatives & officials to portraits
+│   ├── frontMap.ts       # Map of a war's moving front (SVG)
+│   ├── familyTree.ts     # Family tree layout & drawing (SVG)
+│   ├── bookMap.ts        # Small political maps for the book
 │   ├── drawWilds.ts      # Wild space outlines & labels
 │   ├── regions.ts        # Concentric atlas regions, roads & coordinate grid
 │   ├── drawRegions.ts    # Regions map mode renderer
@@ -319,6 +348,9 @@ src/
 │   ├── SkyPanel.tsx      # Days, seasons, tides & calendar of a world
 │   ├── EcologyPanel.tsx  # Native life, crops & diseases of a world
 │   ├── LanguagePanel.tsx # Language & customs of a world or nation
+│   ├── FaithPanel.tsx, LawPanel.tsx, PeoplePanel.tsx, HabitsPanel.tsx # Faith, law, notable people & everyday life
+│   ├── FrontMap.tsx      # The course of a war, year by year
+│   ├── BookDialog.tsx    # Subject, chapters & formats of the book
 │   ├── NameNote.tsx      # Language & English meaning shown beside a name
 │   ├── WildPanel.tsx     # Wild space region details & settlement barriers
 │   ├── StoryPlayer.tsx   # Story mode playback bar & captions
@@ -346,6 +378,7 @@ src/
 │   ├── RoutePanel.tsx    # Hyperlane route & travel-time calculator
 │   └── MapsDialog.tsx    # Saved maps library, share links & file import/export
 ├── export/
+│   ├── book.ts           # The book: chapters, print layout, web page & Markdown
 │   ├── share.ts          # Seed-based URL hash sharing
 │   └── exporters.ts      # JSON save/load, PNG export & layered SVG export
 └── types/

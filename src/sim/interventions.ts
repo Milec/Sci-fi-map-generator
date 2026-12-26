@@ -3,6 +3,9 @@ import { beginDarkAge, beginGoldenAge, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { pairKey } from './util';
+import { beginFaith } from './culture';
+import { forceDefault } from './finance';
+import { reform } from './law';
 import { activeInvasion, beginInvasion, beginPlague } from './crises';
 import { currentRuler, endReign, enthrone } from './leaders';
 import { heirOf } from './dynasties';
@@ -21,6 +24,9 @@ export const INTERVENTIONS: Record<InterventionKind, { label: string; about: str
   dark: { label: 'Begin a dark age', about: 'Knowledge is lost and provinces drift away.', needs: ['nation'] },
   plague: { label: 'Release a plague', about: 'It starts at a nation’s capital and follows the trade lanes.', needs: ['nation'] },
   invasion: { label: 'Send an invasion', about: 'A swarm or a machine revolt threatens everyone.', needs: [] },
+  prophet: { label: 'Send a prophet', about: 'Someone on one of a nation’s worlds begins to teach a new faith.', needs: ['nation'] },
+  reform: { label: 'Reform the law', about: 'A nation gives up the harshest of its laws.', needs: ['nation'] },
+  crash: { label: 'Bankrupt a state', about: 'A nation stops paying its debts, and its lenders suffer with it.', needs: ['nation'] },
 };
 
 /** Nations alive in a given year, largest first, with the number of systems they held. */
@@ -63,6 +69,9 @@ export function describeIntervention(g: Pick<GalaxyData, 'empires'>, iv: Interve
     case 'dark': return `${n} fell into a dark age`;
     case 'plague': return `a plague broke out in ${n}`;
     case 'invasion': return 'an invasion began';
+    case 'prophet': return `a new faith began in ${n}`;
+    case 'reform': return `${n} reformed its laws`;
+    case 'crash': return `${n} went bankrupt`;
   }
 }
 
@@ -164,5 +173,16 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
       return;
     case 'plague':
       beginPlague(ctx, year, emp.capitalSystemId);
+      return;
+    case 'prophet': {
+      const homes = ctx.habitablePlanets.filter(({ planet: p }) => p.colonyEmpireId === emp.id && p.populationBillions > 0).map((x) => ({ ...x, empire: emp }));
+      if (homes.length && emp.authority !== 'Gestalt') beginFaith(ctx, emp, homes, year);
+      return;
+    }
+    case 'reform':
+      reform(ctx, emp, year);
+      return;
+    case 'crash':
+      forceDefault(ctx, emp, year);
   }
 }

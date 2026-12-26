@@ -191,7 +191,7 @@ export function strainRealm(ep: Epoch, turn: Turn) {
     owned.size >= (defiant || remote > 0.02 ? Math.min(12, minSchismSize) : minSchismSize) &&
     empires.filter((e) => e.status === 'Active').length < maxNativeEmpires + 5 &&
     rng.chance(
-      0.032 * unrestMult * consolidationSchismFactor * config.aggressionFactor * (rebel?.pressure ?? 1) +
+      0.026 * unrestMult * consolidationSchismFactor * config.aggressionFactor * (rebel?.pressure ?? 1) +
         defiant * config.aggressionFactor +
         remote * Math.max(0.3, 1.5 - consolidation) +
         overstretch * 0.6 * Math.max(0.2, 1.4 - consolidation)

@@ -1,11 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
+import { BookOpen, BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
 import { buildEras, buildWars, describeFallen } from '../../sim/chronicle';
 import { formatYear } from '../../sim/narrative';
 import { GOVERNMENT_CATALOG } from '../../sim/politics';
 import type { GalaxyData, HistoryEvent, SelectionTarget } from '../../types/galaxy';
 import { AdministrationPanel } from '../AdministrationPanel';
 import type { Edit } from '../EditorPanels';
+import { LawPanel } from '../LawPanel';
+import { NationFaith } from '../FaithPanel';
+import { NationHabits } from '../HabitsPanel';
+import { PeoplePanel } from '../PeoplePanel';
 import { FactionsPanel } from '../FactionsPanel';
 import { NationLanguages } from '../LanguagePanel';
 import { FinancePanel } from '../FinancePanel';
@@ -32,6 +36,7 @@ export interface NationPageProps extends NationEdits {
   onOpenSystem: (systemId: string) => void;
   onJumpToEvent: (event: HistoryEvent) => void;
   onPlayStory: (empireId: string) => void;
+  onBook: (empireId: string) => void;
   /** Opens a codex page, such as "nation:e-3" */
   onRead: (key: string) => void;
 }
@@ -42,7 +47,7 @@ const FIRST_EVENTS = 25;
 
 /** Everything about one nation. This is the only full account of it; other screens show a summary and lead here. */
 export const NationPage: React.FC<NationPageProps> = ({
-  galaxy, nation, displayYear, edit, onSelect, onNation, onOpenSystem, onJumpToEvent, onPlayStory, onRead, ...edits
+  galaxy, nation, displayYear, edit, onSelect, onNation, onOpenSystem, onJumpToEvent, onPlayStory, onBook, onRead, ...edits
 }) => {
   const e = nation.empire;
   const [tab, setTab] = useState<Tab>('Overview');
@@ -136,7 +141,10 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <PopulationCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <SocietyCard galaxy={galaxy} empire={e} />
+        <NationFaith galaxy={galaxy} empire={e} onRead={onRead} />
+        <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />
         <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
+        {!fallen && <NationHabits galaxy={galaxy} empire={e} onRead={onRead} />}
       </>
     ),
     Economy: () => (
@@ -154,6 +162,7 @@ export const NationPage: React.FC<NationPageProps> = ({
           <CurrentRuler galaxy={galaxy} empire={e} displayYear={displayYear} onRead={onRead} />
           <PastRulers galaxy={galaxy} empire={e} displayYear={displayYear} />
         </div>
+        {!fallen && <LawPanel galaxy={galaxy} empire={e} displayYear={displayYear} edit={edit} onRead={onRead} />}
         <FactionsPanel galaxy={galaxy} empire={e} displayYear={displayYear} />
         {!fallen && <AdministrationPanel galaxy={galaxy} empire={e} displayYear={displayYear} edit={edit} onGoTo={goTo} />}
       </>
@@ -167,6 +176,8 @@ export const NationPage: React.FC<NationPageProps> = ({
     ),
     Technology: () => <TechnologyCard galaxy={galaxy} empire={e} displayYear={displayYear} />,
     History: () => (
+      <>
+      {fallen && <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />}
       <div className="section-card" style={{ gap: 5 }}>
         <div className="section-title"><span>{count(events.length, 'event')}, latest first</span></div>
         {events.slice(0, allEvents ? undefined : FIRST_EVENTS).map((ev) => (
@@ -177,6 +188,7 @@ export const NationPage: React.FC<NationPageProps> = ({
         ))}
         {events.length > FIRST_EVENTS && !allEvents && <button className="btn btn-sm" onClick={() => setAllEvents(true)}>Show all {events.length}</button>}
       </div>
+      </>
     ),
   };
 
@@ -190,6 +202,7 @@ export const NationPage: React.FC<NationPageProps> = ({
           {!crisis && (
             <>
               <button className="btn btn-sm" onClick={() => onPlayStory(e.id)}><Play size={12} /> Story</button>
+              <button className="btn btn-sm" title="Make a book about this nation" onClick={() => onBook(e.id)}><BookOpen size={12} /> Book</button>
               <button className="btn btn-sm" onClick={() => onRead(`nation:${e.id}`)}><BookText size={12} /> Codex</button>
             </>
           )}

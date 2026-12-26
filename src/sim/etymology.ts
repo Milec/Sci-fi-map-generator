@@ -1,4 +1,4 @@
-import type { Empire, GalaxyData, House, Language, NameSource, Person, Planet, Ruler, Species, StarSystem, Tongue } from '../types/galaxy';
+import type { City, Empire, GalaxyData, House, Language, NameSource, Person, Planet, Ruler, Species, StarSystem, Tongue } from '../types/galaxy';
 import { meaningOf, tongueName, type NameKind } from './tongue';
 import { isOrdinal } from './narrative';
 import { upper } from './util';
@@ -104,6 +104,11 @@ export const languageNote = (g: Pick<GalaxyData, 'languages'>, l: Language) => {
 };
 
 const TITLES = / (?:Landing|Port|Gate|Hold|Reach)$/;
+/** A city, named by whoever founded it or took it over. */
+export const cityNote = (g: Named, c: Pick<City, 'name' | 'nameIn'>) => {
+  const found = read(sourceOf(g, c.nameIn), c.name.replace(TITLES, '').split(' ')[0], 'place', 'family');
+  return found && { ...found, meaning: upper(found.meaning) };
+};
 /** A continent, sea, or city, which carry the words of whoever settled the world. */
 export function placeNote(g: Named, p: Pick<Planet, 'tongue'>, name: string): NameNote | undefined {
   if (!p.tongue) return undefined;

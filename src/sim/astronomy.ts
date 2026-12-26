@@ -151,6 +151,16 @@ const SEASONS = {
 };
 
 /** How the people of a world count time. */
+/** The date that falls at a given share of the way through the year. */
+export function dateAt(c: Calendar, at: number): string | null {
+  let left = at * c.months.reduce((n, m) => n + m.days, 0);
+  for (const m of c.months) {
+    if (left < m.days) return `${Math.floor(left) + 1} ${m.name}`;
+    left -= m.days;
+  }
+  return null;
+}
+
 export function calendarOf(p: Planet, star: SpectralClass): Calendar {
   const m = motionOf(p, star);
   const rng = new PRNG(`${p.id}|calendar`);

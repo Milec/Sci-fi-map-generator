@@ -12,11 +12,28 @@ import { LANE_TIERS, tierOf } from '../sim/roads';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
-import type { GalaxyData } from '../types/galaxy';
+import { inRuins } from '../sim/cities';
+import { ROLES } from '../sim/figures';
+import type { GalaxyData, Planet } from '../types/galaxy';
 import { formatPeople } from './format';
 import { Dialog } from './Dialog';
 
 const MAP = 260;
+
+/** Its cities, and how the people there speak, eat, believe, and are governed. */
+function lifeOn(g: GalaxyData, p: Planet): string {
+  const towns = (p.cities ?? []).filter((c) => c.until === undefined).slice(0, 4).map((c) => `${c.name} (Year ${c.since}${inRuins(c) ? ', in ruins' : ''})`);
+  const tongue = g.languages?.find((l) => l.id === p.speech?.id), crop = g.crops?.find((c) => c.id === p.ecology?.crop), faith = g.faiths?.find((f) => f.id === p.faithId);
+  const holder = g.empires.find((e) => e.id === p.occupied?.from);
+  return [
+    towns.length > 0 && `Cities: ${towns.join(', ')}.`,
+    tongue && `Language: ${tongue.name}.`,
+    crop && `Staple: ${crop.name}.`,
+    faith && `Faith: ${faith.name}.`,
+    p.holy && `Holy site: ${p.holy.name}. ${p.holy.why}`,
+    p.occupied && `Under occupation since Year ${p.occupied.since}${holder ? `, taken from ${holder.name}` : ''}.`,
+  ].filter(Boolean).join(' ');
+}
 
 /** One page about a star system, laid out for paper. */
 export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClose: () => void }> = ({ galaxy, systemId, onClose }) => {
@@ -49,6 +66,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
     })
     .sort((a, b) => a.days - b.days);
   const events = galaxy.events.filter((e) => e.systemId === sys.id).slice(-8);
+  const notable = (galaxy.figures ?? []).filter((f) => f.systemId === sys.id).sort((a, b) => b.fame - a.fame || b.born - a.born).slice(0, 6);
   const markers = (galaxy.markers ?? []).filter((m) => m.systemId === sys.id && (withNotes || !m.secret));
 
   const reach = Math.max(1, ...near.map((s) => Math.max(Math.abs(s.x - sys.x), Math.abs(s.y - sys.y))));
@@ -144,6 +162,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
                   <td>{name(p.colonyEmpireId) ?? ''}</td>
                   <td>{p.populationBillions > 0 ? formatPeople(p.populationBillions) : ''}</td>
                 </tr>
+                {p.populationBillions > 0 && <tr className="sheet-note"><td colSpan={9}>{lifeOn(galaxy, p)}</td></tr>}
                 {(p.anomaly || p.specialty || !!p.character?.features.length || p.character?.phenomenon || (withNotes && p.notes)) && (
                   <tr className="sheet-note">
                     <td colSpan={9}>{[p.specialty && `${DEPTHS[p.specialty.depth].word} ${specialtyName(p.specialty.kind, p.biome).toLowerCase()}, since Year ${p.specialty.since}.`, p.character?.renown && `Known as “${p.character.renown.title}”.`, !!p.character?.features.length && `${p.character.features.map((x) => FEATURES[x].name).join(', ')}.`, p.character?.phenomenon && `Now: ${PHENOMENA[p.character.phenomenon.kind].name}.`, p.anomaly && `Anomaly: ${p.anomaly}.`, withNotes && p.notes].filter(Boolean).join(' ')}</td>
@@ -161,6 +180,19 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
               {sys.stations.map((st) => (
                 <li key={st.id}>
                   {st.name}{name(st.empireId) ? `, ${name(st.empireId)}` : ''}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {notable.length > 0 && (
+          <>
+            <h2>Notable people</h2>
+            <ul>
+              {notable.map((f) => (
+                <li key={f.id}>
+                  <strong>{f.name}</strong>, {ROLES[f.role].label.toLowerCase()}, {f.died === null ? `born in Year ${f.born}` : `Years ${f.born}–${f.died}`}
+                  {f.deeds.length > 0 && `. ${f.deeds.slice(-2).map((d) => d.text).join('. ')}`}.
                 </li>
               ))}
             </ul>

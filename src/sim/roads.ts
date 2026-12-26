@@ -152,7 +152,14 @@ function measureTraffic(ctx: HistoryContext, flows: { path: string[]; amount: nu
   const owner = systems.map((s) => (s.empireId ? ctx.empireById.get(s.empireId) ?? null : null));
   const pull = systems.map((s, i) => {
     const people = peopleIn(s);
-    return owner[i] && people > 0 ? people * (0.6 + owner[i]!.techLevel * 0.04) * (s.isCapital ? 1.8 : 1) : 0;
+    if (!owner[i] || people <= 0) return 0;
+    let guests = 0, draw = 1;
+    for (const p of s.planets) {
+      if (p.character?.renown) draw += 0.05;
+      if (p.holy) guests += p.holy.pilgrims * 0.4;
+      if (p.specialty?.kind === 'market' || p.specialty?.kind === 'pleasure') draw += p.specialty.depth * 0.12;
+    }
+    return (people * (0.6 + owner[i]!.techLevel * 0.04) * (s.isCapital ? 1.8 : 1) + guests) * draw;
   });
   const hubs = pull.map((p, i) => ({ p, i })).filter((h) => h.p > 1).sort((a, b) => b.p - a.p).slice(0, HUBS);
   const typical = arcs.flat().reduce((n, a) => n + a.length, 0) / Math.max(1, arcs.flat().length);
