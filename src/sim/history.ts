@@ -1,3 +1,5 @@
+import { stepFigures } from './figures';
+import { stepReligion } from './religion';
 import { applyInterventions } from './interventions';
 import { stepBeyond } from './beyond';
 import { stepClimate } from './climate';
@@ -5,7 +7,7 @@ import { blightOn, layEcologies, stepEcology } from './ecology';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
-  Empire, EmpireStatus, Faith, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
+  Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
   Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
   WarRecord, WildRegion,
 } from '../types/galaxy';
@@ -58,6 +60,7 @@ export interface HistorySimResult {
   deepTime: DeepTime;
   wars: WarRecord[];
   faiths: Faith[];
+  figures: Figure[];
   crises: GalacticCrisis[];
   houses: House[];
   crops: Crop[];
@@ -221,6 +224,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepPopulation(ctx, year);
   stepCulture(ctx, year);
   stepLanguages(ctx, year);
+  stepReligion(ctx, year);
+  stepFigures(ctx, year);
   stepCrises(ctx, actions, year);
   stepWilds(ctx, actions, year);
   stepAges(ctx, actions, year, mustEndure);
@@ -370,6 +375,7 @@ export function simulateHistory(
     wars: [],
     usedWarNames: new Set(),
     faiths: [],
+    figures: [],
     crises: [],
     houses: [],
     crops: [],
@@ -407,6 +413,7 @@ export function simulateHistory(
     deepTime,
     wars: ctx.wars,
     faiths: ctx.faiths,
+    figures: ctx.figures,
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, maxYear) ?? [],
     crops: ctx.crops,
@@ -623,6 +630,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     // Includes the names given to wars that older saves never recorded
     usedWarNames: new Set(buildWars(galaxy).map((w) => w.name.replace(/^The /, ''))),
     faiths: (galaxy.faiths ?? []).map((f) => ({ ...f })),
+    figures: (galaxy.figures ?? []).map((f) => ({ ...f })),
     crises: (galaxy.crises ?? []).map((c) => ({ ...c, systemIds: [...c.systemIds] })),
     houses: structuredClone(galaxy.houses ?? []),
     crops: structuredClone(galaxy.crops ?? []),
@@ -662,6 +670,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     tradeFleets: ctx.latestTradeFleets,
     wars: ctx.wars,
     faiths: ctx.faiths,
+    figures: ctx.figures,
     crises: ctx.crises,
     houses: trimHouses(ctx.houses, ctx.empires, year) ?? [],
     crops: ctx.crops,

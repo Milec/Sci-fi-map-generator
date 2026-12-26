@@ -1,3 +1,4 @@
+import { deed, discoverer } from './figures';
 import { shortNationName } from './narrative';
 import type { PRNG } from './prng';
 import type { AdoptedTechnology, Cause, Empire, Ethic, GoodId, GoodSupply, HistoryEvent, TechnologyId } from '../types/galaxy';
@@ -274,11 +275,13 @@ export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: 
     }
     return;
   }
-  pushEvent(ctx, year, 'technology', `First Mastery of ${def.name}`, `${emp.name} was the first in the galaxy to master ${def.name}. ${def.story}`, {
+  const mind = discoverer(ctx, emp, id, year);
+  const event = pushEvent(ctx, year, 'technology', `First Mastery of ${def.name}`, `${emp.name} was the first in the galaxy to master ${def.name}. ${def.story}${mind ? ` ${mind.name} led the work.` : ''}`, {
     empireId: emp.id,
     systemId: emp.capitalSystemId,
     causes: whyLearn(ctx, emp, def),
   });
+  if (mind) deed(mind, year, `Led the work on ${def.name}`, event, 2);
 }
 
 /** What made one nation the first to know something. */

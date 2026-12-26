@@ -11,6 +11,8 @@ import { prizeOf } from '../specialize';
 import { rulerHas } from '../leaders';
 import { battleTitle, describeBattle, type BattleFacts } from '../narrative';
 import { ruledBy } from '../factions';
+import { afterBattle, commanders, ledBy } from '../figures';
+import { heldHolyWorld, zealForWar } from '../religion';
 import { shatterWorld } from '../breakthroughs';
 import { captureTechnology, techEffects } from '../technology';
 import { aggressorSide, alliedStrength, declareWar, openWarsOf, recordEngagement, truceUntil, warBetween } from '../warfare';
@@ -18,6 +20,8 @@ import { type Epoch, type Turn } from './epoch';
 
 function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord) {
   recordEngagement(war, facts.victor.id, facts.systemsTaken);
+  const [victor, loser] = [ctx.empireById.get(facts.victor.id)!, ctx.empireById.get(facts.loser.id)!];
+  const led = commanders(ctx, victor, loser, facts.systemsTaken > 1 || !!facts.tookCapital, facts.year);
   pushEvent(
     ctx,
     facts.year,
@@ -35,9 +39,13 @@ function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string,
         result: facts.result,
         systemsTaken: facts.systemsTaken,
         place: facts.prize ?? facts.systemName,
+        ...((led.victor || led.loser) && { leaders: [led.victor?.id ?? null, led.loser?.id ?? null] as [string | null, string | null] }),
       },
     }
   );
+  const event = ctx.events[ctx.events.length - 1];
+  afterBattle(ctx, led, victor, loser, event, war, facts.year);
+  event.description += ledBy(led, facts.year);
 }
 
 function foundingSystemId(ctx: HistoryContext, empireId: string): string | undefined {
@@ -171,7 +179,9 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
         (emp.finance?.shutOutUntil ? 0.6 : 1) *
         // and fought at the end of a supply line
         supplied(ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(other.capitalSystemId) ?? -1] ?? 0) ** 1.5 * 1.3 *
-        (wants(emp, other) ? 1.4 : 1);
+        (wants(emp, other) ? 1.4 : 1) *
+        zealForWar(ctx, emp) *
+        (heldHolyWorld(ctx, emp, other) && other.stateFaithId !== emp.stateFaithId ? 1.35 : 1);
 
       const cornered = (empireSystems.get(other.id)?.size ?? 0) <= 3 && mustEndure();
       const fights = cornered
@@ -209,6 +219,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
 
         // Whoever holds a junction holds the traffic through it
         const roadValue = (s: StarSystem) =>
+          (s.planets.some((p) => p.holy?.faithIds.includes(emp.stateFaithId ?? '')) ? (war!.goal === 'Holy War' ? 90 : 12) : 0) +
           ((ports.get(s.id) ?? 1) - 1) * (war!.goal === 'Trade Route' ? 60 : 14) +
           (s.planets.some((p) => p.deposit && !emp.goods?.[p.deposit]?.own) ? (war!.goal === 'Resource' ? 90 : 10) : 0);
         borderTargets.sort((a, b) => {
@@ -238,8 +249,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           battleSystemIds.push(contested.id);
           // A fleet far from its docks fights with what it carried
           const reachOf = (e: Empire, held: Set<string>) => supplied(supplyDays(ctx.chart!, e, contested.id, basesOf(e, [...held].map((id) => systemById.get(id)!))) / 0.6);
-          const atkStrength = myEff * reachOf(emp, owned) * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack);
-          const defStrength = theirEff * reachOf(other, otherOwned) * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + wallsOf(contested, other.id));
+          const atkStrength = myEff * reachOf(emp, owned) * rng.range(0.82, 1.25) * (1 + techEffects(emp).attack + (emp.talents?.attack ?? 0));
+          const defStrength = theirEff * reachOf(other, otherOwned) * rng.range(0.82, 1.25) * defenceOf(ctx, other, contested.id) * (1 + techEffects(other).defense + (other.talents?.attack ?? 0) + wallsOf(contested, other.id));
           const ratio = atkStrength / Math.max(1, defStrength);
 
           if (ratio > 1.0) {

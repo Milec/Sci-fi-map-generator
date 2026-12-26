@@ -95,7 +95,8 @@ function keepNations(g: GalaxyData) {
       federationId: null,
     })),
     species: g.species.filter((s) => speciesIds.has(s.id)).map((s) => ({ ...s, parentSpeciesId: s.parentSpeciesId && speciesIds.has(s.parentSpeciesId) ? s.parentSpeciesId : undefined })),
-    faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
+    faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)).map((f) => ({ ...f, doctrine: f.doctrine && { ...f.doctrine, nameIn: keepSource(g, f.doctrine.nameIn) } })),
+    figures: (g.figures ?? []).filter((f) => ids.has(f.empireId) && speciesIds.has(f.speciesId)).map(sourced),
     houses: (trimHouses(g.houses, empires, g.currentYear) ?? []).map((h) => ({ ...h, nameIn: keepSource(g, h.nameIn), people: h.people.map(sourced) })),
     crops: (g.crops ?? []).filter((c) => land.some((s) => s.planets.some((p) => p.ecology?.crop === c.id))),
     languages: (g.languages ?? []).filter((l) => tongues.has(l.id)),
@@ -118,7 +119,7 @@ function keepNations(g: GalaxyData) {
     })
   );
 
-  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.houses, ...bundle.crops, ...bundle.languages, ...bundle.events]
+  const renamed = [...bundle.empires, ...bundle.species, ...bundle.faiths, ...bundle.figures, ...bundle.houses, ...bundle.crops, ...bundle.languages, ...bundle.events]
     .map((x) => x.id)
     .filter((id) => !id.startsWith('kept-'));
   const swap = new Map(renamed.map((id) => [id, `kept-${id}`]));
@@ -194,6 +195,7 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     deepTime: h.deepTime,
     wars: h.wars,
     faiths: [...h.faiths, ...kept.faiths],
+    figures: [...(h.figures ?? []), ...kept.figures],
     houses: [...h.houses, ...kept.houses],
     crops: [...h.crops, ...kept.crops],
     languages: [...h.languages, ...kept.languages],

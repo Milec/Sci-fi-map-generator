@@ -365,6 +365,8 @@ export interface Planet {
   society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
+  /** Set where something happened that a faith remembers */
+  holy?: HolyWorld;
   /** Names the user gave to places on the surface, by place id */
   placeNames?: Record<string, string>;
   /** Language of the people who first settled it, in which its places are named */
@@ -957,6 +959,73 @@ export interface Faith {
   foundedYear: number;
   /** Set on sects that broke away from an older faith */
   parentFaithId?: string;
+  /** What it teaches. Absent in saves made before faiths had teachings */
+  doctrine?: Doctrine;
+  /** The notable person who founded it */
+  founderId?: string;
+  /** The event that tells of its founding */
+  event?: string;
+  /** The question over which it left its parent */
+  splitOver?: FaithIssue;
+  /** Year until which a recent martyrdom or revival wins it more converts */
+  zealUntil?: number;
+}
+
+/** Questions that faiths answer differently, and split over */
+export type FaithIssue = 'persons' | 'war' | 'wealth' | 'guidance' | 'converts' | 'machines';
+export type DivineShape = 'one' | 'pair' | 'many' | 'spirits' | 'ancestors' | 'cosmos' | 'makers' | 'none';
+
+export interface Doctrine {
+  shape: DivineShape;
+  /** Gods, saints, or first teachers */
+  figures: { name: string; of: string }[];
+  nameIn?: NameSource;
+  creation: string;
+  after: string;
+  /** -1, 0, or 1 on each question */
+  stands: Record<FaithIssue, number>;
+  /** What its clergy are called, and how they are chosen */
+  clergy: { title: string; how: string };
+  /** `at` is how far into the year the day falls, 0 to 1 */
+  holyDays: { name: string; at: number; what: string }[];
+}
+
+/** A world where something happened that a faith remembers. More than one faith may claim it. */
+export interface HolyWorld {
+  name: string;
+  why: string;
+  since: number;
+  faithIds: string[];
+  /** Pilgrims a year, in millions */
+  pilgrims: number;
+}
+
+export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant';
+
+/** Somebody who is remembered for what they did rather than for the office they held. */
+export interface Figure {
+  id: string;
+  name: string;
+  nameIn?: NameSource;
+  role: FigureRole;
+  empireId: string;
+  speciesId: string;
+  /** Where they came from */
+  systemId: string;
+  planetId?: string;
+  born: number;
+  died: number | null;
+  /** Year they die unless something kills them sooner */
+  until: number;
+  fate?: string;
+  trait: string;
+  deeds: { year: number; text: string; event?: string }[];
+  works?: { title: string; kind: string; year: number; about?: string }[];
+  faithId?: string;
+  /** Battles won and lost */
+  record?: [number, number];
+  /** Rises with every deed */
+  fame: number;
 }
 
 export type TechnologyId =
@@ -1202,6 +1271,8 @@ export interface Empire {
   /** The language it is governed in, the one before that, and any it forbids */
   speech?: { id: string; root: string; since: number; before?: string; ban?: { id: string; until: number } };
   id: string;
+  /** What its notable people do for it while they live */
+  talents?: { research: number; attack: number; output: number; calm: number };
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };
   name: string;
@@ -1454,6 +1525,8 @@ export interface BattleRecord {
   systemsTaken: number;
   /** World, station, or system fought over */
   place: string;
+  /** Ids of the notable people who led the winner and the loser */
+  leaders?: [string | null, string | null];
 }
 
 export interface HistoryEvent {
@@ -1593,6 +1666,7 @@ export interface GalaxyData {
   deepTime?: DeepTime;
   wars?: WarRecord[];
   faiths?: Faith[];
+  figures?: Figure[];
   crises?: GalacticCrisis[];
   /** Families that hold or have held power */
   houses?: House[];

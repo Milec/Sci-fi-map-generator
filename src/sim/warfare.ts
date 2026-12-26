@@ -1,3 +1,4 @@
+import { heldHolyWorld, zealForWar } from './religion';
 import { reasons } from './causes';
 import { newsDays } from './distance';
 import { moneyTroubles, payReparations, wants } from './finance';
@@ -72,7 +73,7 @@ function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
     { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 },
     { value: 'Subjugation', weight: canSubjugate ? (a.authority === 'Imperial' || a.authority === 'Megacorp' ? 3 : 1.6) : 0 },
     { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
-    { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) : 0 },
+    { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) * zealForWar(ctx, a) + (heldHolyWorld(ctx, a, d) ? 4 : 0) : 0 },
     { value: 'Trade Route', weight: prizeRoad(ctx, a, d) ? (a.authority === 'Megacorp' ? 5 : 2.6) : 0 },
     { value: 'Resource', weight: wants(a, d) ? (a.authority === 'Megacorp' ? 4 : 2.4) : 0 },
     { value: 'Succession', weight: claimOn(ctx, a, d) ? 7 : 0 },
@@ -95,7 +96,7 @@ function warName(ctx: HistoryContext, goal: WarGoal, a: Empire, d: Empire, place
   const good = goal === 'Resource' ? wants(a, d) : undefined;
   if (prior && !(good && prior.goal !== 'Resource')) return prior.baseName;
   if (good) return `${GOODS[good].war} War`;
-  if (goal === 'Holy War' && rng.chance(0.6)) return `${place} Crusade`;
+  if (goal === 'Holy War' && rng.chance(0.6)) return `${heldHolyWorld(ctx, a, d)?.planet.name ?? place} Crusade`;
   const road = goal === 'Trade Route' ? prizeRoad(ctx, a, d) : null;
   if (road && !road.startsWith('road')) return `War for the ${road}`;
   if (goal === 'Containment' && rng.chance(0.5)) return `War of the ${ds} Coalition`;
@@ -137,7 +138,7 @@ const CAUSE: Record<WarGoal, (a: string, d: string, good: string) => string | st
 /** What lay behind a war: the aim, an earlier war, and what each side feared. */
 function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, war: WarRecord): Cause[] {
   const [as, ds] = [shortNationName(a.name), shortNationName(d.name)];
-  const good = wants(a, d);
+  const good = wants(a, d), holy = heldHolyWorld(ctx, a, d);
   const ruler = currentRuler(a);
   const last = [...ctx.wars].reverse().find((w) => w !== war && w.endYear !== null && [w.aggressorId, w.defenderId].includes(a.id) && [w.aggressorId, w.defenderId].includes(d.id));
   const peace = last && [...ctx.events].reverse().find((e) => e.warId === last.id && e.title.includes('Treaty of'));
@@ -146,6 +147,7 @@ function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, wa
     goal === 'Resource' && !!good && { text: `${GOODS[good].name} that ${as} could not get elsewhere` },
     goal === 'Trade Route' && { text: `Control of the ${(prizeRoad(ctx, a, d) ?? 'main road').replace(/^The /, '')}` },
     goal === 'Holy War' && { text: 'Rival state faiths' },
+    goal === 'Holy War' && !!holy && { text: `The ${holy.holy.name}, held by unbelievers`, event: [...ctx.events].reverse().find((e) => e.title.includes(`Pilgrims Barred from ${holy.planet.name}`))?.id },
     goal === 'Succession' && { text: 'A claim by descent' },
     !!last && { text: `Scores left from ${last.name.replace(/^The /, 'the ')}`, ...(peace && { event: peace.id }) },
     threat >= 14 && { text: `Fear of how fast ${ds} was growing` },

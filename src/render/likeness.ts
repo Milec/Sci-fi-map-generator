@@ -1,6 +1,6 @@
 import { houseTitle, lifespan } from '../sim/dynasties';
 import { lookOf } from '../sim/species';
-import type { Empire, GalaxyData, House, OfficialTrait, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
+import type { Empire, Figure, FigureRole, GalaxyData, House, OfficialTrait, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import type { Garb, Mood, PortraitSpec } from './portrait';
 
 /** Works out how the people of a galaxy look from what is known about them. */
@@ -51,6 +51,15 @@ export function rulerPortrait(g: GalaxyData, e: Empire, r: Ruler, year = g.curre
     ...known, seed: r.id, family: r.house ?? undefined, color: e.color, garb: garbOf(e, true), mood: MOODS[r.traits[0]],
     age: Math.min(1, 0.35 + (Math.min(r.endedYear ?? year, year) - r.accededYear) / lifespan(species)),
   };
+}
+
+const FIGURE_LOOKS: Record<FigureRole, [Garb, Mood]> = {
+  prophet: ['clergy', 'calm'], reformer: ['plain', 'warm'], scientist: ['civic', 'calm'], explorer: ['plain', 'warm'], general: ['uniform', 'stern'], artist: ['plain', 'calm'], rebel: ['plain', 'stern'], merchant: ['corporate', 'warm'],
+};
+export function figurePortrait(g: GalaxyData, f: Figure): PortraitSpec | null {
+  const species = speciesOf(g, f.speciesId), known = base(species), [garb, mood] = FIGURE_LOOKS[f.role];
+  if (!known) return null;
+  return { ...known, seed: f.id, family: f.name.split(' ')[1], color: g.empires.find((e) => e.id === f.empireId)?.color, garb, mood, age: Math.min(1, ((f.deeds[0]?.year ?? f.born + 40) - f.born) / lifespan(species)) };
 }
 
 /** Somebody in office, or anybody else with a name and a nation. */

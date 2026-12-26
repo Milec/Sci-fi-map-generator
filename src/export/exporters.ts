@@ -93,6 +93,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
           }
     ),
     houses: (Array.isArray(parsed.houses) ? parsed.houses : []).filter((h) => h?.id && Array.isArray(h.people) && Array.isArray(h.feuds) && parsed.empires?.some((e) => e.id === h.empireId)),
+    figures: (Array.isArray(parsed.figures) ? parsed.figures : []).filter((f) => f?.id && f.name && Array.isArray(f.deeds)),
     languages: (Array.isArray(parsed.languages) ? parsed.languages : []).filter((l) => l?.id && l.tongue && l.ways && l.era && Array.isArray(l.loans)),
     crops: (Array.isArray(parsed.crops) ? parsed.crops : []).filter((c) => c?.id && c.name),
     wilds: (Array.isArray(parsed.wilds) ? parsed.wilds : []).filter((w) => w?.id && w.kind in WILD_KINDS && Array.isArray(w.systemIds) && w.until && typeof w.until === 'object'),

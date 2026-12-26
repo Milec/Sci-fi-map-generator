@@ -4213,6 +4213,46 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   line-height: 1.5;
 }
 
+/* A name that opens its own page */
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #7dd3fc);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.plain-list,
+.people-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.people-list {
+  gap: 9px;
+}
+
+.people-list > li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.people-list > li > div {
+  min-width: 0;
+}
+
 .month-list {
   display: grid;
   gap: 3px;

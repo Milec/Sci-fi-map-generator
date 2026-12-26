@@ -1,3 +1,4 @@
+import { wentInto } from './figures';
 import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
@@ -292,7 +293,8 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     w.lostExpeditions++;
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
     const causes = whyExpedition(ctx, emp, w, year, false);
-    pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
+    const id = pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
+    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false);
     return;
   }
 
@@ -318,7 +320,8 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Pirates' ? `Storming of ${name}`
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
-  pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
+  const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
+  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true);
 }
 
 function lossStory(ctx: HistoryContext, w: WildRegion, emp: Empire, name: string): string {

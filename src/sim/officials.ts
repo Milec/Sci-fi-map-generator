@@ -432,7 +432,7 @@ function weighGovernance(emp: Empire, provinces: Province[], year?: number) {
     output += p.people * withheld * (t === 'Able' ? 1.1 : t === 'Corrupt' ? 0.88 : 1);
     unrest += p.people * (t === 'Corrupt' || t === 'Cruel' ? 2.5 : t === 'Beloved' ? -2.5 : t === 'Able' ? -1 : 0);
   }
-  emp.governance = Math.round(output * idle * (1 + (emp.landmarks?.rule ?? 0)) * 1000) / 1000;
+  emp.governance = Math.round(output * idle * (1 + (emp.landmarks?.rule ?? 0) + (emp.talents?.output ?? 0)) * 1000) / 1000;
   addUnrest(emp, unrest, 'Corrupt and cruel officials');
 }
 

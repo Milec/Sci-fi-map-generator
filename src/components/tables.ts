@@ -1,5 +1,7 @@
 import { cultureOf } from '../sim/cultures';
 import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { ROLES } from '../sim/figures';
+import { holyWorlds, ISSUES, SHAPES } from '../sim/religion';
 import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
@@ -155,6 +157,40 @@ export function buildTable(g: GalaxyData, id: string): Table {
         })),
       };
     }
+    case 'faiths': {
+      const held = new Map<string, [people: number, worlds: number]>();
+      for (const p of g.systems.flatMap((s) => s.planets)) {
+        if (!p.faithId || p.populationBillions <= 0) continue;
+        const [n, w] = held.get(p.faithId) ?? [0, 0];
+        held.set(p.faithId, [n + p.populationBillions, w + 1]);
+      }
+      return {
+        id, label: 'Faiths',
+        columns: ['Name', 'Kind', 'Founded', 'Founder', 'Broke From', 'Over', 'People on its Worlds (B)', 'Worlds', 'Holy Worlds', 'State Faith In', 'Clergy', 'After Death'],
+        rows: (g.faiths ?? []).filter((f) => !g.focus || held.has(f.id)).map((f) => ({
+          key: f.id,
+          target: g.systems.some((s) => s.id === f.originSystemId) ? { type: 'system', id: f.originSystemId } : null,
+          cells: [
+            f.name, f.doctrine ? SHAPES[f.doctrine.shape].label : f.kind, f.foundedYear, g.figures?.find((x) => x.id === f.founderId)?.name ?? '', (f.parentFaithId && faith.get(f.parentFaithId)) || '', f.splitOver ? ISSUES[f.splitOver].label : '',
+            round(held.get(f.id)?.[0] ?? 0), held.get(f.id)?.[1] ?? 0, holyWorlds(g.systems, f.id).length,
+            g.empires.filter((e) => e.stateFaithId === f.id && g.systems.some((s) => s.empireId === e.id)).map((e) => e.name).join(', '), f.doctrine?.clergy.title ?? '', f.doctrine?.after ?? '',
+          ],
+        })),
+      };
+    }
+    case 'people':
+      return {
+        id, label: 'Notable People',
+        columns: ['Name', 'Name Language', 'Name Meaning', 'Role', 'Nation', 'Species', 'Born', 'Died', 'Character', 'Battles Won', 'Battles Lost', 'Fame', 'Known For', 'End'],
+        rows: (g.figures ?? []).filter((f) => !g.focus || g.systems.some((s) => s.id === f.systemId)).map((f) => ({
+          key: f.id,
+          target: g.systems.some((s) => s.id === f.systemId) ? { type: 'system', id: f.systemId } : null,
+          cells: [
+            f.name, ...named(personNote(g, f.name, f.nameIn ?? f.speciesId)), ROLES[f.role].label, owner(f.empireId), species.get(f.speciesId)?.name ?? '', f.born, f.died ?? '', f.trait,
+            f.record?.[0] ?? '', f.record?.[1] ?? '', f.fame, f.works?.[0]?.title ?? f.deeds[0]?.text ?? '', f.fate ?? '',
+          ],
+        })),
+      };
     case 'houses':
       return {
         id, label: 'Houses',
@@ -272,7 +308,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['languages', 'Languages'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

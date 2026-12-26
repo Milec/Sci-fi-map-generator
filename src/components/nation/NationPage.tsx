@@ -6,6 +6,8 @@ import { GOVERNMENT_CATALOG } from '../../sim/politics';
 import type { GalaxyData, HistoryEvent, SelectionTarget } from '../../types/galaxy';
 import { AdministrationPanel } from '../AdministrationPanel';
 import type { Edit } from '../EditorPanels';
+import { NationFaith } from '../FaithPanel';
+import { PeoplePanel } from '../PeoplePanel';
 import { FactionsPanel } from '../FactionsPanel';
 import { NationLanguages } from '../LanguagePanel';
 import { FinancePanel } from '../FinancePanel';
@@ -136,6 +138,8 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <PopulationCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <SocietyCard galaxy={galaxy} empire={e} />
+        <NationFaith galaxy={galaxy} empire={e} onRead={onRead} />
+        <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />
         <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
       </>
     ),
@@ -167,6 +171,8 @@ export const NationPage: React.FC<NationPageProps> = ({
     ),
     Technology: () => <TechnologyCard galaxy={galaxy} empire={e} displayYear={displayYear} />,
     History: () => (
+      <>
+      {fallen && <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />}
       <div className="section-card" style={{ gap: 5 }}>
         <div className="section-title"><span>{count(events.length, 'event')}, latest first</span></div>
         {events.slice(0, allEvents ? undefined : FIRST_EVENTS).map((ev) => (
@@ -177,6 +183,7 @@ export const NationPage: React.FC<NationPageProps> = ({
         ))}
         {events.length > FIRST_EVENTS && !allEvents && <button className="btn btn-sm" onClick={() => setAllEvents(true)}>Show all {events.length}</button>}
       </div>
+      </>
     ),
   };
 
