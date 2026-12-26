@@ -8,6 +8,7 @@ import { describeEffects, FEATURES, LIFE, LIFE_STATE, MOON_USES, MYSTERIES, PHEN
 import { customsOf, interestOf, worldNote } from './worlds';
 import { HEIR_LAW, houseTitle } from './dynasties';
 import { describeLook, describeOrigin, lookOf, NICHES } from './species';
+import { houseNote, languageNote, nationNote, noteText, peopleNote, rulerNote, starNote, type NameNote } from './etymology';
 import { shiftNotes, TONGUE_STYLES, tongueName, vocabulary } from './tongue';
 import { lineage, reckon, waysOf } from './language';
 import { rulerPortrait, speciesPortrait } from '../render/likeness';
@@ -233,6 +234,8 @@ export function buildCodex(g: GalaxyData): Codex {
   const warsOf = (id: string) =>
     [...wars.values()].filter((w) => [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds].includes(id));
 
+  /** Links to the page of the language, when there is one */
+  const nameFact = (n: NameNote | undefined): Fact[] => (n ? [n.languageId ? ['Name', noteText(n), `language:${n.languageId}`] : ['Name', noteText(n)]] : []);
   const worldPage = (p: Planet): Omit<CodexPage, 'entry'> => {
     const c = p.character!;
     const local = customsOf(p);
@@ -287,7 +290,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const now = gone
       ? describeFallen(g, e).epitaph
       : `It holds ${plural(held.get(e.id) ?? 0, 'system')}${rank === 1 ? ', more than any other nation' : ''}${e.population?.total ? `, and ${headcount(e.population.total)} people live there` : ''}.`;
-    const facts: Fact[] = [['Government', e.governmentSubType ?? e.government], ['Values', e.ethics.join(', ')]];
+    const facts: Fact[] = [...nameFact(nationNote(g, e)), ['Government', e.governmentSubType ?? e.government], ['Values', e.ethics.join(', ')]];
     if (capital) facts.push([gone ? 'Last capital' : 'Capital', capital.name]);
     if (people) facts.push(['Founding species', people.name, `species:${people.id}`]);
     if (ruler && !gone) facts.push(['Ruler', `${ruler.title} ${ruler.name}`]);
@@ -335,7 +338,7 @@ export function buildCodex(g: GalaxyData): Codex {
       r.formerOffice ? `Before that, ${r.name} was ${r.formerOffice}.` : '',
       r.endedYear === null ? '' : change > 0 ? `The nation grew by ${plural(change, 'system')} in that time.` : change < 0 ? `The nation lost ${plural(-change, 'system')} in that time.` : 'Its borders held.',
     ].filter(Boolean).join(' ');
-    const facts: Fact[] = [['Nation', e.name], ['Title', r.title]];
+    const facts: Fact[] = [...nameFact(rulerNote(g, e, r)), ['Nation', e.name], ['Title', r.title]];
     const h = houses.get(r.houseId ?? ''), p = h?.people.find((x) => x.id === r.personId);
     if (h) facts.push(['Family', upper(houseTitle(h)), `house:${h.id}`]);
     else if (r.house) facts.push(['House', r.house]);
@@ -366,7 +369,7 @@ export function buildCodex(g: GalaxyData): Codex {
     return {
       lead: `${upper(title)} ${parent ? `split from ${houseTitle(parent)} and ` : ''}came to power in ${nation.name} in Year ${h.foundedYear}. ${end}`,
       facts: [
-        ['Nation', nation.name, `nation:${nation.id}`], ['Rulers', plural(reigns.length, 'reign')], ...(living ? [['Living members', `${living} on record`] as Fact] : []),
+        ...nameFact(houseNote(g, h)), ['Nation', nation.name, `nation:${nation.id}`], ['Rulers', plural(reigns.length, 'reign')], ...(living ? [['Living members', `${living} on record`] as Fact] : []),
         ...(h.kind === 'royal' && law ? [['Succession', law] as Fact] : []),
         ...(species.has(h.speciesId) ? [['Species', species.get(h.speciesId)!.name, `species:${h.speciesId}`] as Fact] : []),
       ],
@@ -404,7 +407,7 @@ export function buildCodex(g: GalaxyData): Codex {
     let people = 0;
     for (const p of g.systems.flatMap((x) => x.planets)) people += p.populationBillions * (p.demographics?.[id] ?? 0);
     const m = s.milestones;
-    const facts: Fact[] = [['Kind', s.archetype], ['Traits', s.traits.join(', ') || 'None'], ['Values', s.ethics.join(', ')]];
+    const facts: Fact[] = [...nameFact(peopleNote(g, s)), ['Kind', s.archetype], ['Traits', s.traits.join(', ') || 'None'], ['Values', s.ethics.join(', ')]];
     if (world) facts.push(['Homeworld', `${world.name}, ${withArticle(biomeLabel(world.biome).toLowerCase())} world`]);
     if (people > 0.05) facts.push(['Living today', headcount(people)]);
     const look = lookOf(s), origin = describeOrigin(s);
@@ -471,6 +474,7 @@ export function buildCodex(g: GalaxyData): Codex {
           ? `${l.name} grew out of ${parent.name}, and has counted as a language of its own since Year ${l.since}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`
           : `${l.name} was the language of the ${first?.name ?? 'first settlers'} before they left ${home?.name ?? 'home'}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`,
       facts: [
+        ...(languageNote(g, l) ? [['Name', `“${languageNote(g, l)}”`] as Fact] : []),
         ['Sound', `${TONGUE_STYLES[l.tongue.style].label}. ${TONGUE_STYLES[l.tongue.style].note}`],
         ...(line.length > 1 ? [['Descent', line.map((x) => x.name).join(' › ')] as Fact] : []),
         ['First language of', people > 0 ? `${headcount(people)} people on ${plural(on.length, 'world')}` : 'Nobody today'],
@@ -534,9 +538,9 @@ export function buildCodex(g: GalaxyData): Codex {
       else reigns.push({ id: owner, from: snap.year, to: snap.year });
     }
     const sector = regions.get(s.sectorId);
-    const facts: Fact[] = [['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Nobody']];
+    const facts: Fact[] = [...nameFact(starNote(g, s)), ['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Nobody']];
     if (sector) facts.push([tiers.sector, sector.name]);
-    for (const f of s.formerNames ?? []) facts.push(['Once called', `${f.name}, until Year ${f.until}`]);
+    for (const f of s.formerNames ?? []) { const n = starNote(g, f); facts.push(['Once called', `${f.name}${n ? ` (${noteText(n)})` : ''}, until Year ${f.until}`]); }
     const sections: CodexSection[] = [];
     if (s.lore) sections.push({ title: 'Notes', paragraphs: [s.lore] });
     sections.push({

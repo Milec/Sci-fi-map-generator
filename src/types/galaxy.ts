@@ -496,7 +496,9 @@ export interface SpaceStation {
 
 export interface StarSystem {
   /** Names it had before, oldest first, with the language each was given up in and the one that replaced it */
-  formerNames?: { name: string; until: number; languageId: string; givenIn: string }[];
+  formerNames?: { name: string; until: number; languageId: string; givenIn: string; nameIn?: NameSource }[];
+  /** The language its name comes from */
+  nameIn?: NameSource;
   id: string;
   name: string;
   x: number;
@@ -645,7 +647,12 @@ export interface Tongue {
   seed: string;
   /** Sound changes since the first ancestor, oldest first */
   shifts?: SoundShift[];
+  /** Names are made of its words, so they have a meaning. Those of older maps were only sounds. */
+  lexicon?: true;
 }
+
+/** The language a name was made in: its id, that of the species that spoke it first, or a copy when neither is on the map any more */
+export type NameSource = string | { name: string; tongue: Tongue };
 
 export type SoundShift = 'pf' | 'tth' | 'kh' | 'bv' | 'dz' | 'gy' | 'kch' | 'vw' | 'rl' | 'sh' | 'ending' | 'ao' | 'ou' | 'ei' | 'merge' | 'zs' | 'mn' | 'lw';
 
@@ -811,6 +818,9 @@ export type RulerExit =
 export interface Ruler {
   id: string;
   name: string;
+  /** The languages that their name, and their family's, come from */
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   title: string;
   /** Ruling dynasty; null where office is not inherited */
   house: string | null;
@@ -839,6 +849,8 @@ export interface Person {
   id: string;
   /** One name for those born to the family, two for those who married into it from outside */
   name: string;
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   born: number;
   died: number | null;
   /** Year they die unless something kills them sooner */
@@ -871,6 +883,7 @@ export interface Person {
 export interface House {
   id: string;
   name: string;
+  nameIn?: NameSource;
   empireId: string;
   speciesId: string;
   /** Royal houses inherit by law; ruling and political families do it in practice */
@@ -1179,8 +1192,8 @@ export interface NationAge {
 }
 
 export interface Empire {
-  /** The language it is governed in, and any it forbids */
-  speech?: { id: string; root: string; since: number; ban?: { id: string; until: number } };
+  /** The language it is governed in, the one before that, and any it forbids */
+  speech?: { id: string; root: string; since: number; before?: string; ban?: { id: string; until: number } };
   id: string;
   /** What the character of its worlds adds to research, and how much unrest it calms */
   landmarks?: { research: number; calm: number; care?: number; rule?: number };

@@ -92,6 +92,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 ### Languages & Customs
 - **Language Families (`src/sim/language.ts`, `src/sim/tongue.ts`)**: speech splits after centuries behind a border or far from a capital. Each split applies regular sound changes to every word, so related languages can be compared. Nations choose an official language, and may press or ban others; shared speech brings nations closer.
 - **Trade Tongues, Loanwords & Lost Languages**: traders settle on common languages, words are borrowed with the things they name, and small languages lose their last speakers.
+- **Names With Meanings (`src/sim/tongue.ts`, `src/sim/etymology.ts`)**: each language has a vocabulary, and names are built from it. People, families, stars, nations, species, and cities show the language of their name and its English translation, such as “Long Gate” or “Slow Moon of the Bitter Loom”. Officials are named in the language their nation was governed in when they took office. Maps saved by earlier versions keep their names, which have no translation.
 - **Renamed Stars**: conquerors may rename stars, and freed peoples may restore the old names. Former names stay on record.
 - **Laws, Customs & Calendars**: justice, inheritance, marriage, funerals, hospitality, work, and the count of years belong to a language, not a species, and change over time.
 
@@ -241,6 +242,7 @@ src/
 │   ├── dynasties.ts      # Ruling houses: births, marriages, heirs, feuds & claims
 │   ├── species.ts        # Species appearance, origins, climates & custom species
 │   ├── tongue.ts         # Sounds, words, sound changes & name generation
+│   ├── etymology.ts      # Which language a name comes from & what it means
 │   ├── language.ts       # Language families, official & trade tongues, customs & renamed stars
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
@@ -315,6 +317,7 @@ src/
 │   ├── SkyPanel.tsx      # Days, seasons, tides & calendar of a world
 │   ├── EcologyPanel.tsx  # Native life, crops & diseases of a world
 │   ├── LanguagePanel.tsx # Language & customs of a world or nation
+│   ├── NameNote.tsx      # Language & English meaning shown beside a name
 │   ├── WildPanel.tsx     # Wild space region details & settlement barriers
 │   ├── StoryPlayer.tsx   # Story mode playback bar & captions
 │   ├── FocusBar.tsx      # Region focus breadcrumb navigation

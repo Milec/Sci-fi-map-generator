@@ -73,6 +73,7 @@ export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.sl
 
 const appointee = (p: Province): Appointee => ({
   name: p.division.holder.name,
+  nameIn: p.division.holder.nameIn,
   trait: p.division.holder.trait && AS_RULER[p.division.holder.trait],
   office: `${p.division.holder.title} of ${landName(p.division)}`,
 });
@@ -165,7 +166,7 @@ function settledLoyalty(ctx: HistoryContext, emp: Empire, d: Division, away: num
 
 /** Picks up where a saved galaxy left off, without giving anyone a reason to change their mind. */
 export function recallOfficials(ctx: HistoryContext, year: number) {
-  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, fleets: ctx.fleets, currentYear: year };
+  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, languages: ctx.languages, fleets: ctx.fleets, currentYear: year };
   for (const emp of ctx.empires) {
     if (!isNation(emp)) continue;
     const divisions = topDivisions(view, emp.id);
@@ -181,9 +182,13 @@ export function recallOfficials(ctx: HistoryContext, year: number) {
 /** Divides every nation along its present borders and settles where each official stands. */
 export function stepOfficials(ctx: HistoryContext, year: number) {
   ctx.provinces.clear();
-  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, fleets: ctx.fleets, currentYear: year };
+  const view = { ...ctx.map, systems: ctx.systems, empires: ctx.empires, species: ctx.species, languages: ctx.languages, fleets: ctx.fleets, currentYear: year };
   for (const emp of ctx.empires) {
-    if (!isNation(emp)) continue;
+    if (!isNation(emp)) {
+      // A nation that fell or stagnated keeps its last officials, but no ties to those who had already gone
+      if (emp.ties) emp.ties = emp.ties.filter((t) => t.offices.every((k) => emp.officials?.[k]));
+      continue;
+    }
     const size = ctx.empireSystems.get(emp.id)?.size ?? 0;
     let divisions = size >= 4 ? topDivisions(view, emp.id) : [];
     if (divisions.length === 0) {

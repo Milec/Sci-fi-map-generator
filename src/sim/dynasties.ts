@@ -1,5 +1,6 @@
+import { nameSource } from './etymology';
 import { nationTongue } from './language';
-import type { Empire, House, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
+import type { Empire, House, NameSource, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
 import { chronicleSeries } from './ages';
 import type { HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -169,6 +170,8 @@ function marry(ctx: HistoryContext, house: House, p: Person, spouse: Omit<Person
   return s;
 }
 
+/** The language that the family's new names come from. */
+const sourceFor = (ctx: HistoryContext, h: House) => nameSource(ctx.languages, ctx.empireById.get(h.empireId), speciesOf(ctx, h.speciesId));
 const givenName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, nationTongue(ctx.languages, ctx.empireById.get(h.empireId), speciesOf(ctx, h.speciesId)), 'given');
 const familyName = (ctx: HistoryContext, h: House) => speak(ctx.houseRng, nationTongue(ctx.languages, ctx.empireById.get(h.empireId), speciesOf(ctx, h.speciesId)), 'family');
 
@@ -176,7 +179,7 @@ function privateSpouse(ctx: HistoryContext, house: House, p: Person, year: numbe
   const { houseRng: rng } = ctx, life = lifeOf(ctx, house);
   const born = p.born + Math.round(rng.range(-0.05, 0.05) * life), work = rng.pick(PRIVATE_LIVES);
   return marry(ctx, house, p, {
-    name: `${givenName(ctx, house)} ${familyName(ctx, house)}`, born, until: fateOf(ctx, born, life, year - born), origin: work, wedYear: year,
+    name: `${givenName(ctx, house)} ${familyName(ctx, house)}`, nameIn: sourceFor(ctx, house), born, until: fateOf(ctx, born, life, year - born), origin: work, wedYear: year,
   });
 }
 
@@ -185,10 +188,12 @@ function bear(ctx: HistoryContext, emp: Empire, house: House, p: Person, spouse:
   // Children are often named after somebody, and often take after somebody
   const elders = house.people.filter((q) => !q.origin && q.rulerId && q.id !== p.id && born - q.born < life * 5);
   const taken = new Set(childrenOf(house, p.id).map((c) => c.name));
-  let name = elders.length && rng.chance(0.25) ? rng.pick(elders).name : givenName(ctx, house);
+  const namesake = elders.length && rng.chance(0.25) ? rng.pick(elders) : undefined;
+  let name = namesake?.name ?? givenName(ctx, house);
   for (let i = 0; taken.has(name) && i < 5; i++) name = givenName(ctx, house);
+  const nameIn = namesake?.name === name ? namesake.nameIn : sourceFor(ctx, house);
   const trait = rng.chance(0.3) ? p.trait : rng.chance(0.15) ? spouse.trait : rng.pickWeighted(traitWeights(emp));
-  return newPerson(house, { name, born, until: fateOf(ctx, born, life, past), parents: [p.id, spouse.id], trait });
+  return newPerson(house, { name, nameIn, born, until: fateOf(ctx, born, life, past), parents: [p.id, spouse.id], trait });
 }
 
 /** Children born to a couple within (from, to]. */
@@ -215,12 +220,12 @@ export function die(ctx: HistoryContext, house: House, p: Person, year: number, 
   if (twin && twin.died === null) { twin.died = p.died; twin.until = p.died; twin.fate = p.fate; }
 }
 
-interface Founder { name: string; house: string; trait: RulerTrait; until: number; born?: number }
+interface Founder { nameIn?: NameSource; familyIn?: NameSource; name: string; house: string; trait: RulerTrait; until: number; born?: number }
 
 /** Starts the record of a family with its founder, who usually has a spouse and children already. */
 export function foundHouse(ctx: HistoryContext, emp: Empire, year: number, founder: Founder, more: Partial<House> = {}): Heir {
   const house: House = {
-    id: `h-${ctx.houseCount++}`, name: founder.house, empireId: emp.id, speciesId: emp.speciesId, foundedYear: year,
+    id: `h-${ctx.houseCount++}`, name: founder.house, nameIn: founder.familyIn ?? founder.nameIn, empireId: emp.id, speciesId: emp.speciesId, foundedYear: year,
     kind: isHereditary(emp) ? 'royal' : emp.authority === 'Dictatorial' ? 'ruling' : 'political',
     status: 'Ruling', endedYear: null, people: [], count: 0, feuds: [], ...more,
   };
@@ -234,7 +239,7 @@ export function foundHouse(ctx: HistoryContext, emp: Empire, year: number, found
 function settle(ctx: HistoryContext, emp: Empire, house: House, year: number, founder: Founder): Heir {
   const rng = ctx.houseRng, life = lifeOf(ctx, house);
   const born = founder.born ?? year - Math.round(rng.range(0.28, 0.46) * life);
-  const person = newPerson(house, { name: founder.name, born, until: Math.max(founder.until, year + 1), trait: founder.trait });
+  const person = newPerson(house, { name: founder.name, nameIn: founder.nameIn, born, until: Math.max(founder.until, year + 1), trait: founder.trait });
   if (rng.chance(0.93)) {
     const wed = born + Math.round(life * rng.range(0.2, 0.27));
     const spouse = privateSpouse(ctx, house, person, Math.min(wed, year));
@@ -251,7 +256,7 @@ export function branchHouse(ctx: HistoryContext, emp: Empire, heir: Heir, year: 
   let name = `${stem}-${place}`;
   if (ctx.houses.some((h) => h.name === name)) name = `${stem}-${familyName(ctx, heir.house)}`;
   const { person: old } = heir;
-  const made = foundHouse(ctx, emp, year, { name: old.name, house: name, trait: old.trait, until: old.until, born: old.born }, {
+  const made = foundHouse(ctx, emp, year, { name: old.name, nameIn: old.nameIn, familyIn: heir.house.nameIn, house: name, trait: old.trait, until: old.until, born: old.born }, {
     speciesId: heir.house.speciesId, branchOf: heir.house.id, foundedYear: year,
   });
   // A spouse invented for a founder does not fit somebody who was a child of a known family
@@ -340,7 +345,7 @@ export function stepDynasties(ctx: HistoryContext, year: number) {
   for (const emp of ctx.empires) {
     // Galaxies saved before families were recorded start with whoever rules now
     const r = isNation(emp) && isHereditary(emp) ? currentRuler(emp) : undefined;
-    if (r && !r.houseId) seat(ctx, emp, r, foundHouse(ctx, emp, r.accededYear, { name: r.name.split(' ')[0], house: r.house ?? shortNationName(emp.name), trait: r.traits[0], until: r.naturalEnd }), r.accededYear);
+    if (r && !r.houseId) seat(ctx, emp, r, foundHouse(ctx, emp, r.accededYear, { name: r.name.split(' ')[0], nameIn: r.nameIn, familyIn: r.familyIn, house: r.house ?? shortNationName(emp.name), trait: r.traits[0], until: r.naturalEnd }), r.accededYear);
   }
 
   for (const house of ctx.houses) {
@@ -426,7 +431,7 @@ function findMatch(ctx: HistoryContext, emp: Empire, house: House, p: Person, ye
       const { h, other, person } = rng.pickWeighted(matches);
       const key = pairKey(emp.id, other.id);
       const spouse = marry(ctx, house, p, {
-        name: person.name, born: person.born, until: person.until, trait: person.trait, wedYear: year,
+        name: person.name, nameIn: person.nameIn, born: person.born, until: person.until, trait: person.trait, wedYear: year,
         origin: `House ${h.name} of ${other.name}`, kin: { houseId: h.id, personId: person.id },
       });
       person.moved = { houseId: house.id, personId: spouse.id };
@@ -458,7 +463,7 @@ function findMatch(ctx: HistoryContext, emp: Empire, house: House, p: Person, ye
     record.loyalty = Math.min(100, record.loyalty + 18);
     const born = p.born + Math.round(rng.range(-0.05, 0.05) * life);
     return marry(ctx, house, p, {
-      name: `${givenName(ctx, house)} ${family}`, born, until: fateOf(ctx, born, life, year - born), wedYear: year,
+      name: `${givenName(ctx, house)} ${family}`, nameIn: sourceFor(ctx, house), familyIn: o.division.holder.nameIn, born, until: fateOf(ctx, born, life, year - born), wedYear: year,
       origin: `family of ${personOf(o.division)}, who ran ${landName(o.division)}`,
     });
   }

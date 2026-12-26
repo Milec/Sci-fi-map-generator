@@ -10,6 +10,8 @@ import { biomeLabel } from '../../sim/narrative';
 import { NationEmblem } from '../NationEmblem';
 import { PartyCard } from '../GameMasterDialog';
 import { WildCard } from '../WildPanel';
+import { starNote } from '../../sim/etymology';
+import { NameNote } from '../NameNote';
 import { ChainOfCommand } from '../AdministrationPanel';
 import { type InspectorOf } from './Pane';
 
@@ -45,6 +47,7 @@ export const SystemInspector: React.FC<InspectorOf<'system'>> = ({ edit, onAddMa
             value={sys.name}
             onChange={(e) => onRenameEntity(selection, e.target.value)}
           />
+          <NameNote note={starNote(galaxy, sys)} />
           <div className="life-dim">{meta.label}</div>
 
           <button

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Crown, Landmark, MapPin, Pencil } from 'lucide-react';
 import { nameOffice } from '../edit/operations';
+import { personNote, rulerNote } from '../sim/etymology';
 import { currentRuler } from '../sim/leaders';
 import { DISLOYAL, OFFICIAL_TRAIT_NOTES, tiesOf } from '../sim/officials';
 import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUCCESSIONS, type SuccessionLaw, type ChainLink, type Division, type Holder } from '../sim/administration';
@@ -8,6 +9,7 @@ import { FACTION_KINDS } from '../sim/factions';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
 import { officialPortrait } from '../render/likeness';
 import { count, formatPeople } from './format';
+import { NameNote } from './NameNote';
 import { Portrait } from './Portrait';
 
 type Edit = (label: string, update: (g: GalaxyData) => GalaxyData, key?: string) => void;
@@ -61,6 +63,7 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
               {holder.crown && <Crown size={10} color="#fbbf24" />} {holder.crown ? `${holder.crown}, held by ` : ''}
               {holderText(holder)}
             </span>
+            <NameNote note={personNote(galaxy, holder.name, holder.nameIn, holder.familyIn)} />
             <span className="life-dim">{detail}</span>
             {(holder.trait || loyalty !== undefined) && (
               <span className="life-chips">
@@ -209,6 +212,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
     <li key={c.id} style={{ paddingLeft: depth * 12 }} title={c.duty}>
       {c.seatId === system.id ? <strong>{c.place}</strong> : <button className="link-button" onClick={() => onGoTo(c.seatId)}>{c.place}</button>}
       <span className="office-holder">{holderText(c.holder)}{c.holder.trait ? `, ${c.holder.trait.toLowerCase()}` : ''}</span>
+      <NameNote note={personNote(galaxy, c.holder.name, c.holder.nameIn, c.holder.familyIn)} />
     </li>
   );
   return (
@@ -218,6 +222,7 @@ export const ChainOfCommand: React.FC<{ galaxy: GalaxyData; system: StarSystem; 
         <li>
           <strong>{empire.name}</strong>
           {ruler && <span className="office-holder">{ruler.title} {ruler.name}</span>}
+          {ruler && <NameNote note={rulerNote(galaxy, empire, ruler)} />}
         </li>
         {chain.map((c, i) => row(c, i + 1))}
         {worlds.map((w) => row(w, chain.length + 1))}

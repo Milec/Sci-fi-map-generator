@@ -1,7 +1,7 @@
 import type { Moon, Planet, PlanetMotion, SpectralClass, StarSystem } from '../types/galaxy';
 import type { WorldEffects } from './features';
 import { PRNG } from './prng';
-import { speak } from './tongue';
+import { speak, wordFor } from './tongue';
 import { clamp, upper } from './util';
 
 /**
@@ -181,7 +181,9 @@ export function calendarOf(p: Planet, star: SpectralClass): Calendar {
     const nth = used.get(`${season}`) ?? 0;
     used.set(`${season}`, nth + 1);
     const word = names[season][nth % names[season].length];
-    months.push({ name: speak(rng, p.tongue, 'given'), meaning: nth >= names[season].length ? `Second ${word}` : word, days: n });
+    const again = nth >= names[season].length;
+    const name = p.tongue?.lexicon ? upper(`${again ? wordFor(p.tongue, 'second') : ''}${wordFor(p.tongue, word)}`) : speak(rng, p.tongue, 'given');
+    months.push({ name, meaning: again ? `Second ${word}` : word, days: n });
   }
   return { ...base, months, basis: lunar ? `The months follow ${moon!.moon.name}, which goes from full to full in ${duration(cycle!)}.` : `The year is split into ${count} parts of equal length.` };
 }

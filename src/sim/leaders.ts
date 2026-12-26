@@ -1,6 +1,7 @@
+import { nameSource } from './etymology';
 import { nationTongue } from './language';
 import { whyLarge } from './motives';
-import type { Empire, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
+import type { Empire, NameSource, Ruler, RulerExit, RulerTrait } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { reasons } from './causes';
 import { ills } from './finance';
@@ -12,7 +13,7 @@ import {
 import { adoptValues, factionVoice, malcontents } from './factions';
 import { ordinalWord, plural, shortNationName } from './narrative';
 import { findCandidate, findUsurper, landName, promote } from './officials';
-import { speak } from './tongue';
+import { speak, speakFamily } from './tongue';
 import { declareWar, warBetween } from './warfare';
 
 const TITLES: Record<string, string[]> = {
@@ -121,6 +122,7 @@ const OPPOSED: Partial<Record<RulerTrait, RulerTrait>> = {
 export interface Appointee {
   /** Empty for minds that have no names of their own */
   name: string;
+  nameIn?: NameSource;
   trait?: RulerTrait;
   office: string;
 }
@@ -150,22 +152,26 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
   const [knownGiven, ...knownHouse] = person?.name.split(' ') ?? [];
   const tongue = nationTongue(ctx.languages, emp, species);
   const given = heir?.person.name || knownGiven || speak(rng, tongue, 'given');
+  const source = nameSource(ctx.languages, emp, species);
+  let nameIn = heir ? heir.person.nameIn : knownGiven ? person!.nameIn : source;
   let name = given;
   if (kind === 'hereditary') {
     // Royal houses reuse names, so regnal numbers count within the realm
     const regnal = rulers.filter((r) => r.house === house).map((r) => r.name.split(' ')[0]);
     const base = !person && !heir && regnal.length > 0 && rng.chance(0.45) ? rng.pick(regnal) : given;
+    if (base !== given) nameIn = rulers.find((r) => r.name.split(' ')[0] === base)?.nameIn;
     const count = rulers.filter((r) => r.name.split(' ')[0] === base).length;
     name = count > 0 ? `${base} ${roman(count + 1)}` : base;
   } else if (kind === 'gestalt') {
     name = `${shortNationName(emp.name)} ${ordinalWord(rulers.length + 1)}`;
   } else {
-    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speak(rng, tongue, 'family')}`;
+    name = heir ? `${given} ${heir.house.name}` : person?.name || `${given} ${speakFamily(rng, tongue, given)}`;
   }
 
   const ruler: Ruler = {
     id: `${emp.id}-r${rulers.length}`,
     name,
+    ...(kind !== 'gestalt' && { nameIn, familyIn: heir ? heir.house.nameIn : (house && rulers.find((r) => r.house === house)?.familyIn) || nameIn }),
     title: rng.pick(TITLES[emp.governmentSubType ?? ''] ?? ['Leader']),
     house: kind === 'hereditary' ? heir?.house.name ?? house ?? (knownHouse.join(' ') || speak(rng, tongue, 'family')) : null,
     traits,
@@ -183,7 +189,7 @@ export function enthrone(ctx: HistoryContext, emp: Empire, year: number, house: 
   else if (kind === 'hereditary' || (kind !== 'gestalt' && emp.status === 'Active' && ctx.houseRng.chance(kind === 'strongman' ? 0.3 : 0.03))) {
     const [givenOnly, ...rest] = name.split(' ');
     const until = kind === 'elected' ? year + Math.round(life * ctx.houseRng.range(0.24, 0.5)) : ruler.naturalEnd;
-    seat(ctx, emp, ruler, foundHouse(ctx, emp, year, { name: givenOnly, house: ruler.house ?? rest.join(' '), trait: first, until }), year);
+    seat(ctx, emp, ruler, foundHouse(ctx, emp, year, { name: givenOnly, house: ruler.house ?? rest.join(' '), trait: first, until, nameIn }), year);
   }
   return ruler;
 }
@@ -427,7 +433,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
           if (rebel && !currentRuler(rebel) && passed && presentAt(passed.person, year)) {
             // The one who was passed over leads the provinces that stayed loyal to the law
             if (successionOf(rebel) === 'hereditary') enthrone(ctx, rebel, year, null, undefined, branchHouse(ctx, rebel, passed, year));
-            else enthrone(ctx, rebel, year, null, { name: `${passed.person.name} ${passed.house.name}`, trait: passed.person.trait, office: `heir of ${houseTitle(passed.house)}` });
+            else enthrone(ctx, rebel, year, null, { name: `${passed.person.name} ${passed.house.name}`, nameIn: passed.person.nameIn, trait: passed.person.trait, office: `heir of ${houseTitle(passed.house)}` });
           }
           const rival = rebel && currentRuler(rebel);
           const died = `${old.title} ${rulerName(old)} died in Year ${when} with no undisputed successor. `;

@@ -41,6 +41,8 @@ const ORDINALS = [
   'Eleventh', 'Twelfth',
 ];
 
+export const isOrdinal = (word: string) => ORDINALS.includes(word) || /^\d+(?:st|nd|rd|th)$/.test(word);
+
 export function ordinalWord(n: number): string {
   if (n < ORDINALS.length) return ORDINALS[n];
   const tens = n % 100;

@@ -31,13 +31,17 @@ describe('living worlds', () => {
 
   it('feeds people on a crop they can eat, and starves them when it fails', () => {
     for (const p of settled) {
-      const chem = chemistryOfPeople(mainPeople(p), g.species), crop = g.crops!.find((c) => c.id === p.ecology!.crop);
-      if (chem && crop && p.settledYear !== g.currentYear) expect(crop.chemistry, p.name).toBe(chem);
+      // Farms change hands a step after the people do, so any of the larger peoples may be the one that is fed
+      const eaters = Object.entries(p.demographics ?? {}).filter(([, share]) => share > 0.3).map(([id]) => g.species.find((s) => s.id === id));
+      const chems = [mainPeople(p), ...eaters].map((sp) => chemistryOfPeople(sp, g.species)), crop = g.crops!.find((c) => c.id === p.ecology!.crop);
+      if (chems[0] && crop && p.settledYear !== g.currentYear) expect(chems, p.name).toContain(crop.chemistry);
     }
     const blights = g.events.filter((e) => e.title.startsWith('Blight on ') && g.crops!.some((c) => e.title.endsWith(c.name)));
     expect(blights.length).toBeGreaterThan(0);
     for (const c of g.crops!.filter((c) => c.blight)) expect(g.events.some((e) => e.id === c.blight!.event)).toBe(true);
-    const sick = { ...settled[0], ecology: { ...settled[0].ecology!, fx: { food: -0.28 } } }, well = { ...sick, ecology: { ...sick.ecology, fx: {} } };
+    // Food is kept within limits, so this takes a world far from both
+    const well = settled.map((p) => ({ ...p, ecology: { ...p.ecology!, fx: {} } })).reduce((a, b) => (Math.abs(worldEffects(b).food) < Math.abs(worldEffects(a).food) ? b : a));
+    const sick = { ...well, ecology: { ...well.ecology, fx: { food: -0.28 } } };
     expect(worldEffects(sick).food).toBeCloseTo(worldEffects(well).food - 0.28);
   });
 

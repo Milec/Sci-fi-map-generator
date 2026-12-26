@@ -1,4 +1,5 @@
 import { lineage } from '../sim/language';
+import { tongueName } from '../sim/tongue';
 import { trimHouses } from '../sim/dynasties';
 import { createInitialPlanetEconomy, recomputeLiveEconomy } from '../sim/economy';
 import { getSnapshotForYear } from '../sim/generator';
@@ -9,7 +10,7 @@ import { getSystemEmpires } from '../sim/ownership';
 import { PRNG } from '../sim/prng';
 import { featuresFor, wildCharacter } from '../sim/worlds';
 import { generateStarAndPlanets, SPECTRAL_META } from '../sim/systems';
-import type { GalaxyData, HistorySnapshot, Hyperlane, Planet, StarSystem } from '../types/galaxy';
+import type { GalaxyData, HistorySnapshot, Hyperlane, NameSource, Planet, StarSystem } from '../types/galaxy';
 import { WORLD_PROFILES } from './operations';
 
 /** Too little free space leaves no room for new nations to appear. */
@@ -31,8 +32,15 @@ function untouched(p: Planet): Planet {
   return { ...world, economy: createInitialPlanetEconomy(world) };
 }
 
+/** Names outlast the history that made them, so each keeps a copy of its language. */
+function keepSource(g: GalaxyData, from: NameSource | undefined): NameSource | undefined {
+  if (typeof from !== 'string') return from;
+  const l = g.languages?.find((x) => x.id === from), tongue = l?.tongue ?? g.species.find((s) => s.id === from)?.tongue;
+  return tongue && { name: l?.name ?? tongueName(tongue), tongue };
+}
+
 function emptied(g: GalaxyData, s: StarSystem, newWorlds: boolean, seed: string): StarSystem {
-  const bare = { ...s, formerNames: undefined, stations: [], empireId: null, isCapital: false, discoveredYear: null };
+  const bare = { ...s, nameIn: keepSource(g, s.nameIn), formerNames: undefined, stations: [], empireId: null, isCapital: false, discoveredYear: null };
   if (!newWorlds || s.locked) return { ...bare, planets: s.planets.map(untouched) };
   const { spectralClass, planets } = generateStarAndPlanets(new PRNG(`${seed}:${s.id}`), s.id, s.name);
   const meta = SPECTRAL_META[spectralClass];
@@ -48,6 +56,8 @@ function keepNations(g: GalaxyData) {
 
   const land = systems.map((s): StarSystem => ({
     ...s,
+    nameIn: keepSource(g, s.nameIn),
+    formerNames: s.formerNames?.map((f) => ({ ...f, nameIn: keepSource(g, f.nameIn) })),
     empireId: mine(s.empireId) ? s.empireId : getSystemEmpires(s).find((id) => ids.has(id))!,
     stations: s.stations.filter((st) => mine(st.empireId)),
     planets: s.planets.map((p) => (p.colonyEmpireId && !mine(p.colonyEmpireId) ? untouched(p) : p)),
@@ -71,9 +81,11 @@ function keepNations(g: GalaxyData) {
     if (l) for (const x of lineage(l, g.languages!)) tongues.add(x.id);
   }
 
+  const sourced = <T extends { nameIn?: NameSource; familyIn?: NameSource }>(x: T): T => ({ ...x, nameIn: keepSource(g, x.nameIn), familyIn: keepSource(g, x.familyIn) });
   const bundle = {
     empires: empires.map((e) => ({
       ...e,
+      rulers: e.rulers?.map(sourced),
       allies: e.allies.filter(mine),
       rivals: e.rivals.filter(mine),
       vassalIds: e.vassalIds?.filter(mine),
@@ -84,7 +96,7 @@ function keepNations(g: GalaxyData) {
     })),
     species: g.species.filter((s) => speciesIds.has(s.id)).map((s) => ({ ...s, parentSpeciesId: s.parentSpeciesId && speciesIds.has(s.parentSpeciesId) ? s.parentSpeciesId : undefined })),
     faiths: (g.faiths ?? []).filter((f) => faithIds.has(f.id)),
-    houses: trimHouses(g.houses, empires, g.currentYear) ?? [],
+    houses: (trimHouses(g.houses, empires, g.currentYear) ?? []).map((h) => ({ ...h, nameIn: keepSource(g, h.nameIn), people: h.people.map(sourced) })),
     crops: (g.crops ?? []).filter((c) => land.some((s) => s.planets.some((p) => p.ecology?.crop === c.id))),
     languages: (g.languages ?? []).filter((l) => tongues.has(l.id)),
     land,

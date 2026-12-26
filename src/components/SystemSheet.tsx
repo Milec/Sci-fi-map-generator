@@ -4,6 +4,7 @@ import { duration, motionOf } from '../sim/astronomy';
 import { DEPTHS, specialtyName } from '../sim/specialties';
 import { Printer } from 'lucide-react';
 import { chainOfCommand, holderText } from '../sim/administration';
+import { noteText, personNote } from '../sim/etymology';
 import { biomeLabel } from '../sim/narrative';
 import { getSystemEmpires } from '../sim/ownership';
 import { DEFAULT_TRAVEL, formatDays } from '../sim/routing';
@@ -85,7 +86,7 @@ export const SystemSheet: React.FC<{ galaxy: GalaxyData; systemId: string; onClo
               <strong>{owners}</strong>
               {sys.isCapital ? ' (capital)' : ''} · Year {galaxy.currentYear}
             </p>
-            {command.length > 0 && <p>{command.map((c) => `${c.place}: ${holderText(c.holder)}`).join(' · ')}</p>}
+            {command.length > 0 && <p>{command.map((c) => { const n = personNote(galaxy, c.holder.name, c.holder.nameIn, c.holder.familyIn); return `${c.place}: ${holderText(c.holder)}${n ? ` (${noteText(n)})` : ''}`; }).join(' · ')}</p>}
             {neighbours.length > 0 && (
               <>
                 <h2>Hyperlanes</h2>

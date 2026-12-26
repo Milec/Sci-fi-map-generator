@@ -1,4 +1,4 @@
-import type { Cause, Empire, Language, Planet, Species, StarSystem, Tongue, WayKey } from '../types/galaxy';
+import type { Cause, Empire, Language, NameSource, Planet, Species, StarSystem, Tongue, WayKey } from '../types/galaxy';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { newsDays, selfRule } from './distance';
@@ -8,7 +8,7 @@ import { plural } from './narrative';
 import { getSystemEmpires } from './ownership';
 import { hashString, PRNG } from './prng';
 import { dominantSpecies } from './culture';
-import { driftTongue, pickTongue, speak, tongueName } from './tongue';
+import { driftTongue, meaningOf, pickTongue, speak, tongueName } from './tongue';
 import { clamp } from './util';
 import { note } from './worlds';
 
@@ -179,7 +179,7 @@ function chooseOfficial(ctx: HistoryContext, rng: PRNG, worlds: World[], year: n
     const [top, list] = [...spoken].sort((a, b) => share(own, (w) => w.planet.speech!.id === b[0]) - share(own, (w) => w.planet.speech!.id === a[0]))[0];
     if (share(own, (w) => w.planet.speech!.id === top) < 0.55 || !rng.chance(0.2)) continue;
     const l = name(top);
-    emp.speech = { id: l.id, root: l.root, since: year };
+    emp.speech = { id: l.id, root: l.root, since: year, before: old.id };
     pushEvent(ctx, year, 'culture', `${emp.name} Adopts ${l.name}`, ctx.phrases.pick('official', [
       `The courts of ${emp.name} had worked in ${old.name} for so long that most citizens needed an interpreter to be sentenced. From Year ${year} its laws were written in ${l.name}.`,
       `${emp.name} replaced ${old.name} with ${l.name} in its schools and ministries. Two generations of civil servants had to sit their examinations again.`,
@@ -225,7 +225,7 @@ function drift(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
         loans: l.loans.slice(-2), era: born ? { from: emp.foundedYear, what: `the founding of ${emp.name}` } : l.era,
       }, tongueName(tongue));
       for (const w of group) w.planet.speech = { ...w.planet.speech!, id: made.id, since: year, apart: 0 };
-      if (emp.speech?.id === l.id && share(worlds.filter((w) => w.emp === emp), (w) => w.planet.speech!.id === made.id) > 0.5) emp.speech = { id: made.id, root: made.root, since: year };
+      if (emp.speech?.id === l.id && share(worlds.filter((w) => w.emp === emp), (w) => w.planet.speech!.id === made.id) > 0.5) emp.speech = { id: made.id, root: made.root, since: year, before: l.id };
       if (people < 5) {
         note(seat.planet, year, `The speech of its people was recognized as a language, ${made.name}.`);
         continue;
@@ -287,12 +287,13 @@ function press(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
   }
 }
 
-function giveName(w: World, name: string, from: Language, to: Language, year: number) {
+function giveName(w: World, name: string, nameIn: NameSource | undefined, from: Language, to: Language, year: number) {
   const { system } = w;
   const old = system.name;
   const own = (text: string) => (text === old || text.startsWith(`${old} `) ? name + text.slice(old.length) : text);
-  system.formerNames = [...(system.formerNames ?? []), { name: old, until: year, languageId: from.id, givenIn: to.id }];
+  system.formerNames = [...(system.formerNames ?? []), { name: old, until: year, languageId: from.id, givenIn: to.id, nameIn: system.nameIn }];
   system.name = name;
+  system.nameIn = nameIn;
   for (const p of system.planets) {
     p.name = own(p.name);
     p.moons = p.moons.map((m) => ({ ...m, name: own(m.name) }));
@@ -308,13 +309,14 @@ function rename(ctx: HistoryContext, rng: PRNG, w: World, l: Language, old: Lang
   let name = '';
   for (let i = 0; i < 12 && (!name || calledAlready(ctx, name)); i++) name = speak(rng, l.tongue, 'place');
   if (calledAlready(ctx, name)) return;
-  giveName(w, name, old, l, year);
+  giveName(w, name, l.id, old, l, year);
+  const means = `, “${meaningOf(l.tongue, name, 'place')}”`;
   note(w.planet, year, `${before} was renamed ${name} in ${l.name}.`);
   if (w.planet.populationBillions < 4) return;
   pushEvent(ctx, year, 'culture', `${before} Becomes ${name}`, ctx.phrases.pick('rename', [
-    `${w.emp.name} struck ${before} from its charts and wrote ${name} in its place. Old maps with the ${old.name} name were still sold under the counter for a century.`,
+    `${w.emp.name} struck ${before} from its charts and wrote ${name}${means}, in its place. Old maps with the ${old.name} name were still sold under the counter for a century.`,
     `Harbor signs that said ${before} came down in a single week. ${w.emp.name} fined pilots who went on using the ${old.name} name on open channels.`,
-    `By Year ${year} so few people at ${before} spoke ${old.name} that nobody could say what the name meant. ${w.emp.name} gave the star a ${l.name} one, ${name}.`,
+    `By Year ${year} so few people at ${before} spoke ${old.name} that nobody could say what the name meant. ${w.emp.name} gave the star a ${l.name} one, ${name}${means}.`,
   ]), { empireId: w.emp.id, systemId: w.system.id, quadrantId: w.system.quadrantId, causes: tookIt(ctx, w, year) });
 }
 const tookIt = (ctx: HistoryContext, w: World, year: number): Cause[] =>
@@ -324,7 +326,7 @@ function restore(ctx: HistoryContext, w: World, name: string, l: Language, year:
   const given = w.system.name;
   if (w.system.locked || ctx.systems.some((s) => s.name === name)) return;
   const last = w.system.formerNames!.at(-1)!;
-  giveName(w, name, ctx.languages.find((x) => x.id === last.givenIn) ?? l, l, year);
+  giveName(w, name, last.nameIn, ctx.languages.find((x) => x.id === last.givenIn) ?? l, l, year);
   note(w.planet, year, `${given} took back its older name, ${name}.`);
   if (w.planet.populationBillions < 3) return;
   pushEvent(ctx, year, 'culture', `${name} Regains Its Name`, `The star had been called ${given} since Year ${last.until}. ${w.emp.name}, whose people never stopped using the old name at home, restored it on every chart.`, {

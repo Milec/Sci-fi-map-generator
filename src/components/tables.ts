@@ -1,3 +1,4 @@
+import { peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
 import { motionOf, skyOf } from '../sim/astronomy';
 import { GOOD_IDS, GOODS } from '../sim/goods';
 import { tierNames } from '../sim/focus';
@@ -32,6 +33,7 @@ export interface Table {
   rows: Row[];
 }
 
+const named = (n: NameNote | undefined) => [n?.language ?? '', n?.meaning ?? ''];
 const round = (n: number, d = 1) => Number(n.toFixed(d));
 
 const skyCells = (p: Planet, star: SpectralClass) => {
@@ -80,13 +82,13 @@ export function buildTable(g: GalaxyData, id: string): Table {
           {
             key: d.id,
             target: { type: 'system', id: d.seatId } as SelectionTarget,
-            cells: [d.name, d.tier.unit, holderText(d.holder), d.holder.trait ?? '', e.officials?.[d.id.slice(e.id.length + 1)]?.loyalty ?? '', SUCCESSIONS[d.tier.succession].how, e.name, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
+            cells: [d.name, d.tier.unit, holderText(d.holder), d.holder.trait ?? '', e.officials?.[d.id.slice(e.id.length + 1)]?.loyalty ?? '', SUCCESSIONS[d.tier.succession].how, ...named(personNote(g, d.holder.name, d.holder.nameIn, d.holder.familyIn)), e.name, within, place.get(d.seatId) ?? '', d.systemIds.length, d.worlds, round(d.people)],
           },
           ...list(e, d.children, d.name),
         ]);
       return {
         id, label: 'Divisions',
-        columns: ['Name', 'Kind', 'Holder', 'Trait', 'Loyalty', 'Succession', 'Nation', 'Parent', 'Seat', 'Systems', 'Colonies', 'Population (B)'],
+        columns: ['Name', 'Kind', 'Holder', 'Trait', 'Loyalty', 'Succession', 'Name Language', 'Name Meaning', 'Nation', 'Parent', 'Seat', 'Systems', 'Colonies', 'Population (B)'],
         rows: g.empires.flatMap((e) => list(e, administrationOf(g, e.id)?.divisions ?? [], '')).filter((r) => !g.focus || place.has(r.target!.id)),
       };
     }
@@ -120,12 +122,12 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id, label: 'Species',
-        columns: ['Name', 'Kind', 'Traits', 'Population (B)', 'Worlds', 'Parent Species'],
+        columns: ['Name', 'Name Meaning', 'Kind', 'Traits', 'Population (B)', 'Worlds', 'Parent Species'],
         rows: g.species.filter((s) => !g.focus || total.get(s.id)).map((s) => ({
           key: s.id,
           target: g.systems.some((x) => x.id === s.homeSystemId) ? { type: 'system', id: s.homeSystemId } : null,
           cells: [
-            s.name, s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
+            s.name, peopleNote(g, s)?.meaning ?? '', s.archetype, s.traits.join(', '), round(total.get(s.id) ?? 0), worlds.get(s.id) ?? 0,
             (s.parentSpeciesId && species.get(s.parentSpeciesId)?.name) || '',
           ],
         })),
@@ -252,12 +254,12 @@ export function buildTable(g: GalaxyData, id: string): Table {
       }
       return {
         id: 'systems', label: 'Systems',
-        columns: ['Name', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'Population (B)', 'Stations', 'Lanes', 'Best Lane', 'Traffic', 'Square', 'Notes'],
+        columns: ['Name', 'Name Language', 'Name Meaning', 'Star', 'Owner', tierNames(g.config).sector, tierNames(g.config).quadrant, 'Worlds', 'Habitable', 'Population (B)', 'Stations', 'Lanes', 'Best Lane', 'Traffic', 'Square', 'Notes'],
         rows: g.systems.map((s) => ({
           key: s.id,
           target: { type: 'system', id: s.id },
           cells: [
-            s.name, SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
+            s.name, ...named(starNote(g, s)), SPECTRAL_META[s.spectralClass].label, getSystemEmpires(s).map(owner).join(', '), region.get(s.sectorId) ?? '',
             region.get(s.quadrantId) ?? '', s.planets.length, s.planets.filter((p) => p.habitability >= 50).length,
             round(people(s)), s.stations.length, lanes.get(s.id) ?? 0,
             LANE_TIERS[(best.get(s.id) ?? 1) as 1 | 2 | 3 | 4].label, Math.round(ships.get(s.id) ?? 0), gridRef(g, s), s.lore,

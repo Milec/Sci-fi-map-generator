@@ -1,5 +1,6 @@
 import React from 'react';
 import { nationCulture } from '../sim/culture';
+import { languageNote, noteText, starNote } from '../sim/etymology';
 import { lineage, reckon, waysOf } from '../sim/language';
 import type { Empire, GalaxyData, Language, Planet, StarSystem } from '../types/galaxy';
 import { Shares } from './Shares';
@@ -33,13 +34,13 @@ export const LanguagePanel: React.FC<{ galaxy: GalaxyData; system: StarSystem; p
     <div className="section-card">
       <div className="section-title"><span>Language &amp; Customs</span></div>
       <p className="sky-line">
-        <strong>{l.name}</strong>{line && <span className="life-dim"> ({line})</span>} is the first language of most people here.
+        <strong>{l.name}</strong>{languageNote(galaxy, l) && ` (“${languageNote(galaxy, l)}”)`}{line && <span className="life-dim"> ({line})</span>} is the first language of most people here.
         {second && ` Many also speak ${second.name}${second.trade && !second.trade.until ? ', the trade tongue' : ''}.`}
         {before && ` It replaced ${before.name} in Year ${s.since}.`}
         {official && official !== l && ` ${nation!.name} is governed in ${official.name}${nation!.speech!.ban?.id === l.id ? `, and has banned ${l.name}` : ''}.`}
       </p>
       {system.formerNames?.length ? (
-        <p className="sky-line">The star was called {system.formerNames.map((f) => `${f.name} until Year ${f.until}`).join(', then ')}.</p>
+        <p className="sky-line">The star was called {system.formerNames.map((f) => { const n = starNote(galaxy, f); return `${f.name}${n ? ` (${noteText(n)})` : ''} until Year ${f.until}`; }).join(', then ')}.</p>
       ) : null}
       <details>
         <summary>Laws and customs</summary>
@@ -67,7 +68,7 @@ export const NationLanguages: React.FC<{ galaxy: GalaxyData; empire: Empire; onR
         {onRead && <button type="button" className="btn btn-sm" onClick={() => onRead(`language:${official.id}`)}>About {official.name}</button>}
       </div>
       <p className="sky-line">
-        Governed in <strong>{official.name}</strong>{line && <span className="life-dim"> ({line})</span>}.
+        Governed in <strong>{official.name}</strong>{languageNote(galaxy, official) && ` (“${languageNote(galaxy, official)}”)`}{line && <span className="life-dim"> ({line})</span>}.
         {ban && ` Speaking ${ban.name} is banned until Year ${empire.speech!.ban!.until}.`}
       </p>
       {spoken.length > 0 && (

@@ -433,9 +433,11 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
 function overrun(ctx: HistoryContext, actions: EpochActions, w: WildRegion, near: Border, year: number): boolean {
   const { wildRng: rng } = ctx;
   const people = (s: StarSystem) => s.planets.reduce((n, p) => n + p.populationBillions, 0);
+  // Traffic on the lanes that lead off the map keeps those stars open
+  const gates = new Set(ctx.map.gateways?.map((g) => g.systemId));
   const options = [...near].flatMap(([id, { held }]) =>
     (ctx.empireSystems.get(id)?.size ?? 0) < 6 ? [] : [...held].map((h) => ctx.systemById.get(h)!).filter((s) =>
-      !s.isCapital && s.id !== ctx.empireById.get(id)!.capitalSystemId && !s.planets.some((p) => p.isHomeworld || (p.colonyEmpireId && p.colonyEmpireId !== id)) &&
+      !s.isCapital && !gates.has(s.id) && s.id !== ctx.empireById.get(id)!.capitalSystemId && !s.planets.some((p) => p.isHomeworld || (p.colonyEmpireId && p.colonyEmpireId !== id)) &&
       s.stations.every((st) => !st.empireId || st.empireId === id) && people(s) < 9)
   ).sort((a, b) => people(a) - people(b) || a.id.localeCompare(b.id));
   if (options.length === 0) return false;

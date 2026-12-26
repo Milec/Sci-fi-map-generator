@@ -1583,6 +1583,13 @@ button.deep-title:hover {
   color: var(--text-secondary);
 }
 
+.name-note {
+  display: block;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
 .life-note {
   font-size: 12px;
   line-height: 1.5;
@@ -2938,6 +2945,11 @@ button.chip.is-on {
   font-size: 12px;
   text-align: right;
   color: var(--text-muted);
+}
+
+.surface-place .name-note {
+  flex-basis: 100%;
+  text-align: left;
 }
 
 .surface-place .input {

@@ -256,7 +256,7 @@ export function readCustomSpecies(value: unknown): CustomSpecies[] {
         eyeCount: Math.round(within(look.eyeCount, 1, 6, 2)), feature: Math.round(within(look.feature, 0, HEAD_FEATURES[archetype].length - 1, 0)),
         pattern: oneOf(look.pattern, Object.keys(PATTERNS) as SkinPattern[], 'plain'), build: within(look.build, 0, 1, 0.5), heightM: within(look.heightM, low, high, 1.8),
       },
-      tongue: { style: oneOf(x.tongue?.style, Object.keys(TONGUE_STYLES) as (keyof typeof TONGUE_STYLES)[], 'flowing'), seed: String(x.tongue?.seed ?? '1').replace(/[^\w]/g, '').slice(0, 12) || '1' },
+      tongue: { style: oneOf(x.tongue?.style, Object.keys(TONGUE_STYLES) as (keyof typeof TONGUE_STYLES)[], 'flowing'), seed: String(x.tongue?.seed ?? '1').replace(/[^\w]/g, '').slice(0, 12) || '1', lexicon: true },
       ...(HOME_CLIMATES.includes(x.climate as PlanetBiome) && { climate: x.climate }),
       ...(typeof x.home === 'string' && /^[\w-]{1,60}$/.test(x.home) && { home: x.home }),
       start: oneOf(x.start, Object.keys(STARTS) as (keyof typeof STARTS)[], 'early'),

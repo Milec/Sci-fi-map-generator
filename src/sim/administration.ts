@@ -1,7 +1,9 @@
-import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
+import type { Empire, GalaxyData, GovernmentSubType, HistorySnapshot, MapFocus, NameSource, OfficialTrait, Planet, StarSystem, WorkSector } from '../types/galaxy';
 import { currentRuler } from './leaders';
 import { isPresentIn } from './ownership';
 import { PRNG } from './prng';
+import { nameSource } from './etymology';
+import { nationTongue } from './language';
 import { speak } from './tongue';
 
 /**
@@ -298,6 +300,8 @@ export interface Holder {
   title: string;
   /** Empty for minds that have no names of their own */
   name: string;
+  nameIn?: NameSource;
+  familyIn?: NameSource;
   /** Why nobody but the ruler holds this office */
   crown?: string;
   /** Only for the largest divisions, whose holders have the power to act on it */
@@ -328,7 +332,7 @@ export interface Administration {
 
 /** The parts of the map that history does not move */
 export type MapShape = Pick<GalaxyData, 'hyperlanes' | 'superSectors' | 'sectors' | 'subSectors' | 'offices' | 'gateways'>;
-type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear'> & { focus?: MapFocus };
+type Galaxy = MapShape & Pick<GalaxyData, 'systems' | 'empires' | 'species' | 'fleets' | 'currentYear' | 'languages'> & { focus?: MapFocus };
 
 interface Land {
   galaxy: Galaxy;
@@ -663,11 +667,15 @@ function holderOf(land: Pick<Land, 'galaxy' | 'empire'>, { titles, succession }:
   const early = empire.vacated?.[`${level}/${seat}`]?.filter((y) => y <= galaxy.currentYear).length;
   const rng = new PRNG(`${line}:${Math.floor((galaxy.currentYear + offset) / term)}${early ? `:${early}` : ''}`);
   const title = rng.pick(titles);
-  const tongue = galaxy.species.find((s) => s.id === empire.speciesId)?.tongue;
+  const species = galaxy.species.find((s) => s.id === empire.speciesId);
+  // Names are given at birth, so whoever took office before a change of language keeps the old kind
+  const took = Math.floor((galaxy.currentYear + offset) / term) * term - offset, spoken = empire.speech;
+  const official = spoken && { ...empire, speech: { ...spoken, id: took < spoken.since ? spoken.before ?? spoken.id : spoken.id } };
+  const tongue = nationTongue(galaxy.languages, official, species);
   const surname = speak(dynastic ? family : rng, tongue, 'family');
   const made = succession === 'Replacement' ? '' : `${speak(rng, tongue, 'given')} ${surname}`;
   const trait = succession === 'Replacement' || level === 'system' || level === 'world' ? undefined : rng.pickWeighted(traitWeights(empire, succession));
-  return { title, name: galaxy.offices?.[id]?.holder ?? made, trait };
+  return { title, name: galaxy.offices?.[id]?.holder ?? made, nameIn: nameSource(galaxy.languages, official, species), trait };
 }
 
 const linkCache = new WeakMap<GalaxyData['hyperlanes'], Map<string, string[]>>();
@@ -783,7 +791,7 @@ function build(galaxy: Galaxy, empireId: string, topOnly = false): Administratio
         const id = `${empireId}/${level}/${seat.id}`;
         const holder = holderOf(land, t, String(level), seat.id, id);
         if (depth === 0 && style.crownLand && seat.id === land.capitalId && ruler && !galaxy.offices?.[id]?.holder) {
-          Object.assign(holder, { title: ruler.title, name: ruler.name, crown: style.crownLand, trait: undefined });
+          Object.assign(holder, { title: ruler.title, name: ruler.name, nameIn: ruler.nameIn ?? empire.speciesId, familyIn: ruler.familyIn, crown: style.crownLand, trait: undefined });
         }
         if (depth > 0) holder.trait = undefined;
         const made =

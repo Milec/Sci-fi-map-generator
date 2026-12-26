@@ -6,7 +6,7 @@ import {
 } from '../sim/species';
 import { biomeLabel } from '../sim/narrative';
 import { generateRandomSeed, PRNG } from '../sim/prng';
-import { speak, TONGUE_STYLES } from '../sim/tongue';
+import { meaningOf, speak, TONGUE_STYLES } from '../sim/tongue';
 import type { Archetype, CustomSpecies, Ethic, GalaxyData, Niche, SelectionTarget, SkinPattern, SpeciesLook, SpeciesStart, SpeciesTrait, TongueStyle } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { Portrait } from './Portrait';
@@ -69,10 +69,11 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
   const set = (part: Partial<CustomSpecies>) => onChange({ ...s, ...part });
   const setLook = (part: Partial<SpeciesLook>) => set({ look: { ...s.look, ...part } });
   const samples = useMemo(() => {
+    const tongue = { ...s.tongue, lexicon: true as const };
     const rng = new PRNG(`${s.tongue.style}:${s.tongue.seed}:samples`);
     return {
-      people: Array.from({ length: 4 }, () => `${speak(rng, s.tongue, 'given')} ${speak(rng, s.tongue, 'family')}`),
-      places: Array.from({ length: 4 }, () => speak(rng, s.tongue, 'place')),
+      people: Array.from({ length: 3 }, () => { const a = speak(rng, tongue, 'given'), b = speak(rng, tongue, 'family'); return `${a} ${b} (${meaningOf(tongue, a, 'given')} ${meaningOf(tongue, b, 'family')?.replace('Of', 'of')})`; }),
+      places: Array.from({ length: 4 }, () => { const a = speak(rng, tongue, 'place'); return `${a} (${meaningOf(tongue, a, 'place')})`; }),
     };
   }, [s.tongue]);
   const picked = selection?.type === 'system' ? galaxy.systems.find((x) => x.id === selection.id) : undefined;

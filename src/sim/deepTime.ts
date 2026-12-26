@@ -80,6 +80,25 @@ function christen(system: StarSystem, name: string) {
   system.stations.forEach(swap);
 }
 
+/** Every other star is known by the name that the people nearest to it gave it, long before anyone could go there. */
+function nameStars(rng: PRNG, systems: StarSystem[], species: Species[], taken: Set<string>) {
+  const at = new Map(systems.map((s) => [s.id, s]));
+  const homes = species.flatMap((sp) => (sp.tongue && at.has(sp.homeSystemId) ? [{ sp, home: at.get(sp.homeSystemId)! }] : []));
+  const far = (a: StarSystem, b: StarSystem) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+  if (homes.length) for (const s of systems) {
+    if (s.nameIn) continue;
+    const { sp } = homes.reduce((a, b) => (far(s, b.home) < far(s, a.home) ? b : a));
+    for (let n = 0; n < 40; n++) {
+      const name = speak(rng, sp.tongue, 'place');
+      if (taken.has(name)) continue;
+      taken.add(name);
+      christen(s, name);
+      s.nameIn = sp.id;
+      break;
+    }
+  }
+}
+
 /**
  * Finds each designed species a world: the best at its chosen star, or one with the right climate.
  * A rock at a chosen star is made fit to live on, because the user asked for that star.
@@ -222,7 +241,7 @@ export function simulateDeepTime(
       starflight,
     };
     const archetype = design?.archetype ?? rng.pick(ARCHETYPES);
-    const tongue = design?.tongue ?? pickTongue(rng, archetype);
+    const tongue = design ? { ...design.tongue, lexicon: true as const } : pickTongue(rng, archetype);
     const peopleName = () => {
       for (let n = 0; n < 40; n++) {
         const name = speak(rng, tongue, 'people');
@@ -237,6 +256,7 @@ export function simulateDeepTime(
         if (starNames.has(name)) continue;
         starNames.add(name);
         christen(system, name);
+        system.nameIn = `sp-${i}`;
         break;
       }
     }
@@ -276,6 +296,8 @@ export function simulateDeepTime(
       system.id
     );
   });
+
+  if (!named) nameStars(new PRNG(`${config.seed}:star names`), systems, species, starNames);
 
   // --- Civilizations that never made it
   const doomed = ranked.filter((w) => !chosen.some((x) => x.planet === w.planet)).slice(0, Math.round(1 + config.aggressionFactor * 3));

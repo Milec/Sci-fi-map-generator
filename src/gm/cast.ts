@@ -1,5 +1,6 @@
 import { administrationOf } from '../sim/administration';
 import { FACTION_KINDS } from '../sim/factions';
+import { noteText, personNote, rulerNote, type NameNote } from '../sim/etymology';
 import { POWERS } from '../sim/features';
 import { currentRuler } from '../sim/leaders';
 import { shortNationName } from '../sim/narrative';
@@ -27,6 +28,7 @@ export interface Person {
   planet?: Planet;
 }
 
+const meant = (n: NameNote | undefined) => (n ? [`Name: ${noteText(n)}`] : []);
 const cache = new WeakMap<GalaxyData, Person[]>();
 
 export function peopleOf(g: GalaxyData): Person[] {
@@ -41,7 +43,7 @@ export function peopleOf(g: GalaxyData): Person[] {
     if (r && known.has(e.capitalSystemId)) {
       people.push({
         key: `ruler:${r.id}`, name: r.name, role: `${r.title} of ${e.name}`, kind: 'ruler', empireId: e.id, systemId: e.capitalSystemId, trait: r.traits[0], rulerId: r.id,
-        facts: [`In power since Year ${r.accededYear}`, ...(r.house ? [`House ${r.house.replace(/^House /, '')}`] : []), ...(r.formerOffice ? [`Rose from ${r.formerOffice}`] : []), ...(r.faction ? [`Backed by ${r.faction}`] : [])],
+        facts: [...meant(rulerNote(g, e, r)), `In power since Year ${r.accededYear}`, ...(r.house ? [`House ${r.house.replace(/^House /, '')}`] : []), ...(r.formerOffice ? [`Rose from ${r.formerOffice}`] : []), ...(r.faction ? [`Backed by ${r.faction}`] : [])],
       });
     }
     if (!e.officials) continue;
@@ -57,7 +59,7 @@ export function peopleOf(g: GalaxyData): Person[] {
       people.push({
         key: `office:${d.id}:${d.holder.name}`, name: d.holder.name, role: `${d.holder.title} of ${/ of /.test(d.name) ? `the ${d.name}` : d.name}`, kind: 'official', empireId: e.id, systemId: d.seatId,
         trait: d.holder.trait, loyalty: post?.loyalty,
-        facts: [`Serves ${e.name}`, ...(side ? [`Member of ${side.name}`] : []), ...ties],
+        facts: [...meant(personNote(g, d.holder.name, d.holder.nameIn, d.holder.familyIn)), `Serves ${e.name}`, ...(side ? [`Member of ${side.name}`] : []), ...ties],
       });
     }
   }
