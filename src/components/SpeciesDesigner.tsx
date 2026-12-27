@@ -27,23 +27,23 @@ export const SpeciesCard: React.FC<CardProps> = ({ galaxy, selection, list, onCh
   return (
     <div className="section-card">
       <div className="section-title">
-        <span>Your Species</span>
+        <span>Custom Species</span>
         <span className="field-val">{list.length} of {MOST_CUSTOM}</span>
       </div>
-      <p className="life-dim">Design species and place them before history starts. They appear when you generate, alongside those that evolve on their own.</p>
+      <p className="life-dim">Design and place custom species before Year 0. They spawn during generation alongside procedural species.</p>
       {list.map((s, i) => (
         <div key={i} className="species-row">
           <Portrait spec={{ archetype: s.archetype, look: s.look }} size={40} />
           <span>
             <strong>{s.name || 'Unnamed'}</strong>
-            <span className="life-dim">{s.archetype}, {place(s) ? `from ${place(s)}` : 'home chosen for them'}</span>
+            <span className="life-dim">{s.archetype}, {place(s) ? `from ${place(s)}` : 'auto-assigned'}</span>
           </span>
           <button className="btn btn-sm btn-icon" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing(i)}><Pencil size={12} /></button>
           <button className="btn btn-sm btn-icon" aria-label={`Remove ${s.name}`} title="Remove" onClick={() => onChange(list.filter((_, j) => j !== i))}><Trash2 size={12} /></button>
         </div>
       ))}
       <button className="btn btn-sm" disabled={list.length >= MOST_CUSTOM} onClick={() => { onChange([...list, randomSpecies(generateRandomSeed())]); setEditing(list.length); }}>
-        <Plus size={12} /> Design a species
+        <Plus size={12} /> Design species
       </button>
       {/* Drawn on the page itself, since the sidebar would clip it */}
       {editing !== null && list[editing] && createPortal(
@@ -111,7 +111,7 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
 
   return (
     <Dialog
-      title="Design a Species" className="designer" onClose={onClose}
+      title="Species Designer" className="designer" onClose={onClose}
       tools={<button className="btn btn-sm" onClick={() => onChange({ ...randomSpecies(generateRandomSeed()), home: s.home, start: s.start })}><Dices size={13} /> Randomize</button>}
     >
       <div className="dialog-body design-grid">
@@ -130,7 +130,7 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
             <label className="design-field"><span>Name</span><input className="input" value={s.name} maxLength={24} onChange={(e) => set({ name: e.target.value.replace(/[^\p{L}\p{N}' -]/gu, '') })} /></label>
             <div className="design-pair">
               {select('Body type', s.archetype, ARCHETYPES.map((a) => [a, a]), changeBody)}
-              {select<Niche>('Way of life', s.niche, nichesFor(s.archetype).map((n) => [n, NICHES[n].label]), (niche) => set({ niche }))}
+              {select<Niche>('Ecological niche', s.niche, nichesFor(s.archetype).map((n) => [n, NICHES[n].label]), (niche) => set({ niche }))}
             </div>
           </fieldset>
 
@@ -151,7 +151,7 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
             <div className="design-chips">{TRAITS.map((t) => <button key={t} type="button" className={`btn btn-sm ${s.traits.includes(t) ? 'btn-active' : ''}`} aria-pressed={s.traits.includes(t)} onClick={() => toggleTrait(t)}>{t}</button>)}</div>
           </fieldset>
           <fieldset>
-            <legend>Values <span className="life-dim">up to 2, which shape the governments they form</span></legend>
+            <legend>Ethics <span className="life-dim">up to 2; shapes government types</span></legend>
             <div className="design-chips">{ETHIC_PAIRS.flatMap(([a, b]) => [[a, b], [b, a]] as [Ethic, Ethic][]).map(([e, opposite]) => <button key={e} type="button" className={`btn btn-sm ${s.ethics.includes(e) ? 'btn-active' : ''}`} aria-pressed={s.ethics.includes(e)} onClick={() => toggleEthic(e, opposite)}>{e}</button>)}</div>
           </fieldset>
 
@@ -161,12 +161,12 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
               <label className="design-field">
                 <span>Culture</span>
                 <select className="input" value={s.tongue.culture ?? s.tongue.style} onChange={(e) => set({ tongue: speechOf(e.target.value, s.tongue.seed) })}>
-                  <optgroup label="Inspired by Earth">{CULTURE_IDS.map((id) => <option key={id} value={id}>{CULTURES[id].label}</option>)}</optgroup>
-                  <optgroup label="Invented">{(Object.keys(TONGUE_STYLES) as TongueStyle[]).map((k) => <option key={k} value={k}>{TONGUE_STYLES[k].label}</option>)}</optgroup>
+                  <optgroup label="Earth Templates">{CULTURE_IDS.map((id) => <option key={id} value={id}>{CULTURES[id].label}</option>)}</optgroup>
+                  <optgroup label="Procedural">{(Object.keys(TONGUE_STYLES) as TongueStyle[]).map((k) => <option key={k} value={k}>{TONGUE_STYLES[k].label}</option>)}</optgroup>
                 </select>
-                <small>{s.tongue.culture ? 'Shapes names, titles, customs, and cities, but not values' : TONGUE_STYLES[s.tongue.style].note}</small>
+                <small>{s.tongue.culture ? 'Shapes names, titles, customs, and cities, not ethics' : TONGUE_STYLES[s.tongue.style].note}</small>
               </label>
-              <button type="button" className="btn btn-sm" onClick={() => set({ tongue: { ...s.tongue, seed: generateRandomSeed() } })}><Dices size={12} /> New words</button>
+              <button type="button" className="btn btn-sm" onClick={() => set({ tongue: { ...s.tongue, seed: generateRandomSeed() } })}><Dices size={12} /> Reroll lexicon</button>
             </div>
             <p className="life-dim">People: {samples.people.join(', ')}. Places: {samples.places.join(', ')}.</p>
           </fieldset>
@@ -175,16 +175,16 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
             <legend>Origin</legend>
             <div className="design-pair">
               {select<string>('Homeworld climate', s.climate ?? '', [['', 'Any'], ...HOME_CLIMATES.map((c): [string, string] => [c, biomeLabel(c)])], (c) => set({ climate: (c || undefined) as CustomSpecies['climate'] }))}
-              {select<SpeciesStart>('Reaches the stars', s.start, Object.entries(STARTS) as [SpeciesStart, string][], (start) => set({ start }), s.start === 'late' ? 'Other nations may conquer them first.' : undefined)}
+              {select<SpeciesStart>('FTL era', s.start, Object.entries(STARTS) as [SpeciesStart, string][], (start) => set({ start }), s.start === 'late' ? 'Other nations may conquer them first.' : undefined)}
             </div>
             <div className="design-line">
-              <span>Home star: <strong>{home ? home.name : 'chosen for them'}</strong></span>
+              <span>Home star: <strong>{home ? home.name : 'auto-assigned'}</strong></span>
               {picked && picked.id !== s.home && <button type="button" className="btn btn-sm" onClick={() => set({ home: picked.id })}><MapPin size={12} /> Use {picked.name}</button>}
               {s.home && <button type="button" className="btn btn-sm" onClick={() => set({ home: undefined })}>Clear</button>}
             </div>
             <p className="life-dim">{home
-              ? 'The star keeps its position but gets a name in their language. Changing the seed or the shape of the galaxy clears this choice.'
-              : picked ? 'Generate with the same seed to keep the stars where they are.' : 'To choose a home, close this window, select a star on the map, and come back.'}</p>
+              ? 'Keeps the star position and renames it in the species language. Changing the seed or galaxy preset clears this assignment.'
+              : picked ? 'Generate with the same seed to preserve star positions.' : 'To assign a home star, close this dialog, select a star on the map, and reopen.'}</p>
           </fieldset>
           <button className="btn btn-primary" onClick={onClose}>Done</button>
         </div>

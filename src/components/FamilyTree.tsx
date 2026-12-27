@@ -57,14 +57,14 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
     <div className="family">
       {rulers.length > 0 && (
         <div className="hook-tools">
-          <label className="life-dim" htmlFor={`line-${house.id}`}>Rulers of this family</label>
+          <label className="life-dim" htmlFor={`line-${house.id}`}>Rulers</label>
           <select id={`line-${house.id}`} className="input" value={at < 0 ? '' : focus.id} onChange={(e) => e.target.value && setPicked(e.target.value)}>
-            {at < 0 && <option value="">Choose a ruler</option>}
+            {at < 0 && <option value="">Select a ruler</option>}
             {rulers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.born}–{p.died ?? 'now'})</option>)}
           </select>
         </div>
       )}
-      <div className="family-scroll" ref={box} tabIndex={0} role="group" aria-label={`Family tree around ${focus.name}`}>
+      <div className="family-scroll" ref={box} tabIndex={0} role="group" aria-label={`Family tree centered on ${focus.name}`}>
         <div style={{ position: 'relative', width: tree.width, height: tree.height, margin: '0 auto' }}>
           <svg width={tree.width} height={tree.height} aria-hidden="true">
             <path d={tree.lines.join('')} fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -87,15 +87,15 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
         <div>
           <strong>{focus.name}{focus.origin ? '' : ` ${house.name}`}</strong>
           <NameNote note={memberNote(galaxy, house, focus)} />
-          <div className="life-dim">{standing(house, focus)}. Born in Year {focus.born}{focus.died !== null ? `, died in Year ${focus.died} aged ${focus.died - focus.born}` : ''}.{focus.fate ? ` ${focus.fate}.` : ''}</div>
+          <div className="life-dim">{standing(house, focus)}. Born Year {focus.born}{focus.died !== null ? `, died Year ${focus.died} (age ${focus.died - focus.born})` : ''}.{focus.fate ? ` ${focus.fate}.` : ''}</div>
           <div><span className="chip" title={RULER_TRAIT_NOTES[focus.trait]}>{focus.trait}</span></div>
-          {spouses.length > 0 && <div>Married {spouses.map((s) => `${s.name}${s.wedYear !== undefined ? ` in Year ${s.wedYear}` : ''}`).join(', then ')}.{focus.childless || spouses.some((s) => s.childless) ? ' The marriage joined two species and was childless.' : ''}</div>}
-          {general && <div>Commanded fleets in {plural((general.record?.[0] ?? 0) + (general.record?.[1] ?? 0), 'battle')} and won {general.record?.[0] ?? 0}.</div>}
-          {focus.lost !== undefined && <div>Disappeared in Year {focus.lost}.{focus.claimant !== undefined ? ` Someone claiming the name came forward in Year ${focus.claimant}${claimed ? ' and was accepted by the family' : ' and was executed'}.` : ''}</div>}
-          {focus.secret && !galaxy.playerCopy && <div className="gm-only"><b>Game master only:</b> {focus.secret}</div>}
+          {spouses.length > 0 && <div>Married {spouses.map((s) => `${s.name}${s.wedYear !== undefined ? ` (Year ${s.wedYear})` : ''}`).join(', ')}.{focus.childless || spouses.some((s) => s.childless) ? ' Interspecies marriage (childless).' : ''}</div>}
+          {general && <div>Fleet commander: {general.record?.[0] ?? 0} wins in {plural((general.record?.[0] ?? 0) + (general.record?.[1] ?? 0), 'battle')}.</div>}
+          {focus.lost !== undefined && <div>Disappeared Year {focus.lost}.{focus.claimant !== undefined ? ` A claimant appeared in Year ${focus.claimant}${claimed ? ' and was recognized by the house' : ' and was executed'}.` : ''}</div>}
+          {focus.secret && !galaxy.playerCopy && <div className="gm-only"><b>GM only:</b> {focus.secret}</div>}
           <div className="hook-tools">
-            {focus.rulerId && <button type="button" className="btn btn-sm" onClick={() => onOpenRuler(focus.rulerId!)}>Read about their reign</button>}
-            {other && <button type="button" className="btn btn-sm" onClick={() => onOpenHouse(other.id, link!.personId)}>Go to {focus.kin && !focus.origin ? 'their birth family' : `House ${other.name}`}</button>}
+            {focus.rulerId && <button type="button" className="btn btn-sm" onClick={() => onOpenRuler(focus.rulerId!)}>View reign</button>}
+            {other && <button type="button" className="btn btn-sm" onClick={() => onOpenHouse(other.id, link!.personId)}>View {focus.kin && !focus.origin ? 'birth house' : `House ${other.name}`}</button>}
           </div>
         </div>
       </div>

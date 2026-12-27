@@ -16,12 +16,12 @@ export const SuppliesCard: React.FC<{ galaxy: GalaxyData; empire: Empire; onGoTo
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Resources</span>
-        {eco.fiscalHealth && <span className="chip" style={SUPPLY_STYLE[eco.fiscalHealth]} title="Whether supplies cover what the state uses">{eco.fiscalHealth}</span>}
+        {eco.fiscalHealth && <span className="chip" style={SUPPLY_STYLE[eco.fiscalHealth]} title="Whether resource output covers state upkeep">{eco.fiscalHealth}</span>}
       </div>
       <ResourceLedger production={eco.production} consumption={eco.consumption} tradeNet={eco.tradeNet} net={eco.net} prices={eco.prices} />
       {upkeep.length > 0 && (
         <div>
-          <div className="life-dim">What the state uses</div>
+          <div className="life-dim">State Upkeep</div>
           <dl className="upkeep">
             {upkeep.map(([label, b]) => <div key={label}><dt>{label}</dt><dd><Costs bundle={b} /></dd></div>)}
           </dl>

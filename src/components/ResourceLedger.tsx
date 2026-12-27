@@ -23,12 +23,12 @@ export const ResourceLedger: React.FC<LedgerProps> = ({ production, consumption,
     <thead>
       <tr>
         <th scope="col">Resource</th>
-        {capacity && <th scope="col" title="Most the land could yield">Potential</th>}
-        <th scope="col">Made</th>
-        <th scope="col">Used</th>
-        <th scope="col" title="Shipped in, or out if negative">Trade</th>
+        {capacity && <th scope="col" title="Maximum planetary capacity">Potential</th>}
+        <th scope="col">Produced</th>
+        <th scope="col">Consumed</th>
+        <th scope="col" title="Net imports (negative = net exports)">Trade</th>
         {net && <th scope="col">Balance</th>}
-        {prices && <th scope="col" title="100 is the normal price">Price</th>}
+        {prices && <th scope="col" title="Index price (100 = baseline)">Price</th>}
       </tr>
     </thead>
     <tbody>

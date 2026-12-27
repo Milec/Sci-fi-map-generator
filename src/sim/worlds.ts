@@ -344,7 +344,7 @@ function stepPowers(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
         `${won.name} and ${inText(lost.name)} had split control of ${p.name}'s ports and labor districts for years. ${won.chief} broke the truce in a coordinated assault and seized full control by winter.`,
         `A dispute over dockside transit fees on ${p.name} escalated into open gun battles. When the fighting stopped, ${inText(won.name)} held the spaceport and ${inText(lost.name)} was driven underground.`,
         `The planetary governor of ${p.name} kept garrison troops in barracks while ${inText(won.name)} and ${inText(lost.name)} fought for the industrial districts. ${dead >= 0.05 ? `Civilian casualties reached ${deathToll(dead)}.` : `${won.chief} dictated new port-tax terms to the governor's office once the streets cleared.`}`,
-      ]), emp, reasons({ text: 'Two groups strong enough to rule, and one planet' }, whyPower(ctx, p, emp, won, year)));
+      ]), emp, reasons({ text: 'Competing local power blocs vying for planetary control' }, whyPower(ctx, p, emp, won, year)));
     }
     return;
   }
@@ -484,7 +484,7 @@ function stepMystery(ctx: HistoryContext, p: Planet, emp: Empire, year: number) 
   note(p, year, `${def.name}: the answer was found. ${answer}`);
   tell(ctx, year, p, `Answer to ${def.name} on ${p.name}`, end === 'nothing' ? /^Answer to / : new RegExp(`^Answer to ${def.name}`), end === 'nothing' ? 200 : 300, text, emp, reasons(
     { text: `Generations of study by ${emp.name}` },
-    given(`${def.name}, left on ${p.name} by somebody else`, latest(ctx, year, 2000, (e) => e.systemId === p.systemId && / Uncovered on /.test(e.title))),
+    given(`${def.name}, a precursor artifact discovered on ${p.name}`, latest(ctx, year, 2000, (e) => e.systemId === p.systemId && / Uncovered on /.test(e.title))),
   ));
 }
 

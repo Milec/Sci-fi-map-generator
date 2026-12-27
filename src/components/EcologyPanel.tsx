@@ -16,16 +16,16 @@ export const EcologyPanel: React.FC<{ galaxy: GalaxyData; planet: Planet }> = ({
   return (
     <div className="section-card">
       <div className="section-title">
-        <span>Life &amp; Food</span>
+        <span>Ecology &amp; Agriculture</span>
         {e.life > 0 && <span className="life-dim">{word}</span>}
       </div>
       {e.life > 0 && (
-        <div className="life-meter" role="img" aria-label={`Health of nature: ${e.health} out of 100`}>
+        <div className="life-meter" role="img" aria-label={`Ecological health: ${e.health} out of 100`}>
           <span style={{ width: `${e.health}%`, background: e.health >= 65 ? '#34d399' : e.health >= 45 ? '#fbbf24' : '#f87171' }} />
         </div>
       )}
       <p className="sky-line">{kinshipText(planet, galaxy.species)}</p>
-      {e.fallen !== undefined && <p className="sky-line">Its web of life came apart in Year {e.fallen}.</p>}
+      {e.fallen !== undefined && <p className="sky-line">Ecosystem collapsed in Year {e.fallen}.</p>}
       {fx !== 'no lasting effect' && <div className="world-effect">{fx}</div>}
       {(crop || e.fever || e.invaders) && (
         <dl className="fact-list">

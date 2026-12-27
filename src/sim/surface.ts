@@ -296,7 +296,7 @@ function describeClimate(planet: Planet, heat: Float32Array, cover: Surface['cov
       hottest = Math.max(hottest, t);
       coldest = Math.min(coldest, t);
     }
-    return `One side always faces the star. ${Math.round(hottest)} °C at the hottest and ${Math.round(coldest)} °C in the dark, with mostly ${what}.`;
+    return `Tidally locked. ${Math.round(hottest)} °C on the dayside and ${Math.round(coldest)} °C on the nightside, with mostly ${what}.`;
   }
   return `${feel}, about ${equator} °C at the equator and ${pole} °C at the poles. Mostly ${what}.`;
 }

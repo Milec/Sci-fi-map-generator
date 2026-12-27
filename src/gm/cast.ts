@@ -126,14 +126,14 @@ const GOALS: Record<string, string[]> = {
   militia: ['Acquire surplus patrol gunboats and anti-orbital launchers', 'Win formal recognition as the planetary defense force'],
   scholars: ['Obtain excavation permits for a restricted precursor vault', 'Leak suppressed geological survey data sealed by the ministry'],
   hermits: ['Maintain a sealed archive entrusted to the order decades ago', 'Keep the settlement off colonial tax and conscription rolls'],
-  prophet: ['Bring the teaching to a world where it is forbidden', 'Choose a successor before the elders choose one for them'],
-  reformer: ['Get one more signature from someone the government cannot arrest', 'Keep the movement from splitting over how far to go'],
-  scientist: ['Repeat the result before anyone notices that it failed twice', 'Get the work out of the ministry and into print'],
-  explorer: ['Raise the money for one last voyage past the charts', 'Find out what happened to the crew that went before'],
-  general: ['Retire with a pension and without a trial', 'Fight one more campaign before the treaty takes the fleet away'],
-  artist: ['Finish the work that the last patron forbade', 'Interview the last people who were there'],
-  rebel: ['Get the prisoners out before the sentences are carried out', 'Find a neighbor willing to sell rifles and say nothing'],
-  merchant: ['Buy up the bonds of a state that cannot pay', 'Get a daughter married into a family that would once have laughed'],
+  prophet: ['Establish a covert mission on a colony world where the sect is banned', 'Install a loyal successor before the governing synod appoints a rival'],
+  reformer: ['Secure legislative backing from an untouchable senior minister', 'Keep the reform coalition from fracturing into militant splinter cells'],
+  scientist: ['Reproduce anomalous drive-test readings before the funding board audits the lab', 'Smuggle classified experimental telemetry out of ministry control for open publication'],
+  explorer: ['Secure charter backing for a deep-range survey beyond the mapped jump lanes', 'Locate the black-box beacon of the previous survey ship lost on the frontier'],
+  general: ['Secure an honorable retirement before military prosecutors open a court-martial', 'Force a decisive border offensive before peace talks mothball the battlefleet'],
+  artist: ['Complete a banned documentary chronicle suppressed by its former corporate sponsor', 'Record eyewitness testimonies from colony survivors before the archive is sealed'],
+  rebel: ['Break captured cell operatives out of orbital detention before their execution dates', 'Secure an arms pipeline of surplus military gear from a neighboring border polity'],
+  merchant: ['Buy up distressed sovereign debt to gain leverage over state port concessions', 'Broker a corporate alliance with an entrenched aristocratic shipping house'],
   smugglers: ['Map an unmonitored jump route bypassing customs checkpoints', 'Extract a high-profile defector before port security locks down'],
 };
 
@@ -182,19 +182,19 @@ export function personaOf(g: GalaxyData, p: Person): Persona {
   const figure = p.figureId ? g.figures?.find((f) => f.id === p.figureId) : undefined;
   if (figure && emp) {
     const realm = shortNationName(emp.name), m = emp.laws?.movement;
-    if (m?.leaderId === figure.id) goal = `See ${m.name} win before ${realm} finds a reason to ban it`;
-    if (figure.captive) goal = 'Get a message home without the guards reading it';
-    if (figure.role === 'general' && (emp.unrest ?? 0) >= 12) real.push(`Has been asked by three officers to take power in ${realm}, and has not said no`);
-    if (figure.role === 'merchant' && (emp.finance?.debt ?? 0) > 0.8) real.push(`Holds enough of the debt of ${realm} to bankrupt it in a week`);
+    if (m?.leaderId === figure.id) goal = `Push the platform of ${m.name} through the legislature before ${realm} authorities outlaw the movement`;
+    if (figure.captive) goal = 'Smuggle an encrypted dispatch past prison censors to allied command';
+    if (figure.role === 'general' && (emp.unrest ?? 0) >= 12) real.push(`Met privately with senior fleet officers discussing a military takeover in ${realm}`);
+    if (figure.role === 'merchant' && (emp.finance?.debt ?? 0) > 0.8) real.push(`Holds enough sovereign debt bonds of ${realm} to trigger an immediate credit default`);
     const about = figure.works?.map((w) => g.events.find((e) => e.id === w.about)?.title).filter(Boolean).pop();
-    if (about) real.push(`Learned something about the ${about.replace(/^The /, '')} that was left out of the finished work`);
+    if (about) real.push(`Withheld classified evidence regarding the ${about.replace(/^The /, '')} from the published record`);
   }
   if (p.kind === 'ruler' && emp) {
     const realm = shortNationName(emp.name);
-    if ((emp.finance?.debt ?? 0) > 1.1) real.push(`Knows that the treasury of ${realm} cannot pay next year’s interest`);
-    if (emp.laws?.movement) real.push(`Has an informer among the leaders of ${emp.laws.movement.name}`);
+    if ((emp.finance?.debt ?? 0) > 1.1) real.push(`Received an internal treasury audit showing ${realm} will default on next year's bond payments`);
+    if (emp.laws?.movement) real.push(`Runs an intelligence asset inside the leadership of ${emp.laws.movement.name}`);
   }
-  if (p.kind === 'official' && emp?.laws?.level.labor === 0) real.push('Lets runaway slaves pass through the port for a fee');
+  if (p.kind === 'official' && emp?.laws?.level.labor === 0) real.push('Clears escaped bonded laborers through customs checkpoints in exchange for bribes');
   if (real.length && rng.chance(0.65)) secret = rng.pick(real);
   return { manner, goal, secret, ...g.cast?.[p.key] };
 }

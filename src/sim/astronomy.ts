@@ -123,7 +123,7 @@ export function seasonText(p: Planet, m: PlanetMotion): string {
   if (swing < 6) return m.tilt < 6 ? 'Hardly any seasons. The axis stands almost upright.' : `Seasons too short to matter, ${quarter} each.`;
   return `${swing < 18 ? 'Mild' : swing < 36 ? 'Marked' : swing < 60 ? 'Harsh' : 'Extreme'} seasons of ${quarter}, about ${swing}°C apart. ${why}`.trim();
 }
-export const tideText = (tide: number) => (tide <= 0 ? 'None' : tide < 0.5 ? 'Barely any' : `${tide < 10 ? tide.toFixed(1) : Math.round(tide)} m${tide >= 12 ? ', enough to drown a coast' : tide >= 5 ? ', high' : ''}`);
+export const tideText = (tide: number) => (tide <= 0 ? 'None' : tide < 0.5 ? 'Barely any' : `${tide < 10 ? tide.toFixed(1) : Math.round(tide)} m${tide >= 12 ? ', severe coastal surge' : tide >= 5 ? ', high' : ''}`);
 
 // ---------------------------------------------------------------- calendars
 
@@ -166,7 +166,7 @@ export function calendarOf(p: Planet, star: SpectralClass): Calendar {
   const rng = new PRNG(`${p.id}|calendar`);
   const kind = p.hydrospherePct > 82 ? 'sea' : ['Arctic', 'Tundra', 'Alpine', 'Frozen', 'BarrenCold'].includes(p.biome) ? 'cold' : ['Desert', 'Arid', 'Savanna'].includes(p.biome) ? 'dry' : 'warm';
   const epoch = p.isHomeworld ? -rng.int(18, 96) * 100 - rng.int(0, 99) : p.settledYear ?? 0;
-  const since = p.isHomeworld ? rng.pick(['the first city', 'the first written year', 'the first harvest ever counted', 'a king nobody remembers']) : 'the landing';
+  const since = p.isHomeworld ? rng.pick(['the first city', 'the first written year', 'the first harvest ever counted', 'the first recorded dynasty']) : 'the landing';
   const turning = m.dayHours !== null && m.dayHours < m.yearDays * 24;
   const days = turning ? (m.yearDays * 24) / m.dayHours! : null;
   const short = m.yearDays < 120;
@@ -174,7 +174,7 @@ export function calendarOf(p: Planet, star: SpectralClass): Calendar {
   const bundle = short ? Math.max(2, Math.round(YEAR / m.yearDays)) : 1;
   const base = { epoch, since, daysPerYear: days && Math.round(days), yearLength: (m.yearDays * bundle) / YEAR, counted: bundle > 1 ? `${bundle} turns around the star` : 'one turn around the star' };
   if (!turning || days! < 30) {
-    return { ...base, months: [], basis: m.dayHours === null ? 'With no sunrise to count, people keep shifts by the clock, one standard day at a time.' : days && days >= 2 ? `The year is over in ${Math.round(days)} days, so nobody divides it further.` : 'One day outlasts the year, so people keep shifts by the clock, one standard day at a time.' };
+    return { ...base, months: [], basis: m.dayHours === null ? 'With no sunrise to count, people keep shifts by the clock, one standard day at a time.' : days && days >= 2 ? `The year is only ${Math.round(days)} days long and is not subdivided into months.` : 'One day outlasts the year, so people keep shifts by the clock, one standard day at a time.' };
   }
   const moon = skyOf(p, m).moons.reduce<MoonOrbit | undefined>((a, b) => (b.moon.radiusKm > (a?.moon.radiusKm ?? 0) ? b : a), undefined);
   const cycle = moon && 1 / (1 / moon.days - 1 / m.yearDays);
@@ -202,7 +202,7 @@ export function calendarOf(p: Planet, star: SpectralClass): Calendar {
 export const localYear = (c: Calendar, year: number): number | null => (year < c.epoch ? null : Math.floor((year - c.epoch) / c.yearLength) + 1);
 export const yearNote = (c: Calendar, year: number): string => {
   const n = localYear(c, year);
-  return n === null ? 'Nobody was counting yet' : `${upper(`year ${n.toLocaleString('en-US')}`)} since ${c.since}`;
+  return n === null ? 'Before local epoch' : `${upper(`year ${n.toLocaleString('en-US')}`)} since ${c.since}`;
 };
 
 /** Which disasters a world's motion makes more likely, as a factor on their usual chance. */

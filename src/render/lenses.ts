@@ -16,22 +16,22 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
   { label: 'People', lenses: [
     { id: 'population', label: 'Population', describes: 'People living in each system' },
     { id: 'species', label: 'Species', describes: 'Most numerous species in each system' },
-    { id: 'languages', label: 'Languages', describes: 'First language of most people in each system' },
+    { id: 'languages', label: 'Languages', describes: 'Primary language spoken in each system' },
     { id: 'faith', label: 'Faiths', describes: 'Faith followed by most people in each system' },
-    { id: 'freedom', label: 'Freedom', describes: 'How free people are under the laws of each nation, from 0 to 100' },
+    { id: 'freedom', label: 'Freedom', describes: 'Civil liberties index (0–100) under controlling state law' },
     { id: 'factions', label: 'Factions', describes: 'Kind of faction with the most followers in each system' },
   ] },
   { label: 'Economy', lenses: [
     { id: 'wealth', label: 'Prosperity', describes: 'Average standard of living in each system' },
-    { id: 'prices', label: 'Cost of living', describes: 'What food and everyday goods cost in each system, where 100 is normal' },
+    { id: 'prices', label: 'Cost of living', describes: 'Consumer price index for food and goods (100 = baseline)' },
     { id: 'specialties', label: 'Specialties', describes: 'What the specialized worlds in each system are for' },
-    { id: 'crops', label: 'Staple crops', describes: 'The crop that feeds most people in each system' },
-    { id: 'nature', label: 'State of nature', describes: 'How healthy native life is, from 0 to 100, on worlds that have any' },
+    { id: 'crops', label: 'Staple crops', describes: 'Primary agricultural crop sustaining each system' },
+    { id: 'nature', label: 'Ecology', describes: 'Ecological health index (0–100) for biosphere worlds' },
     { id: 'resources', label: 'Resources', describes: 'Natural food, ore and energy in each system' },
   ] },
   { label: 'Power', lenses: [
     { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
-    { id: 'distance', label: 'Distance', describes: 'Days by ship from the capital that governs each system' },
+    { id: 'distance', label: 'Distance', describes: 'Transit time in days from the controlling capital' },
     { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
   ] },
 ];
@@ -367,7 +367,7 @@ export function lensReadout(galaxy: GalaxyData, lens: MapLens, map: LensMap, sys
   }
   const key = map.keyBySystem.get(sys.id);
   const title = LENSES.find((l) => l.id === lens)!.label;
-  if (!key && lens === 'nature') return `${title}: no native life`;
+  if (!key && lens === 'nature') return `${title}: no native biosphere`;
   if (!key) return getSystemEmpires(sys).length ? `${title}: none` : `${title}: uninhabited`;
   if (lens === 'specialties') return `${title}: ${[...new Set(sys.planets.flatMap((p) => (p.specialty ? [specialtyName(p.specialty.kind, p.biome)] : [])))].join(', ')}`;
   if (map.named) return `${title}: ${map.legend.find((l) => l.key === key)?.label ?? 'Unknown'}`;

@@ -23,9 +23,9 @@ export const LawPanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displayYea
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Law &amp; Society</span>
-        <span className="chip" title="How free its people are, from 0 to 100">{displayYear < galaxy.currentYear ? `As of Year ${galaxy.currentYear}` : `Freedom ${freedomOf(laws)}`}</span>
+        <span className="chip" title="Civil liberties index (0–100)">{displayYear < galaxy.currentYear ? `As of Year ${galaxy.currentYear}` : `Freedom ${freedomOf(laws)}`}</span>
       </div>
-      {strata.length > 1 && <Shares title="Standing before the law" parts={strata.map((s, i) => ({ label: s.name, share: s.share, color: LAYERS[i % LAYERS.length] }))} />}
+      {strata.length > 1 && <Shares title="Legal Status" parts={strata.map((s, i) => ({ label: s.name, share: s.share, color: LAYERS[i % LAYERS.length] }))} />}
       <dl className="fact-list ways-list">
         {LAW_KEYS.map((k) => (
           <div key={k}>
@@ -44,14 +44,14 @@ export const LawPanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displayYea
         <p className="sky-line">
           <strong>{m.name.charAt(0).toUpperCase() + m.name.slice(1)}</strong> has campaigned since Year {m.since} against {LAWS[m.key].complaint[laws.level[m.key]]?.toLowerCase()}
           {leader && <>, led by {onRead ? <button className="text-link" onClick={() => onRead(`person:${leader.id}`)}>{leader.name}</button> : leader.name}</>}.
-          {' '}{m.strength >= 45 ? 'It is close to forcing a decision.' : m.strength >= 22 ? 'It fills squares, but not yet the streets.' : 'It is still small.'}
-          {m.backer && empire.factions?.some((f) => f.name === m.backer) && ` ${m.backer} ${/s$/.test(m.backer) ? 'speak' : 'speaks'} for it in the capital.`}
-          {m.tries ? ` The government has put it down ${m.tries === 1 ? 'once' : 'twice'}.` : ''}
+          {' '}{m.strength >= 45 ? 'Approaching critical mass.' : m.strength >= 22 ? 'Active public protests, not yet nationwide.' : 'Still a minor movement.'}
+          {m.backer && empire.factions?.some((f) => f.name === m.backer) && ` Backed by ${m.backer}.`}
+          {m.tries ? ` The government has suppressed it ${m.tries === 1 ? 'once' : 'twice'}.` : ''}
         </p>
       )}
       {strata.length > 1 && (
         <details>
-          <summary>Who is who</summary>
+          <summary>Social Classes</summary>
           <dl className="fact-list ways-list">{strata.map((s) => <div key={s.name}><dt>{s.name}</dt><dd>{s.note}.</dd></div>)}</dl>
         </details>
       )}

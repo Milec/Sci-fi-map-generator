@@ -112,13 +112,13 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (faith) add(`faith-${faith.id}`, `Pilgrims of ${faith.name} broadcasting liturgy across open traffic channels`, 2.5 * near, 1);
     const laws = e.laws, money = e.finance;
     if (laws?.level.labor === 0) {
-      add(`slaves-${e.id}`, `A slave transport from ${short} under armed escort, two of its locks welded shut`, 2.5 * near, 3);
-      add(`slaves-${e.id}`, `A lifeboat of runaways from ${short}, out of air by tomorrow and afraid to signal`, 2 * near, 1);
+      add(`slaves-${e.id}`, `An escorted ${short} penal freighter hauling bonded laborers with sealed cargo airlocks`, 2.5 * near, 3);
+      add(`slaves-${e.id}`, `A stolen ${short} lifeboat carrying escaped bonded laborers, running low on oxygen and maintaining radio silence`, 2 * near, 1);
     }
-    if (laws?.movement) add(`cause-${e.id}`, `A ship chartered by ${laws.movement.name}, crowded with petitioners bound for the capital of ${short}`, 2 * near, 1);
-    if ((laws?.crime ?? 0) > 0.4) add(`crime-${e.id}`, `A “customs launch” of ${short} whose officers wear the wrong boots`, 2.5 * near, 3);
-    if (laws?.level.justice === 0) add(`police-${e.id}`, `Security officers of ${short} with a list of names and no warrant`, 2 * near, 3);
-    if (money && (money.shutOutUntil || money.debt > 1.1)) add(`debt-${e.id}`, `Unpaid sailors from ${short} selling ship’s stores, fuel first`, 2.5 * near, 2);
+    if (laws?.movement) add(`cause-${e.id}`, `A chartered liner hired by ${laws.movement.name}, packed with delegates bound for the capital of ${short}`, 2 * near, 1);
+    if ((laws?.crime ?? 0) > 0.4) add(`crime-${e.id}`, `A heavily armed boarding cutter broadcasting spoofed ${short} customs transponders`, 2.5 * near, 3);
+    if (laws?.level.justice === 0) add(`police-${e.id}`, `${an(short)} state security boarding team running unannounced ID sweeps without judicial warrants`, 2 * near, 3);
+    if (money && (money.shutOutUntil || money.debt > 1.1)) add(`debt-${e.id}`, `Unpaid ${short} naval crewmen offloading siphoned reaction mass and spare hull parts on the black market`, 2.5 * near, 2);
     add(`tax-${e.id}`, `${an(short)} customs cutter conducting aggressive cargo inspections`, 2 * near * traffic, 1);
   }
 
@@ -145,11 +145,11 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
       }
       const thin = Math.sqrt(around.length);
       if (p.populationBillions > 0) {
-        if (p.occupied) add('occupied', `A checkpoint above ${p.name}, where the occupiers search every hold for weapons and newspapers`, 5 / thin, 3);
-        if ((p.holy?.pilgrims ?? 0) >= 1) add('holy', `A convoy of pilgrims bound for the ${p.holy!.name} on ${p.name}, singing on an open channel`, Math.min(5, 1.5 + p.holy!.pilgrims / 15) / thin, 1);
+        if (p.occupied) add('occupied', `An orbital customs blockade above ${p.name}, with occupation troops sweeping holds for contraband weapons and encrypted comms gear`, 5 / thin, 3);
+        if ((p.holy?.pilgrims ?? 0) >= 1) add('holy', `A passenger convoy carrying pilgrims to the ${p.holy!.name} on ${p.name}, clogging local orbital traffic control`, Math.min(5, 1.5 + p.holy!.pilgrims / 15) / thin, 1);
         const ruined = p.ruin ? p.cities?.find((c) => c.until === undefined && inRuins(c)) : undefined;
-        if (ruined) add('ruin', `Salvagers lifting copper and doors out of the ruins of ${ruined.name} on ${p.name}`, 3 / thin, 2);
-        if (p.character?.phenomenon) add('phenomenon', `Families leaving ${p.name} with what they could carry: ${PHENOMENA[p.character.phenomenon.kind].name.toLowerCase()}`, 3 / thin, 1);
+        if (ruined) add('ruin', `Unlicensed salvage rigs stripping reactor wiring and bulkheads from the ruined district of ${ruined.name} on ${p.name}`, 3 / thin, 2);
+        if (p.character?.phenomenon) add('phenomenon', `Overloaded civilian shuttles evacuating ${p.name} ahead of ongoing ${PHENOMENA[p.character.phenomenon.kind].name.toLowerCase()}`, 3 / thin, 1);
       }
       const life = p.character?.life;
       if (life?.state === 'wild' && place.kind === 'star') add('life', `On ${p.name}: ${life.name}. ${LIFE[life.kind].what}`, 3, 3);
@@ -157,7 +157,7 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
   }
   for (const f of g.figures ?? []) {
     if (f.died !== null || f.until <= g.currentYear || f.captive || !ids.has(f.systemId)) continue;
-    add(`figure-${f.id}`, `${f.name}, ${an(ROLES[f.role].label.toLowerCase()).replace(/^A/, 'a')} of some fame, traveling under another name`, 2 / Math.sqrt(around.length), 1);
+    add(`figure-${f.id}`, `${f.name}, a well-known ${ROLES[f.role].label.toLowerCase()}, booking private transit under forged identity papers`, 2 / Math.sqrt(around.length), 1);
   }
   if (!claimed && place.kind !== 'wild') add('free', 'Armed independent prospectors claiming salvage rights to the belt', 4, 2);
   add('odd', 'An automated distress beacon looping an SOS from a wreck years old', 2, 2);

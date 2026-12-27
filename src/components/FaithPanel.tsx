@@ -37,8 +37,8 @@ export const NationFaith: React.FC<{ galaxy: GalaxyData; empire: Empire; onRead?
     <div className="section-card">
       <div className="section-title"><span>State Faith</span><span className="chip">{SHAPES[faith.doctrine.shape].label}</span></div>
       <p className="sky-line">
-        <Name to={`faith:${faith.id}`} onRead={onRead}>{faith.name}</Name>, taught since Year {faith.foundedYear}.
-        {parent && ` It broke from ${parent.name.replace(/^The /, 'the ')}${faith.splitOver ? ` over ${ISSUES[faith.splitOver].ask}` : ''}.`}
+        <Name to={`faith:${faith.id}`} onRead={onRead}>{faith.name}</Name>, founded Year {faith.foundedYear}.
+        {parent && ` Schism from ${parent.name.replace(/^The /, 'the ')}${faith.splitOver ? ` over ${ISSUES[faith.splitOver].ask}` : ''}.`}
       </p>
       {holy.length > 0 && (
         <ul className="plain-list">
@@ -47,13 +47,13 @@ export const NationFaith: React.FC<{ galaxy: GalaxyData; empire: Empire; onRead?
             return (
               <li key={planet.id}>
                 <Name to={`world:${planet.id}`} onRead={onRead}>{h.name}</Name>
-                <span className="life-dim"> {h.pilgrims >= 0.1 && `${formatPeople(h.pilgrims / 1000)} pilgrims a year`}{owner && `, held by ${owner.name}`}</span>
+                <span className="life-dim"> {h.pilgrims >= 0.1 && `${formatPeople(h.pilgrims / 1000)} pilgrims/year`}{owner && `, held by ${owner.name}`}</span>
               </li>
             );
           })}
         </ul>
       )}
-      <details><summary>What it teaches</summary><Teaching faith={faith} /></details>
+      <details><summary>Doctrine</summary><Teaching faith={faith} /></details>
     </div>
   );
 };
@@ -68,15 +68,15 @@ export const WorldFaith: React.FC<{ galaxy: GalaxyData; system: StarSystem; plan
   return (
     <div className="section-card">
       <div className="section-title"><span>Faith</span>{holy && <span className="chip">Holy world</span>}</div>
-      {main && <p className="sky-line">Most people here follow <strong>{main.name.replace(/^The /, 'the ')}</strong>. “{main.tenet}”</p>}
+      {main && <p className="sky-line">Majority faith: <strong>{main.name}</strong>. “{main.tenet}”</p>}
       {holy && (
         <p className="sky-line">
           <strong>{holy.name}.</strong> {holy.why}
-          {holy.pilgrims >= 0.1 && ` ${formatPeople(holy.pilgrims / 1000)} pilgrims come each year${holy.pilgrims >= 4 ? ', and the ports and inns live on them' : ''}.`}
-          {claims.length > 1 && ` ${claims.join(' and ')} each claim it.`}
+          {holy.pilgrims >= 0.1 && ` ${formatPeople(holy.pilgrims / 1000)} annual pilgrims${holy.pilgrims >= 4 ? ' (major pilgrimage economy)' : ''}.`}
+          {claims.length > 1 && ` Claimed by ${claims.join(' and ')}.`}
         </p>
       )}
-      {(main ?? here[0])?.doctrine && <details><summary>What it teaches</summary><Teaching faith={main ?? here[0]} calendar={planet.populationBillions > 0 ? calendarOf(planet, system.spectralClass) : null} /></details>}
+      {(main ?? here[0])?.doctrine && <details><summary>Doctrine</summary><Teaching faith={main ?? here[0]} calendar={planet.populationBillions > 0 ? calendarOf(planet, system.spectralClass) : null} /></details>}
     </div>
   );
 };

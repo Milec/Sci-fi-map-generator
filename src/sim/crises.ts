@@ -152,7 +152,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
       ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : ''}${solace}`,
-      { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Nobody left within reach to infect' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
+      { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Exhaustion of susceptible populations' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;
   }
@@ -238,7 +238,7 @@ export function beginInvasion(ctx: HistoryContext, actions: EpochActions, year: 
       (returned ? ` Decrypted logs from ${withArticle(`${old} vault`)} matched the same threat profile.` : ''),
     { systemId: seeds[0].id, empireId: emp.id, secondaryEmpireId: host?.id, quadrantId: seeds[0].quadrantId, causes: reasons(
       returned && { text: `The same enemy that ended the ${old}` },
-      kind !== 'Swarm' && { text: 'Machines built to think and never asked' },
+      kind !== 'Swarm' && { text: 'Autonomous synthetic minds denied legal standing' },
       kind !== 'Swarm' && hasTech(host!, 'mindShackles') && { text: `The shackles ${host!.name} had put on them` },
       kind !== 'Swarm' && because(latest(ctx, year, 3000, (e) => /First Mastery of Synthetic Minds/.test(e.title)), 'The first synthetic minds'),
       kind === 'Swarm' && !returned && { text: 'Something that drove it here from outside the galaxy' },

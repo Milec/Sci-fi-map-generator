@@ -31,7 +31,7 @@ export const EventTrace: React.FC<{ galaxy: GalaxyData; event: HistoryEvent }> =
       )}
       {why.length > 0 && (
         <div>
-          <h4>Why it happened</h4>
+          <h4>Causes</h4>
           <ul>
             {why.map((c) => (
               <li key={c.text}>{c.text}{c.event && <> <Step event={c.event} onOpen={setAt} /></>}</li>
@@ -41,7 +41,7 @@ export const EventTrace: React.FC<{ galaxy: GalaxyData; event: HistoryEvent }> =
       )}
       {line.length > 1 && (
         <div>
-          <h4>How far back it goes</h4>
+          <h4>Causal Chain</h4>
           <ol className="trace-line">
             {line.map(({ event: e }) => <li key={e.id}><Step event={e} onOpen={setAt} /></li>)}
           </ol>
@@ -49,7 +49,7 @@ export const EventTrace: React.FC<{ galaxy: GalaxyData; event: HistoryEvent }> =
       )}
       {after.length > 0 && (
         <div>
-          <h4>What it led to</h4>
+          <h4>Consequences</h4>
           <ul>
             {after.slice(0, 6).map((e) => <li key={e.id}><Step event={e} onOpen={setAt} /></li>)}
             {after.length > 6 && <li className="life-dim">and {after.length - 6} more</li>}

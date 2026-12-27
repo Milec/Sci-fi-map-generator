@@ -18,16 +18,16 @@ export const FrontMap: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.curre
   const [attackers, defenders] = [sideNames(galaxy, front.attackers), sideNames(galaxy, front.defenders)];
   return (
     <figure className="front-map">
-      <div role="img" aria-label={`Map of the front between ${attackers} and ${defenders} in Year ${year}`} dangerouslySetInnerHTML={{ __html: drawn.svg }} />
+      <div role="img" aria-label={`Frontline map between ${attackers} and ${defenders} in Year ${year}`} dangerouslySetInnerHTML={{ __html: drawn.svg }} />
       <figcaption>
         <span className="front-key">
           <span><span className="color-dot" style={{ background: ATTACK }} />{attackers}</span>
           <span><span className="color-dot" style={{ background: DEFEND }} />{defenders}</span>
         </span>
-        {years.length > 1 && <input type="range" min={0} max={years.length - 1} value={i} onChange={(e) => setStep(Number(e.target.value))} aria-label="Year shown on the map of the front" aria-valuetext={`Year ${year}`} />}
-        <strong>{year < war.startYear ? `Year ${year}, before the war` : `Year ${year}`}</strong>
+        {years.length > 1 && <input type="range" min={0} max={years.length - 1} value={i} onChange={(e) => setStep(Number(e.target.value))} aria-label="Frontline map year" aria-valuetext={`Year ${year}`} />}
+        <strong>{year < war.startYear ? `Year ${year} (pre-war)` : `Year ${year}`}</strong>
         <span className="life-dim">
-          {drawn.battles.length ? `${drawn.battles.map((e) => e.title).join(', ')}. Arrows show attacks${drawn.failed ? ', dashed where they failed' : ''}.` : 'No battles recorded.'}
+          {drawn.battles.length ? `${drawn.battles.map((e) => e.title).join(', ')}. Arrows indicate offensives${drawn.failed ? ' (dashed = repulsed)' : ''}.` : 'No battles recorded.'}
         </span>
       </figcaption>
     </figure>
@@ -48,7 +48,7 @@ export const WarCourse: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.curr
             {campaigns.map((c, i) => (
               <li key={i}>
                 <strong>{c.name}</strong> <span className="war-years">{c.from === c.to ? c.from : `${c.from}–${c.to}`}</span>
-                <span className="life-dim"> {galaxy.empires.find((e) => e.id === c.by)?.name}, {count(c.battles.length, 'battle')}, {c.taken ? `${count(c.taken, 'system')} taken` : 'no ground gained'}</span>
+                <span className="life-dim"> {galaxy.empires.find((e) => e.id === c.by)?.name}, {count(c.battles.length, 'battle')}, {c.taken ? `${count(c.taken, 'system')} taken` : 'no systems taken'}</span>
               </li>
             ))}
           </ul>
@@ -56,7 +56,7 @@ export const WarCourse: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.curr
       )}
       {treaty && treaty.length > 0 && (
         <section>
-          <h4>Terms of peace</h4>
+          <h4>Peace Terms</h4>
           <ol className="treaty">{treaty.map((c, i) => <li key={i}>{c.text}.</li>)}</ol>
         </section>
       )}

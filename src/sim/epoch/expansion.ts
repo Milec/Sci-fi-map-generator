@@ -354,7 +354,7 @@ export function buildHarvesters(ep: Epoch, turn: Turn) {
           ]),
           {
             systemId: hSys.id, empireId: emp.id, quadrantId: hSys.quadrantId,
-            causes: [...needs(ctx, emp, year), given(`Rich ${preferEnergy ? 'energy' : 'ore'} around a world nobody could live on`, latest(ctx, year, 800, (e) => e.systemId === hSys.id && e.category === 'colonization' && e.empireId === emp.id))],
+            causes: [...needs(ctx, emp, year), given(`Rich ${preferEnergy ? 'energy' : 'ore'} deposits on an uninhabitable world`, latest(ctx, year, 800, (e) => e.systemId === hSys.id && e.category === 'colonization' && e.empireId === emp.id))],
           }
         );
       }

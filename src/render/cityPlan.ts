@@ -34,7 +34,7 @@ const QUARTERS: Record<Quarter, { roof: string; block: number; label: string }> 
   aliens: { roof: '#a68fc4', block: 900, label: 'Foreign quarter' },
   turf: { roof: '#8a6f80', block: 700, label: 'Contested streets' },
   ruin: { roof: '#4a4144', block: 620, label: 'Ruins' },
-  new: { roof: '#a9b6b0', block: 1700, label: 'Rebuilt streets' },
+  new: { roof: '#a9b6b0', block: 1700, label: 'Rebuilt sector' },
   farms: { roof: '#8d8a4a', block: 5200, label: 'Farms' },
 };
 
@@ -190,17 +190,17 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
     capital ? `Seat of ${ruler ? `${ruler.title} ${ruler.name}` : nation!.name}` : 'Municipal administration and civil offices', true);
   spot(take('market', near), 'market', once(() => own ? `The ${word()} ${own.places.market}` : rng.pick([`The ${word()} Market`, `${speak(rng, planet.tongue, 'family')} Exchange`])), dev > 0.4 ? 'Wholesale exchange for off-world cargo and local goods' : 'Local provisions, hardware stalls, and labor hiring');
   const core = room > 9 ? take('old', near) : null;
-  spot(core, 'old', once(() => `${word()} Gate`), past ? `The first streets, laid out ${past.since < 0 ? `${Math.abs(past.since)} years before starflight` : `in Year ${past.since}`}${founder ? ` by ${shortNationName(founder.name)}` : ''}${past.was?.length ? `, when the city was called ${past.was[0].name}` : ''}` : 'Original settlement core and narrow street grid');
+  spot(core, 'old', once(() => `${word()} Gate`), past ? `Original urban core established ${past.since < 0 ? `${Math.abs(past.since)} years pre-FTL` : `in Year ${past.since}`}${founder ? ` by ${shortNationName(founder.name)}` : ''}${past.was?.length ? ` (formerly ${past.was[0].name})` : ''}` : 'Original settlement core and narrow street grid');
   // Old cities keep more of their crooked middle
   if (age > 700 && room > 14) take('old', near);
   if (age > 1500 && room > 20) take('old', near);
   if (wound) {
-    const cause = wound.kind === 'sacked' ? `Burned${wound.by ? ` by ${shortNationName(g.empires.find((e) => e.id === wound.by)?.name ?? 'an enemy')}` : ''}` : `Ruined by the ${(wound.what ?? 'disaster').toLowerCase().replace(/^the /, '')}`;
-    spot(take('ruin', (d) => -Math.abs(d.from - 0.45)), 'ruin', once(() => rng.pick([`The ${word()} Cinders`, 'The Burned Quarter', 'The Empty Streets'])), `${cause} in Year ${wound.year} and not yet rebuilt`);
+    const cause = wound.kind === 'sacked' ? `Razed${wound.by ? ` by ${shortNationName(g.empires.find((e) => e.id === wound.by)?.name ?? 'hostile forces')}` : ''}` : `Devastated by the ${(wound.what ?? 'catastrophe').toLowerCase().replace(/^the /, '')}`;
+    spot(take('ruin', (d) => -Math.abs(d.from - 0.45)), 'ruin', once(() => rng.pick([`${word()} Exclusion Zone`, 'Scorched Sector', 'Condemned District'])), `${cause} in Year ${wound.year}; not yet rebuilt`);
     for (let i = 0; i < room * 0.14; i++) take('ruin', (d) => -Math.abs(d.from - 0.45) + rng.next() * 0.2);
   } else if (healed && g.currentYear - healed.year < 900 && room > 8) {
     const before = past!.marks!.filter((m) => m.year <= healed.year && (m.kind === 'sacked' || m.kind === 'struck')).at(-1);
-    spot(take('new', (d) => -Math.abs(d.from - 0.45)), 'new', once(() => rng.pick([`${word()} New Town`, 'The Straight Streets', 'The Rebuilding'])), `Rebuilt in Year ${healed.year}${before ? `, ${before.kind === 'sacked' ? 'after the sack' : 'after the disaster'} of Year ${before.year}` : ''}`);
+    spot(take('new', (d) => -Math.abs(d.from - 0.45)), 'new', once(() => rng.pick([`${word()} New Grid`, 'Reconstruction Sector', 'Annex District'])), `Reconstructed in Year ${healed.year}${before ? ` following the ${before.kind === 'sacked' ? 'orbital raid' : 'disaster'} of Year ${before.year}` : ''}`);
     for (let i = 0; i < room * 0.1; i++) take('new', (d) => -Math.abs(d.from - 0.45) + rng.next() * 0.2);
   }
   if (coastAt) spot(take('port', shoreward), 'port', once(() => `${word()} Harbor`), 'Cargo piers, shuttle ferries, and bulk loading cranes');

@@ -27,9 +27,9 @@ export const CurrentRuler: React.FC<Props & { onRead?: (key: string) => void }> 
         </strong>{' '}
         {rulerRank(ruler.title) && <span className="life-dim">({rulerRank(ruler.title)})</span>}
         {ruler.house && <span> of House {ruler.house}</span>}{' '}
-        {ruler.regent && ruler.regentUntil! > displayYear && <span className="life-dim">governed for by {ruler.regent}</span>}{' '}
+        {ruler.regent && ruler.regentUntil! > displayYear && <span className="life-dim">regent: {ruler.regent}</span>}{' '}
         {ruler.formerOffice && <span className="life-dim">formerly {ruler.formerOffice}</span>}{' '}
-        {ruler.faction && <span className="life-dim">for the {ruler.faction}</span>}{' '}
+        {ruler.faction && <span className="life-dim">faction: {ruler.faction}</span>}{' '}
         <span className="war-years">{reign(ruler, displayYear)}</span>
         <NameNote note={rulerNote(galaxy, empire, ruler)} />
         {family && !ruler.name.includes(family.name) && <NameNote note={houseNote(galaxy, family)} label={`House ${family.name}`} />}

@@ -69,49 +69,49 @@ const PAIRS = [['Light', 'the Dark'], ['Making', 'Unmaking'], ['the Sky', 'the G
 
 const CREATION: Record<DivineShape, readonly ((a: string, b: string, home: string) => string)[]> = {
   one: [
-    (a, _, home) => `${a} spoke the names of the stars one at a time, and each lit when it heard its own. ${home} was named last, and so its people are the youngest of all things and must ask the older ones for advice.`,
-    (a) => `${a} was alone and wished to be known. The universe is the question ${a} asked, and every life is part of the answer.`,
-    (a, _, home) => `${a} made the dark first and found it good. The stars came later, so that those who would live at ${home} could find each other in it.`,
+    (a, _, home) => `${a} ignited the stars in sequence by naming them; ${home} was named last, placing its people as latecomers in an older cosmos.`,
+    (a) => `${a} created the cosmos out of solitude so that conscious observers would exist to witness and record it.`,
+    (a, _, home) => `Tradition holds that ${a} established the void first and placed the stars afterward as navigational markers for the inhabitants of ${home}.`,
   ],
   pair: [
-    (a, b) => `${a} built the worlds by day and ${b} took them apart by night. They made peace on one condition: whatever lives must also end.`,
-    (a, b, home) => `${a} and ${b} were halves of one body. Where they tore apart, the wound became the galaxy, and ${home} lies near its edge.`,
+    (a, b) => `In the founding myth, ${a} forged habitable worlds while ${b} dismantled them until both agreed to a fixed cycle of growth and decay.`,
+    (a, b, home) => `${a} and ${b} split from a single primordial entity; the rupture formed the galaxy, with ${home} placed near its outer rim.`,
   ],
   many: [
-    (a, b) => `The gods drew lots for the parts of the world. ${a} cheated, ${b} saw it and kept silent, and every quarrel since has come from that silence.`,
-    (a, b, home) => `${a} dug the seas of ${home} looking for a lost ring. ${b} found it, hid it, and put living things in the holes so that nobody would keep digging.`,
-    (a, b) => `Before there were stars the gods lived in one house. ${a} burned it down to see by its light, and ${b} scattered the embers so that they would last.`,
+    (a, b) => `In the founding texts, the pantheon divided the cosmos by lot; ${a} altered the draw and ${b} concealed it, establishing conflict as a permanent condition.`,
+    (a, b, home) => `Creation accounts credit ${a} with carving the ocean basins of ${home} in search of a lost relic, while ${b} seeded the waters with life to seal the seabed.`,
+    (a, b) => `Tradition describes the stars as embers scattered by ${b} after ${a} destroyed the original dwelling of the pantheon to illuminate the void.`,
   ],
   spirits: [
-    (a, _, home) => `Every rock and river of ${home} had a keeper before it had a name. ${a} was the first to answer when a person spoke to it, and taught people to ask before taking.`,
-    (a, b) => `${a} sleeps in the ground and dreams the forests. ${b} walks above and wakes whatever has slept too long.`,
+    (a, _, home) => `Teachings hold that every landform and watershed on ${home} had a presiding spirit before settlement; ${a} was the first to establish rules of exchange with mortal communities.`,
+    (a, b) => `Doctrine pairs ${a}, the subterranean force governing plant growth, with ${b}, the surface force governing storms and seasonal turnover.`,
   ],
   ancestors: [
-    (a, _, home) => `${a} was the first to bury a child instead of leaving it. From that grave grew everything ${home} knows about being a people.`,
-    (a, b) => `${a} and ${b} came down from the hills with fire, seed, and a list of names. Families still add to the list and read it aloud each year.`,
+    (a, _, home) => `Lineage histories begin with ${a}, credited with establishing formal burial rites and permanent kinship obligations on ${home}.`,
+    (a, b) => `Founding genealogies trace settled life to ${a} and ${b}, who introduced agriculture and the household registers still updated each year.`,
   ],
   cosmos: [
-    (a) => `Nothing made the universe. ${a} taught that it unfolds as a seed does, and that a wise person learns which way it is growing and does not stand in the way.`,
-    (a, _, home) => `${a} watched the sky above ${home} for forty years and wrote one sentence: everything that turns returns.`,
+    (a) => `The system rejects a personal creator. ${a} taught that the cosmos follows fixed natural laws, and that survival depends on aligning human institutions with them.`,
+    (a, _, home) => `After decades of astronomical observation on ${home}, ${a} formulated a cyclical cosmology treating orbital recurrence as the governing law of history.`,
   ],
   makers: [
-    (a, _, home) => `The makers came to ${home} when it was bare rock and left it alive. ${a} is the name on the oldest of their doors, and the faithful hold that whoever wrote it meant to come back.`,
-    (a) => `Life was a letter from the makers to whoever would come after them. ${a} was the first to understand that it was addressed to us.`,
+    (a, _, home) => `Doctrine holds that precursor engineers seeded ${home} with life; ${a} is the designation inscribed on their oldest surviving ruin, interpreted as a promise of eventual return.`,
+    (a) => `The biosphere is treated as an intentional record left by precursor builders, first formally interpreted as a mandate for sapient successors by ${a}.`,
   ],
   none: [
-    (a, _, home) => `There is no creation story. ${a} began the first lecture at ${home} by saying that nobody is coming to help, and that this is good news.`,
-    (a) => `${a} replaced the old stories with a ledger of what each generation received and what it passed on.`,
+    (a, _, home) => `The movement rejects cosmology altogether. In the founding address at ${home}, ${a} argued that no external power governs history and that communities must rely strictly on material planning.`,
+    (a) => `${a} replaced traditional origin myths with a materialist accounting of the resources and knowledge inherited by each generation.`,
   ],
 };
 const AFTER: Record<DivineShape, readonly string[]> = {
-  one: ['The dead are asked one question, and nobody living knows which.', 'The dead return to the voice that named them.'],
-  pair: ['The dead choose a side, and serve it until the last star goes out.', 'The dead are weighed against what they broke.'],
-  many: ['Each god keeps the dead of their own trade.', 'The dead cross a river and forget one thing for each stroke of the oar.'],
+  one: ['The dead undergo a final judgment whose terms are not revealed to the living.', 'The dead return to the creator that originated them.'],
+  pair: ['The dead align with one of the two deities until the end of cosmic time.', 'The dead are judged strictly by the harm left uncorrected in life.'],
+  many: ['Each god keeps the dead of their own trade.', 'The dead pass across a boundary river, losing earthly memory as they go.'],
   spirits: ['The dead become part of the place where they lie, so where one is buried matters more than how.'],
-  ancestors: ['The dead stay with their family for as long as someone says their name.', 'The dead advise the living, who are free to ignore them.'],
-  cosmos: ['Death is a change of shape and nothing to fear.', 'Lives repeat until they are lived well.'],
+  ancestors: ['The dead stay with their family for as long as someone says their name.', 'Ancestral spirits remain tied to household shrines and are consulted on family decisions.'],
+  cosmos: ['Death is a physical transition within a continuous natural cycle.', 'Consciousness cycles through successive lives until equilibrium is reached.'],
   makers: ['The makers are thought to have kept a record of everyone, and the dead wait in it.'],
-  none: ['The dead live on in what they built, and nowhere else.', 'Nothing follows death, which is why every life must be made to count.'],
+  none: ['Nothing persists after death beyond institutional and material legacy.', 'No afterlife is recognized; ethical obligation applies strictly to the living.'],
 };
 
 const CLERGY: Record<DivineShape, readonly (readonly [title: string, how: string])[]> = {
@@ -131,14 +131,14 @@ const DAYS: Record<'Religion' | 'Ideology', readonly (readonly [name: string, wh
     ['Fast of the Founder', 'Three days without food, ended by a meal shared with strangers'],
     ['Day of Names', 'The names of the year’s dead are read aloud from sunrise until the list is done'],
     ['Feast of First Bread', 'The first of the harvest is given away before anyone eats'],
-    ['The Long Silence', 'Nobody speaks from one sunrise to the next'],
+    ['Day of Silence', 'Public and domestic speech is suspended from sunrise to sunrise'],
     ['Reconciliation', 'Debts are forgiven and quarrels must be ended before nightfall'],
     ['Day of Open Doors', 'Temples and homes stay unlocked, and guests cannot be refused'],
     ['Procession of Water', 'Water is carried on foot from the oldest well to the newest'],
   ],
   Ideology: [
-    ['Founders’ Day', 'Speeches, followed by a race that nobody takes seriously'],
-    ['Day of Work', 'Everyone does somebody else’s job until noon'],
+    ['Founders’ Day', 'Public addresses followed by civic athletic contests'],
+    ['Civic Labor Day', 'Citizens perform half a shift of public maintenance work'],
     ['The Reading', 'The founding text is read in public, and anyone may object to it'],
     ['Day of the Fallen', 'Work stops for as long as it takes to read out the names'],
     ['Accounts Day', 'Officials answer questions in the street'],
@@ -273,8 +273,8 @@ export function stepReligion(ctx: HistoryContext, year: number) {
     const abroad = [...from].filter(([id]) => id !== owner.id && ctx.empireById.get(id)?.stateFaithId && holy.faithIds.includes(ctx.empireById.get(id)!.stateFaithId!)).map(([id]) => ctx.empireById.get(id)!).filter(isNation);
     if (abroad.length >= 2 && !ctx.usedTitles.has(`The Pilgrim Road to ${planet.name}`) && rng.chance(0.25)) {
       pushEvent(ctx, year, 'culture', `The Pilgrim Road to ${planet.name}`, ctx.phrases.pick('pilgrims', [
-        `${upper(plural(Math.max(1, Math.round(planet.holy.pilgrims)), 'million pilgrim', 'million pilgrims'))} a year now came to the ${holy.name}. Inns, hospitals, and forgers of relics lined the last three jumps, and ${owner.name} taxed all of them.`,
-        `Travelers from ${abroad.slice(0, 3).map((e) => shortNationName(e.name)).join(', ')} crossed borders that were closed to their merchants to reach the ${holy.name}. ${owner.name} built a harbor only for them.`,
+        `${upper(plural(Math.max(1, Math.round(planet.holy.pilgrims)), 'million pilgrim', 'million pilgrims'))} a year now traveled to the ${holy.name}. Lodging stations, clinics, and transit depots expanded along the final three jumps, generating steady customs revenue for ${owner.name}.`,
+        `Travelers from ${abroad.slice(0, 3).map((e) => shortNationName(e.name)).join(', ')} crossed borders closed to commercial shipping to reach the ${holy.name}. ${owner.name} constructed a dedicated passenger terminal to process them.`,
       ]), { empireId: owner.id, systemId: system.id, quadrantId: system.quadrantId, causes: reasons({ text: holy.why }, { text: `One faith shared by ${abroad.length + 1} nations` }) });
     }
     // A gate closed to pilgrims is an insult that a whole nation feels
@@ -283,8 +283,8 @@ export function stepReligion(ctx: HistoryContext, year: number) {
       const pk = pairKey(owner.id, barred.id);
       ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 12));
       const id = pushEvent(ctx, year, 'culture', `Pilgrims Barred from ${planet.name}`, ctx.phrases.pick('barred', [
-        `${owner.name} closed the ${holy.name} to visitors from ${barred.name}, citing spies among them. Services in ${shortNationName(barred.name)} that week were about nothing else.`,
-        `Customs officers at ${system.name} turned back eleven ships of pilgrims from ${barred.name}. One was fired on. The ${holy.name} had never been closed before.`,
+        `${owner.name} barred travelers from ${barred.name} from entering the ${holy.name}, citing espionage risks. Religious assemblies across ${shortNationName(barred.name)} condemned the closure.`,
+        `Customs patrols at ${system.name} turned back a convoy of pilgrim liners from ${barred.name}, firing warning shots at one vessel that refused to break orbit. It was the first formal closure of the ${holy.name}.`,
       ]), { empireId: owner.id, secondaryEmpireId: barred.id, systemId: system.id, quadrantId: system.quadrantId, causes: [{ text: `Rivalry between ${shortNationName(owner.name)} and ${shortNationName(barred.name)}` }, given(`A world holy to ${the(ctx.faiths.find((f) => f.id === barred.stateFaithId)!)}`)] });
       addUnrest(barred, 2, `Pilgrims barred from ${planet.name}`, id);
     }

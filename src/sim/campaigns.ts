@@ -39,7 +39,7 @@ export function layBesiege(ctx: HistoryContext, war: WarRecord, at: StarSystem, 
 }
 
 export const siegeText = (days: number, place: string) =>
-  days <= 0 ? '' : days < 90 ? ` ${place} surrendered after a siege of ${days} days.` : days < 365 ? ` The siege of ${place} lasted ${days} days, and rations were cut four times.` : ` ${place} held out for ${(days / 365).toFixed(1)} years before hunger opened its gates.`;
+  days <= 0 ? '' : days < 90 ? ` ${place} surrendered after a siege of ${days} days.` : days < 365 ? ` The siege of ${place} lasted ${days} days, and rations were cut four times.` : ` ${place} held out for ${(days / 365).toFixed(1)} years before food reserves collapsed and the garrison capitulated.`;
 
 // ---------------------------------------------------------------- occupation
 

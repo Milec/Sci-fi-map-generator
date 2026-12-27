@@ -22,16 +22,16 @@ export const NationHabits: React.FC<{ galaxy: GalaxyData; empire: Empire; onRead
   const { habits, days, fashion, works } = made;
   return (
     <div className="section-card">
-      <div className="section-title"><span>Arts &amp; Everyday Life</span></div>
+      <div className="section-title"><span>Culture &amp; Daily Life</span></div>
       <Habits habits={habits} />
-      {fashion && <p className="sky-line">The young have taken to the {fashion.what.label.toLowerCase()} of {fashion.from.name}: <span className="life-dim">{fashion.what.text.charAt(0).toLowerCase()}{fashion.what.text.slice(1)}.</span></p>}
+      {fashion && <p className="sky-line">Popular trend adopted from {fashion.from.name} ({fashion.what.label.toLowerCase()}): <span className="life-dim">{fashion.what.text.charAt(0).toLowerCase()}{fashion.what.text.slice(1)}.</span></p>}
       <details>
         <summary>Festivals ({days.length})</summary>
         <dl className="fact-list ways-list">{days.map((d) => <div key={d.name}><dt>{d.name}</dt><dd>{d.when && <strong>{d.when}. </strong>}{d.what}.</dd></div>)}</dl>
       </details>
       {works.length > 0 && (
         <details>
-          <summary>Great works ({works.length})</summary>
+          <summary>Major Works ({works.length})</summary>
           <ul className="plain-list">
             {(all ? works : works.slice(0, FIRST)).map(({ by, work }) => (
               <li key={work.title}><em>{work.title}</em><span className="life-dim">, {work.kind} by </span>{onRead ? <button className="text-link" onClick={() => onRead(`person:${by.id}`)}>{by.name}</button> : by.name}<span className="life-dim">, Year {work.year}</span></li>
@@ -55,9 +55,9 @@ export const WorldHabits: React.FC<{ galaxy: GalaxyData; planet: Planet }> = ({ 
   if (!habits || planet.populationBillions <= 0 || nation?.authority === 'Gestalt') return null;
   return (
     <div className="section-card">
-      <div className="section-title"><span>Everyday Life</span></div>
+      <div className="section-title"><span>Daily Life</span></div>
       <Habits habits={habits.slice(0, 4)} />
-      <details><summary>Arts and manners</summary><Habits habits={habits.slice(4)} /></details>
+      <details><summary>Arts &amp; Customs</summary><Habits habits={habits.slice(4)} /></details>
     </div>
   );
 };

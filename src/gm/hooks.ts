@@ -188,8 +188,8 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     for (const p of h.people) {
       if (p.lost === undefined || p.claimant !== undefined || g.currentYear - p.lost > 60) continue;
       add(`lost:${p.id}`, 'Intrigue', e.capitalSystemId, 3, (rng) => rng.pick([
-        ['The missing heir', `${p.name} of ${houseTitle(h)} disappeared in Year ${p.lost}. A clerk in the capital of ${e.name} has a transit record from the day after, and wants money and protection for it.`],
-        ['Proof of death', `Two branches of ${houseTitle(h)} need to know whether ${p.name}, missing since Year ${p.lost}, is dead. Each will pay for proof, and each wants a different answer.`],
+        ['Missing heir', `${p.name} of ${houseTitle(h)} vanished in Year ${p.lost}. A port clerk in the capital of ${e.name} pulled a departure manifest logged the next day and is offering the file in exchange for credits and safe off-world passage.`],
+        ['Succession dispute', `Rival branches of ${houseTitle(h)} are contesting the estate of ${p.name}, missing since Year ${p.lost}. Both factions are hiring independent investigators to locate the heir or recover verified biometric proof of death.`],
       ]), p.secret && !g.playerCopy ? [p.secret] : undefined);
     }
   }
@@ -228,62 +228,62 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     if (e.status !== 'Active' || e.crisisId || !systemOf.has(seatOf(e))) continue;
     const short = shortNationName(e.name), l = e.laws, f = e.finance;
     if (l?.movement) add(`cause:${e.id}`, 'Intrigue', seatOf(e), 2.5, (rng) => rng.pick<[string, string]>([
-      ['Petition under guard', `${sentence(l.movement!.name)} has collected two million signatures in ${short} and needs them carried to ${at(seatOf(e))} past three police cordons. The last couriers were stopped, and the crates they carried were empty.`],
-      ['Names on a list', `A clerk in ${short} offers to sell the informers inside ${l.movement!.name}. The movement wants the list bought, and the clerk alive.`],
+      ['Sealed charter courier', `${sentence(l.movement!.name)} compiled encrypted reform petitions across ${short} and needs the data cores delivered to the assembly at ${at(seatOf(e))} through orbital security checkpoints. The previous courier shuttle was intercepted and its cargo bay found stripped.`],
+      ['Informant roster', `A ministry clerk in ${short} is offering an encrypted roster of undercover informants operating inside ${l.movement!.name}. Movement organizers need an outside crew to verify the file and extract the clerk safely.`],
     ]));
     if (l?.level.labor === 0) add(`runaway:${e.id}`, 'Underworld', rngSpot(g, e, 1), 3.5, (rng) => rng.pick<[string, string]>([
-      ['Forty in the hold', `Forty people escaped from the owners’ registers of ${short} and are hiding in a grain hold. They need a ship, a border that will not send them back, and someone who does not talk.`],
-      ['A question of papers', `A free citizen was sold as a slave in ${short} under another person’s name. The family has the birth record. The owner has a judge.`],
+      ['Escaped laborers', `A group of escaped bonded laborers slipped off the corporate registers of ${short} and are sheltering inside a decommissioned bulk-freighter hold. Sympathizers need a fast ship with forged transit manifests to get them across an independent border.`],
+      ['Falsified indenture', `A free citizen of ${short} was seized and entered into the bonded-labor rolls under forged biometric papers. Relatives have the original registry logs and are hiring outside fixers to extract the captive before transfer off-world.`],
     ]));
-    if ((l?.crime ?? 0) > 0.4) add(`crime:${e.id}`, 'Underworld', rngSpot(g, e, 2), 3, () => ['The honest inspector', `Crime in ${short} is worse than its government admits. One customs inspector kept the real figures and has asked for passage off-world, tonight, with the ledgers.`]);
+    if ((l?.crime ?? 0) > 0.4) add(`crime:${e.id}`, 'Underworld', rngSpot(g, e, 2), 3, () => ['Whistleblower extraction', `Syndicate bribery inside ${short} port authorities has gutted official crime reporting. A senior customs auditor compiled an unredacted ledger of payoffs and needs immediate covert extraction off-world.`]);
     if (f && (f.shutOutUntil || f.debt > 1.1)) add(`debt:${e.id}`, 'Trade', seatOf(e), 2, (rng) => rng.pick<[string, string]>([
-      ['Repossession', `Foreign lenders have won the right to seize a warship from ${short}, which cannot pay its debts. The ship is in dock at ${at(seatOf(e))}, the crew is aboard, and nobody has told them.`],
-      ['Paid in promises', `${short} pays its contractors in ${f.currency} notes that nobody accepts abroad. A shipyard with a full warehouse wants to be paid in something else before the state notices.`],
+      ['Vessel seizure warrant', `Foreign creditors obtained an admiralty lien against a naval vessel of ${short} over defaulted sovereign loans. The ship is moored at ${at(seatOf(e))} with a full crew aboard, and bailiffs are hiring armed contractors to enforce the impoundment.`],
+      ['Scrip settlement', `Contractors in ${short} are being paid in devalued ${f.currency} scrip rejected at foreign refueling depots. A drydock consortium with surplus hull plating wants a broker to trade its stock off-world for hard currency before customs freezes the yard.`],
     ]));
     const ban = e.speech?.ban, banned = ban && ban.until > year ? g.languages?.find((x) => x.id === ban.id) : undefined;
-    if (banned) add(`tongue:${e.id}`, 'Underworld', rngSpot(g, e, 3), 2, () => ['Forbidden schoolbooks', `${banned.name} may not be taught or printed in ${short}. Nine crates of children’s readers are waiting at the border, and a school on the far side has been teaching from memory.`]);
+    if (banned) add(`tongue:${e.id}`, 'Underworld', rngSpot(g, e, 3), 2, () => ['Contraband archive run', `Public instruction and media in ${banned.name} are outlawed across ${short}. An underground network needs crates of offline educational slates and language drives smuggled past border customs to local schools.`]);
     const lack = Object.entries(e.goods ?? {}).filter(([, x]) => x && !x.own && x.price >= 230).sort((a, b) => b[1]!.price - a[1]!.price)[0];
-    if (lack) add(`good:${e.id}`, 'Trade', seatOf(e), 2, () => [`${GOODS[lack[0] as GoodId].name} at any price`, `The price of ${GOODS[lack[0] as GoodId].name.toLowerCase()} in ${short} is ${Math.round(lack[1]!.price / 10) / 10} times what it should be, and the whole supply comes from ${shortNationName(nation.get(lack[1]!.from ?? '')?.name ?? 'abroad')}. A buyer will fund any crew that finds another source, and asks not to be told how.`]);
+    if (lack) add(`good:${e.id}`, 'Trade', seatOf(e), 2, () => [`${GOODS[lack[0] as GoodId].name} supply run`, `Spot prices for ${GOODS[lack[0] as GoodId].name.toLowerCase()} in ${short} have reached ${Math.round(lack[1]!.price / 10) / 10} times standard market value, with all legal imports controlled by ${shortNationName(nation.get(lack[1]!.from ?? '')?.name ?? 'foreign brokers')}. An industrial syndicate is underwriting any crew that secures an alternative bulk shipment.`]);
     const claimant = g.houses?.find((h) => h.empireId === e.id && h.status === 'Out of power' && h.people.some((p) => p.died === null && !p.moved && !p.origin));
     const hold = claimant && g.systems.find((s) => s.planets.some((p) => p.character?.powers?.some((w) => w.houseId === claimant.id)));
-    if (claimant && hold) add(`exile:${claimant.id}`, 'Intrigue', hold.id, 3, () => ['Dinner with the old family', `${sentence(houseTitle(claimant))} lost power in ${short} in Year ${claimant.outSince ?? claimant.foundedYear}, and still keeps a court at ${hold.name}. Guests are searched for recording devices on the way in, and for weapons on the way out.`]);
+    if (claimant && hold) add(`exile:${claimant.id}`, 'Intrigue', hold.id, 3, () => ['Exiled house summit', `${sentence(houseTitle(claimant))} was ousted from power in ${short} in Year ${claimant.outSince ?? claimant.foundedYear} and maintains an armed compound at ${hold.name}. Their leadership is summoning outside brokers for a closed-door meeting under strict counter-surveillance sweeps.`]);
   }
 
   for (const s of g.systems) for (const p of s.planets) {
     if (p.populationBillions <= 0) continue;
     if (p.occupied) add(`occupied:${p.id}`, 'War', s.id, 4, (rng) => rng.pick<[string, string]>([
-      ['The night press', `${p.name} has been under foreign troops since Year ${p.occupied!.since}. Someone there still prints the old government’s newspaper. The occupiers want the press, and the printers want paper and a new cellar.`],
-      ['Hostages', `The occupiers of ${p.name} hold twelve teachers against the good behavior of a city. Their families have pooled enough money to hire people who do not plan to negotiate.`],
+      ['Clandestine relay', `${p.name} has been under military occupation since Year ${p.occupied!.since}, yet a resistance cell keeps broadcasting uncensored bulletins over hijacked orbital comsats. Occupation security wants the transmitter located, while the operators need spare parts and a new relay site.`],
+      ['Detained civilians', `Occupation authorities on ${p.name} are holding local civic administrators in a fortified detention block to deter sabotage. Their relatives have pooled funds to hire an extraction crew for a direct raid.`],
     ]));
     if (p.holy && p.holy.pilgrims >= 2) add(`holy:${p.id}`, 'Exploration', s.id, 2, (rng) => rng.pick<[string, string]>([
-      ['The pilgrim ship', `A ship with three hundred pilgrims for the ${p.holy!.name} arrived with three hundred and one. The keepers at ${p.name} want to know who the extra passenger is before the feast.`],
-      ['Beneath the shrine', `Workers repairing the ${p.holy!.name} on ${p.name} broke into an older room below it. The clergy have closed the site. ${p.holy!.why} The room suggests otherwise.`],
+      ['Unmanifested passenger', `A chartered liner carrying pilgrims to the ${p.holy!.name} docked at ${p.name} with an extra passenger missing from the departure manifest. Shrine security wants the stowaway identified before the main assembly opens.`],
+      ['Subsurface vault', `Structural crews repairing the ${p.holy!.name} on ${p.name} broke into a sealed pre-colonial chamber below the foundations. ${p.holy!.why} Clerical authorities closed the complex after sensors detected inscriptions contradicting the official chronicle.`],
     ]));
     const ruined = p.ruin ? p.cities?.find((c) => c.until === undefined && inRuins(c)) : undefined;
     if (ruined) add(`ruin:${p.id}`, 'Exploration', s.id, 3, (rng) => rng.pick<[string, string]>([
-      ['Lights in the ruins', `${ruined.name} on ${p.name} has lain in ruins since Year ${inRuins(ruined)!.year}. Power is being drawn there again, enough for a few hundred people, and nobody has come forward to say who they are.`],
-      ['The land registry', `Whoever holds the old land registry of ${ruined.name} on ${p.name} decides who may rebuild there. It is thought to be in a flooded basement. Two families and a developer are already digging.`],
+      ['Unlogged power draw', `The ruined sector of ${ruined.name} on ${p.name} has been abandoned since Year ${inRuins(ruined)!.year}, yet orbital thermal scans show an active fusion tap feeding a concealed hab-block. Local authorities are hiring scouts to determine who moved in.`],
+      ['Salvage deed vault', `Rebuilding rights for the ruined district of ${ruined.name} on ${p.name} depend on the pre-collapse municipal land archive, believed intact inside a flooded subterranean server vault. Rival corporate developers have already deployed armed salvage crews to the site.`],
     ]));
     const w = p.climate?.warming ?? 0;
-    if (w >= 4 && p.climate!.care === undefined) add(`heat:${p.id}`, 'Disaster', s.id, 2.5, () => ['The suppressed forecast', `Industry has warmed ${p.name} by ${Math.round(w)}°C. The meteorologist who calculated what comes next was dismissed and has disappeared. A coastal district wants the figures, and so do the foundry owners.`]);
+    if (w >= 4 && p.climate!.care === undefined) add(`heat:${p.id}`, 'Disaster', s.id, 2.5, () => ['Suppressed climate telemetry', `Unchecked industrial emissions have raised mean surface temperatures on ${p.name} by ${Math.round(w)}°C. The atmospheric specialist who modeled the upcoming agricultural collapse was fired and vanished; both coastal municipalities and the smelting consortium are paying to recover the data drive.`]);
   }
 
   const ROLE_HOOKS: Record<FigureRole, [HookKind, string, string]> = {
-    prophet: ['Intrigue', 'A guard for the prophet', '# draws crowds too large for any hall, and has refused a bodyguard. Followers want to hire one who can stay out of sight.'],
-    reformer: ['Intrigue', 'The missing speech', 'The speech that # was to give tomorrow has been stolen, along with the notes on who paid for the last campaign.'],
-    scientist: ['Exploration', 'Unrepeatable', '# needs a sample from a place where the last collector died, and will not say what it is for.'],
-    explorer: ['Exploration', 'One berth left', '# is hiring for a voyage past the charts. The pay is excellent, and half the previous crew has declined to return.'],
-    general: ['War', 'The commander’s letters', 'Private letters by # criticize the government in terms that would end a career. They are for sale, and # would like to be the buyer.'],
-    artist: ['Underworld', 'A forged original', 'A work by # was sold twice in one week. # says that neither is genuine, and is afraid to say where the real one is.'],
-    rebel: ['Underworld', 'Wanted, alive', 'Three groups are looking for #: the police, a rival cell, and a parent who only wants to talk.'],
-    merchant: ['Trade', 'A very private auction', '# is quietly selling everything, and the buyers have begun to wonder what # knows.'],
+    prophet: ['Intrigue', 'Covert protection detail', '# refuses official security despite repeated assassination threats during public rallies. Senior aides are hiring low-profile contractors to run counter-surveillance and sweep venues ahead of scheduled appearances.'],
+    reformer: ['Intrigue', 'Stolen campaign ledger', 'A locked datapad containing the donor roster and funding records of # was lifted from a secure suite ahead of an assembly vote. Aides for # need the drive recovered before state prosecutors subpoena it.'],
+    scientist: ['Exploration', 'Hazard-zone retrieval', '# is offering high hazard pay for a field team to recover biological samples from a sealed quarantine sector where the previous survey team died. # will not disclose the project sponsor or the specimen profile.'],
+    explorer: ['Exploration', 'Deep-survey charter', '# is recruiting rated crew for an unmapped frontier survey beyond standard jump beacons. Hazard pay is double scale, though most veterans from the previous expedition refused to sign on again.'],
+    general: ['War', 'Compromised comms log', 'Encrypted dispatches in which # accuses the admiralty of falsifying casualty figures have surfaced with an information broker. # is hiring outside cutouts to buy or seize the drive before military intelligence traces it.'],
+    artist: ['Underworld', 'Counterfeit originals', 'Two separate auction houses just sold authenticated works attributed to #, who claims both pieces are high-grade forgeries. # wants an investigator to trace the counterfeit ring without exposing where the real work is stored.'],
+    rebel: ['Underworld', 'Extraction race', 'Insurgent leader # has gone dark after a blown safehouse raid. State security has issued a capture warrant while a rival resistance faction is paying for their location first.'],
+    merchant: ['Trade', 'Sudden asset liquidation', 'Shipping magnate # is quietly offloading freighter hulls, orbital leases, and bulk inventory well below market value. Competing syndicates are hiring investigators to find out what impending crisis or embargo triggered the sell-off.'],
   };
   for (const p of peopleOf(g)) {
     const f = p.figureId && g.figures?.find((x) => x.id === p.figureId);
     if (!f) continue;
     const [kind, title, text] = ROLE_HOOKS[f.role];
     add(`figure:${f.id}`, kind, f.systemId, 2.5, () => f.captive
-      ? ['An exchange of prisoners', `${f.name}, a commander taken in battle, is to be exchanged at the border. Neither side trusts the other to bring the right person, and both have asked for a neutral crew.`]
+      ? ['Border prisoner exchange', `${f.name}, a senior officer captured in combat, is scheduled for a prisoner swap at a neutral border station. Both governments distrust the other's security details and have jointly contracted an independent crew to verify identities and oversee the transfer.`]
       : [title, text.replace(/#/g, f.name)]);
   }
 

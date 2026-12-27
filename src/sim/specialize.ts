@@ -181,7 +181,7 @@ function live(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
     const dead = def.trouble.deadly ? killPeople(p, p.populationBillions * def.trouble.deadly * rng.range(1, 2), 'hardship') : 0;
     const what = fill(ctx.phrases.pick(`spt-${ill.name}`, ill.begin), p, emp);
     note(p, year, `${ill.name}. ${what}`);
-    if (s.depth > 1) report(ctx, year, p, `${ill.name} on ${p.name}`, new RegExp(`^${ill.name} on `), 500, `${what}${dead >= 1 ? ` ${upper(deathToll(dead))} people died.` : ''}`, emp, [given(`${year - s.since} years of doing only one thing`, begun(ctx, p, s.since, year))]);
+    if (s.depth > 1) report(ctx, year, p, `${ill.name} on ${p.name}`, new RegExp(`^${ill.name} on `), 500, `${what}${dead >= 1 ? ` ${upper(deathToll(dead))} people died.` : ''}`, emp, [given(`${year - s.since} years of narrow economic specialization`, begun(ctx, p, s.since, year))]);
     return;
   }
 

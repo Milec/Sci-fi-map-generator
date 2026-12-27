@@ -35,17 +35,17 @@ export const LanguagePanel: React.FC<{ galaxy: GalaxyData; system: StarSystem; p
     <div className="section-card">
       <div className="section-title"><span>Language &amp; Customs</span></div>
       <p className="sky-line">
-        <strong>{l.name}</strong>{languageNote(galaxy, l) && ` (“${languageNote(galaxy, l)}”)`}{line && <span className="life-dim"> ({line})</span>} is the first language of most people here.
-        {cultureOf(l.tongue.culture) && ` Its culture resembles the ${cultureOf(l.tongue.culture)!.label} one of Earth.`}
-        {second && ` Many also speak ${second.name}${second.trade && !second.trade.until ? ', the trade tongue' : ''}.`}
-        {before && ` It replaced ${before.name} in Year ${s.since}.`}
-        {official && official !== l && ` ${nation!.name} is governed in ${official.name}${nation!.speech!.ban?.id === l.id ? `, and has banned ${l.name}` : ''}.`}
+        Primary language: <strong>{l.name}</strong>{languageNote(galaxy, l) && ` (“${languageNote(galaxy, l)}”)`}{line && <span className="life-dim"> ({line})</span>}.
+        {cultureOf(l.tongue.culture) && ` Cultural template: Earth — ${cultureOf(l.tongue.culture)!.label}.`}
+        {second && ` Secondary language: ${second.name}${second.trade && !second.trade.until ? ' (trade language)' : ''}.`}
+        {before && ` Replaced ${before.name} in Year ${s.since}.`}
+        {official && official !== l && ` Official language of ${nation!.name}: ${official.name}${nation!.speech!.ban?.id === l.id ? ` (${l.name} is banned)` : ''}.`}
       </p>
       {system.formerNames?.length ? (
-        <p className="sky-line">The star was called {system.formerNames.map((f) => { const n = starNote(galaxy, f); return `${f.name}${n ? ` (${noteText(n)})` : ''} until Year ${f.until}`; }).join(', then ')}.</p>
+        <p className="sky-line">Former system names: {system.formerNames.map((f) => { const n = starNote(galaxy, f); return `${f.name}${n ? ` (${noteText(n)})` : ''} until Year ${f.until}`; }).join(', ')}.</p>
       ) : null}
       <details>
-        <summary>Laws and customs</summary>
+        <summary>Laws &amp; Customs</summary>
         <Ways language={l} year={galaxy.currentYear} />
       </details>
     </div>
@@ -70,12 +70,12 @@ export const NationLanguages: React.FC<{ galaxy: GalaxyData; empire: Empire; onR
         {onRead && <button type="button" className="btn btn-sm" onClick={() => onRead(`language:${official.id}`)}>About {official.name}</button>}
       </div>
       <p className="sky-line">
-        Governed in <strong>{official.name}</strong>{languageNote(galaxy, official) && ` (“${languageNote(galaxy, official)}”)`}{line && <span className="life-dim"> ({line})</span>}.
-        {cultureOf(official.tongue.culture) && ` Its culture resembles the ${cultureOf(official.tongue.culture)!.label} one of Earth.`}
-        {ban && ` Speaking ${ban.name} is banned until Year ${empire.speech!.ban!.until}.`}
+        Official language: <strong>{official.name}</strong>{languageNote(galaxy, official) && ` (“${languageNote(galaxy, official)}”)`}{line && <span className="life-dim"> ({line})</span>}.
+        {cultureOf(official.tongue.culture) && ` Cultural template: Earth — ${cultureOf(official.tongue.culture)!.label}.`}
+        {ban && ` ${ban.name} banned until Year ${empire.speech!.ban!.until}.`}
       </p>
       {spoken.length > 0 && (
-        <Shares title="First languages" parts={[
+        <Shares title="Primary Languages" parts={[
           ...spoken.slice(0, 5).map((x, i) => ({ label: all.find((l) => l.id === x.id)?.name ?? 'Unknown', color: COLORS[i], share: x.share })),
           ...(rest > 0 ? [{ label: `${spoken.length - 5} others`, color: COLORS[5], share: rest }] : []),
         ]} />

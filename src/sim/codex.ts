@@ -165,7 +165,7 @@ export function buildCodex(g: GalaxyData): Codex {
   for (const f of g.federations ?? []) add('federation', f.id, f.name, plural(f.memberEmpireIds.length, 'member'), f.memberEmpireIds.length);
   for (const f of faiths.values()) {
     const n = nations.filter((e) => e.stateFaithId === f.id && !isGone(e)).length;
-    add('faith', f.id, f.name, n ? `${f.kind}, creed of ${plural(n, 'nation')}` : f.kind, n);
+    add('faith', f.id, f.name, n ? `${f.kind}, state faith of ${plural(n, 'nation')}` : f.kind, n);
   }
   const people = new Map((g.figures ?? []).map((f) => [f.id, f]));
   for (const f of people.values()) add('person', f.id, f.name, `${ROLES[f.role].label}, ${shortNationName(nameOf(f.empireId))}, ${f.born}–${f.died ?? ''}`, f.fame);
@@ -179,7 +179,7 @@ export function buildCodex(g: GalaxyData): Codex {
   const spokenOn = (id: string) => g.systems.flatMap((s) => s.planets).filter((p) => p.speech?.id === id);
   for (const l of languages.values()) {
     const n = spokenOn(l.id).reduce((sum, p) => sum + p.populationBillions, 0);
-    add('language', l.id, l.name, l.trade && l.trade.until === undefined ? 'The trade tongue' : n > 0 ? `First language of ${headcount(n)} people` : `Extinct since Year ${l.until ?? l.trade?.until ?? '?'}`, n);
+    add('language', l.id, l.name, l.trade && l.trade.until === undefined ? 'Active trade language' : n > 0 ? `First language of ${headcount(n)} people` : `Extinct since Year ${l.until ?? l.trade?.until ?? '?'}`, n);
   }
   for (const s of species.values()) {
     const n = nations.filter((e) => e.speciesId === s.id && !isGone(e)).length;
@@ -424,7 +424,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const run = campaignsOf(w.events, people, systems), treaty = g.wars?.find((x) => x.id === w.id)?.treaty;
     const hard = w.events.map((e): Fact => [`${e.title}, Year ${e.year}`, upper(battleNote(e))]).filter((f) => f[1]);
     return [
-      ...(run.length ? [{ title: 'Campaigns', facts: run.map((c): Fact => [c.name, `${c.from === c.to ? `Year ${c.from}` : `Years ${c.from}–${c.to}`}. ${nameOf(c.by)} attacked, in ${plural(c.battles.length, 'battle')}, and took ${c.taken ? plural(c.taken, 'system') : 'nothing'}.`, c.leaderId && people.has(c.leaderId) ? `person:${c.leaderId}` : undefined]) }] : []),
+      ...(run.length ? [{ title: 'Campaigns', facts: run.map((c): Fact => [c.name, `${c.from === c.to ? `Year ${c.from}` : `Years ${c.from}–${c.to}`}. ${nameOf(c.by)} attacked in ${plural(c.battles.length, 'battle')}, taking ${c.taken ? plural(c.taken, 'system') : 'no territory'}.`, c.leaderId && people.has(c.leaderId) ? `person:${c.leaderId}` : undefined]) }] : []),
       ...(treaty?.length ? [{ title: 'Terms of peace', paragraphs: treaty.map((c, i) => `${i + 1}. ${c.text}.`) }] : []),
       ...(hard.length ? [{ title: 'Strength and supply', facts: hard }] : []),
     ];
@@ -493,7 +493,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const sections: CodexSection[] = [];
     if (d) {
       facts.push(['Clergy', `${d.clergy.title}. ${d.clergy.how}`]);
-      sections.push({ title: f.kind === 'Religion' ? 'How it all began' : 'Its first lesson', paragraphs: [d.creation, `${f.kind === 'Religion' ? 'After death' : 'On death'}: ${d.after}`] });
+      sections.push({ title: f.kind === 'Religion' ? 'Cosmology' : 'Founding doctrine', paragraphs: [d.creation, `${f.kind === 'Religion' ? 'After death' : 'On death'}: ${d.after}`] });
       sections.push({ title: SHAPES[d.shape].figures, facts: d.figures.map((x): Fact => { const n = personNote(g, x.name, d.nameIn); return [x.name, `${x.of}${n ? ` (${noteText(n)})` : ''}`]; }) });
       sections.push({ title: 'What it holds', facts: standsOf(d).map((s): Fact => [s.label, `${s.name}. ${s.text}`]) });
       sections.push({ title: 'Holy days', facts: d.holyDays.map((x): Fact => [x.name, `${x.what}. About ${Math.round(x.at * 100)}% of the way through the year`]) });
@@ -549,7 +549,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const said = (titles: string) => titles.split('/').join(' or ');
     return {
       lead: other
-        ? `${l.name} grew up in the ports as a mixture of ${parent?.name ?? 'one language'} and ${other.name}. ${l.trade?.until === undefined ? 'Few people speak it at home, and almost every pilot speaks it at work.' : `Nobody has used it since Year ${l.trade.until}.`}`
+        ? `${l.name} grew up in the ports as a mixture of ${parent?.name ?? 'one language'} and ${other.name}. ${l.trade?.until === undefined ? 'Few people speak it at home, and almost every pilot speaks it at work.' : `It fell out of commercial use in Year ${l.trade.until}.`}`
         : parent
           ? `${l.name} grew out of ${parent.name}, and has counted as a language of its own since Year ${l.since}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`
           : `${l.name} was the language of the ${first?.name ?? 'first settlers'} before they left ${home?.name ?? 'home'}.${l.until !== undefined ? ` Its last native speaker died in Year ${l.until}.` : ''}`,
@@ -557,7 +557,7 @@ export function buildCodex(g: GalaxyData): Codex {
         ...(languageNote(g, l) ? [['Name', `“${languageNote(g, l)}”`] as Fact] : []),
         culture ? ['Culture', `Resembles the ${culture.label} one of Earth`] : ['Sound', `${TONGUE_STYLES[l.tongue.style].label}. ${TONGUE_STYLES[l.tongue.style].note}`],
         ...(line.length > 1 ? [['Descent', line.map((x) => x.name).join(' › ')] as Fact] : []),
-        ['First language of', people > 0 ? `${headcount(people)} people on ${plural(on.length, 'world')}` : 'Nobody today'],
+        ['First language of', people > 0 ? `${headcount(people)} people on ${plural(on.length, 'world')}` : 'No living speakers'],
         ...(l.peak > people * 1.2 ? [['Most speakers', `${headcount(l.peak)} people`] as Fact] : []),
         ...(home ? [['Spoken best at', home.name, `system:${home.id}`] as Fact] : []),
         ...(l.trade ? [['Trade tongue', `Year ${l.trade.since}–${l.trade.until ?? 'now'}`] as Fact] : []),
@@ -620,7 +620,7 @@ export function buildCodex(g: GalaxyData): Codex {
       else reigns.push({ id: owner, from: snap.year, to: snap.year });
     }
     const sector = regions.get(s.sectorId);
-    const facts: Fact[] = [...nameFact(starNote(g, s)), ['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Nobody']];
+    const facts: Fact[] = [...nameFact(starNote(g, s)), ['Star', `Class ${s.spectralClass}`], ['Worlds', `${s.planets.length}`], ['Held by', holders.length ? some(holders.map(nameOf)) : wild ? wild.name : 'Unclaimed']];
     if (sector) facts.push([tiers.sector, sector.name]);
     for (const f of s.formerNames ?? []) { const n = starNote(g, f); facts.push(['Once called', `${f.name}${n ? ` (${noteText(n)})` : ''}, until Year ${f.until}`]); }
     const sections: CodexSection[] = [];
@@ -632,7 +632,7 @@ export function buildCodex(g: GalaxyData): Codex {
     if (reigns.length) sections.push({ title: 'Who held it', facts: reigns.map((r): Fact => [r.to >= g.currentYear ? `Year ${r.from} on` : r.from === r.to ? `Year ${r.from}` : `Year ${r.from}–${r.to}`, nameOf(r.id)]) });
     const here = g.events.filter((e) => e.systemId === s.id);
     if (here.length) sections.push({ title: 'What happened here', events: pick(here) });
-    const lead = `${s.name} is ${s.isCapital && s.empireId ? `the capital of ${nameOf(s.empireId)}` : holders.length > 1 ? `shared by ${some(holders.map(nameOf))}` : s.empireId ? `held by ${nameOf(s.empireId)}` : wild ? `part of ${wild.name.replace(/^The /, 'the ')}, and nobody has settled it` : 'a star that no nation claims'}.`;
+    const lead = `${s.name} is ${s.isCapital && s.empireId ? `the capital of ${nameOf(s.empireId)}` : holders.length > 1 ? `shared by ${some(holders.map(nameOf))}` : s.empireId ? `held by ${nameOf(s.empireId)}` : wild ? `part of ${wild.name.replace(/^The /, 'the ')}, and remains unsettled` : 'a star that no nation claims'}.`;
     return { lead, facts, sections, systemId: s.id };
   };
 

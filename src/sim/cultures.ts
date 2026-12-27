@@ -72,7 +72,7 @@ export const CULTURES: Record<CultureId, Source> = {
     rulers: { crown: 'Imperator/Imperatrix', state: 'Consul', arms: 'Dictator', faith: 'Pontifex', trade: 'Princeps' },
     ranks: { crown: 'Dux/Ducissa,Comes/Comitissa,Praefectus,Procurator', state: 'Proconsul,Praetor,Aedile,Duumvir', arms: 'Legatus,Tribunus,Centurion,Decurion', faith: 'Flamen,Augur,Haruspex,Aedituus' },
     nations: { crown: 'Imperium,Principate,Dominate', state: 'Republic,Senate,Civitas', arms: 'Legion,Dictatorship,Imperium', faith: 'Pontificate,Collegium,Sacred College', trade: 'Patriciate,Mercantile Senate,Societas' },
-    places: 'Forum,Basilica,Palatium,Castra', sight: ['Baths', 'Public baths with hot, warm, and cold halls, where most business is really done'],
+    places: 'Forum,Basilica,Palatium,Castra', sight: ['Baths', 'Public bathhouses with heated, tepid, and cold halls used for both bathing and civic meetings'],
     eras: ['the founding of the city', 'the expulsion of the kings'], ways: ways(6, 7, 0, 0, 2, 6),
   },
   greek: {
@@ -85,7 +85,7 @@ export const CULTURES: Record<CultureId, Source> = {
     rulers: { crown: 'Basileus/Basilissa', state: 'Archon', arms: 'Strategos Autokrator', faith: 'Hierophant', trade: 'Prytanis' },
     ranks: { crown: 'Despotes/Despoina,Exarchos,Katepano,Eparchos', state: 'Nomarch,Bouleutes,Demarch,Epistates', arms: 'Strategos,Taxiarch,Lochagos,Phrourarch', faith: 'Hierarch,Hierophylax,Mystagogue,Neokoros' },
     nations: { crown: 'Basileia,Despotate,Autokratoria', state: 'Politeia,Koinon,Boule', arms: 'Strategia,Phalanx,Syntagma', faith: 'Amphictyony,Hierarchy,Mysteria', trade: 'Oligarchy,Emporion,Symmachy' },
-    places: 'Agora,Bouleuterion,Basileion,Akropolis', sight: ['Theater', 'Open-air theater where new plays and new laws are both booed'],
+    places: 'Agora,Bouleuterion,Basileion,Akropolis', sight: ['Theater', 'Open-air amphitheater used for dramatic festivals and public assemblies'],
     eras: ['the first games', 'the fall of the great citadel'], ways: ways(7, 1, 0, 0, 6, 6),
   },
   russian: {
@@ -215,7 +215,7 @@ export const CULTURES: Record<CultureId, Source> = {
     rulers: { crown: 'Maharaja/Maharani', state: 'Rashtrapati', arms: 'Mahasenapati', faith: 'Mahant', trade: 'Shreshthi' },
     ranks: { crown: 'Raja/Rani,Mahasamanta,Samanta,Bhogapati', state: 'Rajyapal,Sabhasad,Adhyaksha,Sarpanch', arms: 'Senapati,Nayaka,Durgapala,Gulmapati', faith: 'Acharya,Purohit,Swami,Pujari' },
     nations: { crown: 'Samrajya,Raj,Maharajya', state: 'Ganarajya,Sabha,Mahajanapada', arms: 'Sena,Nayakate,Chakravyuha', faith: 'Matha,Sangha,Dharmarajya', trade: 'Shreni,Nigam,Merchant Mandala' },
-    places: 'Bazaar,Sabha,Mahal,Durg', sight: ['Stepwell', 'Stairs that descend nine floors to cool water, crowded on every hot day'],
+    places: 'Bazaar,Sabha,Mahal,Durg', sight: ['Stepwell', 'Deep terraced stone stairs descending several stories to a shaded groundwater basin'],
     eras: ['the great coronation', 'the turning of the age'], ways: ways(3, 0, 8, 0, 6, 2),
   },
   chinese: {

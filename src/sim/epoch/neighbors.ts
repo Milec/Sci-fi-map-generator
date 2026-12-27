@@ -405,7 +405,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               for (const b of burned) b.mark.event = fought.id;
               const { city, planet } = [...burned].sort((x, y) => y.planet.populationBillions - x.planet.populationBillions)[0];
               if (planet.populationBillions >= 3) fought.description += ctx.phrases.pick('sack', [
-                ` ${city.name}, on ${planet.name}, burned for nine days.`,
+                ` Fires burned across the industrial districts of ${city.name} on ${planet.name} for over a week.`,
                 ` Crews were given ${city.name} on ${planet.name} for three days, and took everything that could be carried.`,
                 ` The old quarter of ${city.name} on ${planet.name} did not survive the landing.`,
                 ` ${city.name} on ${planet.name} refused to open its gates and was leveled.`,

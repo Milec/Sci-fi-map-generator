@@ -49,16 +49,16 @@ export const BookDialog: React.FC<Props> = ({ galaxy, start, isPlayerView, onClo
   const toggle = (id: ChapterId) => setWithout((w) => { const next = new Set(w); if (!next.delete(id)) next.add(id); return next; });
 
   return (
-    <Dialog title="Make a Book" className="dialog-narrow" onClose={onClose}>
+    <Dialog title="Export Book" className="dialog-narrow" onClose={onClose}>
       <div className="dialog-body">
         <section className="section-card">
           <label className="section-title" htmlFor="book-about">Subject</label>
           <select id="book-about" className="input" value={about} onChange={(e) => setAbout(e.target.value)}>
-            <option value="">{galaxy.focus ? galaxy.name : `The whole galaxy: ${galaxy.name}`}</option>
+            <option value="">{galaxy.focus ? galaxy.name : `Full galaxy: ${galaxy.name}`}</option>
             {nations.map((e) => <option key={e.id} value={e.id}>{nationOption(e)}</option>)}
           </select>
           <p className="life-dim">
-            The book has maps, family trees, portraits, and links between its pages. {isPlayerView ? 'It is made from the player view, so your secrets are left out.' : 'It may include your notes and hidden systems. Turn on Player View first for a book you can give to players.'}
+            Includes maps, family trees, portraits, and cross-linked pages. {isPlayerView ? 'Generated in Player View; hidden systems and GM notes are omitted.' : 'May include GM notes and hidden systems. Enable Player View first for a player-safe copy.'}
           </p>
         </section>
         <fieldset className="section-card book-chapters">
@@ -71,16 +71,16 @@ export const BookDialog: React.FC<Props> = ({ galaxy, start, isPlayerView, onClo
           {made ? (
             <>
               <div className="button-grid">
-                <a className="btn btn-primary" href={made.url} target="_blank" rel="noopener"><ExternalLink size={13} /> Open to Read or Print</a>
-                <button className="btn" onClick={() => downloadText(made.html, `${made.name}.html`, 'text/html')}><Download size={13} /> Web Page ({size(made.html.length)})</button>
+                <a className="btn btn-primary" href={made.url} target="_blank" rel="noopener"><ExternalLink size={13} /> Open Printable View</a>
+                <button className="btn" onClick={() => downloadText(made.html, `${made.name}.html`, 'text/html')}><Download size={13} /> HTML ({size(made.html.length)})</button>
                 <button className="btn" onClick={() => downloadText(made.markdown, `${made.name}.md`, 'text/markdown')}><Download size={13} /> Markdown ({size(made.markdown.length)})</button>
               </div>
-              <p className="life-dim">To get a PDF, open the book, press Print, and choose “Save as PDF”. The Markdown file has the text without pictures, for notes apps such as Obsidian.</p>
+              <p className="life-dim">To save a PDF, open the printable view, press Print, and choose “Save as PDF”. The Markdown export is text-only Markdown for notes apps like Obsidian.</p>
             </>
           ) : (
-            <button className="btn btn-primary" disabled={!chosen.length || state === 'working'} onClick={make}>{state === 'working' ? 'Writing the book…' : 'Make Book'}</button>
+            <button className="btn btn-primary" disabled={!chosen.length || state === 'working'} onClick={make}>{state === 'working' ? 'Building book…' : 'Build Book'}</button>
           )}
-          {state === 'failed' && <p className="text-warn">The book could not be made. Try leaving out some chapters.</p>}
+          {state === 'failed' && <p className="text-warn">Failed to build book. Try excluding some chapters.</p>}
         </section>
       </div>
     </Dialog>

@@ -6,7 +6,7 @@ import type { Planet, SpectralClass } from '../types/galaxy';
 
 /** A world on its axis, with the ground lit from the side of its star. */
 const Axis: React.FC<{ tilt: number; locked: boolean }> = ({ tilt, locked }) => (
-  <svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label={locked ? 'One side always faces the star' : `Axis tilted by ${tilt} degrees`} style={{ flexShrink: 0 }}>
+  <svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label={locked ? 'Tidally locked' : `Axial tilt: ${tilt}°`} style={{ flexShrink: 0 }}>
     <circle cx="32" cy="32" r="18" fill="#1b2a4a" />
     <path d="M32 14 A18 18 0 0 0 32 50 Z" fill="#7fb2e8" />
     <circle cx="32" cy="32" r="18" fill="none" stroke="var(--border-strong)" />
@@ -38,7 +38,7 @@ export const SkyPanel: React.FC<{ planet: Planet; star: SpectralClass; year: num
         <dl className="fact-list">
           <div><dt>Day</dt><dd>{dayText(m)}</dd></div>
           <div><dt>Year</dt><dd>{duration(m.yearDays)}</dd></div>
-          <div><dt>Axis tilt</dt><dd>{m.tilt}°</dd></div>
+          <div><dt>Axial tilt</dt><dd>{m.tilt}°</dd></div>
           {!giant && planet.hydrospherePct >= 8 && <div><dt>Tides</dt><dd>{tideText(sky.tide)}</dd></div>}
         </dl>
       </div>
@@ -46,19 +46,19 @@ export const SkyPanel: React.FC<{ planet: Planet; star: SpectralClass; year: num
       {planet.habitability > 0 && fx !== 'no lasting effect' && <div className="world-effect">{fx}</div>}
       {warming >= 1 && (
         <p className="sky-line">
-          Industry has warmed it by {warming.toFixed(1)}°C.{planet.climate?.care !== undefined && ` Its people agreed to limit the smoke in Year ${planet.climate.care}.`}
+          Industrial warming: +{warming.toFixed(1)}°C.{planet.climate?.care !== undefined && ` Agreed to cap emissions in Year ${planet.climate.care}.`}
           {warm && <span className="world-effect"> {describeEffects(warm)}</span>}
         </p>
       )}
       {sky.moons.length > 0 && (
-        <p className="life-dim">{sky.moons.map((o) => `${o.moon.name} circles it in ${duration(o.days)}`).join(', ')}.</p>
+        <p className="life-dim">{sky.moons.map((o) => `${o.moon.name} orbits in ${duration(o.days)}`).join(', ')}.</p>
       )}
       {calendar && (
         <details>
           <summary>Calendar: {yearNote(calendar, year)}</summary>
           <p className="sky-line">
-            {calendar.daysPerYear !== null && calendar.daysPerYear >= 2 && `${calendar.daysPerYear.toLocaleString('en-US')} local days make a year. `}
-            {calendar.counted !== 'one turn around the star' && `People count ${calendar.counted} as one year. `}
+            {calendar.daysPerYear !== null && calendar.daysPerYear >= 2 && `${calendar.daysPerYear.toLocaleString('en-US')} local days per year. `}
+            {calendar.counted !== 'one turn around the star' && `Calendar year based on ${calendar.counted}. `}
             {calendar.basis}
           </p>
           {calendar.months.length > 0 && (

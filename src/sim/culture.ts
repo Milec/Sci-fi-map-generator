@@ -25,7 +25,7 @@ const DRIFT_YEARS = 5500, TAILORED_YEARS = 400;
 
 const RELIGIONS = [
   ['Church of the', ['Transit', 'First Crossing', 'Covenant', 'Living World', 'Fixed Star']],
-  ['Order of', ['the Lanes', 'the Watch', 'the Third Charter', 'the Solar Creed']],
+  ['Order of', ['the Lanes', 'the Watch', 'the Third Charter', 'the Solar Faith']],
   ['Assembly of', ['the Founders', 'the Orbit', 'the Common Earth', 'the Beacon']],
 ] as const;
 const IDEOLOGIES = ['Universalism', 'Mutualism', 'Ascensionism', 'Continuity', 'Perfectionism', 'Terminalism', 'Solidarism', 'Restorationism'];
@@ -150,8 +150,8 @@ function driftSpecies(ctx: HistoryContext, colonies: Colony[], year: number) {
       `A New People: The ${name}`,
       tailored ? ctx.phrases.pick('tailored', [
         `${empire.name} had licensed gene therapies that fitted settlers to the ${biomeLabel(planet.biome).toLowerCase()} climate of ${planet.name}. After ten generations of them, their descendants could no longer have children with unmodified ${parent.name}, and were registered as the ${name}.`,
-        `Colonial clinics on ${planet.name} edited every embryo for local gravity, air, and light. The program was meant to be reversible. The ${name} it produced voted not to reverse it.`,
-        `Engineers in ${empire.name} redesigned the settlers of ${planet.name} instead of the planet. Genetic registries now list the ${name} as a species of their own, marked by ${trait.toLowerCase()} adaptations.`,
+        `Colonial clinics on ${planet.name} edited embryonic genomes for local gravity, atmosphere, and insolation. Though originally designed as a reversible adaptation, the resulting ${name} population voted to make the modifications permanent.`,
+        `Rather than terraforming ${planet.name}, bioengineers in ${empire.name} modified the colonists directly. Genetic registries now classify the ${name} as a distinct species with ${trait.toLowerCase()} traits.`,
       ]) : ctx.phrases.pick('drift', [
         `After ${year - planet.settledYear!} years on the ${biomeLabel(planet.biome).toLowerCase()} world of ${planet.name}, local settlers were no longer reproductively compatible with baseline ${parent.name} populations and registered as the ${name}.`,
         `Medical boards on ${planet.name} abandoned baseline ${parent.name} reference charts generations ago. Genetic registries formally classified the ${name} as a distinct species, marked by ${trait.toLowerCase()} adaptations.`,
@@ -211,10 +211,10 @@ export function beginFaith(ctx: HistoryContext, emp: Empire, homes: Colony[], ye
     {
       systemId: at.system.id, empireId: emp.id, quadrantId: at.system.quadrantId,
       causes: reasons(
-        because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Hard times that wanted an explanation'),
+        because(latest(ctx, year, 200, (e) => (e.systemId === at.system.id || e.empireId === emp.id) && /^Famine|^Hungry|Dark Age|Default|Fever|Blight|Pox|^The Lost Generation|^Treaty|Strike|on /.test(e.title) && !['technology', 'wonder', 'colonization'].includes(e.category)), 'Social disruption following recent crises'),
         (at.planet.society?.prosperity ?? 1) < 0.5 && { text: `Poverty on ${at.planet.name}` },
         emp.ethics.includes('Spiritualist') && kind === 'Religion' && { text: 'A people inclined to believe' },
-        { text: 'Teachers with something to say and a crowd to hear it' },
+        { text: 'Public preachers drawing large urban followings' },
       ).slice(0, 3),
     }
   );
@@ -252,7 +252,7 @@ function foundFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
       'culture',
       `Schism in ${the(parent)}`,
       `${leader ? leader.name : 'A council'} on ${at.planet.name} broke with ${the(parent)} over ${over.ask}. The old teaching: “${sides[0]}.” The new one: “${sides[1]}.” The new body called itself ${the(sect)}, and each side declared the other illegitimate.`,
-      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId, causes: [given(`${year - parent.foundedYear} years of one creed under many governments`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(parent.name))), { text: `A quarrel over ${over.ask}` }] }
+      { systemId: at.system.id, empireId: at.empire.id, quadrantId: at.system.quadrantId, causes: [given(`${year - parent.foundedYear} years of one faith under separate governments`, ctx.events.find((e) => e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(parent.name))), { text: `A quarrel over ${over.ask}` }] }
     );
     if (leader) deed(leader, year, `Led ${the(sect)} out of ${the(parent)}`, sect.event, 1);
   }
@@ -342,7 +342,7 @@ function weighFaiths(ctx: HistoryContext, byEmpire: Map<string, Colony[]>, year:
         `${emp.name} Embraces ${the(faith)}`,
         (old
           ? `Most worlds of ${emp.name} had already abandoned the ${old.name}. The government followed them, and adopted ${the(faith)} in its place.`
-          : `With ${n} of its ${homes.length} settled worlds already converted, ${emp.name} made ${the(faith)} its official creed.`) + rebaseCalendar(ctx, emp, faith, year),
+          : `With ${n} of its ${homes.length} settled worlds already converted, ${emp.name} established ${the(faith)} as its official faith.`) + rebaseCalendar(ctx, emp, faith, year),
         { empireId: emp.id, systemId: emp.capitalSystemId, causes: [given(`${n} of ${homes.length} worlds already followed it`, ctx.events.find((e) => (faith.event ? e.id === faith.event : e.category === 'culture' && e.title.startsWith('Founding of') && e.title.includes(faith.name.replace(/^Reformed /, '')))))] }
       );
     }

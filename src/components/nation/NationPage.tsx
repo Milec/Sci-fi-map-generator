@@ -202,13 +202,13 @@ export const NationPage: React.FC<NationPageProps> = ({
           {!crisis && (
             <>
               <button className="btn btn-sm" onClick={() => onPlayStory(e.id)}><Play size={12} /> Story</button>
-              <button className="btn btn-sm" title="Make a book about this nation" onClick={() => onBook(e.id)}><BookOpen size={12} /> Book</button>
+              <button className="btn btn-sm" title="Export book for this nation" onClick={() => onBook(e.id)}><BookOpen size={12} /> Book</button>
               <button className="btn btn-sm" onClick={() => onRead(`nation:${e.id}`)}><BookText size={12} /> Codex</button>
             </>
           )}
         </div>
       </NationHeader>
-      <div className="page-tabs" role="group" aria-label="Parts of this page" ref={top}>
+      <div className="page-tabs" role="group" aria-label="Nation sections" ref={top}>
         {tabs.map((t) => (
           <button
             key={t}

@@ -63,7 +63,7 @@ export const WAYS: Record<WayKey, { label: string; of: Way[] }> = {
   ] },
   work: { label: 'Work', of: [
     { text: 'Four days of work, then two of rest' }, { text: 'Work stops for a month at the harvest', fx: { food: 0.01 } }, { text: 'Children learn the trade of a parent', fx: { industry: 0.01 } },
-    { text: 'Everyone owes one year in ten to public works', fx: { industry: 0.015 } }, { text: 'Nobody may be paid for teaching or healing', fx: { research: 0.01 } }, { text: 'Night work is forbidden by law' },
+    { text: 'Everyone owes one year in ten to public works', fx: { industry: 0.015 } }, { text: 'Direct fees for teaching or medical care are prohibited', fx: { research: 0.01 } }, { text: 'Night work is forbidden by law' },
     { text: 'The city closes for public games eight times a year' }, { text: 'Everyone works, then bathes together, every day' }, { text: 'Shops shut through the hottest hours' }, { text: 'Officials step down from office at sixty', fx: { calm: 0.01 } }, { text: 'Neighbors build each new house together', fx: { housing: 0.01 } },
   ] },
 };
@@ -212,7 +212,7 @@ function chooseOfficial(ctx: HistoryContext, rng: PRNG, worlds: World[], year: n
     const l = name(top);
     emp.speech = { id: l.id, root: l.root, since: year, before: old.id };
     pushEvent(ctx, year, 'culture', `${emp.name} Adopts ${l.name}`, ctx.phrases.pick('official', [
-      `The courts of ${emp.name} had worked in ${old.name} for so long that most citizens needed an interpreter to be sentenced. From Year ${year} its laws were written in ${l.name}.`,
+      `Courts in ${emp.name} had conducted proceedings in ${old.name} long after most residents stopped speaking it. In Year ${year}, statutes and court records shifted to ${l.name}.`,
       `${emp.name} replaced ${old.name} with ${l.name} in its schools and ministries. Two generations of civil servants had to sit their examinations again.`,
     ]), { empireId: emp.id, systemId: list[0].system.id, causes: [{ text: `${Math.round(share(own, (w) => w.planet.speech!.id === top) * 100)}% of its people already spoke ${l.name}` }] });
   }
@@ -262,8 +262,8 @@ function drift(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
         continue;
       }
       pushEvent(ctx, year, 'culture', `${made.name} Becomes a Language`, ctx.phrases.pick('language', [
-        `Travelers from ${home.name} could no longer follow a conversation on ${seat.planet.name}. Scholars in ${emp.name} stopped calling the local speech bad ${l.name} and printed the first grammar of ${made.name}.`,
-        `Schools on ${seat.planet.name} had always taught ${l.name} as it was written, and children had always spoken something else. In Year ${year} ${emp.name} began to teach what they spoke, and called it ${made.name}.`,
+        `Travelers from ${home.name} could no longer follow spoken exchanges on ${seat.planet.name}. Linguists in ${emp.name} ceased classifying the local dialect as degraded ${l.name} and published the first formal grammar of ${made.name}.`,
+        `Schools on ${seat.planet.name} had maintained written ${l.name} despite widespread divergence in everyday speech. In Year ${year}, ${emp.name} adopted the spoken vernacular into the curriculum under the name ${made.name}.`,
         `A treaty between ${emp.name} and its neighbors had to be translated from ${l.name} into ${made.name}, which until then had been thought of as an accent.`,
       ]) + ` ${change}.`, {
         empireId: emp.id, systemId: seat.system.id, quadrantId: seat.system.quadrantId,
@@ -347,7 +347,7 @@ function rename(ctx: HistoryContext, rng: PRNG, w: World, l: Language, old: Lang
   pushEvent(ctx, year, 'culture', `${before} Becomes ${name}`, ctx.phrases.pick('rename', [
     `${w.emp.name} struck ${before} from its charts and wrote ${name}${means}, in its place. Old maps with the ${old.name} name were still sold under the counter for a century.`,
     `Harbor signs that said ${before} came down in a single week. ${w.emp.name} fined pilots who went on using the ${old.name} name on open channels.`,
-    `By Year ${year} so few people at ${before} spoke ${old.name} that nobody could say what the name meant. ${w.emp.name} gave the star a ${l.name} one, ${name}${means}.`,
+    `By Year ${year}, too few residents at ${before} spoke ${old.name} to maintain the original toponym. ${w.emp.name} officially renamed the system ${name}${means} in ${l.name}.`,
   ]), { empireId: w.emp.id, systemId: w.system.id, quadrantId: w.system.quadrantId, causes: tookIt(ctx, w, year) });
 }
 const tookIt = (ctx: HistoryContext, w: World, year: number): Cause[] =>
@@ -403,11 +403,11 @@ function chooseTradeTongue(ctx: HistoryContext, rng: PRNG, worlds: World[], year
   }
   l.trade = { since: year };
   const users = nations.filter((e) => e.speech?.id === l.id || e.speech?.id === l.parent);
-  pushEvent(ctx, year, 'culture', `${l.name} Becomes the Trade Tongue`, mix
-    ? `Dockhands who spoke ${ctx.languages.find((x) => x.id === l.parent)!.name} and dockhands who spoke ${other.name} had been getting by on a few hundred shared words. By Year ${year} the mixture had a name, ${l.name}, and contracts were being written in it.`
+  pushEvent(ctx, year, 'culture', `${l.name} Becomes the Trade Language`, mix
+    ? `Dockhands speaking ${ctx.languages.find((x) => x.id === l.parent)!.name} and ${other.name} developed a working pidgin across shared ports. By Year ${year} it had standardized as ${l.name} and entered commercial contracts.`
     : ctx.phrases.pick('trade-tongue', [
-      `Pilots, brokers, and customs officers in ${plural(nations.length, 'nation')} now learned ${l.name} as a matter of course, whether or not they liked the people who spoke it at home.`,
-      `A cargo manifest in ${l.name} was accepted at every large port by Year ${year}. Merchants in ${plural(nations.length, 'nation')} sent their children to learn it.`,
+      `Pilots, brokers, and customs officers across ${plural(nations.length, 'nation')} adopted ${l.name} as the standard working language for interstellar shipping.`,
+      `Cargo manifests in ${l.name} were accepted at every major port by Year ${year}. Merchant houses in ${plural(nations.length, 'nation')} made it standard training for junior staff.`,
     ]), { systemId: l.homeId, empireId: users[0]?.id, causes: [{ text: `${Math.round((first[1] / all) * 100)}% of trade passed through nations that spoke ${mix ? ctx.languages.find((x) => x.id === l.parent)!.name : l.name}` }] });
 }
 
@@ -474,8 +474,8 @@ function settle(ctx: HistoryContext, worlds: World[], count: Map<string, number>
       if (l.peak < 4 || l.mixed) continue;
       const heirs = ctx.languages.filter((x) => x.parent === l.id && isLiving(x));
       pushEvent(ctx, year, 'culture', `The Last Speaker of ${l.name}`, ctx.phrases.pick('last-speaker', [
-        `The person who died at ${ctx.systemById.get(l.homeId)?.name ?? 'home'} in Year ${year} had nobody left to talk to in ${l.name}. Linguists had recorded nine hundred hours of them talking.`,
-        `${l.name} was once the first language of ${Math.round(l.peak)} billion people. Its last native speaker died in Year ${year}, and the family had to have the will translated.`,
+        `The last native speaker of ${l.name} died at ${ctx.systemById.get(l.homeId)?.name ?? 'home'} in Year ${year}, leaving behind archival recordings compiled by field linguists.`,
+        `${l.name} was once the primary language of ${Math.round(l.peak)} billion people. Its final native speaker died in Year ${year}, ending its spoken transmission.`,
       ]) + (heirs.length ? ` ${heirs.map((h) => h.name).slice(0, 3).join(', ')} still ${heirs.length > 1 ? 'descend' : 'descends'} from it.` : ''), {
         systemId: l.homeId, causes: reasons(because(latest(ctx, year, 600, (e) => e.title.startsWith(`${l.name} Banned in`)), 'A ban on speaking it'), { text: 'Children raised in the language of their rulers' }),
       });

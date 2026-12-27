@@ -23,9 +23,9 @@ const Wealth: React.FC<{ gap: number; prosperity: number }> = ({ gap, prosperity
 };
 
 const MEASURES = {
-  output: { label: 'Yearly output', format: money },
-  debt: { label: 'State debt', format: (n: number) => (n < 0 ? `${percent(-n)} saved` : `${percent(n)} of output`) },
-  food: { label: 'Price of food', format: (n: number) => String(Math.round(n)) },
+  output: { label: 'GDP', format: money },
+  debt: { label: 'Public Debt', format: (n: number) => (n < 0 ? `${percent(-n)} surplus` : `${percent(n)} of GDP`) },
+  food: { label: 'Food Price', format: (n: number) => String(Math.round(n)) },
 };
 
 /** A nation's money, what it trades in, and how far its capital can reach. */
@@ -43,21 +43,21 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
   const have = GOOD_IDS.filter((id) => empire.goods?.[id]);
   const lack = GOOD_IDS.filter((id) => !empire.goods?.[id]);
   const points = (f?.log ?? []).filter(([y]) => y <= displayYear).map(([year, gdp, debt, food]) => ({ year, value: { output: gdp, debt, food }[measure] }));
-  const state = !f ? null : f.shutOutUntil ? 'Bankrupt' : f.slumpUntil ? 'In a slump' : f.credit >= 0.5 ? 'Credit boom' : null;
+  const state = !f ? null : f.shutOutUntil ? 'Bankrupt' : f.slumpUntil ? 'Recession' : f.credit >= 0.5 ? 'Credit boom' : null;
   const facts: [string, string, string][] = f ? [
-    ['Yearly output', money(f.gdp), 'Value of everything its people make and do in a year, in credits. T is a trillion and Q a quadrillion'],
-    ['Per person', `${(f.gdp / Math.max(0.1, empire.population?.total ?? 1)).toFixed(1)}k`, 'Yearly output per person, in thousands of credits'],
-    ['Taxes', percent(f.tax), `Of which ${percent(Math.min(1, f.revenue / Math.max(0.01, f.tax)))} reaches the capital. Distant provinces and corrupt officials keep the rest`],
-    ['Spending', percent(f.spending), 'State spending as a share of yearly output, without interest'],
-    [f.debt < 0 ? 'Savings' : 'State debt', percent(Math.abs(f.debt)), `Share of a year's output. Lenders ask ${(f.rate * 100).toFixed(1)}% a year`],
-    ['Inflation', `${(f.inflation * 100).toFixed(1)}%/yr`, 'How fast prices rise. States that cannot borrow print money instead'],
-    ['Inequality', percent(f.inequality), 'Gini coefficient of income: 0% if everyone earned the same, 100% if one person earned everything'],
+    ['GDP', money(f.gdp), 'Annual economic output in credits (T = trillion, Q = quadrillion)'],
+    ['GDP per capita', `${(f.gdp / Math.max(0.1, empire.population?.total ?? 1)).toFixed(1)}k`, 'Annual GDP per capita, in thousands of credits'],
+    ['Taxes', percent(f.tax), `Effective collection rate: ${percent(Math.min(1, f.revenue / Math.max(0.01, f.tax)))}; remainder lost to distance and corruption`],
+    ['Spending', percent(f.spending), 'State spending as a share of GDP, excluding interest'],
+    [f.debt < 0 ? 'Reserves' : 'Public debt', percent(Math.abs(f.debt)), `Share of annual GDP; interest rate ${(f.rate * 100).toFixed(1)}%/yr`],
+    ['Inflation', `${(f.inflation * 100).toFixed(1)}%/yr`, 'Annual price inflation; states shut out of credit monetize deficits'],
+    ['Inequality', percent(f.inequality), 'Income Gini coefficient (0% = equal, 100% = maximum concentration)'],
   ] : [];
 
   return (
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
-        <span>{f ? 'Money & Trade' : 'Regional Goods'}</span>
+        <span>{f ? 'Finance & Trade' : 'Regional Goods'}</span>
         {displayYear < galaxy.currentYear ? <span className="chip">As of Year {galaxy.currentYear}</span> : state && <span className={`chip ${state === 'Credit boom' ? '' : 'chip-danger'}`}>{state}</span>}
       </div>
       {f && points.length >= 3 && (
@@ -81,8 +81,8 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
             {have.map((id) => {
               const g = empire.goods![id]!;
               return (
-                <li key={id} title={`${GOODS[id].about}. ${describeEffects(GOODS[id].effects)}${g.own ? '' : ' (imports give 60% of this)'}`}>
-                  <strong>{GOODS[id].name}</strong> <span className="life-dim">{g.own ? `from ${count(g.own, 'world')}` : `bought from ${name(g.from!)} at ${(g.price / 100).toFixed(1)} times the usual price`}</span>
+                <li key={id} title={`${GOODS[id].about}. ${describeEffects(GOODS[id].effects)}${g.own ? '' : ' (imports provide 60% of this effect)'}`}>
+                  <strong>{GOODS[id].name}</strong> <span className="life-dim">{g.own ? `from ${count(g.own, 'world')}` : `imported from ${name(g.from!)} at ${(g.price / 100).toFixed(1)}× base price`}</span>
                 </li>
               );
             })}
@@ -90,10 +90,10 @@ export const FinancePanel: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
           {lack.length > 0 && <div className="life-dim">No supply of {lack.map((id) => GOODS[id].name.toLowerCase()).join(', ')}</div>}
         </div>
       )}
-      {market && <div className="life-note">Most of its freight passes through <strong>{market}</strong>. {f!.currency ? `Accounts are kept in the ${f!.currency}.` : ''}</div>}
+      {market && <div className="life-note">Primary trade hub: <strong>{market}</strong>.{f!.currency ? ` Currency: ${f!.currency}.` : ''}</div>}
       {far && far.farId && far.far >= 1 && (
         <div className="life-note">
-          News from its farthest system, <strong>{galaxy.systems.find((s) => s.id === far.farId)?.name}</strong>, takes {day(far.far)} to reach the capital. Local officials make about {percent(far.selfRule)} of decisions without waiting for it.
+          Communication delay to farthest system (<strong>{galaxy.systems.find((s) => s.id === far.farId)?.name}</strong>): {day(far.far)}. Local autonomy: ~{percent(far.selfRule)}.
         </div>
       )}
     </div>
@@ -111,14 +111,14 @@ export const WorldEconomy: React.FC<{ galaxy: GalaxyData; system: StarSystem; pl
     <div className="section-card" style={{ gap: 9 }}>
       <div className="section-title">
         <span>Economy</span>
-        <span className="chip" title="People its own farms can feed">Feeds {formatPeople(eco.foodSustainedPop)}</span>
+        <span className="chip" title="Population sustainable by local food production">Feeds {formatPeople(eco.foodSustainedPop)}</span>
       </div>
       <ResourceLedger capacity={eco.capacity} production={eco.production} consumption={eco.consumption} tradeNet={eco.tradeNet} prices={lived ? eco.prices : undefined} />
       {good && (
-        <div className="life-note"><strong>{good.name}</strong> found here. {good.about}. {owner || system.stations.some((st) => st.targetPlanetId === planet.id && st.empireId) ? '' : 'Nobody extracts it yet.'}</div>
+        <div className="life-note"><strong>{good.name}</strong> deposit. {good.about}. {owner || system.stations.some((st) => st.targetPlanetId === planet.id && st.empireId) ? '' : 'Unexploited.'}</div>
       )}
       {lived && owner.finance && <Wealth gap={gapOn(planet, owner)} prosperity={planet.society?.prosperity ?? 0.5} />}
-      {lived && days >= 1 && <div className="life-note">Orders from the capital of {owner.name} take {day(days)} to arrive.</div>}
+      {lived && days >= 1 && <div className="life-note">Capital communication delay ({owner.name}): {day(days)}.</div>}
       <Shipments galaxy={galaxy} routes={galaxy.tradeRoutes.filter((r) => r.fromSystemId === system.id || r.toSystemId === system.id)} incoming={(r) => r.toSystemId === system.id} most={5} />
     </div>
   );

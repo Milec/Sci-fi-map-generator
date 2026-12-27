@@ -111,7 +111,7 @@ const CAUSE: Record<WarGoal, (a: string, d: string, good: string) => string | st
   Resource: (a, d, good) => [
     `${d} controlled the only ${good} within reach of ${a}, and had raised the price again.`,
     `Factories in ${a} could not run without ${good}, and ${d} would not sell on terms that ${a} would accept.`,
-    `${a} had surveyed its own space for ${good} and found none. ${d} had plenty.`,
+    `Resource surveys within ${a} confirmed no viable ${good} deposits, while ${d} held major reserves.`,
   ],
   Conquest: (a, d) => [
     `The aim was plain: the border worlds of ${d}.`,
@@ -124,7 +124,7 @@ const CAUSE: Record<WarGoal, (a: string, d: string, good: string) => string | st
     `${a} sought no territory, only to break ${d}'s naval standing and extract reparations.`,
     `Following the expulsion of its diplomatic mission, ${a} mobilized fleets to force a formal concession from ${d}.`,
   ],
-  'Holy War': (a, d) => `Religious authorities in ${a} declared the state creed of ${d} heretical and authorized military action.`,
+  'Holy War': (a, d) => `Religious authorities in ${a} declared the state faith of ${d} heretical and authorized military action.`,
   'Trade Route': (a, d) => [
     `${a} had tired of paying ${d} for the use of the main road between them.`,
     `Tolls at the harbors of ${d} had doubled twice in a decade, and the merchants of ${a} wanted the gates themselves.`,
@@ -133,7 +133,7 @@ const CAUSE: Record<WarGoal, (a: string, d: string, good: string) => string | st
   Containment: (a, d) => `Intelligence assessments in ${a} projected that further delay would leave ${d} too strong to check.`,
   Succession: (a, d) => [
     `The ruling house of ${a} claimed the throne of ${d} by descent.`,
-    `A marriage contract generations old gave the court of ${a} a claim to rule ${d}, and its lawyers had found it.`,
+    `Jurists in ${a} revived a generations-old dynastic marriage treaty to assert a formal claim to the throne of ${d}.`,
   ],
   Independence: (a, d) => `${a} would no longer be a subject of ${d}.`,
   Reunification: (a) => `${a} did not recognize the secession, and called the campaign a police action.`,
@@ -303,7 +303,7 @@ function lateBattle(ctx: HistoryContext, war: WarRecord, last: HistoryEvent | un
   const [as, ds] = [shortNationName(a.name), shortNationName(d.name)];
   pushEvent(ctx, year, 'war', `The Late Battle of ${front.name}`, ctx.phrases.pick('late-battle', [
     `Squadrons of ${as} and ${ds} met at ${front.name} ${days - Math.max(1, Math.round(days * 0.2))} days after the peace was signed. The courier with the news was still on the way.`,
-    `Word of the treaty needed ${days} days to reach ${front.name}. Several thousand crew of ${as} and ${ds} died there in a war that was already over.`,
+    `Dispatches carrying the treaty took ${days} days to reach ${front.name}, resulting in heavy casualties for ${as} and ${ds} after hostilities had formally concluded.`,
     `Commanders at ${front.name} fought on under their last orders. Peace between ${as} and ${ds} was ${Math.round(days * 0.7)} days old when they heard of it.`,
   ]), { empireId: a.id, secondaryEmpireId: d.id, systemId: front.id, warId: war.id, causes: [{ text: `News of the peace took ${days} days to arrive`, event: treaty }] });
 }

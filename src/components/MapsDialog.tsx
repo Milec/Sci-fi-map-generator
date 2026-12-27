@@ -198,7 +198,7 @@ export const MapsDialog: React.FC<MapsDialogProps> = (props) => {
           <div className="section-title">Files</div>
           <div className="button-grid">
             <button className="btn" onClick={props.onBook}>
-              <BookOpen size={13} /> Make a Book
+              <BookOpen size={13} /> Export Book
             </button>
             <button className="btn" onClick={props.onOpenFile}>
               <Upload size={13} /> Import Map (.json)

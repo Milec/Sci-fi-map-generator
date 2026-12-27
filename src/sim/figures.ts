@@ -20,18 +20,18 @@ import { TECHNOLOGIES } from './technology';
 
 export const ROLES: Record<FigureRole, { label: string; what: string }> = {
   prophet: { label: 'Prophet', what: 'Founded a faith' },
-  reformer: { label: 'Reformer', what: 'Changed what many believed or how they were ruled' },
-  scientist: { label: 'Scientist', what: 'Made a discovery that others built on' },
-  explorer: { label: 'Explorer', what: 'Went where the charts were empty' },
+  reformer: { label: 'Reformer', what: 'Led religious or institutional reform' },
+  scientist: { label: 'Scientist', what: 'Led foundational scientific or engineering work' },
+  explorer: { label: 'Explorer', what: 'Commanded survey expeditions into uncharted space' },
   general: { label: 'Commander', what: 'Led fleets in battle' },
-  artist: { label: 'Artist', what: 'Made works that outlived them' },
-  rebel: { label: 'Rebel', what: 'Fought their own government' },
-  merchant: { label: 'Merchant', what: 'Built a fortune that states had to reckon with' },
+  artist: { label: 'Artist', what: 'Produced enduring cultural or historical works' },
+  rebel: { label: 'Rebel', what: 'Led armed resistance against state authority' },
+  merchant: { label: 'Merchant', what: 'Built a commercial fortune with political reach' },
 };
 const TRAITS: Record<FigureRole, string[]> = {
   prophet: ['Patient', 'Severe', 'Gentle', 'Restless', 'Unlettered'], reformer: ['Stubborn', 'Learned', 'Gentle', 'Sharp-tongued'],
   scientist: ['Secretive', 'Generous with credit', 'Careless with safety', 'Methodical', 'Self-taught'], explorer: ['Fearless', 'Careful', 'Boastful', 'Solitary'],
-  general: ['Cautious', 'Daring', 'Loved by the crews', 'Ruthless', 'Methodical'], artist: ['Reclusive', 'Extravagant', 'Always in debt', 'Exacting', 'Beloved'],
+  general: ['Cautious', 'Daring', 'Loved by the crews', 'Ruthless', 'Methodical'], artist: ['Reclusive', 'Extravagant', 'Spendthrift', 'Exacting', 'Beloved'],
   rebel: ['Eloquent', 'Ruthless', 'Idealistic', 'Lucky'], merchant: ['Thrifty', 'Charming', 'Merciless', 'Pious'],
 };
 const AGE: Record<FigureRole, [number, number]> = {
@@ -148,7 +148,7 @@ export function afterBattle(ctx: HistoryContext, sides: ReturnType<typeof comman
     } else if (rng.chance(0.14)) {
       sides.loser.captive = war.id;
       sides.loser.deeds.push({ year, text: `Taken prisoner by ${victor.name}`, event: event.id });
-    } else if (lost + 1 >= 3 && rng.chance(0.4)) endLife(sides.loser, year + rng.int(1, 20), 'Dismissed after the defeat, and died in obscurity');
+    } else if (lost + 1 >= 3 && rng.chance(0.4)) endLife(sides.loser, year + rng.int(1, 20), 'Relieved of command after repeated defeats; died in retirement');
   }
 }
 
@@ -175,10 +175,10 @@ export function wentInto(ctx: HistoryContext, emp: Empire, w: WildRegion, event:
 }
 
 const WORKS: { kind: string; title: (about: string, rng: PRNG) => string }[] = [
-  { kind: 'epic', title: (a) => `The Song of ${a}` }, { kind: 'novel', title: (a, r) => r.pick([`The Road to ${a}`, `Letters from ${a}`, `Nobody Left at ${a}`, `The Winter at ${a}`]) },
+  { kind: 'epic', title: (a) => `The Song of ${a}` }, { kind: 'novel', title: (a, r) => r.pick([`The Road to ${a}`, `Letters from ${a}`, `The Evacuation of ${a}`, `The Winter at ${a}`]) },
   { kind: 'symphony', title: (a, r) => `Symphony No. ${r.int(2, 9)}, “${a}”` }, { kind: 'opera', title: (a, r) => r.pick([`The Widow of ${a}`, `The Bells of ${a}`]) },
   { kind: 'mural', title: (a) => `${a} at Dawn` }, { kind: 'play', title: (a, r) => r.pick([`A Clerk at ${a}`, `Three Days at ${a}`, `The Heirs of ${a}`]) },
-  { kind: 'monument', title: (a) => `The Memorial at ${a}` }, { kind: 'history', title: (a, r) => r.pick([`A True Account of ${a}`, `${a}: The Last Fifty Years`]) },
+  { kind: 'monument', title: (a) => `The Memorial at ${a}` }, { kind: 'history', title: (a, r) => r.pick([`An Account of ${a}`, `${a}: The Last Fifty Years`]) },
 ];
 /** What an artist makes something about: usually a thing that happened to their own people. */
 function work(ctx: HistoryContext, f: Figure, emp: Empire, year: number) {
@@ -231,9 +231,9 @@ export function stepFigures(ctx: HistoryContext, year: number) {
         }
         if (f.fame >= 4 && !ctx.usedTitles.has(made.name)) {
           pushEvent(ctx, year, 'culture', made.name, ctx.phrases.pick('masterwork', [
-            `${f.name} finished ${withArticle(made.kind)} that every school in ${emp.name} still teaches.${made.e ? ` It is about what happened at ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}.` : ''}`,
-            `Critics disliked it and everyone else learned it by heart. With this ${made.kind}, ${f.name} gave ${emp.name} the version of its past that people remember${made.e ? `, starting with ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}` : ''}.`,
-            `${emp.name} had many good artists that century and one great one. ${f.name} worked on this ${made.kind} for eleven years${made.e ? `, and people who had been at ${ctx.systemById.get(made.e.systemId!)!.name} said that it was accurate` : ''}.`,
+            `${f.name} completed ${withArticle(made.kind)} that entered standard curricula across ${emp.name}.${made.e ? ` It documented the events at ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}.` : ''}`,
+            `Despite an unfavorable critical reception, this ${made.kind} by ${f.name} reached wide circulation across ${emp.name} and shaped public memory${made.e ? ` of ${ctx.systemById.get(made.e.systemId!)!.name} in Year ${made.e.year}` : ''}.`,
+            `${f.name} spent over a decade completing this ${made.kind} in ${emp.name}${made.e ? `, drawing on eyewitness accounts from ${ctx.systemById.get(made.e.systemId!)!.name}` : ''}.`,
           ]) + (sore ? ` It was banned in ${sore.name}.` : ''), { ...at, ...(sore && { secondaryEmpireId: sore.id }), causes: reasons(emp.age?.kind === 'Golden' && { text: 'Rich patrons in a golden age' }, made.e && { text: made.e.title, event: made.e.id }) });
         }
       }
@@ -242,7 +242,7 @@ export function stepFigures(ctx: HistoryContext, year: number) {
     // A fortune large enough to be a power of its own
     if ((emp.finance?.credit ?? 0) > 0.45 && rng.chance(emp.authority === 'Megacorp' ? 0.06 : 0.025)) {
       const f = emerge(ctx, emp, 'merchant', year);
-      if (f) deed(f, year, rng.pick([`Cornered the trade in fuel across ${shortNationName(emp.name)}`, `Built the largest private fleet in ${shortNationName(emp.name)}`, `Lent the treasury of ${shortNationName(emp.name)} more than it could repay`, `Paid for forty hospitals and named every one of them after a parent`]));
+      if (f) deed(f, year, rng.pick([`Cornered the trade in fuel across ${shortNationName(emp.name)}`, `Built the largest private fleet in ${shortNationName(emp.name)}`, `Lent the treasury of ${shortNationName(emp.name)} more than it could repay`, `Endowed twelve regional medical centers across ${shortNationName(emp.name)}`]));
     }
 
     ambition(ctx, emp, rng, year);
@@ -272,8 +272,8 @@ function ambition(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number) {
   const wins = general.record![0], peaceful = elected && rng.chance(0.65), last = general.deeds.at(-1)?.event;
   if (!peaceful && rng.chance(0.4)) {
     const id = pushEvent(ctx, year, 'politics', `The Trial of ${general.name}`, ctx.phrases.pick('general-trial', [
-      `${old.title} ${old.name} had the victor of ${wins} battles arrested at a dinner given in their honor. The court of ${emp.name} needed one afternoon to find ${general.name} guilty of planning a coup.`,
-      `Letters found in a steward’s luggage named ${general.name} as the next ruler of ${emp.name}. Nobody proved who had written them. The sentence was carried out before the fleet heard of the charge.`,
+      `${old.title} ${old.name} ordered the arrest of ${general.name}, victor of ${wins} engagements, during a capital reception. A military tribunal in ${emp.name} convicted ${general.name} of conspiracy within a day.`,
+      `Unverified correspondence seized during a palace search named ${general.name} as the intended successor in ${emp.name}. The execution was carried out before fleet commands received notice of the verdict.`,
     ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: reasons({ text: `A commander more popular than ${old.title} ${old.name}`, event: last }, ills(emp, 1)) });
     deed(general, year, 'Tried for planning a coup', id, 1);
     endLife(general, year, `Executed by ${emp.name}`);
@@ -284,8 +284,8 @@ function ambition(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number) {
   const line = houseOf(ctx, general.kin?.houseId), self = personIn(line, general.kin?.personId);
   const next = enthrone(ctx, emp, year, null, { name: general.name, nameIn: general.nameIn, trait: 'Strategist', office: `commander of the fleet, victor of ${wins} battles` }, line && self && self.died === null ? { house: line, person: self } : null);
   const id = pushEvent(ctx, year, 'dynasty', peaceful ? `The Election of ${general.name}` : `${general.name} Turns the Fleet`, peaceful
-    ? `${general.name}, who had won ${wins} battles for ${emp.name}, ran for office without a program and won in the first round. Crews were given leave to vote. ${old.name} left the capital the next morning.`
-    : `Ordered to stand down, ${general.name} brought the fleet home instead. The guard of ${old.title} ${old.name} counted the ships and opened the gates, and ${emp.name} had a new ${next.title}.`,
+    ? `${general.name}, veteran of ${wins} victories for ${emp.name}, stood for office on a military record and won on the first ballot with heavy backing from fleet personnel. ${old.name} vacated the capital the following day.`
+    : `Ordered to stand down, ${general.name} moved loyal squadrons into the capital system instead. The garrison of ${old.title} ${old.name} declined to engage, and ${general.name} assumed power in ${emp.name} as ${next.title}.`,
   { empireId: emp.id, systemId: emp.capitalSystemId, causes: reasons({ text: `${wins} victories`, event: last }, ills(emp, 2)) });
   deed(general, year, `Became ${next.title} of ${emp.name}`, id, 3);
   // From here on their life is told among the rulers
@@ -303,18 +303,18 @@ function uprisings(ctx: HistoryContext, rng: PRNG, year: number) {
     const place = ctx.systemById.get(f.systemId)!, why = ills(emp, 2), fate = rng.next();
     const won = fate > 0.72, spared = fate > 0.5;
     const id = pushEvent(ctx, year, 'politics', `The ${place.name} Rising`, `${ctx.phrases.pick('rising', [
-      `${f.name} seized the arsenal at ${place.name} and read out a list of demands.`,
-      `The dockers of ${place.name} would not load another ship for ${emp.name}. ${f.name} spoke for them, and within a week for the whole system.`,
-      `When the tax ships came to ${place.name}, ${f.name} and two thousand others were waiting at the locks.`,
-      `${f.name} had been a schoolteacher. After the shooting at ${place.name}, former students came to ask what to do, and they had an answer.`,
+      `${f.name} seized the regional armory at ${place.name} and issued a formal list of political demands.`,
+      `Dockworkers at ${place.name} halted all freight loading for ${emp.name}, electing ${f.name} to lead a system-wide committee.`,
+      `When treasury cutters docked at ${place.name}, ${f.name} and roughly two thousand armed residents occupied the airlocks.`,
+      `After security forces opened fire on demonstrators at ${place.name}, former instructor ${f.name} organized local resistance cells across the orbital habitats.`,
     ])} ${won
-      ? ctx.phrases.pick('rising-won', [`${emp.name} granted most of what was asked within the year, and ${f.name} went home.`, `The garrison refused to fire. ${emp.name} replaced the governor, cut the levy, and called it a reform that had long been planned.`])
-      : spared ? ctx.phrases.pick('rising-spared', [`The rising against ${emp.name} lasted three winters. ${f.name} surrendered on the promise that nobody else would be punished, and the promise was kept.`, `It ended at a table. ${f.name} was allowed to live on ${place.name} under guard, and ${emp.name} was allowed to say that it had won.`])
-      : ctx.phrases.pick('rising-lost', [`Government troops retook the city street by street. ${f.name} was executed there, and ${place.name} has had a statue with no name on it ever since.`, `${emp.name} cut the power and waited. Hunger opened the gates after five months, and ${f.name} was hanged from the same crane that had started it all.`, `The relief that ${f.name} had been promised from other systems never came. ${emp.name} tried forty people and executed nine.`])}`,
+      ? ctx.phrases.pick('rising-won', [`${emp.name} enacted most of the committee's demands within the year, and ${f.name} disbanded the militia.`, `When the local garrison declined to suppress the crowd, ${emp.name} replaced the planetary governor and reduced the tax levy.`])
+      : spared ? ctx.phrases.pick('rising-spared', [`The insurgency against ${emp.name} held out for three years before ${f.name} negotiated a surrender under a general amnesty for rank-and-file participants.`, `Negotiators reached a settlement placing ${f.name} under house arrest on ${place.name} while ${emp.name} reasserted formal authority.`])
+      : ctx.phrases.pick('rising-lost', [`Regular troops retook the urban districts of ${place.name} block by block and executed ${f.name} following a summary court-martial.`, `${emp.name} cut orbital power relays and blockaded ${place.name} for five months until food reserves failed. ${f.name} was executed after the capitulation.`, `Expected reinforcements from neighboring systems never arrived. Military courts in ${emp.name} convicted several dozen organizers and executed the leadership, including ${f.name}.`])}`,
     { empireId: emp.id, systemId: place.id, quadrantId: place.quadrantId, causes: why });
     deed(f, year, `Led the rising at ${place.name}`, id, 2);
     if (won) addUnrest(emp, -7);
-    else if (spared) { f.fate = 'Pardoned, and never spoke in public again'; addUnrest(emp, -2); }
+    else if (spared) { f.fate = 'Pardoned under terms barring public office'; addUnrest(emp, -2); }
     else { endLife(f, year, `Executed at ${place.name}`); addUnrest(emp, 3, `The execution of ${f.name}`, id); }
   }
 }
@@ -329,9 +329,9 @@ function martyrs(ctx: HistoryContext, rng: PRNG, year: number) {
     if (!rng.chance(fear)) continue;
     const ruler = currentRuler(emp), planet = home.planets.find((p) => p.id === f.planetId);
     const id = pushEvent(ctx, year, 'culture', `The Death of ${f.name}`, ctx.phrases.pick('martyr', [
-      `${ruler ? `${ruler.title} ${ruler.name}` : emp.name} had the founder of ${the(faith)} executed at ${home.name}. Within ten years ${the(faith)} had more followers than the police had files.`,
-      `${f.name} refused to leave ${home.name}, refused to stop teaching, and refused a blindfold. ${emp.name} had expected ${the(faith)} to end there.`,
-    ]), { empireId: emp.id, systemId: home.id, quadrantId: home.quadrantId, causes: reasons({ text: `${shortNationName(emp.name)} feared a faith it did not control`, event: faith.event }, !!emp.stateFaithId && { text: 'A state creed with a rival' }) });
+      `${ruler ? `${ruler.title} ${ruler.name}` : emp.name} ordered the execution of the founder of ${the(faith)} at ${home.name}. Within a decade, membership in ${the(faith)} expanded rapidly despite state surveillance.`,
+      `${f.name} ignored expulsion orders from ${home.name} and continued holding assemblies until execution. Rather than dissolving, ${the(faith)} expanded across neighboring districts of ${emp.name}.`,
+    ]), { empireId: emp.id, systemId: home.id, quadrantId: home.quadrantId, causes: reasons({ text: `${shortNationName(emp.name)} feared a faith it did not control`, event: faith.event }, !!emp.stateFaithId && { text: 'A rival movement challenging the state faith' }) });
     deed(f, year, `Put to death for teaching ${the(faith)}`, id, 3);
     endLife(f, year, `Executed at ${home.name} by ${emp.name}`);
     faith.zealUntil = year + 150;

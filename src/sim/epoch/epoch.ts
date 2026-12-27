@@ -65,7 +65,7 @@ function tellRebellion(ctx: HistoryContext, emp: Empire, rebel: Empire, lead: Pr
     Beloved: ['held a provincial referendum on secession', 'refused a new wartime conscription levy with broad local backing'],
     Martial: ['controlled the sector fleet and local shipyards', 'ordered provincial garrisons to haul down the capital flag'],
     Cruel: ['had already purged loyalist officers across the sector', 'arrested the treasury envoys sent from the capital'],
-    Devout: ['declared the central government apostate', 'denounced obedience to the capital as a breach of state creed'],
+    Devout: ['declared the central government apostate', 'denounced obedience to the capital as a breach of state faith'],
     Able: ['had administered the sector without capital support for decades', 'published fiscal accounts showing the sector subsidized the core without return'],
     Loyal: ['broke with the capital only after repeated emergency decrees went unanswered', 'issued a formal statement of secession after exhausting constitutional appeals'],
   };

@@ -23,10 +23,10 @@ flowchart TD
         TONGUE["Species Origins & Languages — (src/sim/species.ts, src/sim/tongue.ts)"]
         CULTURE["Migration, Speciation & Faiths — (src/sim/culture.ts)"]
         SPEECH["Language Families & Customs — (src/sim/language.ts)"]
-        FAITH["Religion: Teachings, Sects & Holy Sites — (src/sim/religion.ts)"]
+        FAITH["Religion: Doctrines, Sects & Holy Sites — (src/sim/religion.ts)"]
         FIGURES["Notable People — (src/sim/figures.ts)"]
         LAW["Law, Classes & Reform — (src/sim/law.ts)"]
-        CITIES["Cities & Everyday Life — (src/sim/cities.ts, daily.ts)"]
+        CITIES["Cities & Daily Life — (src/sim/cities.ts, daily.ts)"]
         NATURE["Skies, Climate & Ecology — (src/sim/astronomy.ts, climate.ts, ecology.ts)"]
         POP["Population: Demographics, Jobs, Migration & Manpower — (src/sim/population.ts)"]
         TECH["70 Technologies in 7 Fields — (src/sim/technology.ts, breakthroughs.ts)"]
@@ -66,7 +66,7 @@ flowchart TD
         STORY["Story Mode — (src/sim/story.ts)"]
         CODEX["Codex — (src/sim/codex.ts)"]
         FACES["Portraits & Family Trees — (src/render/portrait.ts, src/components/FamilyTree.tsx)"]
-        BOOK["The Book — (src/export/book.ts)"]
+        BOOK["Book Export — (src/export/book.ts)"]
         SURFACE["Planet Surfaces & Cities — (src/sim/surface.ts, src/render/settlements.ts)"]
         ORBIT["Orbital Planet Globes — (src/render/planetLook.ts)"]
     end
@@ -129,9 +129,9 @@ flowchart TD
     TONGUE --> SPEECH
     SPEECH -->|"Shared speech, bans"| DIPLO
     CULTURE --> FAITH
-    FAITH -->|"Holy worlds & warlike or peaceful creeds"| WARS
+    FAITH -->|"Holy worlds & militant or pacifist faiths"| WARS
     FAITH -->|"Founders & martyrs"| FIGURES
-    FAITH -->|"Teachings"| LAW
+    FAITH -->|"Doctrines"| LAW
     FIGURES -->|"Commanders"| CAMPAIGNS
     FIGURES -->|"Discoveries"| TECH
     FIGURES -->|"Leaders of reform"| LAW
@@ -217,7 +217,7 @@ flowchart TD
 
 ## 2. Core Simulation Feedback Loops
 
-### Nature & Language
+### Ecology & Language
 
 ```mermaid
 graph TD
@@ -229,36 +229,36 @@ graph TD
     WARM --> LIFE
     LIFE -->|"Crops, blights, native disease"| ECO
     SHIPS["Trade routes"] -->|"Seeds and pests"| LIFE
-    SHIPS --> TRADE["Trade tongues & loanwords"]
-    BORDER["Borders & distance"] --> SPLIT["Languages split (language.ts)"]
-    SPLIT --> MEAN["Names & their meanings (etymology.ts)"]
-    SPLIT --> SPOKEN["Languages & customs of each world"]
+    SHIPS --> TRADE["Trade languages & loanwords"]
+    BORDER["Borders & distance"] --> SPLIT["Languages diverge (language.ts)"]
+    SPLIT --> MEAN["Etymology & glosses (etymology.ts)"]
+    SPLIT --> SPOKEN["Languages & customs per world"]
     TRADE --> SPOKEN
-    SPOKEN -->|"Shared speech, bans"| POL["Diplomacy & unrest"]
-    POL -->|"Conquest"| NAMES["Renamed stars, lost languages"]
+    SPOKEN -->|"Shared language, bans"| POL["Diplomacy & unrest"]
+    POL -->|"Conquest"| NAMES["Renamed stars, extinct languages"]
     NAMES --> SPOKEN
 ```
 
-### Distance, Money & Causes
+### Distance, Finance & Causes
 
 ```mermaid
 graph TD
-    RULES["Ship Speed & Message Rules"] --> DELAY["Days for news and orders (distance.ts)"]
+    RULES["Ship Speed & Message Rules"] --> DELAY["Communication delay (distance.ts)"]
     LANES["Hyperlanes, Nebulae, Signal Technologies"] --> DELAY
-    DELAY --> SELF["Local decision-making"]
+    DELAY --> SELF["Local autonomy"]
     DELAY --> SUPPLY["Fleet supply"]
     DELAY --> PRICE["Prices & regional goods"]
-    SELF -->|"Less tax collected"| FIN["Public finance (finance.ts)"]
+    SELF -->|"Lower tax collection"| FIN["Public finance (finance.ts)"]
     SELF --> LOYAL["Officials' loyalty, autonomists, cultural drift"]
     PRICE --> FIN
     WAR["Wars"] --> FIN
     SUPPLY --> WAR
-    PRICE -->|"Wanted goods"| WAR
+    PRICE -->|"Scarce goods"| WAR
     FIN -->|"Crashes, defaults, inflation, inequality"| UNREST["Unrest & grievances (causes.ts)"]
     LOYAL --> UNREST
     UNREST --> SPLIT["Secessions, coups, revolts"]
-    SPLIT --> WHY["Causes recorded on each event"]
-    WHY --> READ["Why? in the Event Log, Why it fell in the Codex"]
+    SPLIT --> WHY["Causal links recorded on events"]
+    WHY --> READ["Causes in Event Log, collapse analysis in Codex"]
 ```
 
 ### Faith, People & Society
@@ -268,54 +268,54 @@ flowchart LR
     G["Grievances: poverty, bonded labor, inequality"] --> M["Reform movement"]
     P["Notable person"] -->|"leads"| M
     M -->|"wins"| L["New law"]
-    M -->|"is put down"| U["Unrest & exile"]
+    M -->|"suppressed"| U["Unrest & exile"]
     L --> C["Social classes, schooling & crime"]
     C --> G
-    F["Faith"] -->|"teachings"| L
-    F -->|"dispute"| S["Sect with its own founder"]
+    F["Faith"] -->|"doctrines"| L
+    F -->|"schism"| S["Sect with its own founder"]
     S --> F
     W["War"] -->|"siege & sack"| T["City in ruins"]
-    T -->|"rebuilt over years"| T2["City with old quarters"]
-    W -->|"occupation"| R["Rising or treaty"]
+    T -->|"rebuilt over years"| T2["City with historic quarters"]
+    W -->|"occupation"| R["Uprising or treaty"]
     U --> W
 ```
 
-- Everyday life (`daily.ts`) and the book (`book.ts`) are worked out on demand and stored nowhere.
-- Older saves gain laws, teachings, notable people, and city histories as they are simulated further.
+- Daily life (`daily.ts`) and book exports (`book.ts`) are derived on demand without mutating saved data.
+- Legacy saves progressively gain laws, doctrines, notable people, and city histories as simulation advances.
 
-### Where the Systems Meet
+### System Dependencies
 
-Each arrow is something that one system reads from another. `src/sim/links.test.ts` checks that the main ones happen in real histories.
+Cross-system data dependencies verified by `src/sim/links.test.ts`.
 
 ```mermaid
 flowchart LR
-    FAC["Factions"] <-->|"back or fight reform; angered by laws, crime & bans"| LAW["Law & Crime"]
+    FAC["Factions"] <-->|"back or oppose reform; react to laws, crime & bans"| LAW["Law & Crime"]
     FAC -->|"hawks in power"| WAR["War"]
-    LAW -->|"fled slaves"| WAR
+    LAW -->|"escaped laborers"| WAR
     LAW -->|"lawless ports"| PIR["Pirate havens"]
-    LAW -->|"trust in contracts"| MON["Money & Credit"]
-    CUS["Customs"] -->|"who inherits"| HOU["Ruling Houses"]
+    LAW -->|"contract enforcement"| MON["Finance & Credit"]
+    CUS["Customs"] -->|"inheritance rules"| HOU["Ruling Houses"]
     CUS -->|"shared customs"| DIP["Diplomacy"]
-    CUS -->|"welcome or fear of strangers"| LAW
+    CUS -->|"attitude toward outsiders"| LAW
     HOU -->|"relatives command fleets"| PEO["Notable People"]
-    HOU -->|"ousted families keep a stronghold"| LOC["Local Powers"]
-    HOU -->|"marriages & heirs who lead a civil war"| DIP
-    PEO -->|"famous works"| DIP
-    PEO -->|"bankers rescue or refuse"| MON
-    FAITH["Faith"] -->|"pilgrims spend"| MON
-    FAITH -->|"pilgrims carry"| PLA["Plague"]
-    PLA -->|"comfort"| FAITH
+    HOU -->|"deposed houses keep strongholds"| LOC["Local Powers"]
+    HOU -->|"marriages & succession claimants"| DIP
+    PEO -->|"major works"| DIP
+    PEO -->|"bankers bail out or refuse credit"| MON
+    FAITH["Faith"] -->|"pilgrimage revenue"| MON
+    FAITH -->|"pilgrim transmission"| PLA["Plague"]
+    PLA -->|"conversions"| FAITH
     FAITH -->|"obedience"| OFF["Officials"]
     LAW -->|"courts"| OFF
-    CLI["Climate"] -->|"lost harvests"| WAR
+    CLI["Climate"] -->|"harvest losses"| WAR
     CLI --> FAC
     WAR -->|"ruined cities"| CIT["Cities"]
     CIT -->|"lost industry & memorials"| MON
-    MON -->|"pays for rebuilding"| CIT
-    FED["Federations"] -->|"shared research, medicine & rescues"| MON
+    MON -->|"reconstruction funding"| CIT
+    FED["Federations"] -->|"shared research, medicine & bailouts"| MON
 ```
 
-- Game Master tools, story mode, and system sheets read the same records: runaway slaves, bankrupt states, banned languages, occupied worlds, holy sites, ruined cities, and living notable people all become adventures, encounters, or characters.
+- Game Master tools, Story Mode, and System Sheets read the same state: escaped laborers, defaults, banned languages, occupied worlds, holy sites, ruined cities, and living notable people surface directly as adventure hooks, encounters, and NPCs.
 
 ### A. Economic, Trade Convoy & State Upkeep Loop
 
@@ -518,21 +518,21 @@ flowchart LR
 | **Shared Multi-Nation Ownership** | [`src/sim/ownership.ts`](src/sim/ownership.ts) | Per-planet colonies & per-station owners inside each system | Primary controller, co-owner lists, proportional border shares → `empireBorders.ts`, `history.ts`, `RightInspector.tsx`, `SystemModal.tsx` |
 | **6×3 Governments & Diplomacy** | [`src/sim/politics.ts`](src/sim/politics.ts) | Species ethics/archetype/traits, hyperlane borders, trade volume, conquests, war grievances, unions | 18 government sub-types, `internalDivisionStyle`, `-100..+100` opinions, 10 stances, vassal loyalty → `history.ts`, `economy.ts`, `emblem.ts`, `RightInspector.tsx`, `NationsDrawer.tsx` |
 | **6-Resource Economy & Upkeep** | [`src/sim/economy.ts`](src/sim/economy.ts) | Planet/moon capacities, orbital harvesters, hyperlanes, rivalries, physical fleets, stations, vassal treaties, government sprawl | Capacity-bounded extraction/manufacturing, blockade-respecting `TradeRoute`s, hard food pop caps/famines, itemized `EmpireUpkeepBreakdown`, `fiscalHealth`, `stability`, `munitionsRatio` → `fleets.ts`, `history.ts`, UI |
-| **Distance & Delay** | [`src/sim/distance.ts`](src/sim/distance.ts) | Hyperlane classes, nebulae, `ships`, `messages`, signal technologies | News delay, local decision-making, supply strength → `finance.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `warfare.ts`, `history.ts` |
-| **Public Finance** | [`src/sim/finance.ts`](src/sim/finance.ts) | Output, governance, news delay, wars, trade ties | Taxes, debt, inflation, inequality, crashes, defaults → `economy.ts`, `fleets.ts`, `factions.ts`, unrest |
-| **Regional Goods** | [`src/sim/goods.ts`](src/sim/goods.ts) | Biomes, dead stars, borders, distance | Technology-like bonuses, shortages, wars over resources → `technology.ts`, `warfare.ts` |
+| **Distance & Delay** | [`src/sim/distance.ts`](src/sim/distance.ts) | Hyperlane classes, nebulae, `ships`, `messages`, signal technologies | Communication delay, local autonomy, supply effectiveness → `finance.ts`, `officials.ts`, `factions.ts`, `culture.ts`, `warfare.ts`, `history.ts` |
+| **Public Finance** | [`src/sim/finance.ts`](src/sim/finance.ts) | GDP, governance, communication delay, wars, trade ties | Taxes, public debt, inflation, inequality, crashes, defaults → `economy.ts`, `fleets.ts`, `factions.ts`, unrest |
+| **Regional Goods** | [`src/sim/goods.ts`](src/sim/goods.ts) | Biomes, dead stars, borders, distance | Technology-like bonuses, shortages, resource wars → `technology.ts`, `warfare.ts` |
 | **Skies & Climate** | [`src/sim/astronomy.ts`](src/sim/astronomy.ts), [`src/sim/climate.ts`](src/sim/climate.ts) | Stars, orbits, moons, water, industry | Days, seasons, tides, calendars, warming → `features.ts`, `worlds.ts`, `SkyPanel.tsx` |
 | **Ecology** | [`src/sim/ecology.ts`](src/sim/ecology.ts) | Biomes, species, trade routes, crowding, warming | Food webs, crops, blights, pests, native diseases → `features.ts`, `crises.ts`, `surface.ts`, `EcologyPanel.tsx` |
-| **Languages & Customs** | [`src/sim/language.ts`](src/sim/language.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts) | Species languages, borders, distance, trade, conquest | Language families, official and trade tongues, customs, renamed stars → `politics.ts`, `leaders.ts`, `dynasties.ts`, `LanguagePanel.tsx` |
+| **Languages & Customs** | [`src/sim/language.ts`](src/sim/language.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts) | Species languages, borders, distance, trade, conquest | Language families, official and trade languages, customs, renamed stars → `politics.ts`, `leaders.ts`, `dynasties.ts`, `LanguagePanel.tsx` |
 | **Earth-Inspired Cultures** | [`src/sim/cultures.ts`](src/sim/cultures.ts) | `earthCultures` share, species designer | Vocabulary, personal and family names, titles, nation nouns, customs, city landmarks → `tongue.ts`, `leaders.ts`, `administration.ts`, `politics.ts`, `language.ts`, `cityPlan.ts` |
-| **Name Meanings** | [`src/sim/etymology.ts`](src/sim/etymology.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/NameNote.tsx`](src/components/NameNote.tsx) | Vocabulary of each language, official languages, language each name was made in | Language and English translation of people, families, stars, nations, species, and places |
-| **Religion** | [`src/sim/religion.ts`](src/sim/religion.ts) | Languages, landmarks, conquest, disputes | Teachings, sects, holy sites, pilgrims → `law.ts`, `warfare.ts`, `language.ts`, `FaithPanel.tsx`, `codex.ts` |
+| **Etymology** | [`src/sim/etymology.ts`](src/sim/etymology.ts), [`src/sim/tongue.ts`](src/sim/tongue.ts), [`src/components/NameNote.tsx`](src/components/NameNote.tsx) | Language lexicons, official languages, name origin metadata | Source language and English glosses for people, families, stars, nations, species, and places |
+| **Religion** | [`src/sim/religion.ts`](src/sim/religion.ts) | Languages, landmarks, conquest, disputes | Doctrines, sects, holy sites, pilgrimages → `law.ts`, `warfare.ts`, `language.ts`, `FaithPanel.tsx`, `codex.ts` |
 | **Notable People** | [`src/sim/figures.ts`](src/sim/figures.ts) | Faiths, discoveries, battles, expeditions, unrest | Founders, inventors, commanders, rebels, artists → `leaders.ts`, `law.ts`, `campaigns.ts`, `PeoplePanel.tsx` |
-| **Law & Society** | [`src/sim/law.ts`](src/sim/law.ts) | Government, ethics, faith, living conditions, reformers | Classes, crime, schooling, output, unrest, reform movements → `economy.ts`, `population.ts`, `LawPanel.tsx` |
-| **Cities & Everyday Life** | [`src/sim/cities.ts`](src/sim/cities.ts), [`src/sim/daily.ts`](src/sim/daily.ts) | Population, conquest, disasters, climate, crops, languages | City histories, customs, fashions, festivals → `surface.ts`, `cityPlan.ts`, `HabitsPanel.tsx` |
-| **Campaigns** | [`src/sim/campaigns.ts`](src/sim/campaigns.ts), [`src/render/frontMap.ts`](src/render/frontMap.ts) | Battles, commanders, supply distance, fortress worlds | Sieges, occupations, risings, treaty terms, front maps → `history.ts`, `FrontMap.tsx`, `codex.ts` |
-| **The Book** | [`src/export/book.ts`](src/export/book.ts), [`src/render/bookMap.ts`](src/render/bookMap.ts), [`src/render/familyTree.ts`](src/render/familyTree.ts) | Codex pages, chosen subject and chapters | Printable web page and Markdown → `BookDialog.tsx` |
-| **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Reasons and links between events → History, Codex |
+| **Law & Society** | [`src/sim/law.ts`](src/sim/law.ts) | Government, ethics, faith, living conditions, reformers | Social classes, crime, schooling, output, unrest, reform movements → `economy.ts`, `population.ts`, `LawPanel.tsx` |
+| **Cities & Daily Life** | [`src/sim/cities.ts`](src/sim/cities.ts), [`src/sim/daily.ts`](src/sim/daily.ts) | Population, conquest, disasters, climate, crops, languages | City histories, daily customs, cultural trends, festivals → `surface.ts`, `cityPlan.ts`, `HabitsPanel.tsx` |
+| **Campaigns** | [`src/sim/campaigns.ts`](src/sim/campaigns.ts), [`src/render/frontMap.ts`](src/render/frontMap.ts) | Battles, commanders, supply distance, fortress worlds | Sieges, occupations, uprisings, peace terms, frontline maps → `history.ts`, `FrontMap.tsx`, `codex.ts` |
+| **Book Export** | [`src/export/book.ts`](src/export/book.ts), [`src/render/bookMap.ts`](src/render/bookMap.ts), [`src/render/familyTree.ts`](src/render/familyTree.ts) | Codex pages, selected subject and chapters | Printable HTML and text-only Markdown → `BookDialog.tsx` |
+| **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Causal links and event tracing → History, Codex |
 | **Physical Military & Trade Fleets** | [`src/sim/fleets.ts`](src/sim/fleets.ts) | Hyperlane adjacency, trade routes, national Alloy/Energy/Munitions output, naval capacity, combat casualties, battlefronts | Named `MilitaryFleet` task forces (4 hull classes, patrol/strike routes, upkeep) & `TradeFleet` convoys (freighters, cargo, fuel/hull upkeep) → `economy.ts`, `history.ts`, `GalaxyCanvas.tsx`, `RightInspector.tsx` |
 | **History & Era Simulation** | [`src/sim/history.ts`](src/sim/history.ts), [`src/sim/epoch/`](src/sim/epoch) | `historyYears`, `lifeProbability`, `aggressionFactor`, `consolidationFactor`, `powerImbalance`, all sim engines | Colonization from Year 0 (first FTL), orbital rigs, Ecumenopoleis, wars, shared-system sieges, subjugation, federations, schisms, fallen empires, epoch snapshots & event log → `generator.ts`, `App.tsx`, `ChronicleDrawer.tsx` |
 | **Prehistory** | [`src/sim/deepTime.ts`](src/sim/deepTime.ts) | Star ages, biomes, `lifeProbability` | Dated origins of life and sapience, precursor empire, first-FTL dates → `history.ts`, `ChronicleDrawer.tsx` |
@@ -573,7 +573,7 @@ flowchart LR
 | **Unions** | Merged Federation & Overlord-Vassal bloc borders, dashed internal member borders, subdued unaligned states + live fleets & convoys | Federation (for federation blocs) or Overlord/Independent Empire |
 | **Hierarchy** | Zoom-adaptive 5-tier Voronoi regions (`Quadrants → Super Sectors → Sectors → Sub-Sectors`) | Active hierarchy region at current zoom tier |
 | **Regions** | Concentric regions of settled space, tiered hyperlanes, numbered trade routes, outlying powers, coordinate grid | Owning Empire |
-| **Color by…** | Fifteen data views: divisions, species, languages, faith, factions, specialties, population, wealth, cost of living, staple crops, technology, distance, resources, state of nature, or danger | Owning Empire |
+| **Color by…** | Fifteen data views: divisions, species, languages, faith, factions, specialties, population, wealth, cost of living, staple crops, technology, distance, resources, ecology, or danger | Owning Empire |
 | **Space** | Nebulae, gravity vector field, stars, and hyperlanes (no political overlays) | Galactic Overview |
 
 Wild regions render as dotted outlines with labels whenever the **Wild Space** layer is enabled. Double-click any star system to open its 3D orbital view, and zoom into a planet or moon to open its surface map.

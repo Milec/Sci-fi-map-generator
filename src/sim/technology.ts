@@ -368,7 +368,7 @@ export function stealTechnology(ctx: HistoryContext, emp: Empire, year: number) 
     `Forensic inspection of captured ${emp.name} hardware revealed ${name} built directly from ${from.name} specifications, including an uncorrected design flaw in the cooling manifold.`,
     `An eight-year counter-espionage audit in ${from.name} uncovered a mole ring inside its technical archives that had exfiltrated the full specification for ${name} to ${emp.name}.`,
     `When ${emp.name} rolled out operational units using ${name}, ${from.name} traced the leak to its own procurement office and expelled the ${emp.name} trade mission.`,
-  ]), { empireId: emp.id, secondaryEmpireId: from.id, systemId: from.capitalSystemId, causes: [{ text: `${shortNationName(from.name)} had it and ${shortNationName(emp.name)} did not` }, { text: emp.rivals.includes(from.id) ? 'Rivalry between them' : 'An easy border for spies to cross' }] });
+  ]), { empireId: emp.id, secondaryEmpireId: from.id, systemId: from.capitalSystemId, causes: [{ text: `Technological gap between ${shortNationName(from.name)} and ${shortNationName(emp.name)}` }, { text: emp.rivals.includes(from.id) ? 'Rivalry between them' : 'An easy border for spies to cross' }] });
 }
 
 /** Whoever takes a capital takes its laboratories. */

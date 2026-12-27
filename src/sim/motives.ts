@@ -95,7 +95,7 @@ export function whyWild(ctx: HistoryContext, w: WildRegion, year: number): Cause
   const story = w.sinceYear > 0 ? ctx.events.find((e) => e.category === 'wilds' && e.year === w.sinceYear && w.systemIds.includes(e.systemId ?? '')) : undefined;
   const lost = latest(ctx, year, 300, (e) => e.category === 'wilds' && e.title.startsWith('Expedition Lost') && e.title.includes(the(w.name)));
   return reasons(
-    given(w.kind === 'Pirates' ? `Nobody had cleared ${the(w.name)} in ${year - Math.max(0, w.sinceYear)} years` : `The ${w.dweller} of ${the(w.name)}`.replace('The the', 'The'), story),
+    given(w.kind === 'Pirates' ? `No fleet had cleared ${the(w.name)} in ${year - Math.max(0, w.sinceYear)} years` : `The ${w.dweller} of ${the(w.name)}`.replace('The the', 'The'), story),
     because(lost, 'An earlier expedition that never came back'),
   );
 }
@@ -127,7 +127,7 @@ export function whyPower(ctx: HistoryContext, p: Planet, emp: Empire, power: Loc
     power.kind === 'natives' && { text: 'A people ruled from another star' },
     power.kind === 'house' && { text: `Land that ${power.name} has held since Year ${power.since}` },
     (power.kind === 'crime' || power.kind === 'smugglers') && !!emp.raided && { text: 'Trade made dangerous by raiders' },
-    power.kind === 'cult' && !!c?.mystery && c.mystery.step > 0 && { text: 'Something on the planet that nobody could explain' },
+    power.kind === 'cult' && !!c?.mystery && c.mystery.step > 0 && { text: 'An unexplained planetary anomaly' },
     because(plight, 'Hard times on the planet'),
     (emp.governance ?? 1) < 0.75 && { text: `A government that was hardly present on ${p.name}` },
   ).slice(0, 3);
@@ -150,7 +150,7 @@ export function whyWorkOf(ctx: HistoryContext, p: Planet, emp: Empire, kind: Spe
     shipyard: [!!war && given(`The needs of ${the(war.name)}`, start), { text: 'Docks and crews already in place' }],
     arsenal: [!!war && given(`The needs of ${the(war.name)}`, start), short('munitions', 'Magazines running low')],
     fortress: [!!war && given(`The needs of ${the(war.name)}`, start), emp.rivals.length > 0 && { text: 'A rival across the border' }],
-    penal: [(emp.unrest ?? 0) > 12 && { text: 'More prisoners than its jails could hold' }, has('Authoritarian') && { text: 'A government with little patience' }, { text: 'A world nobody would choose to live on' }],
+    penal: [(emp.unrest ?? 0) > 12 && { text: 'More prisoners than its jails could hold' }, has('Authoritarian') && { text: 'A government with little patience' }, { text: 'A remote world unsuitable for voluntary settlement' }],
     market: [{ text: 'A crossing of busy lanes' }], chancery: [{ text: 'More provinces than one capital could keep track of' }],
     university: [!!s && s.education > 0.6 && { text: 'Good schools to build on' }, has('Materialist') && { text: 'Faith in research' }],
     hospital: [because(latest(ctx, year, 300, (e) => e.category === 'crisis' && /Fever|Blight|Wasting|Pox|Rot/.test(e.title)), 'Memories of a plague'), { text: 'Doctors in numbers' }],

@@ -319,7 +319,7 @@ export function seat(ctx: HistoryContext, emp: Empire, ruler: Ruler, heir: Heir,
     pushEvent(ctx, Math.ceil(year / 25) * 25, 'dynasty', `Regency in ${emp.name}`, ctx.phrases.pick('regency', [
       `${person.name} inherited the throne of ${emp.name} aged ${age}. ${elder ? `${ruler.regent}, ${parent ? 'a parent' : 'a close relative'},` : capital(ruler.regent)} governed as regent until Year ${ruler.regentUntil}.`,
       `The succession law of ${emp.name} put a ${age}-year-old on the throne in Year ${year}. ${capital(ruler.regent)} held the seals and the fleet codes during the minority of ${person.name}.`,
-      `${person.name} was ${age} when the crown of ${emp.name} passed down. The regency under ${ruler.regent} ran until Year ${ruler.regentUntil}, and several ministries ignored it.`,
+      `${person.name} was ${age} when the crown of ${emp.name} passed down. The regency under ${ruler.regent} governed until Year ${ruler.regentUntil} amid persistent resistance from provincial ministries.`,
     ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: `The last ruler died when the heir was ${age}` }, { text: 'A law that let children inherit' }] });
   }
 }
@@ -540,7 +540,7 @@ function returnOfTheLost(ctx: HistoryContext, emp: Empire, house: House, head: P
   pushEvent(ctx, year, 'dynasty', `The ${p.name} Claimant`, accepted
     ? ctx.phrases.pick('claimant-yes', [
         `Someone claiming to be ${p.name} of House ${house.name}, missing since Year ${p.lost}, reached the capital of ${emp.name} in Year ${year}. The court ran genetic tests, sealed the results, and restored the claimant to the line of succession.`,
-        `${year - p.lost!} years after ${p.name} disappeared, a claimant to the name presented family codes to the court of ${emp.name}. House ${house.name} accepted the claim. Two laboratories declined to comment.`,
+        `${year - p.lost!} years after ${p.name} disappeared, a claimant presented private house authentication codes to the court of ${emp.name}. House ${house.name} recognized the claim while sealing independent genetic review reports.`,
       ])
     : ctx.phrases.pick('claimant-no', [
         `A claimant calling themselves ${p.name}, lost since Year ${p.lost}, drew crowds across ${emp.name} in Year ${year}. House ${house.name} had them tried for fraud and executed, and the trial records were classified.`,

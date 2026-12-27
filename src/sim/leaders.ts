@@ -297,8 +297,8 @@ function familyCoup(ctx: HistoryContext, emp: Empire, year: number): boolean {
   const kin = killer.person.parents?.includes(top.id) ? 'child' : 'sibling';
   pushEvent(ctx, year, 'dynasty', `Murder of ${old.title} ${old.name}`, ctx.phrases.pick('kinslaying', [
     `${old.name} of ${emp.name} was found dead in Year ${when}. ${next.title} ${next.name}, a ${kin}, took the throne the same day${heirs.length ? ' and had the rest of the immediate family detained' : ''}.`,
-    `${next.name} had waited long enough. In Year ${when} household troops loyal to them killed ${old.name}, their ${kin === 'child' ? 'parent' : 'sibling'}, and secured the palace of ${emp.name}.`,
-    `The inquiry into the death of ${old.name} in Year ${when} was closed by its main suspect. ${next.name}, a ${kin} of the dead ruler, was by then ${next.title} of ${emp.name}.`,
+    `In Year ${when}, household troops loyal to ${next.name} assassinated ${old.name}, their ${kin === 'child' ? 'parent' : 'sibling'}, and secured the palace complex of ${emp.name}.`,
+    `After ${old.name} died in Year ${when} under disputed circumstances, ${next.name}, a ${kin} of the late ruler, assumed power as ${next.title} of ${emp.name} and terminated the investigation.`,
   ]), { empireId: emp.id, systemId: emp.capitalSystemId, causes: [{ text: `${next.name} would not wait to inherit` }, { text: `A reign of ${when - old.accededYear} years` }] });
   return true;
 }
@@ -453,7 +453,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
               kind: 'succession', category: 'dynasty', systemId: emp.capitalSystemId, causes: quarrelled,
               once: () => [`Succession Crisis in ${emp.name}`, next.house && next.house === old.house
                 ? ctx.phrases.pick('disputed-kin', [
-                    `${died}By law the throne belonged to ${passed?.person.name ?? 'the eldest child'}. ${winner} had the household troops, and the law was amended.`,
+                    `${died}Although succession law favored ${passed?.person.name ?? 'the eldest child'}, ${winner} secured the household guard and forced a retroactive amendment confirming the claim.`,
                     `${died}House ${old.house} split over the inheritance, and ${winner} took the capital ahead of ${passed?.person.name ?? 'an older sibling'}.`,
                   ])
                 : next.house

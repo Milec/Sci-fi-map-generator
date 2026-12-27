@@ -44,7 +44,7 @@ export const FACTION_KINDS: Record<FactionKind, KindInfo> = {
     first: ['Quiet Harbor', 'White Lantern', 'Still Water', 'Olive', 'Homecoming', 'Open Hand'], last: ['Movement', 'Circle', 'Assembly', 'Society', 'Appeal'],
   },
   Faithful: {
-    label: 'The faithful', wants: 'State enforcement of a single official creed', rule: 'Spreads the state faith faster', ethic: 'Spiritualist', opposes: ['Technologists'],
+    label: 'The faithful', wants: 'State enforcement of a single official faith', rule: 'Spreads the state faith faster', ethic: 'Spiritualist', opposes: ['Technologists'],
     first: ['Candle', 'Covenant', 'Pilgrim', 'Hallowed', 'Vigil', 'Seventh Bell'], last: ['Synod', 'Fellowship', 'Order', 'Congregation', 'Union'],
   },
   Technologists: {
@@ -213,8 +213,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       else add('Peace', 11);
       break;
     case 'Faithful':
-      if (!emp.stateFaithId) add('No official creed', -14);
-      else add(dissent > 0.15 ? 'Other creeds are tolerated' : 'One creed for all', dissent > 0.15 ? -dissent * 34 : 10);
+      if (!emp.stateFaithId) add('No official faith', -14);
+      else add(dissent > 0.15 ? 'Other faiths are tolerated' : 'One faith for all', dissent > 0.15 ? -dissent * 34 : 10);
       if (emp.technologies?.some((t) => t.id === 'syntheticMinds')) add('Machines that think', facts.creed.machines > 0 ? 3 : facts.creed.machines < 0 ? -14 : -7);
       if (facts.creed.persons > 0 && law && law.labor < 2) add('Owned people, whom the faith calls equal', -9);
       if (wars > 0 && facts.creed.war < 0) add('A war that the faith condemns', -9);
@@ -256,7 +256,7 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (wars > 0) add('War closes markets', -10);
       if (emp.raided) add('Pirates raid the lanes', -8);
       if (law && law.justice !== 1) add(law.justice === 2 ? 'Courts that enforce contracts' : 'Judges who answer to the ruler', law.justice === 2 ? 5 : -6);
-      if (emp.finance?.shutOutUntil) add('Nobody lends to a bankrupt state', -9);
+      if (emp.finance?.shutOutUntil) add('Foreign credit markets shut after default', -9);
       if (emp.economy?.fiscalHealth === 'Surplus') add('Full treasury', 6);
       if (emp.economy?.fiscalHealth === 'Deficit') add('Empty treasury', -10);
       break;

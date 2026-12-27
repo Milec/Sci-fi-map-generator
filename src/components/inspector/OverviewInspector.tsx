@@ -93,7 +93,7 @@ export const OverviewInspector: React.FC<InspectorProps> = ({ edit, galaxy, onSe
                   <div>
                     <strong style={{ fontSize: 12 }}>To {gate.name}</strong>
                     <div className="life-dim">
-                      {gate.kind}, by way of {from.name}. {GATEWAY_KINDS[gate.kind]?.about}.
+                      {gate.kind}, via {from.name}. {GATEWAY_KINDS[gate.kind]?.about}.
                     </div>
                   </div>
                 </div>

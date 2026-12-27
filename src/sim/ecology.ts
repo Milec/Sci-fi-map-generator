@@ -164,7 +164,7 @@ function stepWorld(ctx: HistoryContext, rng: PRNG, p: Planet, emp: Empire, year:
       note(p, year, `Its web of life came apart.${lost ? ` The ${lost.name} died out.` : ''}`);
       tell(ctx, year, p, `The Silence of ${p.name}`, /^The Silence of /, 300, ctx.phrases.pick('collapse', [
         `Pollinators failed first on ${p.name}, then the plants that needed them, then everything that ate the plants. ${emp.name} now pollinates its fields there by machine.`,
-        `A survey of ${p.name} found that four in five native species had not been seen for a generation. ${emp.name} had been counting harvests, and had not looked.`,
+        `An ecological survey of ${p.name} confirmed that four in five native species had disappeared over a generation, unnoticed while agricultural monitoring focused solely on crop yields in ${emp.name}.`,
         `Rivers on ${p.name} ran brown for ten years after the last forests went. Fisheries closed, topsoil blew out to sea, and ${emp.name} began to ship in food.`,
       ]) + (lost ? ` The ${lost.name} were among the last to go.` : ''), emp, reasons(
         (p.climate?.warming ?? 0) >= 2 && given(`${Math.round(p.climate!.warming)}°C of warming`, latest(ctx, year, 900, (x) => x.systemId === p.systemId && /^The Warming of|(Forge|Factory) World$/.test(x.title))),
@@ -215,7 +215,7 @@ function carry(ctx: HistoryContext, rng: PRNG, from: Planet, to: Planet, emp: Em
     to.ecology = { ...b, invaders: [...(b.invaders ?? []), { name, from: from.id, since: year }] };
     note(to, year, `${upper(name)} arrived in a cargo hold and spread.`);
     tell(ctx, year, to, `${upper(name)} Reach ${to.name}`, / Reach \S/, 220, ctx.phrases.pick('invader', [
-      `Nothing on ${to.name} had ever had to defend itself against ${name}. They crossed its largest continent in nine years, and ${emp.name} gave up counting what they had eaten.`,
+      `Native ecosystems on ${to.name} had no defenses against ${name}. Within a decade the species spread across the main continent, causing severe agricultural losses across ${emp.name}.`,
       `Dock inspectors on ${to.name} found the first ${name} under a cargo floor. By then ${emp.name} had them in every river on the planet.`,
       `At home, ${name} are kept in check by what eats them. ${to.name} has nothing that does, and ${emp.name} now pays a bounty by weight.`,
     ]), emp, reasons({ text: `Convoys from ${from.name}` }, { text: 'Life close enough in kind to feed on' }));
@@ -242,7 +242,7 @@ function stepBlights(ctx: HistoryContext, rng: PRNG, worlds: Planet[], year: num
       `Agronomists had warned for a century that ${crop.name} was too much of one thing. The blight that began on ${at.name} proved them right on ${plural(fields.length, 'world')}.`,
     ]), {
       systemId: at.systemId, empireId: at.colonyEmpireId ?? undefined, quadrantId: ctx.systemById.get(at.systemId)?.quadrantId,
-      causes: reasons({ text: `${plural(fields.length, 'world')} growing one crop from the same seed` }, because(latest(ctx, year, 3000, (x) => x.title.startsWith(`${crop.name} Reaches `)), 'Its spread between nations'), { text: 'Seed ships that nobody inspected' }),
+      causes: reasons({ text: `${plural(fields.length, 'world')} growing one crop from the same seed` }, because(latest(ctx, year, 3000, (x) => x.title.startsWith(`${crop.name} Reaches `)), 'Its spread between nations'), { text: 'Uninspected bulk seed shipments' }),
     });
     crop.blight = { since: year, until: year + rng.pick([25, 50, 50, 75]), event: id };
     for (const p of fields) note(p, year, `Blight destroyed the ${crop.name}.`);
@@ -322,7 +322,7 @@ const WEB: Record<WebRow['role'], Record<Kind, string[]>> = {
   Grazers: {
     dry: ['long-legged runners that follow the rain', 'burrowers that come up at dusk', 'armored browsers', 'flocks that strip a hillside in a day'],
     wet: ['slow giants that keep the clearings open', 'climbing leaf-eaters', 'wading herds', 'six-winged nectar drinkers'],
-    cold: ['woolly herds that dig through snow', 'fat swimmers that graze on ice algae', 'burrowers that sleep nine months', 'scrapers that live on lichen'],
+    cold: ['woolly herds that dig through snow', 'fat swimmers that graze on ice algae', 'burrowers that hibernate through the long winter', 'scrapers that live on lichen'],
     sea: ['shoals that move like weather', 'drifting filter feeders', 'shelled bottom grazers', 'gliders that crop the kelp'],
   },
   Hunters: {

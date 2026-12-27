@@ -234,21 +234,21 @@ export const WorldEditCard: React.FC<{ system: StarSystem; planet: Planet | unde
             <span>Day (hours)</span>
             <input
               className="input" type="number" min={4} max={20000} step={0.1} disabled={motion!.dayHours === null}
-              value={motion!.dayHours ?? ''} placeholder="One side faces the star"
+              value={motion!.dayHours ?? ''} placeholder="Tidally locked"
               onChange={(e) => Number(e.target.value) >= 1 && change({ motion: { ...motion!, dayHours: Math.min(20000, Number(e.target.value)) } }, 'day')}
             />
           </label>
           <label className="style-row">
-            <span>Axis tilt ({motion!.tilt}°)</span>
+            <span>Axial tilt ({motion!.tilt}°)</span>
             <input className="range-slider" type="range" min={0} max={98} value={motion!.tilt} onChange={(e) => change({ motion: { ...motion!, tilt: Number(e.target.value) } }, 'tilt')} />
           </label>
           <Toggle
-            label="One side always faces the star" checked={motion!.dayHours === null}
+            label="Tidally locked" checked={motion!.dayHours === null}
             onChange={(on) => change({ motion: { ...motion!, dayHours: on ? null : 24 }, character: { ...own, features: own.features.filter((x) => on || x !== 'tidalLock') } })}
           />
           {!!planet.ecology?.life && (
             <label className="style-row">
-              <span>Health of nature ({planet.ecology.health})</span>
+              <span>Ecological health ({planet.ecology.health})</span>
               <input className="range-slider" type="range" min={3} max={100} value={planet.ecology.health} onChange={(e) => change({ ecology: { ...planet.ecology!, health: Number(e.target.value), fallen: Number(e.target.value) > 58 ? undefined : planet.ecology!.fallen } }, 'nature')} />
             </label>
           )}
@@ -467,7 +467,7 @@ export const LanesCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: E
   return (
     <div className="section-card">
       <div className="section-title">Hyperlanes</div>
-      {routes.length > 0 && <p className="life-dim">On the {routes.map((r) => r.name).join(' and the ')}</p>}
+      {routes.length > 0 && <p className="life-dim">Major routes: {routes.map((r) => r.name).join(', ')}</p>}
       {lanes.map(({ l, other }) => other && (
         <div key={l.id} className="lane-row">
           <button className="link-button" onClick={() => onSelect(other.id)}>{other.name}</button>

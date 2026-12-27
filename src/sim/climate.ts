@@ -86,7 +86,7 @@ export function stepClimate(ctx: HistoryContext, year: number) {
             `${p.name} had warmed by ${Math.round(warming)}°C since its industry began. Its assembly set binding limits on foundry exhaust, and ${nation.name} accepted a lower quota of alloys in return.`,
             `After three failed harvests in ten years, ${p.name} closed its oldest smelters and moved the rest into orbit at the expense of ${nation.name}.`,
             `Coastal districts of ${p.name} refused to pay taxes until the furnaces were filtered. ${nation.name} signed emission limits into the planetary charter.`,
-          ]), nation, [{ text: `${Math.round(warming)}°C of warming` }, { text: 'Schools that taught people what caused it' }]);
+          ]), nation, [{ text: `${Math.round(warming)}°C of warming` }, { text: 'Public scientific literacy regarding emissions' }]);
         }
       }
 
@@ -101,11 +101,11 @@ export function stepClimate(ctx: HistoryContext, year: number) {
       note(p, year, `${Math.round(warming)}°C of warming turned the ${was} world ${now}.`);
       tell(ctx, year, p, `The Warming of ${p.name}`, /^The Warming of /, 300, ctx.phrases.pick(kinder ? 'warm-kind' : 'warm-harsh', kinder ? [
         `Waste heat and furnace gases raised the mean temperature of ${p.name} by ${Math.round(warming)}°C. Surveyors of ${nation.name} reclassified the ${was} world as ${now}, and farms followed the ice as it withdrew.`,
-        `Nobody had planned it, but ${year - (p.settledYear ?? nation.foundedYear)} years of industry thawed ${p.name}. Land that had been frozen since before settlement was under the plow within a generation.`,
+        `Unintended industrial emissions over ${year - (p.settledYear ?? nation.foundedYear)} years thawed large tracts of ${p.name}, opening permafrost basins to cultivation within a generation.`,
       ] : [
         `Furnace gases raised the mean temperature of ${p.name} by ${Math.round(warming)}°C. Rain belts moved, forests died back, and ${nation.name} reclassified the ${was} world as ${now}.`,
         `The last ${was} valleys of ${p.name} failed within one lifetime. ${nation.name} had tracked the warming for generations and shipped in food rather than close the foundries.`,
-        `Old photographs of ${p.name} show another planet. ${Math.round(warming)}°C of warming had made it ${now}, and its people abandoned their oldest farming districts.`,
+        `Historical survey imagery of ${p.name} no longer matches surface conditions. ${Math.round(warming)}°C of warming shifted the climate to ${now}, forcing the abandonment of early agricultural basins.`,
       ]), nation, warmed(ctx, p, year));
     }
   }
@@ -114,7 +114,7 @@ export function stepClimate(ctx: HistoryContext, year: number) {
 /** Where a world's warming comes from. */
 const warmed = (ctx: HistoryContext, p: Planet, year: number): Cause[] => reasons(
   given('Smoke from its industry', latest(ctx, year, 1500, (e) => e.category === 'worlds' && e.systemId === p.systemId && /(Forge|Factory) World$/.test(e.title))),
-  p.populationBillions > 20 && { text: `${Math.round(p.populationBillions)} billion people to keep warm, fed, and moving` },
+  p.populationBillions > 20 && { text: `Industrial and transit demand from ${Math.round(p.populationBillions)} billion residents` },
 );
 
 /** How much likelier a disaster is on a world that has warmed. */
@@ -138,7 +138,7 @@ export function whyStruck(ctx: HistoryContext, p: Planet, kind: PhenomenonKind, 
   const or = (list: Cause[], text: string) => (list.length ? list : [{ text }]);
   switch (kind) {
     case 'iceAge': return or(first(lean, oval), 'A slow wobble of its axis');
-    case 'greatDrought': return or(first(warm, sky.swing > 40 && { text: `Seasons ${sky.swing}°C apart` }), 'Winds that shifted for reasons nobody could change');
+    case 'greatDrought': return or(first(warm, sky.swing > 40 && { text: `Seasons ${sky.swing}°C apart` }), 'Large-scale shifts in atmospheric circulation');
     case 'greatFlood': return or(first(warm, tides), 'Ice caps that melted on their own');
     case 'centuryStorm': return or(first(warm, m.dayHours !== null && m.dayHours < 15 && { text: `A day of only ${m.dayHours} hours, which whips up the winds` }), 'Warm seas under a cold sky');
     case 'desertStorm': return first(p.atmosphere === 'Trace' && { text: 'Air too thin to hold the dust down' }, { text: 'Dry ground with nothing growing on it' });
@@ -148,8 +148,8 @@ export function whyStruck(ctx: HistoryContext, p: Planet, kind: PhenomenonKind, 
     case 'fieldFlip': return or(first(m.dayHours !== null && m.dayHours > 60 && { text: 'A core that turns too slowly to hold a steady field' }), 'A core that turned over, as it does every few hundred thousand years');
     case 'redTide': return or(first(warm, p.populationBillions > 10 && { text: 'Runoff from farms and sewers' }), 'Warm, still water');
     case 'sporeBloom': return first(warm, { text: 'Settlers clearing forest that had never been touched' });
-    case 'goldenSummer': return or(first(m.eccentricity > 0.05 && { text: 'An orbit at its kindest' }), 'A quiet star and steady rains');
-    case 'crystalPlague': return [{ text: 'Digging into rock that was better left alone' }];
+    case 'goldenSummer': return or(first(m.eccentricity > 0.05 && { text: 'Favorable orbital phase' }), 'A quiet star and steady rains');
+    case 'crystalPlague': return [{ text: 'Deep-crust excavation into unstable formations' }];
     case 'singingSky': return [{ text: 'A restless star and a strong magnetic field' }];
     default: return [];
   }

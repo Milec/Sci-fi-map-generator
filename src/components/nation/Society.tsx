@@ -46,8 +46,8 @@ export const SocietyCard: React.FC<{ galaxy: GalaxyData; empire: Empire }> = ({ 
           Founded by the <strong>{sp.name}</strong> ({sp.archetype}), who are {sp.traits.join(', ').toLowerCase()}.
           <div className="life-dim">
             {parent ? `Diverged from the ${parent.name} in ${formatYear(sp.emergedYear)}` : `Sapient ${formatYear(sp.emergedYear)}`}
-            {sp.milestones && ` · first farms ${formatYear(sp.milestones.agriculture)}`}
-            {!parent && sp.ftlYear !== null && ` · starflight ${formatYear(sp.ftlYear)}`}
+            {sp.milestones && ` · agriculture ${formatYear(sp.milestones.agriculture)}`}
+            {!parent && sp.ftlYear !== null && ` · FTL ${formatYear(sp.ftlYear)}`}
           </div>
         </div>
       )}

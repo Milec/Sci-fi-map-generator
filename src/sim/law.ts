@@ -35,7 +35,7 @@ export const LAWS: Record<LawKey, LawDef> = {
     of: [
       { name: 'Slavery', text: 'People can be owned, sold, and inherited', fx: { output: 0.06, education: -0.08, research: -0.04, crime: 0.03, unrest: 1.1 } },
       { name: 'Bonded labor', text: 'Tenants and debtors may not leave their work', fx: { output: 0.03, education: -0.03, research: -0.01, unrest: 0.45 } },
-      { name: 'Free labor', text: 'Everyone may leave their work', fx: {} },
+      { name: 'Free labor', text: 'Workers are free to leave employment', fx: {} },
     ],
     movements: ['Abolition Society', 'Broken Chain', 'League of the Unowned', 'Open Gate Movement'],
     complaint: ['People bought and sold', 'Workers bound to their debts'],
@@ -45,9 +45,9 @@ export const LAWS: Record<LawKey, LawDef> = {
   ranks: {
     label: 'Rank',
     of: [
-      { name: 'Castes', text: 'Birth decides work, marriage, and punishment', fx: { research: -0.05, education: -0.02, crime: -0.03, unrest: 0.55 } },
+      { name: 'Castes', text: 'Birth determines occupation, marriage, and legal status', fx: { research: -0.05, education: -0.02, crime: -0.03, unrest: 0.55 } },
       { name: 'Privileged classes', text: 'Titles and wealth carry legal rights', fx: { unrest: 0.1 } },
-      { name: 'Equal rank', text: 'The law knows no ranks', fx: { research: 0.02 } },
+      { name: 'Equal rank', text: 'All citizens hold equal standing before the law', fx: { research: 0.02 } },
     ],
     movements: ['Level Table Society', 'One Name League', 'Common Blood Movement', 'Society for Plain Address'],
     complaint: ['Ranks fixed at birth', 'Privileges for the titled'],
@@ -69,9 +69,9 @@ export const LAWS: Record<LawKey, LawDef> = {
   schooling: {
     label: 'Schooling',
     of: [
-      { name: 'For the few', text: 'Schools are private, and most people never see one', fx: { output: 0.01, education: -0.09, unrest: 0.1 } },
-      { name: 'Paid schools', text: 'Towns keep schools, and families pay', fx: {} },
-      { name: 'Free schools', text: 'The state teaches every child', fx: { output: -0.012, education: 0.08 } },
+      { name: 'For the few', text: 'Education is private and limited to affluent households', fx: { output: 0.01, education: -0.09, unrest: 0.1 } },
+      { name: 'Paid schools', text: 'Municipal schools operate on household tuition fees', fx: {} },
+      { name: 'Free schools', text: 'Public education is funded by the state for all children', fx: { output: -0.012, education: 0.08 } },
     ],
     movements: ['Common Schools League', 'Open Book Society', 'Night School Union', 'Teachers’ Assembly'],
     complaint: ['Children kept from school', 'Schools that only some can pay for'],
@@ -81,9 +81,9 @@ export const LAWS: Record<LawKey, LawDef> = {
   justice: {
     label: 'Courts',
     of: [
-      { name: 'The ruler’s word', text: 'Officials judge, and nobody judges officials', fx: { crime: -0.05, unrest: 0.5 } },
+      { name: 'The ruler’s word', text: 'Executive officials adjudicate disputes with no independent review', fx: { crime: -0.05, unrest: 0.5 } },
       { name: 'Local custom', text: 'Each district keeps its own law', fx: { crime: 0.05 } },
-      { name: 'Independent courts', text: 'One written law, which binds the government too', fx: { output: 0.01 } },
+      { name: 'Independent courts', text: 'Statutory law applies uniformly, including to state officials', fx: { output: 0.01 } },
     ],
     movements: ['Charter Movement', 'Written Law Society', 'Committee for Open Trials', 'Petition of the Thousand'],
     complaint: ['Arrests without charge', 'A different law in every district'],
@@ -210,7 +210,7 @@ function stir(ctx: HistoryContext, e: Empire, laws: NationLaws, rng: PRNG, year:
   if (!lost || !rng.chance(rulerHas(e, 'Reformer') ? 0.02 : 0.09)) return;
   const { key } = lost, to = (laws.level[key] - 1) as LawLevel, ruler = currentRuler(e);
   const who = ruler ? `${ruler.title} ${ruler.name}` : `The government of ${e.name}`, name = shortNationName(e.name);
-  const why = reasons(key === 'labor' && taken >= 3 && { text: 'Prisoners of war, and nobody to feed them' }, !!ruler && rulerHas(e, 'Tyrant') && { text: `The rule of ${ruler.title} ${ruler.name}` }, { text: 'A government that never believed in the old law' }, moneyShort(e));
+  const why = reasons(key === 'labor' && taken >= 3 && { text: 'Surplus war prisoners and strained ration budgets' }, !!ruler && rulerHas(e, 'Tyrant') && { text: `The rule of ${ruler.title} ${ruler.name}` }, { text: 'An administration opposed to existing statutory protections' }, moneyShort(e));
   enact(ctx, e, laws, key, to, year, `${LAWS[key].down[to]} ${name}`, ctx.phrases.pick(`law-lost-${key}`, LOST[key](who, e.name)), why);
   addUnrest(e, 4, LAWS[key].complaint[to], laws.event?.[key]);
 }
@@ -218,47 +218,47 @@ const moneyShort = (e: Empire) => (e.finance?.debt ?? 0) > 1 && { text: 'An empt
 
 const LOST: Record<LawKey, (who: string, nation: string) => string[]> = {
   labor: (who, n) => [
-    `${who} signed the order in one sitting. Debtors, prisoners, and in time their children were entered in the ledgers of ${n} beside the livestock.`,
-    `Mine owners had asked for it for thirty years. ${who} gave it to them in the name of public order, and the first auctions in ${n} were held within the month.`,
+    `${who} signed the labor decree into force. Defaulting debtors, war prisoners, and their dependents were registered as chattel across ${n}.`,
+    `After decades of lobbying by extraction syndicates, ${who} authorized chattel labor under a public-order statute. Public labor auctions opened across ${n} within a month.`,
   ],
   ranks: (who, n) => [
-    `${who} had every family in ${n} write down what its grandparents had done for a living. The list was then declared final.`,
-    `Titles that had meant nothing for generations became law again in ${n}. ${who} called it a return to good order.`,
+    `${who} ordered a mandatory occupational census across ${n}, fixing hereditary trade registries by household lineage.`,
+    `Dormant aristocratic charters were restored to legal force in ${n} under ${who}, reinstating statutory rank distinctions.`,
   ],
   citizenship: (who, n) => [
-    `${who} struck a third of the voters of ${n} from the rolls. Many of them learned of it at the door of the polling hall.`,
-    `Clerks in ${n} were told to ask for papers that nobody had ever been given. ${who} said that honest people had nothing to fear.`,
+    `${who} revised the franchise statutes of ${n}, removing roughly a third of registered residents from the voting rolls.`,
+    `Registry offices in ${n} instituted new documentation requirements under ${who}, disqualifying resident families who lacked historical land or lineage filings.`,
   ],
   schooling: (who, n) => [
-    `The school tax was abolished in ${n}, and so were the schools it had paid for. ${who} had never seen the use of them.`,
-    `${who} closed the public academies of ${n}, where, as the decree put it, the young learned chiefly to complain.`,
+    `${who} repealed the education levy in ${n} and closed state-run schools, leaving instruction to private academies.`,
+    `${who} ordered the closure of public academies across ${n}, citing budget deficits and political agitation among students.`,
   ],
   justice: (who, n) => [
-    `Judges in ${n} had ruled against the government four times in a year. ${who} dismissed all of them on the same morning.`,
-    `${who} suspended the courts of ${n} until calm was restored. No date was given.`,
+    `After appellate courts in ${n} struck down four executive orders in a single year, ${who} dismissed the sitting judiciary and placed the bench under ministry oversight.`,
+    `${who} suspended civil court proceedings across ${n} under emergency decree, transferring jurisdiction to executive tribunals indefinitely.`,
   ],
 };
 const WON: Record<LawKey, (movement: string, nation: string) => string[]> = {
   labor: (m, n) => [
-    `Registers were burned in the squares of ${n}. The government had resisted ${m} for years, and in the end claimed the idea as its own.`,
-    `Owners were compensated and the freed were not. Even so, the day has been kept as a holiday in ${n} ever since.`,
-    `${cap(m)} had asked for this since before most of its members were born. Within ten years half the mines of ${n} had to pay wages or close.`,
+    `Debt and ownership registers were destroyed across ${n} after the administration yielded to sustained pressure from ${m} and enacted emancipation.`,
+    `The emancipation statute in ${n} compensated former owners out of treasury bonds while granting freed workers legal status without land or stipends.`,
+    `After decades of organizing by ${m}, forced labor was abolished in ${n}. Within a decade, extraction operations across the state had converted to wage contracts or shut down.`,
   ],
   ranks: (m, n) => [
-    `Couples who had waited years were married in rows on the first morning. ${cap(m)} had carried the petition from door to door across ${n}.`,
-    `The old families of ${n} kept their houses and lost their seats. Nobody was surprised but the old families.`,
+    `Following a broad petition campaign by ${m}, ${n} repealed legal restrictions on inter-caste marriage and occupational mobility.`,
+    `Hereditary estates in ${n} retained their private holdings, but statutory seats and legal exemptions were abolished under the new code.`,
   ],
   citizenship: (m, n) => [
-    `Lines at the registry offices of ${n} lasted for months. Dockworkers whose great-grandparents had been born there swore the oath in their work clothes.`,
-    `${cap(m)} brought eleven million signatures to the capital of ${n} by freighter, because no office would accept them by mail.`,
+    `Registry offices across ${n} processed naturalization filings for months as long-term resident workers and their descendants enrolled as full citizens.`,
+    `${cap(m)} delivered over eight million verified signatures to the capital of ${n}, forcing the assembly to expand the citizenship rolls.`,
   ],
   schooling: (m, n) => [
-    `${cap(m)} had been teaching in cargo holds for a generation. ${n} now gave it roofs, wages, and an inspector to argue with.`,
-    `Every settlement in ${n} with forty children was to have a teacher. For the first ten years there were far more settlements than teachers.`,
+    `${cap(m)} had operated informal literacy schools across ${n} for a generation; the new statute brought those classes into a funded public school system.`,
+    `The new education act required every district in ${n} above a minimum population threshold to maintain a funded school, though teacher shortages persisted for the first decade.`,
   ],
   justice: (m, n) => [
-    `The law of ${n} was printed and nailed to the door of every customs house. The first person to win a case against the government was a baker.`,
-    `Officials of ${n} could now be summoned like anyone else. ${cap(m)} kept a list of those who did not come.`,
+    `The codified statutes of ${n} were published across every provincial court and port authority, establishing independent judicial review over state agencies.`,
+    `Under the new judicial charter of ${n}, state officials became subject to civil summons and prosecution in open court, ending executive immunity.`,
   ],
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -323,8 +323,8 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
   const place = where?.name ?? name, force = ruler ? `${ruler.title} ${ruler.name}` : e.name;
   if (slaves && rng.chance(0.55)) {
     const id = pushEvent(ctx, year, 'politics', `The Great Slave Revolt of ${name}`, ctx.phrases.pick('slave-revolt', [
-      `It began in the mines at ${place}, with tools. Within a season the owners of ${e.name} had fled to the cities, and the army held only the ports.`,
-      `Forty thousand people walked out of the smelters at ${place} on the same signal. ${force} sent the fleet, and part of the fleet changed sides.`,
+      `The revolt began among extraction crews at ${place}. Within months, estate managers across ${e.name} had evacuated to orbital stations while regular troops held only the major spaceports.`,
+      `Tens of thousands of bonded smelter workers walked off shift simultaneously at ${place}. When ${force} dispatched naval squadrons to restore order, several escort crews mutinied.`,
     ]), { empireId: e.id, systemId: where?.id, causes });
     m.event = id;
     addUnrest(e, 13, 'The slave revolt', id);
@@ -335,7 +335,7 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
       if (led && ctx.empireSystems.get(free.id)?.has(leader.systemId)) leader.empireId = free.id;
       m.strength = 30;
     } else if (rng.chance(0.35)) {
-      enact(ctx, e, laws, 'labor', 1, year, `${law.up[0]} ${name}`, `${force} freed the slaves of ${e.name} because they could no longer be held. The decree described it as mercy.`, reasons({ text: 'The slave revolt', event: id }));
+      enact(ctx, e, laws, 'labor', 1, year, `${law.up[0]} ${name}`, `Unable to reassert control over the insurgent districts, ${force} issued an emancipation decree commuting chattel status to bonded labor across ${e.name}.`, reasons({ text: 'The slave revolt', event: id }));
       laws.movement = undefined;
     } else {
       m.strength = 24;
@@ -344,9 +344,9 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
     return;
   }
   const id = pushEvent(ctx, year, 'politics', `The Suppression of ${m.name} in ${name}`, ctx.phrases.pick('suppressed', [
-    `${force} declared ${m.name} a conspiracy. Its printers were arrested first, then its lawyers, then the people who asked where they were.`,
-    `Soldiers fired on a march at ${place}. ${e.name} counted nineteen dead, and ${m.name} published four hundred names.`,
-    `A petition reached the capital of ${e.name} with nine million signatures. ${force} had the signatures checked, and the signers dismissed.`,
+    `${force} proscribed ${m.name} as a seditious organization, arresting its organizers, legal counsel, and publishers under emergency detention orders.`,
+    `Security forces opened fire on a demonstration at ${place}. Official casualty figures from ${e.name} listed nineteen dead, while ${m.name} documented several hundred fatalities and disappearances.`,
+    `After ${m.name} submitted a mass reform petition to the capital of ${e.name}, ${force} ordered an audit of the signatories and dismissed participating civil employees.`,
   ]), { empireId: e.id, systemId: where?.id, causes });
   m.event = id;
   m.strength = cut(m.strength * 0.25);
@@ -377,16 +377,16 @@ export function strataOf(e: Empire): Stratum[] {
   const out: Stratum[] = [];
   if (ranks === 0) {
     const war = clamp(p.jobs.military * 1.6, 0.02, 0.15), wise = clamp(p.jobs.research * 0.8, 0.02, 0.14), trade = free * 0.22;
-    out.push({ name: holy ? 'Highborn' : 'First caste', share: top, note: 'Govern, own the land, and are judged only by each other' });
+    out.push({ name: holy ? 'Highborn' : 'First caste', share: top, note: 'Hold executive office, title to land, and separate judicial standing' });
     const learned = { name: e.ethics.includes('Spiritualist') ? 'Clerical caste' : 'Learned caste', share: wise, note: 'Keep the records, the schools, and the rites' };
-    const arms = { name: 'Warrior caste', share: war, note: 'Crew the fleets. Their children may do nothing else' };
+    const arms = { name: 'Warrior caste', share: war, note: 'Staff the armed forces under hereditary service obligations' };
     out.push(...(e.ethics.includes('Militarist') ? [arms, learned] : [learned, arms]));
     out.push({ name: 'Trading caste', share: trade, note: 'May own ships but not land' }, { name: 'Laboring caste', share: Math.max(0.05, free - war - wise - trade), note: 'Farm, dig, and build' });
   } else {
-    if (ranks === 1) out.push({ name: e.authority === 'Megacorp' ? 'Shareholders' : e.authority === 'Imperial' ? 'Nobility' : 'Leading families', share: top, note: e.authority === 'Megacorp' ? 'Vote by the shares they hold' : 'Pay no land tax, and are tried by their peers' });
+    if (ranks === 1) out.push({ name: e.authority === 'Megacorp' ? 'Shareholders' : e.authority === 'Imperial' ? 'Nobility' : 'Leading families', share: top, note: e.authority === 'Megacorp' ? 'Vote by the shares they hold' : 'Exempt from land taxes and tried in peer courts' });
     const voters = citizenship === 2 ? free : citizenship === 1 ? free * 0.82 : free * clamp(0.38 - gap * 0.2, 0.1, 0.4);
     out.push({ name: 'Citizens', share: voters, note: citizenship === 0 ? 'Own land or ships, and so may vote or petition' : e.authority === 'Democratic' ? 'Vote and hold office' : 'Hold office and own land' });
-    if (free - voters > 0.01) out.push({ name: citizenship === 0 ? 'Commoners' : 'Residents', share: free - voters, note: citizenship === 0 ? 'Free, taxed, and unheard' : 'Free, but have no say however long they stay' });
+    if (free - voters > 0.01) out.push({ name: citizenship === 0 ? 'Commoners' : 'Residents', share: free - voters, note: citizenship === 0 ? 'Legally free and taxed, but barred from voting or holding office' : 'Legally free residents without voting rights' });
   }
   if (bound) out.push(labor === 0 ? { name: 'Slaves', share: bound, note: 'Owned by others, in mines, fields, and houses' } : { name: 'Bonded workers', share: bound, note: 'Tied to an estate, a mine, or a debt' });
   return out;

@@ -103,7 +103,7 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
       const source: Planet = { ...to, society: undefined, demographics: { [people.id]: 1 }, populationBillions: 100 };
       const came = movePeople(source, to, Math.max(0.05, Math.min(3, to.populationBillions * rng.range(0.05, 0.2))));
       gate.arrivals++;
-      if (owner.ethics.includes('Xenophobe')) addUnrest(owner, 5, 'Refugees nobody wanted');
+      if (owner.ethics.includes('Xenophobe')) addUnrest(owner, 5, 'Resentment over off-world refugees');
       pushEvent(ctx, year, 'population', `Refugees from ${gate.name}`, ctx.phrases.pick('beyond-refugees', [
         `${formatPeople(came)} ${people.name} came through ${system.name} in overloaded bulk haulers and stripped-down liners. ${owner.name} settled them on ${to.name}.`,
         `Refugee convoys from ${gate.name} queued at the ${system.name} transit buoys for months. ${formatPeople(came)} ${people.name} were processed and resettled on ${to.name}.`,

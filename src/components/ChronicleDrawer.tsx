@@ -98,7 +98,7 @@ const EventRow: React.FC<{ galaxy: GalaxyData; event: HistoryEvent; onJump: (ev:
       </div>
       {isTraced(galaxy, ev) && (
         <button type="button" className="btn btn-sm trace-toggle" aria-expanded={open} aria-label={`Causes of ${ev.title}`} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
-          Why?
+          Causes
         </button>
       )}
     </div>
@@ -118,11 +118,11 @@ const TurningCard: React.FC<{ galaxy: GalaxyData; point: TurningPoint; onJump: (
         <h3>{event.title}</h3>
         <p>{event.description}</p>
         <p className="life-dim">
-          {count(followed, 'later event')} followed from this by Year {lastYear}. The latest was “{furthest.title}”.
+          Triggered {count(followed, 'subsequent event')} through Year {lastYear} (latest: “{furthest.title}”).
         </p>
         <div className="era-links">
           <button type="button" className="era-link" onClick={() => onJump(event)}>Show on map</button>
-          <button type="button" className="era-link" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? 'Hide causes and effects' : 'Causes and effects'}</button>
+          <button type="button" className="era-link" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? 'Hide causal chain' : 'Causes & Consequences'}</button>
         </div>
         {open && <EventTrace galaxy={galaxy} event={event} />}
       </div>
@@ -383,8 +383,8 @@ export const ChronicleDrawer: React.FC<ChronicleDrawerProps> = ({
 
       {view === 'turning' && (
         <div className="chronicle-list era-page">
-          <p className="deep-intro">The events that most later history can be traced back to.</p>
-          {turning.length === 0 && <div className="list-empty">Too little has happened by Year {displayYear} to tell what mattered.</div>}
+          <p className="deep-intro">Events with the largest downstream causal chains.</p>
+          {turning.length === 0 && <div className="list-empty">Insufficient history by Year {displayYear} to identify major turning points.</div>}
           {turning.map((t) => <TurningCard key={t.event.id} galaxy={galaxy} point={t} onJump={onJumpToEvent} />)}
         </div>
       )}

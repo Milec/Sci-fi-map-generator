@@ -41,7 +41,7 @@ function drama(e: HistoryEvent): number {
   if (e.category === 'population') return /^The Cradle Years/.test(e.title) ? 1 : 4;
   // The end of a plague tells how many it killed, so the beginning adds nothing
   if (e.category === 'crisis') return / Appears$/.test(e.title) ? 1 : Math.max(base, 6);
-  if (e.category === 'culture') return /^The Death of |^Schism in /.test(e.title) ? 5 : /^Founding of|^A New People|^Pilgrims Barred|^The Pilgrim Road|^The Last Speaker/.test(e.title) ? 4 : / Banned in | Becomes the Trade Tongue$/.test(e.title) ? 3.5 : Math.max(base, 1);
+  if (e.category === 'culture') return /^The Death of |^Schism in /.test(e.title) ? 5 : /^Founding of|^A New People|^Pilgrims Barred|^The Pilgrim Road|^The Last Speaker/.test(e.title) ? 4 : / Banned in | Becomes the Trade (Language|Tongue)$/.test(e.title) ? 3.5 : Math.max(base, 1);
   if (e.category === 'economy') return /^(Default of|Rescue of)| Pays the Debts of /.test(e.title) ? 4 : /^(Crash of|Panic in|Rise of the)/.test(e.title) ? 3 : Math.max(base, 1);
   if (e.category === 'wonder') return Math.max(base, 2);
   if (e.category === 'technology') return Math.max(base, 3);

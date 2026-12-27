@@ -54,7 +54,7 @@ export const DiplomacyCard: React.FC<UnionProps & { displayYear: number }> = ({ 
       <div className="section-title"><span>Diplomacy</span></div>
       <CurrentWars galaxy={galaxy} empire={empire} displayYear={displayYear} />
       <Unions galaxy={galaxy} empire={empire} onNation={onNation} onFederation={onFederation} />
-      {relations.length === 0 && <div className="life-dim">It has met no other nation.</div>}
+      {relations.length === 0 && <div className="life-dim">No diplomatic contacts.</div>}
       <div className="rel-grid">
         {relations.map(({ rel, other }) => (
           <div key={other.id} className="rel-card">
@@ -92,7 +92,7 @@ export const FleetsCard: React.FC<{ galaxy: GalaxyData; empire: Empire; onSelect
         <span>{count(fleets.length, 'fleet')}</span>
         <span className="life-chips" style={{ marginTop: 0 }}>
           {most > 0 && <span className={`chip ${used > most ? 'chip-danger' : ''}`} title="Naval capacity in use">{used} of {most} capacity</span>}
-          {eco && <span className={`chip ${kept < 0.78 ? 'chip-danger' : ''}`} title="Share of the fleet's upkeep that is paid for">{Math.round(kept * 100)}% maintained</span>}
+          {eco && <span className={`chip ${kept < 0.78 ? 'chip-danger' : ''}`} title="Percentage of fleet upkeep funded">{Math.round(kept * 100)}% maintained</span>}
         </span>
       </div>
       {fleets.map((f) => (

@@ -25,8 +25,8 @@ import { buildGalaxySVG } from './exporters';
  */
 
 export const CHAPTERS = {
-  map: 'The map', eras: 'The ages', nations: 'The nations', fallen: 'Fallen nations', land: 'Land and government', peoples: 'The peoples', life: 'Everyday life',
-  faiths: 'Faiths', wars: 'Wars', rulers: 'Rulers', families: 'Great families', people: 'Notable people', places: 'Worlds and cities', wild: 'Wild space and crises', timeline: 'Timeline', words: 'Words and names',
+  map: 'Overview & Map', eras: 'Major Eras', nations: 'Active States', fallen: 'Extinct States', land: 'Territory & Government', peoples: 'Populations & Cultures', life: 'Daily Life & Culture',
+  faiths: 'Religions & Faiths', wars: 'Major Conflicts', rulers: 'Heads of State', families: 'Dynasties', people: 'Notable Figures', places: 'Worlds & Cities', wild: 'Wild Space & Crises', timeline: 'Chronology', words: 'Languages & Etymology',
 } as const;
 export type ChapterId = keyof typeof CHAPTERS;
 const GALAXY: ChapterId[] = ['map', 'eras', 'nations', 'fallen', 'peoples', 'faiths', 'wars', 'families', 'people', 'places', 'wild', 'timeline', 'words'];
@@ -49,7 +49,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const text = (t: string): Block => ({ kind: 'text', text: t });
 const head = (t: string): Block => ({ kind: 'head', text: t });
 /** Says what was left out, so that nobody takes a selection for the whole */
-const most = <T>(all: T[], n: number, what: string): [T[], string | undefined] => [all.slice(0, n), all.length > n ? `The ${n} most important of ${all.length} ${what}.` : undefined];
+const most = <T>(all: T[], n: number, what: string): [T[], string | undefined] => [all.slice(0, n), all.length > n ? `Showing the ${n} most prominent of ${all.length} ${what}.` : undefined];
 
 interface Taking { skip?: string[]; events?: number; only?: string[] }
 /** An article of the codex as a part of the book. */
@@ -83,7 +83,7 @@ const treeOf = (g: GalaxyData, h: House): Block[] => {
     const near = treeSVG(g, h, top, 3);
     if (drawn.width > 1700 || near.width < drawn.width) drawn = near;
   }
-  return [{ kind: 'figure', svg: drawn.svg, width: drawn.width, caption: `The ${top === root ? 'family' : 'line'} of ${top.name}. Rulers have a gold frame.` }];
+  return [{ kind: 'figure', svg: drawn.svg, width: drawn.width, caption: `Genealogical chart of ${top.name}${top === root ? '' : ' (branch line)'}. Gold borders indicate reigning rulers.` }];
 };
 
 const warArticle = (g: GalaxyData, codex: Codex, w: GalacticWar): Article[] => {
@@ -92,7 +92,7 @@ const warArticle = (g: GalaxyData, codex: Codex, w: GalacticWar): Article[] => {
   if (made[0] && front) {
     const before = front.years[0], drawn = drawFront(g, front, before, { paper: true, every: true });
     made[0].blocks.splice(1, 0, {
-      kind: 'figure', svg: drawn.svg, caption: `The lands of both sides in Year ${before}, and every attack of the war${drawn.failed ? '. Dashed arrows are attacks that failed' : ''}.`,
+      kind: 'figure', svg: drawn.svg, caption: `Territory held by both sides in Year ${before}, showing all offensives of the conflict${drawn.failed ? '. Dashed arrows mark repulsed assaults' : ''}.`,
       key: [{ color: ATTACK, label: sideNames(g, front.attackers) }, { color: DEFEND, label: sideNames(g, front.defenders) }],
     });
   }
@@ -106,9 +106,9 @@ const ids = (list: { key: string }[]) => list.map((e) => e.key);
 export function buildBook(g: GalaxyData, empireId: string | null = null, chapters: ChapterId[] = chaptersFor(empireId)): Book {
   const codex = buildCodex(g), held = liveSystemCounts(g);
   const e = empireId ? g.empires.find((x) => x.id === empireId) : undefined;
-  if (empireId && !e) throw new Error('That nation is not on this map.');
+  if (empireId && !e) throw new Error('Specified polity not found in galaxy data.');
   const wars = buildWars(g).filter((w) => !w.minor);
-  const nameOf = (id?: string | null) => g.empires.find((x) => x.id === id)?.name ?? 'No nation';
+  const nameOf = (id?: string | null) => g.empires.find((x) => x.id === id)?.name ?? 'Unclaimed';
   const emblem = (x: Empire) => `data:image/svg+xml,${encodeURIComponent(buildEmblemSVG(x, g.species.find((s) => s.id === x.speciesId), 160))}`;
   const land = e ? g.systems.filter((s) => s.empireId === e.id || s.planets.some((p) => p.colonyEmpireId === e.id)) : g.systems;
   const worlds = land.flatMap((s) => s.planets).filter((p) => (e ? p.colonyEmpireId === e.id : p.populationBillions > 0));
@@ -129,23 +129,23 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
           articles: [{
             title: g.name, blocks: [
               // The page brings the font once for all its drawings
-              { kind: 'figure', svg: big.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/ width="2048" height="2048"/, ''), caption: `${g.name} in Year ${g.currentYear}.` },
+              { kind: 'figure', svg: big.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/ width="2048" height="2048"/, ''), caption: `${g.name}, Year ${g.currentYear} post-FTL.` },
               { kind: 'facts', facts: [
-                ['Star systems', g.systems.length.toLocaleString('en-US')], ['Nations', `${living.length} today`], ['People', headcount(worlds.reduce((n, p) => n + p.populationBillions, 0))],
-                ['Settled worlds', worlds.length.toLocaleString('en-US')], ['Year', `${g.currentYear}, counted from the first starflight`],
+                ['Star systems', g.systems.length.toLocaleString('en-US')], ['Active states', living.length.toLocaleString('en-US')], ['Total population', headcount(worlds.reduce((n, p) => n + p.populationBillions, 0))],
+                ['Inhabited worlds', worlds.length.toLocaleString('en-US')], ['Current date', `Year ${g.currentYear} post-FTL`],
               ] },
             ],
           }],
         };
       }
       const [page] = article(codex, `nation:${e.id}`, { only: ['Why it fell'], events: 6 });
-      const drawn: Block[] = alive ? [{ kind: 'figure', svg: bookMap(g, { nation: e.id }), caption: `${e.name} in Year ${g.currentYear}. A red ring marks the capital.` }] : [];
+      const drawn: Block[] = alive ? [{ kind: 'figure', svg: bookMap(g, { nation: e.id }), caption: `${e.name}, Year ${g.currentYear}. Red ring denotes the capital system.` }] : [];
       const last = alive ? undefined : [...g.snapshots].reverse().find((s) => Object.values(s.systemOwners).includes(e.id));
-      if (last) drawn.push({ kind: 'figure', svg: bookMap(g, { nation: e.id, year: last.year }), caption: `The last map to show ${e.name}, in Year ${last.year}.` });
+      if (last) drawn.push({ kind: 'figure', svg: bookMap(g, { nation: e.id, year: last.year }), caption: `Final recorded borders of ${e.name}, Year ${last.year}.` });
       return { articles: page ? [{ ...page, picture: emblem(e), blocks: [...page.blocks.slice(0, 2), ...drawn, ...(e.lore ? [text(e.lore)] : []), ...page.blocks.slice(2)] }] : [] };
     },
     eras: () => ({
-      intro: 'How the borders came to be where they are. Each map shows the end of an age.',
+      intro: 'Territorial shifts at the end of each era.',
       articles: buildEras(g, wars).flatMap((x) => article(codex, `era:${x.id}`, { events: 6 }).map((a) => ({
         ...a, blocks: [...a.blocks.slice(0, 2), { kind: 'figure' as const, svg: bookMap(g, { year: x.endYear }), caption: `Year ${x.endYear}.` }, ...a.blocks.slice(2)],
       }))),
@@ -157,29 +157,29 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
         }))),
     }),
     fallen: () => {
-      const [some, intro] = most(byWeight(codex, 'nation').filter((x) => x.size < 0).sort((a, b) => a.name.localeCompare(b.name)), 60, 'nations that no longer exist');
+      const [some, intro] = most(byWeight(codex, 'nation').filter((x) => x.size < 0).sort((a, b) => a.name.localeCompare(b.name)), 60, 'extinct states');
       return { intro, articles: some.flatMap((x) => article(codex, x.key, { only: ['Why it fell'], events: 4 })).map((a) => ({ ...a, blocks: a.blocks.filter((b) => b.kind !== 'facts') })) };
     },
     land: () => {
       const a = administrationOf(g, e!.id), f = e!.finance;
-      const articles: Article[] = article(codex, `nation:${e!.id}`, { only: ['Law and society', 'Factions'] }).map((x) => ({ title: 'Law and politics', blocks: x.blocks.slice(2) })).filter((x) => x.blocks.length);
+      const articles: Article[] = article(codex, `nation:${e!.id}`, { only: ['Law and society', 'Factions'] }).map((x) => ({ title: 'Law & Political Factions', blocks: x.blocks.slice(2) })).filter((x) => x.blocks.length);
       if (a) {
         const note = (h: Parameters<typeof holderText>[0]) => (h.name && h.nameIn ? personNote(g, h.name, h.nameIn, h.familyIn) : undefined);
         articles.unshift({
-          title: 'How it is governed', blocks: [
+          title: 'Government & Law', blocks: [
             text(a.style.land), text(a.style.offices),
-            ...(a.divisions.length ? [{ kind: 'table' as const, head: [a.divisions[0].tier.unit, 'Held by', 'Name means', 'Systems', 'People'], rows: a.divisions.map((d) => [d.name, holderText(d.holder), note(d.holder) ? noteText(note(d.holder)!) : '', String(d.systemIds.length), d.people > 0 ? headcount(d.people) : 'None']) }] : []),
+            ...(a.divisions.length ? [{ kind: 'table' as const, head: [a.divisions[0].tier.unit, 'Officeholder', 'Etymology', 'Systems', 'Population'], rows: a.divisions.map((d) => [d.name, holderText(d.holder), note(d.holder) ? noteText(note(d.holder)!) : '', String(d.systemIds.length), d.people > 0 ? headcount(d.people) : 'None']) }] : []),
           ],
         });
       }
       const work = worlds.filter((p) => p.specialty).sort((x, y) => y.specialty!.depth - x.specialty!.depth || y.populationBillions - x.populationBillions);
       if (f || work.length) articles.push({
-        title: 'What it lives on', blocks: [
+        title: 'Economy & Industry', blocks: [
           ...(f ? [{ kind: 'facts' as const, facts: [
-            ['Yearly output', `${Math.round(f.gdp).toLocaleString('en-US')} trillion credits`], ['Taxes', `${percent(f.tax)} of output`], [f.debt < 0 ? 'Savings' : 'State debt', `${percent(Math.abs(f.debt))} of a year’s output`],
-            ['Inequality', `${percent(f.inequality)} on the Gini scale, where 0% is perfect equality`],
+            ['Annual GDP', `${Math.round(f.gdp).toLocaleString('en-US')} trillion credits`], ['Tax rate', `${percent(f.tax)} of GDP`], [f.debt < 0 ? 'Sovereign reserves' : 'Public debt', `${percent(Math.abs(f.debt))} of annual GDP`],
+            ['Gini index', `${percent(f.inequality)} (0% = uniform distribution)`],
           ] as Fact[] }] : []),
-          ...(work.length ? [head('Specialized worlds'), { kind: 'list' as const, items: work.slice(0, 20).map((p) => ({ name: p.name, key: `world:${p.id}`, note: `${specialtyName(p.specialty!.kind, p.biome)}, since Year ${p.specialty!.since}. ${SPECIALTIES[p.specialty!.kind].what}` })) }] : []),
+          ...(work.length ? [head('Specialized Worlds'), { kind: 'list' as const, items: work.slice(0, 20).map((p) => ({ name: p.name, key: `world:${p.id}`, note: `${specialtyName(p.specialty!.kind, p.biome)}, since Year ${p.specialty!.since}. ${SPECIALTIES[p.specialty!.kind].what}` })) }] : []),
         ],
       });
       return { articles };
@@ -196,11 +196,11 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
       const capital = g.systems.find((s) => s.id === e!.capitalSystemId)?.planets.find((p) => p.colonyEmpireId === e!.id), fashion = fashionOf(g, e!);
       return {
         articles: [
-          { title: 'How people live', blocks: [
+          { title: 'Daily Life & Culture', blocks: [
             { kind: 'facts', facts: habitsOf(settingOf(g, l, capital, e)).map((h): Fact => [h.label, `${h.text}${h.why ? ` (${lower(h.why)})` : ''}`]) },
-            ...(fashion ? [text(`The young have taken to the ${lower(fashion.what.label)} of ${fashion.from.name}: ${lower(fashion.what.text)}.`)] : []),
+            ...(fashion ? [text(`Recent cultural imports from ${fashion.from.name} include ${lower(fashion.what.label)} trends: ${lower(fashion.what.text)}.`)] : []),
           ] },
-          ...article(codex, `nation:${e!.id}`, { only: ['Festivals', 'Great works'] }).map((a) => ({ title: 'Festivals and works', blocks: a.blocks.slice(2) })).filter((a) => a.blocks.length),
+          ...article(codex, `nation:${e!.id}`, { only: ['Festivals', 'Great works'] }).map((a) => ({ title: 'Observances & Monuments', blocks: a.blocks.slice(2) })).filter((a) => a.blocks.length),
         ],
       };
     },
@@ -212,7 +212,7 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
     wars: () => {
       const mine = e ? wars.filter((w) => [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds].includes(e.id)) : wars;
       const weight = (w: GalacticWar) => w.battles * 2 + w.aggressorSystemsTaken + w.defenderSystemsTaken + Math.log2(1 + (w.deathsBillions ?? 0)) * 2;
-      const [some, intro] = most([...mine].sort((a, b) => weight(b) - weight(a)), 16, 'wars');
+      const [some, intro] = most([...mine].sort((a, b) => weight(b) - weight(a)), 16, 'conflicts');
       return { intro, articles: some.sort((a, b) => a.startYear - b.startYear).flatMap((w) => warArticle(g, codex, w)) };
     },
     rulers: () => ({
@@ -221,20 +221,20 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
     families: () => {
       const all = (g.houses ?? []).filter((h) => (e ? h.empireId === e.id : (held.get(h.empireId) ?? 0) > 0) && h.people.length > 2);
       const reigns = (h: House) => h.people.filter((p) => p.rulerId).length + (h.status === 'Ruling' ? 3 : 0);
-      const [some, intro] = most(all.sort((a, b) => reigns(b) - reigns(a)), e ? 8 : 10, 'families');
+      const [some, intro] = most(all.sort((a, b) => reigns(b) - reigns(a)), e ? 8 : 10, 'dynasties');
       return { intro, articles: some.flatMap((h) => article(codex, `house:${h.id}`, { skip: ['Rulers', 'History', 'Branches'] }).map((a) => ({ ...a, title: upper(houseTitle(h)), blocks: [...a.blocks.slice(0, 1), ...treeOf(g, h), ...a.blocks.slice(1)] }))) };
     },
     people: () => {
       const all = byWeight(codex, 'person').filter((x) => !e || g.figures!.find((f) => `person:${f.id}` === x.key)!.empireId === e.id);
-      const [some, intro] = most(all, e ? 40 : 50, 'people');
+      const [some, intro] = most(all, e ? 40 : 50, 'notable figures');
       return { intro, articles: some.flatMap((x) => article(codex, x.key, { skip: ['In the record'] })) };
     },
     places: () => {
-      const [some, intro] = most(worlds.filter((p) => p.character && codex.byKey.has(`world:${p.id}`)).sort((a, b) => interestOf(b) - interestOf(a)), e ? 20 : 24, 'settled worlds');
+      const [some, intro] = most(worlds.filter((p) => p.character && codex.byKey.has(`world:${p.id}`)).sort((a, b) => interestOf(b) - interestOf(a)), e ? 20 : 24, 'inhabited worlds');
       const cities = citiesOf(land).filter((c) => (!e || c.planet.colonyEmpireId === e.id) && c.people > 0).sort((a, b) => b.people - a.people).slice(0, 25);
       return {
         intro, articles: [
-          ...(cities.length ? [{ title: 'The largest cities', blocks: [{ kind: 'table' as const, head: ['City', 'World', ...(e ? [] : ['Nation']), 'People', 'Story'], rows: cities.map((c) => [c.city.name, c.planet.name, ...(e ? [] : [shortNationName(nameOf(c.planet.colonyEmpireId))]), headcount(c.people), `${cityStory(g, c.city).slice(0, 3).map((x) => x.text).join('. ')}.`]) }] }] : []),
+          ...(cities.length ? [{ title: 'Major Population Centers', blocks: [{ kind: 'table' as const, head: ['City', 'World', ...(e ? [] : ['State']), 'Population', 'History'], rows: cities.map((c) => [c.city.name, c.planet.name, ...(e ? [] : [shortNationName(nameOf(c.planet.colonyEmpireId))]), headcount(c.people), `${cityStory(g, c.city).slice(0, 3).map((x) => x.text).join('. ')}.`]) }] }] : []),
           ...some.flatMap((p) => article(codex, `world:${p.id}`, { skip: ['Language', 'Galactic Events', 'Cities'] })),
         ],
       };
@@ -242,26 +242,26 @@ export function buildBook(g: GalaxyData, empireId: string | null = null, chapter
     wild: () => ({ articles: [...ids(byWeight(codex, 'wild')).slice(0, 20), ...ids(byWeight(codex, 'crisis')).slice(0, 12)].flatMap((k) => article(codex, k, { skip: ['Star systems'], events: 4 })) }),
     timeline: () => {
       const mine = e ? g.events.filter((x) => x.empireId === e.id || x.secondaryEmpireId === e.id) : g.events;
-      const [some, intro] = most(mine.map((x, i) => ({ x, i })).sort((a, b) => importanceOf(b.x) - importanceOf(a.x) || a.i - b.i), e ? 90 : 120, 'events on record');
-      return { intro, articles: some.length ? [{ title: 'Year by year', blocks: [{ kind: 'events', events: some.sort((a, b) => a.i - b.i).map((s) => s.x), total: 0 }] }] : [] };
+      const [some, intro] = most(mine.map((x, i) => ({ x, i })).sort((a, b) => importanceOf(b.x) - importanceOf(a.x) || a.i - b.i), e ? 90 : 120, 'recorded events');
+      return { intro, articles: some.length ? [{ title: 'Historical Chronology', blocks: [{ kind: 'events', events: some.sort((a, b) => a.i - b.i).map((s) => s.x), total: 0 }] }] : [] };
     },
     words: () => {
       const spoken = e ? [e.speech?.id, ...count(worlds.map((p) => p.speech?.id))].filter((x, i, all): x is string => !!x && all.indexOf(x) === i).slice(0, 4) : byWeight(codex, 'language').filter((x) => x.size > 0).slice(0, 6).map((x) => x.key.slice(9));
       const tongues = spoken.flatMap((id) => languages.get(id) ?? []);
       const lists = tongues.map((l) => new Map(vocabulary(l.tongue)));
       const known = land.flatMap((s) => { const n = starNote(g, s); return n && (!e || s.empireId === e.id) ? [{ s, n }] : []; }).sort((a, b) => a.s.name.localeCompare(b.s.name));
-      const [stars, note] = most(e ? known : known.filter(({ s }) => s.isCapital), 150, 'star names');
+      const [stars, note] = most(e ? known : known.filter(({ s }) => s.isCapital), 150, 'cataloged systems');
       return {
         articles: [
           ...tongues.flatMap((l) => article(codex, `language:${l.id}`, { only: ['Titles', 'How its sounds changed', 'Laws and customs'] })),
-          ...(lists.length ? [{ title: 'Word list', blocks: [{ kind: 'table' as const, head: ['English', ...tongues.map((l) => l.name)], rows: [...lists[0].keys()].map((m) => [m, ...lists.map((x) => x.get(m) ?? '')]).sort((a, b) => a[0].localeCompare(b[0])) }] }] : []),
-          ...(stars.length ? [{ title: e ? 'What the stars are called' : 'What the capitals are called', blocks: [...(note ? [text(note)] : []), { kind: 'table' as const, head: ['Star', 'Meaning', 'Language'], rows: stars.map(({ s, n }) => [s.name, n.meaning, n.language]) }] }] : []),
+          ...(lists.length ? [{ title: 'Comparative Lexicon', blocks: [{ kind: 'table' as const, head: ['English', ...tongues.map((l) => l.name)], rows: [...lists[0].keys()].map((m) => [m, ...lists.map((x) => x.get(m) ?? '')]).sort((a, b) => a[0].localeCompare(b[0])) }] }] : []),
+          ...(stars.length ? [{ title: e ? 'System Etymology' : 'Capital Etymology', blocks: [...(note ? [text(note)] : []), { kind: 'table' as const, head: ['System', 'Meaning', 'Language'], rows: stars.map(({ s, n }) => [s.name, n.meaning, n.language]) }] }] : []),
         ],
       };
     },
   };
   return {
-    codex, title: e ? e.name : g.name, subtitle: e ? `A history and guide, Year ${g.currentYear}` : `A history and atlas, Year ${g.currentYear}`, emblem: e && emblem(e),
+    codex, title: e ? e.name : g.name, subtitle: e ? `State Dossier & Historical Reference — Year ${g.currentYear} post-FTL` : `Galactic Atlas & Historical Reference — Year ${g.currentYear} post-FTL`, emblem: e && emblem(e),
     map: e ? '' : bookMap(g),
     chapters: chaptersFor(empireId).filter((id) => chapters.includes(id)).map((id): Chapter => ({ id, title: CHAPTERS[id], ...make[id]() })).filter((c) => c.articles.length > 0),
   };
@@ -299,7 +299,7 @@ figcaption{font-size:13px;color:#475569;margin-top:4px}.key{margin-right:14px;wh
 @media print{body{background:#fff;font-size:10.5pt}main{max-width:none;padding:0}.bar{display:none}.cover{min-height:240mm}.toc,section{break-before:page}section>h2{margin-top:0}h2,h3,h4,.note{break-after:avoid}.start{break-inside:avoid}p{orphans:3;widows:3}tr{break-inside:avoid}a{color:inherit}.wide{overflow:visible}dl,ul.items,ol.events li{font-size:10pt}table{font-size:9pt}figure svg{max-height:150mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 `;
 const anchor = (key: string) => `x-${key.replace(/[^\w-]/g, '-')}`;
-const omitted = (b: { events: HistoryEvent[]; total: number }) => (b.total > b.events.length ? `The ${b.events.length} most important of ${b.total} events.` : '');
+const omitted = (b: { events: HistoryEvent[]; total: number }) => (b.total > b.events.length ? `Showing ${b.events.length} major entries of ${b.total} recorded events.` : '');
 
 /** The whole book as one web page that needs nothing else. `font` is a style element that brings the typeface. */
 export function bookHTML(book: Book, font = ''): string {

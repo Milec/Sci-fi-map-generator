@@ -114,7 +114,7 @@ export const NationsDrawer: React.FC<NationsDrawerProps> = ({ selectedId, region
           })}
         </div>
         <div className="nations-dossier">
-          {active ? <NationPage {...page} nation={active} /> : <div className="list-empty">Select a nation to read about it.</div>}
+          {active ? <NationPage {...page} nation={active} /> : <div className="list-empty">Select a nation to inspect.</div>}
         </div>
       </div>
     </div>

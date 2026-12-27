@@ -30,7 +30,7 @@ export function beginDarkAge(ctx: HistoryContext, emp: Empire, year: number) {
   const lost = forget(ctx, emp);
   const art = lost ? TECHNOLOGIES[lost].name : 'legacy industrial systems';
   const after = emp.age?.kind === 'Golden' && emp.age.until === year && [...ctx.events].reverse().find((e) => e.empireId === emp.id && e.title.includes('Golden Age of'));
-  const causes = reasons(ills(emp), !!after && { text: 'A golden age that could not be paid for', event: after.id });
+  const causes = reasons(ills(emp), !!after && { text: 'Unsustainable fiscal commitments from the preceding boom', event: after.id });
   const id = pushEvent(ctx, year, 'catastrophe', `Dark Age of ${emp.name}`, ctx.phrases.pick('dark-age', [
     `The last senior technicians trained on ${art} in ${emp.name} died without funded apprenticeships to replace them. Maintenance backlogs spread from the shipyards to the civil grids.`,
     `Supply-chain attrition left ${emp.name} unable to manufacture replacement parts for ${art}. When the primary installations failed, local yards lacked both the tooling and the documentation to rebuild them.`,
@@ -216,7 +216,7 @@ function partWays(ctx: HistoryContext, year: number) {
         `${b.name} raised transit tolls across its border relays; ${a.name} retaliated by freezing bilateral credit lines, ending a generations-old alignment within a single fiscal year.`,
         `Navigation charts issued by ${a.name} reclassified three border systems held by ${b.name} as contested space. ${b.name} mobilized its frontier squadrons in response.`,
         `Long-deferred war debts owed by ${b.name} to ${a.name} were called in during a treasury shortfall. ${b.name} defaulted on the schedule, and diplomatic ties collapsed.`,
-      ]), { empireId: a.id, secondaryEmpireId: b.id, systemId: a.capitalSystemId, causes: reasons({ text: 'Alliances older than the reasons for them' }, because(latest(ctx, year, 3000, (e) => e.category === 'diplomacy' && /^Concord|^Commercial/.test(e.title) && [a.id, b.id].includes(e.empireId ?? '') && [a.id, b.id].includes(e.secondaryEmpireId ?? '')), 'A treaty both sides had outgrown')) });
+      ]), { empireId: a.id, secondaryEmpireId: b.id, systemId: a.capitalSystemId, causes: reasons({ text: 'Outdated alliance terms with diverging strategic interests' }, because(latest(ctx, year, 3000, (e) => e.category === 'diplomacy' && /^Concord|^Commercial/.test(e.title) && [a.id, b.id].includes(e.empireId ?? '') && [a.id, b.id].includes(e.secondaryEmpireId ?? '')), 'A treaty both sides had outgrown')) });
     }
   }
 }

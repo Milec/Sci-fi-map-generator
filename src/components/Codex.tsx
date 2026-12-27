@@ -114,7 +114,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
                         <li key={e.id}>
                           <button className="codex-year" title="Jump to this event on the map" onClick={() => onShowEvent(e)}>Year {e.year}</button>
                           <div><strong>{e.title}.</strong> <Linked codex={codex} text={e.description} self={page.entry.key} onOpen={open} />
-                            {isTraced(galaxy, e) && <details className="trace-details"><summary>Why?</summary><EventTrace galaxy={galaxy} event={e} /></details>}
+                            {isTraced(galaxy, e) && <details className="trace-details"><summary>Causes</summary><EventTrace galaxy={galaxy} event={e} /></details>}
                           </div>
                         </li>
                       ))}

@@ -200,7 +200,7 @@ function cutFrom(ctx: HistoryContext, e: Empire, good: keyof typeof GOODS, year:
   pushEvent(ctx, year, 'economy', `Shortage of ${name} in ${e.name}`, ctx.phrases.pick('shortage', [
     `The last shipments of ${name} reached ${e.name} from abroad and were not followed by others. Industry turned to poorer substitutes.`,
     `${e.name} rationed ${name} after its foreign suppliers stopped selling. No source remained within its own borders.`,
-    `Warehouses in ${e.name} ran out of ${name}. With no seller left that would deal with it, the government began to look at who still had some.`,
+    `Strategic reserves of ${name} in ${e.name} were exhausted. With commercial suppliers refusing contracts, officials began evaluating direct acquisition of foreign deposits.`,
   ]), { empireId: e.id, systemId: e.capitalSystemId, causes: reasons(start ? { text: `War with its suppliers and their allies`, event: start.id } : { text: 'No seller within reach' }) });
 }
 
@@ -219,7 +219,7 @@ function rescue(ctx: HistoryContext, { e, f }: Books, all: Books[], causes: Caus
     ctx.trustMap.set(pk, (ctx.trustMap.get(pk) ?? 0) + 8);
     const id = pushEvent(ctx, year, 'economy', `Rescue of the ${f.currency}`, ctx.phrases.pick('rescue', [
       `${e.name} owed ${debts}% of a year's output and could not pay. ${partner.e.name} took over part of the debt on behalf of ${fed.name}, and sent auditors with the money.`,
-      `The other members of ${fed.name} met for nine days and agreed to save ${possessive(e.name)} treasury. ${partner.e.name} paid most of it and asked for a seat on the budget committee.`,
+      `Emergency sessions of ${fed.name} produced a solvency package for ${possessive(e.name)} treasury. ${partner.e.name} underwrote the bulk of the bailout in exchange for direct budget oversight.`,
     ]), { empireId: e.id, secondaryEmpireId: partner.e.id, systemId: e.capitalSystemId, causes: [...causes.slice(0, 2), { text: `Membership of ${fed.name}` }] });
     blame(partner.e, `Paying the debts of ${shortNationName(e.name)}`, 2, id);
     return true;
@@ -232,7 +232,7 @@ function rescue(ctx: HistoryContext, { e, f }: Books, all: Books[], causes: Caus
   if (traders) please(e, traders, 12);
   const id = pushEvent(ctx, year, 'economy', `${banker.name} Pays the Debts of ${e.name}`, ctx.phrases.pick('banker', [
     `With public debt at ${debts}% of a year's output, ${banker.name} bought ${possessive(e.name)} bonds at a third of their price and tore up the rest. The customs houses were leased to ${banker.name} in return.`,
-    `${e.name} was four days from default when ${banker.name} covered the interest. The terms were not published. The mines at three systems changed owners that spring.`,
+    `Days before a sovereign default by ${e.name}, ${banker.name} covered the overdue debt service under undisclosed terms; mineral concessions across three systems transferred to private control that season.`,
   ]), { empireId: e.id, systemId: e.capitalSystemId, causes: [...causes.slice(0, 2), { text: `A private fortune larger than the treasury`, ...(banker.deeds[0]?.event && { event: banker.deeds[0].event }) }] });
   deed(banker, year, `Paid the debts of ${shortNationName(e.name)}, and named the terms`, id, 2);
   return true;
@@ -315,7 +315,7 @@ function maybeCrash(ctx: HistoryContext, { e, f, atWar }: Books, all: Books[], f
     causes: reasons(source && { text: `The collapse in ${source.name}`, event: source.id }, { text: boom > 4 ? 'Years of easy credit' : 'Loans made too freely' }, atWar && { text: 'The strain of war on trade' }),
     once: () => [source ? `Panic in ${e.name}` : `Crash of ${e.name}`, source
       ? ctx.phrases.pick('panic', [
-          `News of the losses in ${source.name} reached the exchanges on ${at}. Banks in ${e.name} called in loans that nobody could repay.`,
+          `News of defaults in ${source.name} triggered margin calls across the exchanges on ${at}. Banks in ${e.name} recalled credit lines faster than borrowers could liquidate assets.`,
           `Merchant houses on ${at} held paper from ${source.name}. When it became worthless, ${possessive(e.name)} own lenders began to fail.`,
           `Depositors on ${at} heard what had happened in ${source.name} and asked for their money back. ${e.name} closed its banks for a season.`,
         ])
@@ -328,7 +328,7 @@ function maybeCrash(ctx: HistoryContext, { e, f, atWar }: Books, all: Books[], f
     many: (n, since) => [`Boom and Bust in ${e.name}`, ctx.phrases.pick('crashes', [
       `Banks failed ${n} times in ${e.name} between Year ${since} and Year ${year}. Each recovery was built on the same kind of loans as the last.`,
       `Between Year ${since} and Year ${year}, ${e.name} went through ${n} financial collapses. Savers on ${at} learned to keep their money in cargo.`,
-      `${e.name} rewrote its banking laws after each of ${n} crashes from Year ${since} to Year ${year}, and repealed them again each time trade picked up.`,
+      `Between Year ${since} and Year ${year}, ${e.name} suffered ${n} financial crashes, each followed by temporary credit controls that were loosened during subsequent expansions.`,
     ])],
   })!;
   fallen.set(e.id, { id, name: e.name });

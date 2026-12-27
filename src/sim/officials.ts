@@ -335,7 +335,7 @@ function disputeInheritance(ctx: HistoryContext, emp: Empire, provinces: Provinc
             `${d.holder.name} bought the guards of ${old.name} one at a time. When the last one was paid, ${landName(d)} had a new ${d.holder.title}.`,
             `${d.holder.name} systematically turned ${old.name}'s financial officers and security detail, taking control of ${landName(d)} as ${d.holder.title} without an open firefight.`,
             `${old.name} disappeared during a site inspection in ${landName(d)}. ${d.holder.name} assumed the post of ${d.holder.title} and filed the incident as a shuttle accident.`,
-          ]), { ...at, causes: [{ text: 'An office that belongs to whoever can take it' }] });
+          ]), { ...at, causes: [{ text: 'Succession determined by force rather than statute' }] });
       }
       continue;
     }
@@ -469,7 +469,7 @@ function dismissOne(ctx: HistoryContext, emp: Empire, provinces: Province[], yea
         `${who} had begun to receive ambassadors in ${landName(d)}. ${emp.name} put a stop to it before the year was out.`,
         `Three loyal squadrons arrived over ${ctx.systemById.get(d.seatId)!.name} without warning. ${who} resigned from ${landName(d)} the same day.`,
       ]) + (d.holder.trait === 'Beloved' ? ' Local dockyard strikes and street protests greeted the replacement.' : ''),
-      { ...at, causes: reasons(!!accuser && { text: `The word of ${personOf(accuser.division)}, an old enemy` }, { text: `Doubts about the loyalty of ${personOf(d)}` }, d.holder.trait === 'Ambitious' && { text: 'Ambition that was hard to miss' }) });
+      { ...at, causes: reasons(!!accuser && { text: `The word of ${personOf(accuser.division)}, an old enemy` }, { text: `Doubts about the loyalty of ${personOf(d)}` }, d.holder.trait === 'Ambitious' && { text: 'Overt political ambition in the province' }) });
   }
   return true;
 }

@@ -115,10 +115,10 @@ const CONTROL_HELP: Record<string, string> = {
   consolidationFactor: 'Controls whether empires consolidate into large superpowers or stay fragmented.',
   powerImbalance: 'Controls the size gap between Galactic Conquerors, Regional Powers, and Minor Powers.',
   crisisFactor: 'Frequency of galaxy-wide crises (plagues, machine revolts, extragalactic invasions). Set to 0% to disable.',
-  earthCultures: 'Share of species whose culture is inspired by one from Earth, such as Roman, Greek, or Russian. It shapes their names, titles, customs, and cities, but not their values or strength. Set to 0% for invented cultures only.',
+  earthCultures: 'Share of species using historical Earth cultural templates (e.g., Roman, Greek, Russian) for names, titles, customs, and cities without affecting ethics or strength. Set to 0% for procedural cultures only.',
   wildSpace: 'Target share of the galaxy left untamed (nebulae, dead zones, nests, precursor guardians, pirate havens). Set to 0% to disable.',
-  ships: 'How fast ships cross the map. Slow ships keep nations small, make distant provinces hard to hold, and raise prices far from the source.',
-  messages: 'How news and orders travel. With courier ships, a governor may wait months for an answer and learns to decide alone. Relay stations are twelve times faster than freight, and instant messages remove the delay.',
+  ships: 'Base FTL travel speed. Slower ships limit empire reach, weaken distant supply lines, and increase regional price spreads.',
+  messages: 'Interstellar communication model. Courier ships introduce delays that increase local autonomy; relay stations are 12× faster than freight; instant comms eliminate delay.',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
