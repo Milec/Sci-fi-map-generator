@@ -14,9 +14,11 @@ const sizeOf = (g: GalaxyData, id: string) => g.systems.filter((s) => s.empireId
 describe('factions', () => {
   it('form in every sizeable nation that can disagree with itself', () => {
     for (const g of galaxies) {
+      // Parties form in the step after a nation reaches three systems
+      const before = Object.values(g.snapshots[g.snapshots.length - 2].systemOwners);
       for (const e of g.empires.filter((x) => x.status === 'Active' && !x.crisisId && x.foundedYear < g.currentYear)) {
         if (e.authority === 'Gestalt') expect(e.factions, e.name).toBeUndefined();
-        else if (sizeOf(g, e.id) >= 3) expect(e.factions!.length, e.name).toBeGreaterThanOrEqual(2);
+        else if (sizeOf(g, e.id) >= 3 && before.filter((id) => id === e.id).length >= 3) expect(e.factions!.length, e.name).toBeGreaterThanOrEqual(2);
       }
       for (const e of parties(g)) {
         expect(e.factions!.length).toBeLessThanOrEqual(6);

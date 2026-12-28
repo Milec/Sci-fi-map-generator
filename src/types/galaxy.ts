@@ -45,6 +45,8 @@ export interface GalaxyConfig {
   wildSpace?: number;
   /** Share of species whose culture resembles one from Earth (0 to 1). Absent in older maps, which have none */
   earthCultures?: number;
+  /** Whether one of the species is human. Absent in older maps, which have none */
+  humans?: boolean;
   /** Absent on maps of a whole galaxy */
   scope?: MapScope;
   /** The drawn outline of a 'custom' galaxy: a grid of filled cells, written as hex digits */
@@ -97,6 +99,7 @@ export const DEFAULT_GALAXY_CONFIG: GalaxyConfig = {
   nationTarget: 0,
   wildSpace: 0.2,
   earthCultures: 0.6,
+  humans: true,
   ships: 'standard',
   messages: 'courier',
 };
@@ -657,7 +660,7 @@ export type SpeciesTrait =
   | 'Hive-Minded'
   | 'Long-Lived';
 
-export type Archetype = 'Humanoid' | 'Avian' | 'Reptilian' | 'Molluscoid' | 'Fungoid' | 'Lithoid' | 'Machine' | 'Insectoid';
+export type Archetype = 'Human' | 'Humanoid' | 'Avian' | 'Reptilian' | 'Molluscoid' | 'Fungoid' | 'Lithoid' | 'Machine' | 'Insectoid';
 
 export type SkinPattern = 'plain' | 'spots' | 'stripes' | 'mask' | 'mottled' | 'glow';
 

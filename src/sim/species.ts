@@ -6,7 +6,9 @@ import { pickTongue, speak, tongueOf, TONGUE_STYLES } from './tongue';
 
 /** Bodies, origins, and climates of species, and the rules for designing one by hand. */
 
-export const ARCHETYPES: Archetype[] = ['Humanoid', 'Avian', 'Reptilian', 'Molluscoid', 'Fungoid', 'Lithoid', 'Machine', 'Insectoid'];
+/** Every kind of body. Humans arise at most once in a galaxy, so they are not drawn at random like the others. */
+export const ALIENS: Archetype[] = ['Humanoid', 'Avian', 'Reptilian', 'Molluscoid', 'Fungoid', 'Lithoid', 'Machine', 'Insectoid'];
+export const ARCHETYPES: Archetype[] = ['Human', ...ALIENS];
 
 export const TRAITS: SpeciesTrait[] = [
   'Adaptive', 'Industrious', 'Intelligent', 'Nomadic', 'Resilient',
@@ -22,6 +24,7 @@ export const ETHIC_PAIRS: [Ethic, Ethic][] = [
 
 /** What each archetype may carry on its head. Portraits draw them by position. */
 export const HEAD_FEATURES: Record<Archetype, string[]> = {
+  Human: ['Varied hair', 'Long hair', 'Cropped hair', 'Shaved heads'],
   Humanoid: ['Hair', 'Brow ridges', 'Horns', 'Bare scalp'],
   Avian: ['Swept crest', 'Fan crest', 'Smooth head', 'Horned brow'],
   Reptilian: ['Neck frill', 'Spines', 'Horns', 'Smooth scales'],
@@ -53,7 +56,7 @@ interface NicheDef {
 export const NICHES: Record<Niche, NicheDef> = {
   hunter: {
     label: 'Pack hunters', was: 'cooperative pursuit predators', legacy: 'Group hunts depended on signals and a clear chain of command, and early settlements were organized the same way.',
-    fits: ['Humanoid', 'Reptilian', 'Avian', 'Insectoid'], ethics: { Militarist: 3, Authoritarian: 1.6 }, traits: { Nomadic: 1.8, Adaptive: 1.4 },
+    fits: ['Humanoid', 'Reptilian', 'Avian', 'Insectoid', 'Human'], ethics: { Militarist: 3, Authoritarian: 1.6 }, traits: { Nomadic: 1.8, Adaptive: 1.4 },
   },
   ambusher: {
     label: 'Ambush predators', was: 'solitary ambush predators', legacy: 'Adults held private territories, so cities came late and began as neutral ground for trade.',
@@ -65,11 +68,11 @@ export const NICHES: Record<Niche, NicheDef> = {
   },
   forager: {
     label: 'Foragers', was: 'omnivorous foragers', legacy: 'A varied diet across changing ground rewarded memory and trade in knowledge.',
-    fits: ['Humanoid', 'Avian', 'Molluscoid', 'Reptilian'], ethics: { Xenophile: 2, Egalitarian: 1.6 }, traits: { Adaptive: 2.4, Intelligent: 1.6 },
+    fits: ['Humanoid', 'Avian', 'Molluscoid', 'Reptilian', 'Human'], ethics: { Xenophile: 2, Egalitarian: 1.6 }, traits: { Adaptive: 2.4, Intelligent: 1.6 },
   },
   scavenger: {
     label: 'Scavengers', was: 'scavengers that followed larger animals', legacy: 'They learned to use what others had left behind, from carcasses to tools.',
-    fits: ['Avian', 'Insectoid', 'Humanoid'], ethics: { Materialist: 2.6, Xenophile: 1.3 }, traits: { Adaptive: 1.8, Industrious: 1.6 },
+    fits: ['Avian', 'Insectoid', 'Humanoid', 'Human'], ethics: { Materialist: 2.6, Xenophile: 1.3 }, traits: { Adaptive: 1.8, Industrious: 1.6 },
   },
   burrower: {
     label: 'Burrowers', was: 'burrowing colony builders', legacy: 'Shared tunnels needed shared labor, and mining was well developed long before farming.',
@@ -98,6 +101,7 @@ export const nichesFor = (a: Archetype) => (Object.keys(NICHES) as Niche[]).filt
 // ---- Looks ----
 
 const PALETTES: Record<Archetype, [skin: string, accent: string][]> = {
+  Human: [['#e6bfa3', '#5b3a22'], ['#d6a582', '#2a1c14'], ['#bf8a62', '#1d1512'], ['#a06c48', '#1a1311'], ['#7c5036', '#15100f'], ['#573626', '#120e0d']],
   Humanoid: [['#c98f6b', '#5a3826'], ['#8d5a3c', '#2a1a14'], ['#e2b99a', '#a35b34'], ['#7f9bb8', '#2d4460'], ['#9a86b8', '#4a3468'], ['#8aa67c', '#3a5434'], ['#b8b4a8', '#4d4a48'], ['#c47a72', '#5e2428']],
   Avian: [['#5b86a8', '#e0a83c'], ['#b5573d', '#f0d9a8'], ['#e6e0cf', '#7a2f3a'], ['#3e5f56', '#c8d66a'], ['#40405a', '#7fb8d8'], ['#a98450', '#4a2f1c'], ['#7a4f86', '#e8b0c0']],
   Reptilian: [['#6e8f4e', '#c9b458'], ['#8a6a42', '#d99a4a'], ['#4e7f7a', '#a8d8b0'], ['#94503c', '#e8b070'], ['#5a5f72', '#b0584c'], ['#a89c60', '#4c5a30'], ['#5c4a70', '#c890c0']],
@@ -108,13 +112,16 @@ const PALETTES: Record<Archetype, [skin: string, accent: string][]> = {
   Insectoid: [['#5a6a38', '#c8c050'], ['#6a3a2c', '#e09040'], ['#3c4a68', '#70b8e0'], ['#7a6848', '#2c241c'], ['#4a3858', '#c070b0'], ['#a07830', '#3a1c14'], ['#2f5a50', '#90e0a0']],
 };
 const EYES: Record<Archetype, string[]> = {
+  Human: ['#4a2f1c', '#5a3a20', '#6b4a2c', '#6a6a3a', '#4f7590'],
   Humanoid: ['#6b4a2c', '#4a7a9a', '#5a8a4a', '#c08a30', '#8a5aa8'], Avian: ['#f0b030', '#e06030', '#30404a', '#d8e060'], Reptilian: ['#f0c030', '#e07028', '#90d050', '#d04040'],
   Molluscoid: ['#f0d060', '#203040', '#e08050', '#80e0c0'], Fungoid: ['#f0e8b0', '#80e0d0', '#302830', '#f0a060'], Lithoid: ['#70e0f0', '#f0b050', '#e070f0', '#90f0a0'],
   Machine: ['#50d0ff', '#ff6040', '#60ffa0', '#ffd050'], Insectoid: ['#c03030', '#30a080', '#d0a030', '#302040'],
 };
-const EYE_COUNTS: Record<Archetype, number[]> = { Humanoid: [2, 2, 2, 2, 3], Avian: [2, 2, 2, 4], Reptilian: [2, 2, 2, 4], Molluscoid: [2, 2, 1, 3, 4], Fungoid: [2, 2, 3, 4, 1], Lithoid: [2, 2, 1, 3], Machine: [1, 2, 2, 3], Insectoid: [2, 2, 4, 4, 6] };
-const HEIGHTS: Record<Archetype, [number, number]> = { Humanoid: [1.4, 2.3], Avian: [1.1, 2.2], Reptilian: [1.4, 2.8], Molluscoid: [0.9, 2.4], Fungoid: [0.8, 2.6], Lithoid: [1.3, 3.2], Machine: [0.8, 3], Insectoid: [0.7, 2.6] };
+const EYE_COUNTS: Record<Archetype, number[]> = { Human: [2], Humanoid: [2, 2, 2, 2, 3], Avian: [2, 2, 2, 4], Reptilian: [2, 2, 2, 4], Molluscoid: [2, 2, 1, 3, 4], Fungoid: [2, 2, 3, 4, 1], Lithoid: [2, 2, 1, 3], Machine: [1, 2, 2, 3], Insectoid: [2, 2, 4, 4, 6] };
+const HEIGHTS: Record<Archetype, [number, number]> = { Human: [1.6, 1.8], Humanoid: [1.4, 2.3], Avian: [1.1, 2.2], Reptilian: [1.4, 2.8], Molluscoid: [0.9, 2.4], Fungoid: [0.8, 2.6], Lithoid: [1.3, 3.2], Machine: [0.8, 3], Insectoid: [0.7, 2.6] };
 
+/** Human skin has no markings; everybody else may have any. */
+export const patternsFor = (a: Archetype) => (a === 'Human' ? ['plain'] : Object.keys(PATTERNS)) as SkinPattern[];
 export const eyeCountsFor = (a: Archetype) => [...new Set(EYE_COUNTS[a])].sort((x, y) => x - y);
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -125,32 +132,33 @@ export const blend = (a: string, b: string, t: number) => {
 };
 
 /** Bodies answer to climate: pale and heavy in the cold, sandy and slender in the dry, cool-toned near water. */
-function suit(look: SpeciesLook, climate: PlanetBiome | undefined, strength = 1): SpeciesLook {
+function suit(look: SpeciesLook, archetype: Archetype, climate: PlanetBiome | undefined, strength = 1): SpeciesLook {
   const kind = climate && CLIMATES[climate];
   if (!kind) return look;
   const [tint, build] = { dry: ['#c8a468', -0.18], wet: ['#4c8c88', 0], cold: ['#d4dde6', 0.2] }[kind] as [string, number];
-  return { ...look, skin: blend(look.skin, tint, 0.22 * strength), build: Math.max(0, Math.min(1, look.build + build * strength)) };
+  return { ...look, skin: archetype === 'Human' ? look.skin : blend(look.skin, tint, 0.22 * strength), build: Math.max(0, Math.min(1, look.build + build * strength)) };
 }
 
 export function designLook(rng: PRNG, archetype: Archetype, climate?: PlanetBiome): SpeciesLook {
   const [skin, accent] = rng.pick(PALETTES[archetype]);
   const [low, high] = HEIGHTS[archetype];
   const build = rng.next();
-  const patterns: SkinPattern[] = archetype === 'Molluscoid' || archetype === 'Fungoid' ? ['plain', 'spots', 'mottled', 'glow', 'glow'] : archetype === 'Lithoid' || archetype === 'Machine' ? ['plain', 'mottled', 'stripes', 'glow'] : ['plain', 'spots', 'stripes', 'mask', 'mottled'];
+  const patterns: SkinPattern[] = archetype === 'Human' ? ['plain'] : archetype === 'Molluscoid' || archetype === 'Fungoid' ? ['plain', 'spots', 'mottled', 'glow', 'glow'] : archetype === 'Lithoid' || archetype === 'Machine' ? ['plain', 'mottled', 'stripes', 'glow'] : ['plain', 'spots', 'stripes', 'mask', 'mottled'];
   return suit({
-    skin, accent, eyes: rng.pick(EYES[archetype]), eyeCount: rng.pick(EYE_COUNTS[archetype]), feature: rng.int(0, HEAD_FEATURES[archetype].length - 1),
+    // One head for a whole people suits aliens. Humans mostly differ from each other
+    skin, accent, eyes: rng.pick(EYES[archetype]), eyeCount: rng.pick(EYE_COUNTS[archetype]), feature: archetype === 'Human' && rng.chance(0.85) ? 0 : rng.int(0, HEAD_FEATURES[archetype].length - 1),
     pattern: rng.pick(patterns), build: Number(build.toFixed(2)), heightM: Number((low + (high - low) * (rng.next() * 0.7 + build * 0.3)).toFixed(1)),
-  }, climate);
+  }, archetype, climate);
 }
 
 /** How a colony's people changed: the family resemblance stays. */
 export function driftLook(rng: PRNG, parent: SpeciesLook, archetype: Archetype, climate: PlanetBiome): SpeciesLook {
-  const look = suit({ ...parent }, climate, 1.8);
+  const look = suit({ ...parent }, archetype, climate, 1.8);
   return {
     ...look,
     accent: blend(parent.accent, rng.pick(PALETTES[archetype])[1], 0.5),
     eyes: rng.chance(0.5) ? rng.pick(EYES[archetype]) : parent.eyes,
-    pattern: rng.chance(0.4) ? rng.pick(Object.keys(PATTERNS) as SkinPattern[]) : parent.pattern,
+    pattern: rng.chance(0.4) ? rng.pick(patternsFor(archetype)) : parent.pattern,
     heightM: Number(Math.max(0.6, parent.heightM * rng.range(0.82, 1.2)).toFixed(1)),
   };
 }
@@ -162,6 +170,7 @@ export const lookOf = (s: Pick<Species, 'id' | 'name' | 'archetype' | 'look' | '
 export function describeLook(archetype: Archetype, look: SpeciesLook): string {
   const eyes = archetype === 'Machine' ? `${look.eyeCount === 1 ? 'a single optical sensor' : `${look.eyeCount} optical sensors`}` : look.eyeCount === 1 ? 'a single eye' : `${['', 'one', 'two', 'three', 'four', 'five', 'six'][look.eyeCount] ?? look.eyeCount} eyes`;
   const frame = look.build > 0.7 ? 'Heavily built' : look.build < 0.3 ? 'Slender' : 'Of medium build';
+  if (archetype === 'Human') return `${frame}, about ${look.heightM.toFixed(1)} m tall. Skin, hair, and eye color vary between families. ${['Hairstyles vary widely.', 'Hair is usually worn long.', 'Hair is usually cropped short.', 'Heads are usually shaved.'][look.feature] ?? ''}`.trim();
   const marks = look.pattern === 'plain' ? '' : look.pattern === 'glow' ? ', with bioluminescent markings' : look.pattern === 'mask' ? ', with a dark face mask' : `, with ${{ spots: 'spotted', stripes: 'striped', mottled: 'mottled' }[look.pattern]} coloring`;
   return `${frame}, about ${look.heightM.toFixed(1)} m tall, with ${eyes}${marks}. Head: ${HEAD_FEATURES[archetype][look.feature]?.toLowerCase() ?? 'plain'}.`;
 }
@@ -184,8 +193,9 @@ export function originOf(rng: PRNG, archetype: Archetype): { niche: Niche; ethic
     pairs.splice(pairs.indexOf(pair), 1);
     ethics.push(leaning(rng, pair, def.ethics));
   }
-  const first = leaning(rng, TRAITS, def.traits);
-  return { niche, ethics, traits: [first, leaning(rng, TRAITS.filter((t) => t !== first), def.traits)] };
+  const talents = archetype === 'Human' ? TRAITS.filter((t) => t !== 'Hive-Minded') : TRAITS;
+  const first = leaning(rng, talents, def.traits);
+  return { niche, ethics, traits: [first, leaning(rng, talents.filter((t) => t !== first), def.traits)] };
 }
 
 export function describeOrigin(s: Pick<Species, 'name' | 'niche' | 'climate'>, world?: string): string | null {
@@ -223,7 +233,7 @@ export function randomSpecies(seed: string): CustomSpecies {
 }
 
 /** Settings that change history but leave every star where it was */
-const HISTORY_ONLY: (keyof GalaxyConfig)[] = ['historyYears', 'nationTarget', 'lifeProbability', 'aggressionFactor', 'consolidationFactor', 'powerImbalance', 'crisisFactor', 'wildSpace', 'earthCultures', 'customSpecies', 'interventions'];
+const HISTORY_ONLY: (keyof GalaxyConfig)[] = ['historyYears', 'nationTarget', 'lifeProbability', 'aggressionFactor', 'consolidationFactor', 'powerImbalance', 'crisisFactor', 'wildSpace', 'earthCultures', 'humans', 'customSpecies', 'interventions'];
 
 /** Whether two galaxies have the same stars, so that a home chosen on one exists on the other. */
 export const sameStars = (a: GalaxyConfig, b: GalaxyConfig) =>
@@ -255,7 +265,7 @@ export function readCustomSpecies(value: unknown): CustomSpecies[] {
       look: {
         skin: isColor(look.skin) ? look.skin : PALETTES[archetype][0][0], accent: isColor(look.accent) ? look.accent : PALETTES[archetype][0][1], eyes: isColor(look.eyes) ? look.eyes : EYES[archetype][0],
         eyeCount: Math.round(within(look.eyeCount, 1, 6, 2)), feature: Math.round(within(look.feature, 0, HEAD_FEATURES[archetype].length - 1, 0)),
-        pattern: oneOf(look.pattern, Object.keys(PATTERNS) as SkinPattern[], 'plain'), build: within(look.build, 0, 1, 0.5), heightM: within(look.heightM, low, high, 1.8),
+        pattern: oneOf(look.pattern, patternsFor(archetype), 'plain'), build: within(look.build, 0, 1, 0.5), heightM: within(look.heightM, low, high, 1.8),
       },
       tongue: { style: oneOf(x.tongue?.style, Object.keys(TONGUE_STYLES) as (keyof typeof TONGUE_STYLES)[], 'flowing'), seed: String(x.tongue?.seed ?? '1').replace(/[^\w]/g, '').slice(0, 12) || '1', lexicon: true, ...(CULTURE_IDS.includes(x.tongue?.culture as CultureId) && { culture: x.tongue!.culture, style: CULTURES[x.tongue!.culture!].style }) },
       ...(HOME_CLIMATES.includes(x.climate as PlanetBiome) && { climate: x.climate }),

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readShareHash, shareHash } from '../export/share';
+import { parseGalaxyJSON } from '../export/exporters';
+import { rulerPortrait } from '../render/likeness';
 import { portrait } from '../render/portrait/sitter';
+import { rulerRank } from './cultures';
 import { DEFAULT_GALAXY_CONFIG, type CustomSpecies, type GalaxyConfig } from '../types/galaxy';
 import { generateGalaxy } from './generator';
 import { PRNG } from './prng';
@@ -54,6 +57,35 @@ describe('species', () => {
     const face = (seed: string) => portrait({ archetype: 'Humanoid', look, seed, family: 'h-1' }, 48).data;
     expect(face('a')).toEqual(face('a'));
     expect(face('a')).not.toEqual(face('b'));
+  });
+
+  it('puts humans in a galaxy once, and leaves older maps and links without them', () => {
+    const g = generateGalaxy({ ...small, humans: true }), people = g.species.filter((s) => s.archetype === 'Human' && !s.parentSpeciesId);
+    expect(people).toHaveLength(1);
+    expect(people[0].look).toMatchObject({ pattern: 'plain', eyeCount: 2 });
+    expect(people[0].traits).not.toContain('Hive-Minded');
+    expect(people[0].ftlYear).not.toBeNull();
+    expect(readShareHash(`#${shareHash(g)}`)!.config.humans).toBe(true);
+    expect(readShareHash('seed=OLD')!.config.humans).toBe(false);
+    const without = generateGalaxy({ ...small, humans: undefined });
+    expect(without.species.some((s) => s.archetype === 'Human')).toBe(false);
+    expect(parseGalaxyJSON(JSON.stringify({ ...without, config: { ...without.config, humans: undefined } })).config.humans).toBeUndefined();
+    // Nobody evolves alongside humans that somebody designed
+    const own: CustomSpecies = { ...randomSpecies('one'), name: 'Terrans', archetype: 'Human' };
+    const both = generateGalaxy({ ...small, humans: true, historyYears: 500, customSpecies: readCustomSpecies([own]) });
+    expect(both.species.filter((s) => s.archetype === 'Human' && !s.parentSpeciesId).map((s) => s.name)).toEqual(['Terrans']);
+  });
+
+  it('shows women and men as their names say', () => {
+    const g = generateGalaxy({ ...small, humans: true, earthCultures: 1 });
+    let known = 0;
+    for (const e of g.empires) for (const r of e.rulers ?? []) {
+      const rank = rulerRank(r.title), woman = rulerPortrait(g, e, r)?.woman;
+      if (woman !== undefined) known++;
+      if (rank === 'empress') expect(woman).toBe(true);
+      if (rank === 'emperor') expect(woman).toBe(false);
+    }
+    expect(known).toBeGreaterThan(5);
   });
 
   it('settles best on worlds like its own', () => {

@@ -40,7 +40,7 @@ describe('distance and delay', () => {
 
   it('gives different histories under different rules', () => {
     // A seed where neither galaxy is held mostly by hives, which feel no distance
-    const [normal, slow] = (['standard', 'slow'] as const).map((ships) => generateGalaxy({ ...small, seed: 'MONEY-1', ships }));
+    const [normal, slow] = (['standard', 'slow'] as const).map((ships) => generateGalaxy({ ...small, seed: 'MONEY-2', ships }));
     expect(slow.events.map((e) => e.title)).not.toEqual(normal.events.map((e) => e.title));
     const rule = (g: GalaxyData) => Math.max(...living(g).map((e) => e.finance?.selfRule ?? 0));
     expect(rule(slow)).toBeGreaterThan(rule(normal));

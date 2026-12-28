@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PRNG } from '../../sim/prng';
 import { ARCHETYPES, designLook } from '../../sim/species';
 import type { Garb } from './dress';
+import { complexion } from './human';
 import { portrait, sit, type Picture, type PortraitSpec } from './sitter';
 import { Scene } from './solid';
 
@@ -43,11 +44,26 @@ describe('portraits', () => {
     expect(off / (60 * 66 * 3)).toBeLessThan(9);
   });
 
+  it('tells women from men, and gives humans natural colors that differ between families', () => {
+    const face = (more: Partial<PortraitSpec>) => portrait(spec(0, more), 60);
+    expect(face({})).toEqual(face({}));
+    expect(apart(face({ woman: true }), face({ woman: false }))).toBeGreaterThan(0.08);
+    const look = { ...spec(0).look, skin: '#a06b47', accent: '#1b1412', eyes: '#4a2d18' };
+    const tones = Array.from({ length: 24 }, (_, i) => complexion(look, `f${i}`, `p${i}`, 0.2));
+    const parts = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    for (const { skin } of tones) { const [r, g, b] = parts(skin); expect(r).toBeGreaterThan(g); expect(g).toBeGreaterThan(b); }
+    const reds = tones.map((t) => parts(t.skin)[0]);
+    expect(Math.max(...reds) - Math.min(...reds)).toBeGreaterThan(50);
+    // The species itself is shown in exactly the colors on record
+    expect(complexion(look, undefined, undefined, 0.2)).toEqual({ skin: look.skin, accent: look.accent, eyes: look.eyes });
+  });
+
   it('makes relatives closer to each other in color than strangers are', () => {
     const tone = (seed: string, family: string) => sit(spec(0, { seed, family })).parts[0].material, out = new Float64Array(5);
     const at = (m: ReturnType<typeof tone>) => { m.color(new Float64Array([0, 20, 30, 0, 0, 1, 1]), out); return [...out.slice(0, 3)]; };
     const far = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
     let kin = 0, others = 0;
+    expect(ARCHETYPES[0]).toBe('Human');
     for (let i = 0; i < 12; i++) { const a = at(tone(`a${i}`, `f${i}`)); kin += far(a, at(tone(`b${i}`, `f${i}`))); others += far(a, at(tone(`b${i}`, `g${i}`))); }
     expect(kin).toBeLessThan(others);
   });

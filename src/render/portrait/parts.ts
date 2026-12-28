@@ -21,6 +21,8 @@ export interface Pen {
   child: boolean;
   /** Straight at the viewer, in the head's own frame */
   gaze: V3;
+  /** Whether this is a woman, where names or titles tell */
+  woman: boolean;
   /** Wears something that covers the crown */
   hat: boolean;
 }

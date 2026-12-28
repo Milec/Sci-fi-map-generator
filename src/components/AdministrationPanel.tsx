@@ -8,7 +8,7 @@ import { administrationOf, chainOfCommand, holderText, localOffice, styleOf, SUC
 import { rulerRank } from '../sim/cultures';
 import { FACTION_KINDS } from '../sim/factions';
 import type { Empire, GalaxyData, StarSystem } from '../types/galaxy';
-import { officialPortrait } from '../render/likeness';
+import { officialPortrait, rulerPortrait } from '../render/likeness';
 import { count, formatPeople } from './format';
 import { NameNote } from './NameNote';
 import { Portrait } from './Portrait';
@@ -52,11 +52,13 @@ const OfficeRow: React.FC<RowProps> = ({ galaxy, id, name, holder, detail, duty,
       />
     </label>
   );
+  // Land held by the ruler shows the ruler's own face
+  const crowned = holder.crown && power ? currentRuler(power) : null;
   return (
     <li className="office">
       <div className="office-row">
         <button className="office-open" disabled={!children} aria-expanded={children ? open : undefined} title={`${duty}. ${SUCCESSIONS[law].how}`} onClick={() => setOpen(!open)}>
-          {power && <Portrait spec={officialPortrait(galaxy, power, holder.crown ? currentRuler(power)?.name ?? holder.name : holder.name, holder.trait)} size={38} />}
+          {power && <Portrait spec={crowned ? rulerPortrait(galaxy, power, crowned) : officialPortrait(galaxy, power, holder.name, holder.trait, holder.nameIn)} size={38} />}
           {children ? open ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : <span style={{ width: 13 }} />}
           <span>
             <strong>{name}</strong>

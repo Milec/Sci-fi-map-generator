@@ -1,5 +1,5 @@
 import type { City, Empire, GalaxyData, House, Language, NameSource, Person, Planet, Ruler, Species, StarSystem, Tongue } from '../types/galaxy';
-import { meaningOf, tongueName, type NameKind } from './tongue';
+import { meaningOf, titleForm, tongueName, type NameKind } from './tongue';
 import { isOrdinal } from './narrative';
 import { upper } from './util';
 
@@ -50,6 +50,12 @@ export const noteText = (n: NameNote) => `${n.language} for “${n.meaning}”`;
 /** What to save with a name made in a nation's language. */
 export const nameSource = (languages: Language[] | undefined, emp: Empire | undefined, species: Species | undefined): string | undefined =>
   languages?.find((l) => l.id === emp?.speech?.id)?.id ?? (species?.tongue && species.id);
+
+/** Whether a given name is a woman's, in languages whose names tell. */
+export function isWoman(g: Named, name: string, from: NameSource | undefined): boolean | undefined {
+  const form = titleForm(sourceOf(g, from)?.tongue, name.split(' ')[0]);
+  return form === undefined ? undefined : form === 1;
+}
 
 const REGNAL = /^[IVXL]+$/;
 /** A given name, a family name, or both, which may come from different languages. */

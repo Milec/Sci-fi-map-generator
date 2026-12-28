@@ -9,7 +9,7 @@ import { the } from '../sim/religion';
 import { shortNationName } from '../sim/narrative';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
-import type { Empire, GalaxyData, LocalPower, Persona, Planet } from '../types/galaxy';
+import type { Empire, GalaxyData, LocalPower, NameSource, Persona, Planet } from '../types/galaxy';
 
 /** The people of the map as characters: who they are comes from history, what they hide from their situation. */
 
@@ -25,6 +25,8 @@ export interface Person {
   facts: string[];
   loyalty?: number;
   trait?: string;
+  /** The language their name comes from */
+  nameIn?: NameSource;
   /** Portrait of a ruler, whose family is on record */
   rulerId?: string;
   figureId?: string;
@@ -62,7 +64,7 @@ export function peopleOf(g: GalaxyData): Person[] {
       const side = e.factions?.find((f) => f.id === post?.faction);
       people.push({
         key: `office:${d.id}:${d.holder.name}`, name: d.holder.name, role: `${d.holder.title} of ${/ of /.test(d.name) ? `the ${d.name}` : d.name}`, kind: 'official', empireId: e.id, systemId: d.seatId,
-        trait: d.holder.trait, loyalty: post?.loyalty,
+        trait: d.holder.trait, nameIn: d.holder.nameIn, loyalty: post?.loyalty,
         facts: [...meant(personNote(g, d.holder.name, d.holder.nameIn, d.holder.familyIn)), `Serves ${e.name}`, ...(side ? [`Member of ${side.name}`] : []), ...ties],
       });
     }

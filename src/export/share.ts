@@ -16,7 +16,7 @@ import { DEFAULT_GALAXY_CONFIG, type GalaxyConfig, type GalaxyData, type GalaxyP
 const PRESETS: GalaxyPreset[] = ['spiral', 'barred-spiral', 'ring', 'elliptical', 'colliding', 'satellites', 'irregular', 'shattered', 'twin-cores', 'tidal-tail', 'custom'];
 
 /** Allowed range of each setting, so a crafted link cannot ask for a galaxy that hangs the browser. */
-const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions' | 'customSpecies' | 'ships' | 'messages'>, [min: number, max: number, whole?: boolean]> = {
+const LIMITS: Record<Exclude<keyof GalaxyConfig, 'seed' | 'preset' | 'scope' | 'shape' | 'interventions' | 'customSpecies' | 'ships' | 'messages' | 'humans'>, [min: number, max: number, whole?: boolean]> = {
   coreMass: [0.4, 2.2],
   darkMatterHalo: [0.2, 1.8],
   angularMomentum: [0.2, 2],
@@ -70,6 +70,7 @@ export function shareHash(g: GalaxyData): string | null {
   // Always named, because links made before these settings existed must keep opening galaxies without them
   q.set('wildSpace', String(g.config.wildSpace ?? 0));
   q.set('earthCultures', String(g.config.earthCultures ?? 0));
+  if (g.config.humans) q.set('humans', '1');
   if (g.config.interventions?.length) {
     q.set('changes', g.config.interventions.map((x) => [x.year, x.kind, x.nation ?? '', x.target ?? ''].join('.')).join('~'));
   }
@@ -92,7 +93,7 @@ export function readShareHash(hash: string): SharedMap | null {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   const seed = q.get('seed')?.slice(0, 80);
   if (!seed) return null;
-  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, earthCultures: 0, seed };
+  const config: GalaxyConfig = { ...DEFAULT_GALAXY_CONFIG, wildSpace: 0, earthCultures: 0, humans: q.get('humans') === '1', seed };
   const preset = q.get('preset') as GalaxyPreset;
   if (PRESETS.includes(preset)) config.preset = preset;
   const scope = q.get('scope');
