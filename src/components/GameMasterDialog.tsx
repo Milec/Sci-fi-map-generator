@@ -351,7 +351,7 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
         <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Done' : 'Edit'}</button>
       </div>
       <div className="person-head">
-        <Portrait spec={likeness} size={64} />
+        <Portrait spec={likeness} size={80} />
         <div>
           <strong>{p.name}</strong>
           <p>{p.role}</p>

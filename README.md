@@ -124,7 +124,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Story Mode (`src/sim/story.ts`, `src/components/StoryPlayer.tsx`)**
   - Plays a guided camera recap across the key turning points of the galaxy or a single nation, with playback controls, keyboard stepping, and direct links to Codex entries.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
-  - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: procedural vector portraits for species, rulers, dynasty members, and officials based on anatomy, lineage, age, and office.
+  - **Portraits (`src/render/portrait/`, `src/render/likeness.ts`, `src/state/portraits.ts`)**: studio-lit 3D busts of species, rulers, dynasty members, and officials. Anatomy, lineage, age, and office determine the sitter; skin, scales, feathers, stone, metal, and cloth are modeled as separate materials. Portraits render in background web workers and are included in book exports.
   - **Family Trees (`src/components/FamilyTree.tsx`)**: interactive genealogies for every ruling house, accessible from the Codex or nation pages.
   - Cross-linked reference covering every nation, ruler, ruling house, war, species, language, faith, crop, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
@@ -302,13 +302,14 @@ src/
 ├── edit/                 # Map editing mutations, custom name lists, locked regeneration & Player View
 ├── state/                # Undo/redo history, autosave, IndexedDB map library & web workers
 │   ├── sim.worker.ts     # Background simulation worker (with simClient.ts & simJobs.ts)
-│   └── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
+│   ├── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
+│   └── portrait.worker.ts # Background portrait worker (with portraits.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware hit testing
 │   ├── labelLayout.ts    # System-count label sizing & collision-free placement
 │   ├── lenses.ts         # Data overlay views (divisions, species, faith, population, etc.)
-│   ├── portrait.ts       # Vector portrait generator for 8 species archetypes
+│   ├── portrait/         # 3D portrait renderer: shapes, lighting, 8 species archetypes & dress
 │   ├── likeness.ts       # Portrait spec builder for rulers, dynasty members & officials
 │   ├── frontMap.ts       # War frontline progression map renderer (SVG)
 │   ├── familyTree.ts     # Dynasty family tree layout & renderer (SVG)

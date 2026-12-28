@@ -1,7 +1,7 @@
 import { childrenOf } from '../sim/dynasties';
 import type { GalaxyData, House, Person } from '../types/galaxy';
 import { personPortrait } from './likeness';
-import { portraitUrl } from './portrait';
+import type { PortraitSpec } from './portrait/sitter';
 import { escapeXml } from './svgText';
 
 export const WIDE = 104, TALL = 132;
@@ -58,8 +58,8 @@ export function layOut(h: House, root: Person, depth: number): { spots: Spot[]; 
   return { spots, lines, width: Math.max(edge, ...spots.map((s) => s.x + WIDE)), height: rows * ROW - (ROW - TALL) };
 }
 
-/** The tree of a whole family as SVG text, from its founder down, for a white page. Long lines stop after `depth` generations below `root`. */
-export function treeSVG(galaxy: GalaxyData, house: House, root: Person, depth: number): { svg: string; width: number } {
+/** The tree of a whole family as SVG text, from its founder down, for a white page. Long lines stop after `depth` generations below `root`. `face` gives the address of a portrait. */
+export function treeSVG(galaxy: GalaxyData, house: House, root: Person, depth: number, face: (spec: PortraitSpec) => string): { svg: string; width: number } {
   const t = layOut(house, root, depth);
   const [left, wide] = [Math.min(0, ...t.spots.map((s) => s.x)) - 4, t.width + 8];
   const people = t.spots.map(({ person: p, x, y }) => {
@@ -69,7 +69,7 @@ export function treeSVG(galaxy: GalaxyData, house: House, root: Person, depth: n
     const words = p.name.split(' '), half = p.name.length > 15 && words.length > 1 ? Math.ceil(words.length / 2) : words.length;
     const lines = [words.slice(0, half).join(' '), words.slice(half).join(' ')].filter(Boolean);
     return `<rect x="${x}" y="${y}" width="${WIDE}" height="${TALL}" rx="6" fill="#ffffff" stroke="${p.rulerId ? '#b45309' : '#94a3b8'}" stroke-width="${p.rulerId ? 2 : 1}"${gone ? ' stroke-dasharray="4 3"' : ''}/>`
-      + (spec ? `<image href="${portraitUrl(spec)}" x="${mid - 32}" y="${y + 6}" width="64" height="70"/>` : '')
+      + (spec ? `<image href="${face(spec)}" x="${mid - 32}" y="${y + 6}" width="64" height="70"/>` : '')
       + lines.map((l, i) => `<text x="${mid}" y="${y + 90 + i * 13}" font-size="11" font-weight="600">${escapeXml(l)}</text>`).join('')
       + `<text x="${mid}" y="${y + 90 + lines.length * 13}" font-size="10" fill="#475569">${p.born}–${p.died ?? (gone ? '?' : 'now')}</text>`;
   });

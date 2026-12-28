@@ -1,7 +1,7 @@
 import { houseTitle, lifespan } from '../sim/dynasties';
 import { lookOf } from '../sim/species';
 import type { Empire, Figure, FigureRole, GalaxyData, House, OfficialTrait, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
-import type { Garb, Mood, PortraitSpec } from './portrait';
+import type { Garb, Mood, PortraitSpec } from './portrait/sitter';
 
 /** Works out how the people of a galaxy look from what is known about them. */
 

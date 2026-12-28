@@ -33,7 +33,7 @@ export const SpeciesCard: React.FC<CardProps> = ({ galaxy, selection, list, onCh
       <p className="life-dim">Design and place custom species before Year 0. They spawn during generation alongside procedural species.</p>
       {list.map((s, i) => (
         <div key={i} className="species-row">
-          <Portrait spec={{ archetype: s.archetype, look: s.look }} size={40} />
+          <Portrait spec={{ archetype: s.archetype, look: s.look }} keep size={40} />
           <span>
             <strong>{s.name || 'Unnamed'}</strong>
             <span className="life-dim">{s.archetype}, {place(s) ? `from ${place(s)}` : 'auto-assigned'}</span>
@@ -116,7 +116,7 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
     >
       <div className="dialog-body design-grid">
         <div className="design-preview">
-          <Portrait spec={{ archetype: s.archetype, look: s.look }} name={s.name || 'the species'} size={220} />
+          <Portrait spec={{ archetype: s.archetype, look: s.look }} keep name={s.name || 'the species'} size={220} />
           <div className="design-people" aria-hidden="true">
             {['one', 'two', 'three', 'four'].map((n, i) => <Portrait key={n} spec={{ archetype: s.archetype, look: s.look, seed: n, garb: (['crown', 'uniform', 'civic', 'plain'] as const)[i], age: [0.6, 0.4, 0.3, 0.1][i], child: i === 3 }} size={50} />)}
           </div>

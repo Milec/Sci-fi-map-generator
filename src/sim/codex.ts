@@ -19,7 +19,7 @@ import { lineage, reckon, wayOf, waysOf } from './language';
 import { ROLES } from './figures';
 import { holyWorlds, ISSUES, SHAPES, standsOf } from './religion';
 import { figurePortrait, rulerPortrait, speciesPortrait } from '../render/likeness';
-import type { PortraitSpec } from '../render/portrait';
+import type { PortraitSpec } from '../render/portrait/sitter';
 import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId, Language } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
@@ -303,7 +303,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const now = gone
       ? describeFallen(g, e).epitaph
       : `It holds ${plural(held.get(e.id) ?? 0, 'system')}${rank === 1 ? ', more than any other nation' : ''}${e.population?.total ? `, and ${headcount(e.population.total)} people live there` : ''}.`;
-    const facts: Fact[] = [...nameFact(nationNote(g, e)), ['Government', e.governmentSubType ?? e.government], ['Values', e.ethics.join(', ')]];
+    const facts: Fact[] = [...nameFact(nationNote(g, e)), ['Government', e.governmentSubType ?? e.government], ['Values', [...new Set(e.ethics)].join(', ')]];
     if (capital) facts.push([gone ? 'Last capital' : 'Capital', capital.name]);
     if (people) facts.push(['Founding species', people.name, `species:${people.id}`]);
     if (ruler && !gone) facts.push(['Ruler', `${ruler.title} ${ruler.name}`]);

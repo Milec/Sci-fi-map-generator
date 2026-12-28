@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readShareHash, shareHash } from '../export/share';
-import { portraitSvg } from '../render/portrait';
+import { portrait } from '../render/portrait/sitter';
 import { DEFAULT_GALAXY_CONFIG, type CustomSpecies, type GalaxyConfig } from '../types/galaxy';
 import { generateGalaxy } from './generator';
 import { PRNG } from './prng';
@@ -39,9 +39,7 @@ describe('species', () => {
       HEAD_FEATURES[archetype].forEach((_, feature) => {
         for (const eyeCount of eyeCountsFor(archetype)) {
           const look = { ...designLook(rng, archetype, 'Arctic'), feature, eyeCount };
-          const svg = portraitSvg({ archetype, look, seed: 'a', garb: 'crown', age: 0.7 });
-          expect(svg).toMatch(/^<svg[\s\S]*<\/svg>$/);
-          expect(svg).not.toMatch(/NaN|undefined|null/);
+          expect(portrait({ archetype, look, seed: 'a', garb: 'crown', age: 0.7 }, 24).data.length).toBe(24 * 26 * 4);
           expect(describeLook(archetype, look)).not.toMatch(/NaN|undefined/);
         }
       });
@@ -53,9 +51,9 @@ describe('species', () => {
 
   it('shows relatives as alike but not the same', () => {
     const look = designLook(new PRNG('kin'), 'Humanoid');
-    const face = (seed: string) => portraitSvg({ archetype: 'Humanoid', look, seed, family: 'h-1' });
-    expect(face('a')).toBe(face('a'));
-    expect(face('a')).not.toBe(face('b'));
+    const face = (seed: string) => portrait({ archetype: 'Humanoid', look, seed, family: 'h-1' }, 48).data;
+    expect(face('a')).toEqual(face('a'));
+    expect(face('a')).not.toEqual(face('b'));
   });
 
   it('settles best on worlds like its own', () => {
