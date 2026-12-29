@@ -52,7 +52,7 @@ const head = (t: string): Block => ({ kind: 'head', text: t });
 const most = <T>(all: T[], n: number, what: string): [T[], string | undefined] => [all.slice(0, n), all.length > n ? `Showing the ${n} most prominent of ${all.length} ${what}.` : undefined];
 
 /**
- * Portraits take time to draw, so a book is written with the place of each held by a number. `wanted`
+ * Portraits are turned into pictures at the end, so a book is written with the place of each held by a number. `wanted`
  * lists the ones that a finished page needs, and `placePortraits` puts them in.
  */
 const HELD = /"data:portrait,(\d+)\/(\d+)"/g;

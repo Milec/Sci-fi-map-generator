@@ -1,243 +1,183 @@
-import { blend } from '../../sim/species';
 import type { PRNG } from '../../sim/prng';
-import { clamp, clouds, linear, mix, noise, shade, step, tint } from './grain';
-import type { Head } from './parts';
-import { both, ember } from './parts';
-import type { Material, V3 } from './solid';
-import { apply, Part, Scene, turn } from './solid';
-import type { Glow } from './studio';
+import { blend } from '../../sim/species';
+import { along, both, brush, clamp, curve, dark, dots, f, fade, group, ink, light, line, mirrored, oval, path, poly, shadow, strands, type Garb, type Head, type Ink, type P } from './pen';
 
 /** Shoulders, clothes, and the marks of office. */
 
-export type Garb = 'crown' | 'uniform' | 'civic' | 'corporate' | 'clergy' | 'gestalt' | 'noble' | 'plain';
+const GOLD = '#d6a53f', IVORY = '#ebe5d6';
+export interface Frame { ink: Ink; rng: PRNG; skin: string; color: string; build: number; slope: boolean; child: boolean; width: number; bare: string }
 
-const GOLD: V3 = [0.78, 0.5, 0.16], IVORY: V3 = [0.68, 0.64, 0.56];
-const gold: Material = { rough: 0.27, shine: 1, metal: true, bump: (x, y, z) => clouds(x * 0.5, y * 0.5, z * 0.5) * 0.45, color(p, out) { const n = noise(p[0] * 0.4, p[1] * 0.4, p[2] * 0.4), k = (0.7 + n * 0.45) * (0.45 + 0.55 * p[6]); out[0] = GOLD[0] * k; out[1] = GOLD[1] * k; out[2] = GOLD[2] * k; } };
-const jewel = (color: string): Material => { const c = linear(color); return { rough: 0.07, shine: 1.9, soft: 0.8, under: c, color(p, out) { const t = clamp(p[5]); for (let i = 0; i < 3; i++) out[i] = c[i] * (0.5 + (1 - t) * 0.9) + 0.01; out[3] = 0.12; } }; };
+const metal = (i: Ink, x: number, y: number, r: number, c = GOLD) => i.across([x - r, y - r], [x + r, y + r], [0, light(c, 0.62)], [0.35, c], [0.62, dark(c, 0.42)], [0.8, c], [1, light(c, 0.35)]);
+const gem = (i: Ink, x: number, y: number, rx: number, ry: number, c: string) => oval(x, y, rx + 1, ry + 1, metal(i, x, y, rx + 1), `stroke="${dark(GOLD, 0.72)}" stroke-width=".5"`) + oval(x, y, rx, ry, i.around([x - rx * 0.3, y - ry * 0.4], rx * 1.7, [0, light(c, 0.65)], [0.4, c], [1, dark(c, 0.72)])) + path(`M${f(x - rx * 0.6)} ${f(y)}L${f(x)} ${f(y - ry * 0.6)}L${f(x + rx * 0.6)} ${f(y)}L${f(x)} ${f(y + ry * 0.6)}Z`, light(c, 0.4), fade(0.35)) + oval(x - rx * 0.35, y - ry * 0.42, rx * 0.24, ry * 0.2, '#ffffff', fade(0.9));
+const button = (i: Ink, x: number, y: number, r = 1.9) => oval(x + 0.4, y + 0.6, r + 0.2, r + 0.2, '#0a0810', fade(0.5)) + oval(x, y, r, r, metal(i, x, y, r), `stroke="${dark(GOLD, 0.65)}" stroke-width=".35"`) + oval(x, y, r * 0.55, r * 0.55, 'none', `stroke="${dark(GOLD, 0.5)}" stroke-width=".35"`);
+const sun = (i: Ink, x: number, y: number, r: number, n = 12) => { let d = ''; for (let k = 0; k < n * 2; k++) { const a = (k / (n * 2)) * Math.PI * 2, q = r * (k % 2 ? 0.62 : 1.12); d += `${k ? 'L' : 'M'}${f(x + Math.sin(a) * q)} ${f(y - Math.cos(a) * q)}`; } return path(`${d}Z`, metal(i, x, y, r), `stroke="${dark(GOLD, 0.7)}" stroke-width=".5"`) + oval(x, y, r * 0.48, r * 0.48, metal(i, x, y, r * 0.5, light(GOLD, 0.2)), `stroke="${dark(GOLD, 0.6)}" stroke-width=".4"`); };
+/** Overlapping links along a line. */
+const chain = (points: P[], n: number, r: number) => { let a = '', b = ''; for (let k = 0; k <= n; k++) { const [x, y] = along(points, k / n); a += `M${f(x - r)} ${f(y)}a${f(r)} ${f(r * 0.8)} 0 1 0 ${f(r * 2)} 0a${f(r)} ${f(r * 0.8)} 0 1 0 ${f(-r * 2)} 0`; b += `M${f(x - r * 0.8)} ${f(y - r * 0.4)}q${f(r * 0.5)} ${f(-r * 0.5)} ${f(r)} ${f(-r * 0.3)}`; } return line(a, dark(GOLD, 0.62), r * 0.75) + line(a, GOLD, r * 0.42) + line(b, light(GOLD, 0.7), r * 0.26); };
 
-type Paint = (p: Float64Array, out: Float64Array) => void;
-/** Something sewn onto a garment: how far a point is outside it (negative within), its color, and how thick it lies. */
-interface Layer { edge: (x: number, y: number) => number; color: V3; high?: number; paint?: Paint; rough?: number }
-interface Weave { rough?: number; shine?: number; fold?: number; paint?: Paint; layers?: Layer[] }
-/** Woven cloth that hangs in folds from the shoulders. */
-function cloth(color: string | V3, { rough = 0.9, shine = 0.16, fold = 1, paint, layers = [] }: Weave = {}): Material {
-  const c = typeof color === 'string' ? linear(color) : color;
-  const drape = (x: number, y: number, z: number) => { const a = Math.atan2(x, -y - 28), r = Math.hypot(x, y + 28); return noise(a * 6 + 3, r * 0.018, z * 0.01) * 5.5 + noise(a * 13, r * 0.03, 4) * 1.5 + noise(x * 0.045, y * 0.045, z * 0.045) * 2.5; };
-  return {
-    rough, shine, soft: 0.12, under: c,
-    bump(x, y, z) {
-      let h = (fold ? drape(x, y, z) * fold : 0) + noise(x * 2.3, y * 2.3, z * 2.3) * 0.12;
-      if (z > -22) for (const l of layers) h += (l.high ?? 1) * step(0.6, -0.6, l.edge(x, y));
-      return h;
-    },
-    color(p, out) {
-      const n = clouds(p[0] * 0.09, p[1] * 0.09, p[2] * 0.09), thread = 0.92 + noise(p[0] * 2.6, p[1] * 2.6, p[2] * 2.6) * 0.16;
-      for (let i = 0; i < 3; i++) out[i] = c[i] * (0.74 + n * 0.45);
-      paint?.(p, out);
-      if (p[2] > -22) for (const l of layers) {
-        const d = l.edge(p[0], p[1]);
-        if (d > 0.5) { if ((l.high ?? 1) > 0) shade(out, 1 - 0.5 * Math.exp(-d / 2.2)); continue; }
-        const t = step(0.4, -0.4, d);
-        tint(out, l.color, t);
-        if (l.rough) out[4] = mix(out[4], l.rough / rough, t);
-        if (t > 0.5) l.paint?.(p, out);
+export function dress(garb: Garb, head: Head, frame: Frame): { back: string; body: string; hat: string; behind: string; top: number } {
+  const { ink: i, rng, skin, color, build, slope, child, width, bare } = frame, n = head.n;
+  const half = Math.max(n + 26, (66 + build * 13) * width * (child ? 0.8 : 1)), deepC = dark(color, 0.42), sh = slope ? 9 : 0;
+  const right: P[] = [[0, 173], [n * 0.72, 169], [n + 3, 155], [n + 15, 162 + sh * 0.3], [half - 12, 171 + sh], [half, 184 + sh], [half + 4, 226], [0, 230]], shape = mirrored(right);
+  const clip = (inner: string) => i.inside(shape, inner);
+  /** Cloth over the shoulders, with light from the left, folds, and a woven grain. */
+  const cloth = (c: string, { grain = 0.16, fold = 1, over = '' } = {}) => {
+    const weave = i.tile(2, 2, `<path d="M0 0L2 2M2 0L0 2" stroke="${dark(c, 0.7)}" stroke-width=".35"/>`), folds: P[][] = [[[-n - 6, 162], [-half * 0.62, 180], [-half * 0.72, 224]], [[-n - 1, 166], [-half * 0.34, 188], [-half * 0.4, 224]], [[-n * 0.4, 174], [-half * 0.12, 196], [-half * 0.14, 224]]];
+    const drape = (s: 1 | -1) => folds.map((g, k) => { const p = g.map(([x, y]) => [x * -s * rng.range(0.92, 1.08), y] as P); return ink(p, dark(c, 0.68), 3.4 - k * 0.5, fade(0.5 * fold)) + ink(p.map(([x, y]) => [x - 3, y] as P), light(c, 0.4), 2.2, fade(0.3 * fold)); }).join('');
+    return path(shape, i.across([-half, 160], [half, 214], [0, light(c, 0.2)], [0.36, c], [1, dark(c, 0.52)]), `stroke="${dark(c, 0.72)}" stroke-width="1.1"`)
+      + clip(path(shape, weave, fade(grain)) + over + i.soft(1.5, both(drape) + both((s) => ink([[s * (half - 5), 180 + sh], [s * (half - 13), 200], [s * (half - 12), 226]], dark(c, 0.8), 4, fade(0.55))))
+        + i.soft(4, oval(4, 161, n + 13, 9, '#07060d', fade(0.55))) + ink([[-n - 14, 163 + sh * 0.3], [-half * 0.6, 168 + sh * 0.7], [-half + 3, 180 + sh]], light(c, 0.6), 1.3, fade(0.5)));
+  };
+  /** A strip that follows points, `w` wide, with edging. */
+  const strip = (p: P[], w: number, c: string, trim?: string) => { const d = brush(p, () => w, 12); return path(brush(p.map(([x, y]) => [x + 0.8, y + 1.4] as P), () => w + 0.6, 12), '#07060d', fade(0.4)) + path(d, i.across([-30, 160], [30, 220], [0, light(c, 0.2)], [0.5, c], [1, dark(c, 0.4)]), `stroke="${dark(c, 0.65)}" stroke-width=".7"`) + (trim ? both((s) => { const e = p.map((q, k) => { const [x0, y0] = along(p, k / (p.length - 1) - 0.02), [x1, y1] = along(p, k / (p.length - 1) + 0.02), l = Math.hypot(x1 - x0, y1 - y0) || 1; return [q[0] - ((y1 - y0) / l) * w * 0.72 * s, q[1] + ((x1 - x0) / l) * w * 0.72 * s] as P; }); return line(curve(e), trim, Math.max(0.7, w * 0.16)); }) : ''); };
+  /** Raised collar on both sides of the throat */
+  const collar = (c: string, high: number, open: number, out: number, trim?: string) => both((s) => {
+    const p: P[] = [[s * open, 172], [s * (open + 3 + out * 0.2), 160], [s * (n + 0.5 + out * 0.5), high + 5], [s * (n + 3.5 + out), high], [s * (n + 6 + out), high + 8], [s * (n + 9), 163], [s * (n + 3), 172]], d = curve(p, true);
+    return path(d, i.across([-n - 9, high], [n + 9, 172], [0, light(c, 0.26)], [0.5, c], [1, dark(c, 0.5)]), `stroke="${dark(c, 0.7)}" stroke-width=".9"`) + i.inside(d, i.soft(1.6, ink([[s * open, 172], [s * (n - 1), 158], [s * (n + 3 + out * 0.8), high + 2]], '#07060d', 4, fade(0.4)))) + (trim ? line(curve(p.slice(0, 5)), dark(trim, 0.5), 2) + line(curve(p.slice(0, 5)), trim, 1.2) + line(curve(p.slice(1, 4)), light(trim, 0.6), 0.4) : '');
+  });
+  const inside = (c: string) => path(mirrored([[0, 150], [n + 1, 151], [n + 4, 157], [n, 168], [0, 174]]), dark(c, 0.72));
+  /** Woven patterns: a flower of petals between leaves, in thread a little brighter than the ground */
+  const brocade = (c: string, size = 13) => { const g = i.tile(size, size, [0, 1].map((k) => { const x = size * (0.25 + k * 0.5), y = size * (0.25 + k * 0.5), r = size * 0.19; return [0, 1, 2, 3].map((q) => `<ellipse cx="${f(x)}" cy="${f(y - r)}" rx="${f(r * 0.42)}" ry="${f(r * 0.85)}" fill="${light(c, 0.34)}" stroke="${dark(c, 0.45)}" stroke-width=".25" transform="rotate(${q * 90 + 45} ${f(x)} ${f(y)})"/>`).join('') + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r * 0.4)}" fill="${GOLD}"/>`; }).join('') + `<path d="M${f(size * 0.75)} 0q${f(size * 0.12)} ${f(size * 0.25)} 0 ${f(size * 0.5)}M${f(size * 0.25)} ${f(size * 0.5)}q${f(-size * 0.12)} ${f(size * 0.25)} 0 ${f(size * 0.5)}" fill="none" stroke="${light(c, 0.4)}" stroke-width=".5"/>`); return path(shape, g, fade(0.62)); };
+  const down = (x: number, y0 = 172): P[] => [[x, y0], [x * 1.04, 196], [x * 1.08, 228]];
+  let back = '', body = '', hat = '', behind = '', top = 220;
+
+  // ---------------------------------------------------------------- clothes
+  switch (garb) {
+    case 'plain': {
+      const kind = rng.int(0, 3), wool = blend(color, '#5d6470', 0.55), under = blend(color, '#2c313b', 0.5);
+      if (kind === 0) {
+        // A field jacket over a knitted collar, with a zip, pockets, and stitching
+        body = inside(under) + cloth(wool) + clip(strip(down(0), 4.4, dark(wool, 0.3)) + line(Array.from({ length: 26 }, (_, k) => `M${k % 2 ? -0.2 : -1.7} ${174 + k * 2}h1.9`).join(''), '#b9bec6', 0.9) + path('M-1.6 178h3.2l-.6 7h-2Z', metal(i, 0, 181, 3, '#aab0ba'), `stroke="#3a3f49" stroke-width=".5"`)
+          + both((s) => line(`M${f(s * 7)} 173Q${f(s * 7.4)} 200 ${f(s * 7.8)} 228`, light(wool, 0.4), 0.6, `stroke-dasharray="2 1.4" ${fade(0.75)}`) + path(`M${f(s * 17)} 200h${s * 22}v6l${s * -11} 4l${s * -11} -4Z`, dark(wool, 0.16), `stroke="${dark(wool, 0.62)}" stroke-width=".8"`) + line(`M${f(s * 18.4)} 201.4h${s * 19}v4l${s * -9.6} 3.4l${s * -9.4} -3.4Z`, light(wool, 0.35), 0.45, `stroke-dasharray="1.6 1.2" ${fade(0.7)}`) + button(i, s * 28, 206, 1.4)))
+          + collar(dark(wool, 0.14), 148, 3, 3);
+      } else if (kind === 1) {
+        // A ribbed roll-neck under an open coat
+        const knit = dark(color, 0.12), roll = mirrored([[0, 151], [n + 2.4, 149], [n + 4.4, 157], [n + 3.4, 167], [0, 171]]);
+        body = cloth(knit, { over: line(strands(rng, [[[-n, 168], [-n * 1.2, 228]], [[n, 168], [n * 1.2, 228]]] as P[][], 26, 0, 1, 0), dark(knit, 0.55), 0.8, fade(0.7)) }) + path(roll, i.across([-n - 4, 150], [n + 4, 170], [0, light(knit, 0.26)], [0.45, knit], [1, dark(knit, 0.5)]), `stroke="${dark(knit, 0.7)}" stroke-width=".9"`)
+          + i.inside(roll, line(Array.from({ length: 19 }, (_, k) => { const x = (k - 9) * (n + 5) * 0.108; return `M${f(x)} 149Q${f(x * 1.07)} 160 ${f(x)} 172`; }).join(''), dark(knit, 0.6), 0.85, fade(0.75)) + line(Array.from({ length: 19 }, (_, k) => { const x = (k - 9) * (n + 5) * 0.108 + 0.9; return `M${f(x)} 149Q${f(x * 1.07)} 160 ${f(x)} 172`; }).join(''), light(knit, 0.4), 0.4, fade(0.6)) + i.soft(2, oval(3, 149, n + 6, 5, '#07060d', fade(0.55))));
+        body += clip(both((s) => { const p: P[] = [[s * (n + 2), 158], [s * (n + 16), 160], [s * (half + 8), 170], [s * (half + 10), 230], [s * 13, 230], [s * 12, 200]]; const lapel: P[] = [[s * (n + 1), 158], [s * (n + 13), 166], [s * (n + 15), 184], [s * (n + 9), 188], [s * 12, 214], [s * 10, 196]]; return path(poly(p), i.across([-half, 160], [half, 220], [0, light(wool, 0.16)], [0.45, wool], [1, dark(wool, 0.5)]), `stroke="${dark(wool, 0.7)}" stroke-width="1"`) + i.soft(1.4, ink([[s * (half - 8), 178], [s * (half - 18), 200], [s * (half - 16), 228]], dark(wool, 0.8), 4, fade(0.6))) + path(curve(lapel, true), dark(wool, s < 0 ? 0.08 : 0.32), `stroke="${dark(wool, 0.72)}" stroke-width=".9"`) + line(curve(lapel.slice(1, 5).map(([x, y]) => [x - s * 1.6, y - 0.5] as P)), light(wool, 0.4), 0.45, `stroke-dasharray="1.8 1.2" ${fade(0.7)}`) + button(i, s * 17, 220, 1.7); }));
+      } else if (kind === 2) {
+        // A thick scarf, its knitting drawn in rows, with a fringed end
+        const c = light(color, 0.12), loops: P[][] = [[[-n - 9, 158], [-n * 0.5, 170], [n * 0.5, 171], [n + 9, 157]], [[-n - 7, 166], [-n * 0.4, 181], [n * 0.6, 180], [n + 8, 165]]];
+        body = inside(under) + cloth(wool) + clip(path(curve([[5, 176], [17, 176], [19, 200], [16, 219], [3, 219], [4, 196]], true), i.across([3, 180], [19, 200], [0, light(c, 0.12)], [1, dark(c, 0.36)]), `stroke="${dark(c, 0.68)}" stroke-width=".9"`) + line(Array.from({ length: 13 }, (_, k) => `M4.5 ${179 + k * 3}l6 2l7-2`).join(''), dark(c, 0.5), 0.6, fade(0.7)) + line(Array.from({ length: 9 }, (_, k) => `M${f(3.6 + k * 1.55)} 218q${f(rng.range(-1, 1))} 5 ${f(rng.range(-1, 1))} 10`).join(''), dark(c, 0.15), 1));
+        body += loops.reverse().map((g) => { const d = brush(g, (t) => 6.4 + Math.sin(t * 3.1) * 2.6, 12); return path(brush(g.map(([x, y]) => [x, y + 2.4] as P), (t) => 6.4 + Math.sin(t * 3.1) * 2.6, 12), '#07060d', fade(0.42)) + path(d, i.across([-n - 10, 154], [n + 10, 182], [0, light(c, 0.24)], [0.45, c], [1, dark(c, 0.46)]), `stroke="${dark(c, 0.7)}" stroke-width=".9"`) + i.inside(d, line(Array.from({ length: 30 }, (_, k) => { const [x, y] = along(g, k / 29); return `M${f(x - 1.4)} ${f(y - 9)}q1.8 4.5 0 9t.6 9`; }).join(''), dark(c, 0.55), 0.7, fade(0.7)) + line(strands(rng, [g.map(([x, y]) => [x, y - 6] as P), g.map(([x, y]) => [x, y + 6] as P)], 7), light(c, 0.45), 0.5, fade(0.5))); }).join('');
+      } else {
+        // A wrapped tunic held by a strap
+        const c = blend(color, '#7a6a55', 0.45), edge = light(c, 0.35);
+        body = inside(dark(c, 0.3)) + cloth(c, { fold: 1.3 }) + clip(path(curve([[-n - 6, 156], [-6, 176], [18, 205], [34, 232], [-60, 232], [-half - 6, 186], [-half * 0.6, 164]], true), i.across([-half, 160], [20, 220], [0, light(c, 0.24)], [0.6, c], [1, dark(c, 0.3)]), `stroke="${dark(c, 0.7)}" stroke-width="1"`) + i.soft(1.3, [0.25, 0.5, 0.75].map((k) => ink([[-n - 8 - k * 26, 160 + k * 4], [-18 - k * 18, 186 + k * 6], [10 - k * 24, 228]], dark(c, 0.7), 2.6, fade(0.5))).join('')) + strip([[-n - 4, 156], [-5, 176], [19, 206], [32, 230]], 2.6, edge) + strip([[half * 0.62, 166], [4, 198], [-20, 230]], 4.2, '#4a3427') + line(`M${f(half * 0.62 - 3)} 169L2 200L-22 229`, '#8c6a4c', 0.5, 'stroke-dasharray="1.8 1.3"') + path(poly([[7, 189], [16, 184], [20, 192], [11, 197]]), metal(i, 13, 190, 7, '#a9adb5'), 'stroke="#33363d" stroke-width=".7"') + path(poly([[10, 190], [15, 187], [17, 191], [12, 194]]), '#3a2a20'));
       }
-      shade(out, thread);
-    },
-  };
-}
-/** Distance to a band that runs through these points, `wide` to either side. */
-const band = (points: [number, number][], wide: number | ((t: number) => number)) => (x: number, y: number) => {
-  let best = 1e9;
-  for (let i = 0; i < points.length - 1; i++) {
-    const [ax, ay] = points[i], bx = points[i + 1][0] - ax, by = points[i + 1][1] - ay, t = clamp(((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by));
-    best = Math.min(best, Math.hypot(x - ax - bx * t, y - ay - by * t) - (typeof wide === 'number' ? wide : wide((i + t) / (points.length - 1))));
-  }
-  return best;
-};
-/** The same on both sides. */
-const mirror = (f: (x: number, y: number) => number) => (x: number, y: number) => f(Math.abs(x), y);
-/** Within a V that opens from a low point up to the neck. */
-const opening = (low: number, high: number, wide: number) => (x: number, y: number) => y < low - 4 ? 9 : (Math.abs(x) - ((y - low) / (high - low)) * wide) * 0.85;
-const fur: Material = {
-  rough: 0.95, shine: 0.08, soft: 0.6, under: IVORY, bump: (x, y, z) => noise(x * 0.8, y * 0.42, z * 0.8) * 1.5 + noise(x * 2, y * 1.1, z * 2) * 0.8,
-  color(p, out) {
-    const n = noise(p[0] * 0.9, p[1] * 0.45, p[2] * 0.9);
-    for (let i = 0; i < 3; i++) out[i] = IVORY[i] * (0.75 + n * 0.45);
-    // The black tail tips of ermine
-    const u = p[0] / 13, v = p[1] / 14 + (Math.floor(u) & 1) * 0.5, du = (u - Math.floor(u) - 0.5) * 13, dv = (v - Math.floor(v) - 0.5) * 14;
-    tint(out, [0.012, 0.011, 0.014], 1 - step(0.7, 1.15, Math.hypot(du / 1.7, dv / 4) + (n - 0.5) * 0.5));
-  },
-};
-
-export interface Dressed { parts: Part[]; glows: Glow[]; }
-
-export function dress(garb: Garb, head: Head, color: string, build: number, rng: PRNG, frame: { slope: boolean; child: boolean; width: number }): Dressed {
-  const n = head.neck.r, nz = head.neck.z, half = Math.max(n + 16, (45 + build * 15) * frame.width) * (frame.child ? 0.76 : 1), top = frame.slope ? -80 : -75, parts: Part[] = [], glows: Glow[] = [];
-  const main = linear(color), sum = main[0] + main[1] + main[2], deepHex = blend(color, '#0a0d16', sum > 0.9 ? 0.5 : 0.32), paleHex = blend(color, '#ffffff', 0.4);
-  const torso = (m: Material, grow = 0) => {
-    const b = new Part(m, false, 14), r = 13.5 + build * 4 + grow, drop = frame.slope ? 9 : 2;
-    b.ball([0, -122, -8], [half * 0.94 + grow, 52, 29 + build * 6 + grow]);
-    b.limb([-half * 0.8, top - 8 - drop, -15], [half * 0.8, top - 8 - drop, -15], 15 + grow, 15 + grow);
-    both((s) => {
-      b.limb([s * half * 0.93, top - 11 - drop, -15], [s * (half + 9), -160, -16], r, r - 1, { melt: 12 });
-      b.limb([s * n * 0.55, top + 15, nz - 2], [s * half * 0.8, top - 2 - drop, -15], 8 + grow, 11 + grow, { melt: 13 });
-    });
-    b.limb([0, top + 11, nz], [0, top - 12, -13], n + 3 + grow, n + 9 + grow, { melt: 9 });
-    return b;
-  };
-  const place = (b: Part) => { const scene = new Scene([b], { turn: [0, 0, 0], pivot: [0, 0, 0] }); return (x: number, y: number, up = 0): V3 => [x, y, scene.front(x, y) + up]; };
-  /** A strip laid along points on the chest. */
-  const strip = (part: Part, on: ReturnType<typeof place>, points: [number, number][], r: (t: number) => number, up = 0, flat = 0.4, fine = 5) => {
-    const at = (t: number): V3 => { const k = Math.min(points.length - 2, Math.floor(t * (points.length - 1))), f = t * (points.length - 1) - k, [a, b] = [points[k], points[k + 1]]; return on(mix(a[0], b[0], f), mix(a[1], b[1], f), up); }, m = fine * (points.length - 1);
-    for (let i = 0; i < m; i++) part.limb(at(i / m), at((i + 1) / m), r(i / m), r((i + 1) / m), { flat, melt: 1.2 });
-    return part;
-  };
-
-  if (garb === 'gestalt') {
-    // Nothing is worn; the body carries the links that join it to the rest
-    const lit = linear(paleHex), y0 = -97, lines = (x: number, y: number) => {
-      const dx = Math.abs(x), dy = y - y0, r = Math.hypot(dx, dy), a = Math.atan2(dx, dy), i = Math.round(a / 0.42), end = 26 + ((i * 7) % 5) * 7;
-      const spoke = r > 13 && r < end ? Math.abs(a - i * 0.42) * r - 0.75 : 9, dot = Math.hypot(dx - Math.sin(i * 0.42) * end, dy - Math.cos(i * 0.42) * end) - 2, arc = Math.abs(r - 13) - 0.8;
-      return Math.min(spoke, dot, arc);
-    };
-    const b = torso({ ...head.hide, color(p, out) { head.hide.color(p, out); if (p[2] > -14) { const d = lines(p[0], p[1]), t = 1 - step(-0.4, 0.5, d); shade(out, 1 - 0.4 * Math.exp(-Math.max(0, d) / 1.6)); tint(out, lit, t); out[3] = Math.max(out[3], t * 0.8); } } }), on = place(b), c = on(0, y0);
-    const link = new Part({ rough: 0.3, shine: 0.9, metal: true, color(_, out) { out[0] = 0.2; out[1] = 0.21; out[2] = 0.24; } }, false).ring([0, y0, c[2] + 0.6], 8.6, 8.6, 1.9, { turn: [82, 0, 0] }), core = new Part(ember(paleHex, [0, y0, 0], 7, 0.95), false).ball([0, y0, c[2]], [7, 7, 3]);
-    glows.push({ at: [0, y0, 0], r: 15, color: paleHex, power: 0.6 });
-    parts.push(b, link, core);
-  } else if (garb === 'crown' || garb === 'noble') {
-    const royal = garb === 'crown', damask: Paint = (p, out) => { const u = Math.abs(((p[0] / 15) % 1 + 1) % 1 - 0.5) * 2, v = Math.abs((((p[1] + (Math.floor(p[0] / 15) & 1) * 9) / 18) % 1 + 1) % 1 - 0.5) * 2, d = Math.abs(Math.hypot(u - 0.5, v - 0.5) - 0.32); tint(out, [out[0] * 1.8 + 0.03, out[1] * 1.6 + 0.02, out[2] * 1.4 + 0.01], (1 - step(0.05, 0.12, d)) * 0.55); if (1 - step(0.05, 0.12, d) > 0.3) out[4] = 0.55; };
-    const goldPaint: Paint = (_, out) => { out[4] = 0.5; }, edging: Layer[] = royal ? [] : [{ edge: mirror(band([[n * 0.7, top + 14], [6, top - 14], [5, -140]], 1.5)), color: GOLD, high: 0.8, paint: goldPaint }, { edge: band([[-half * 0.8, top + 12], [-half * 0.3, top - 16], [half * 0.2, -140]], 5.4), color: linear(blend(color, '#f0e8d0', 0.35)), high: 1 }, { edge: (x, y) => Math.abs(band([[-half * 0.8, top + 12], [-half * 0.3, top - 16], [half * 0.2, -140]], 4.4)(x, y)) - 0.5, color: GOLD, high: 0.3, paint: goldPaint }];
-    const b = torso(cloth(royal ? blend(color, '#3a0610', 0.35) : deepHex, { rough: 0.7, shine: 0.3, paint: damask, layers: edging })), on = place(b), g = new Part(gold, false, 0.4);
-    parts.push(b, g);
-    if (royal) {
-      const f = new Part(fur, false, 6);
-      both((s) => { strip(f, on, [[s * half * 0.98, top - 2], [s * half * 0.66, top + 5], [s * half * 0.36, top - 8], [s * 9, -112]], (t) => 12.5 - t * 3, 1, 0.75, 4); f.limb([s * (n + 3), top + 13, nz - 4], [s * half * 0.6, top + 9, -20], 9, 11); });
-      f.tube([0, top + 10, nz - 2], n + 6, n + 4, 3, 4, { melt: 6, turn: [12, 0, 0] });
-      parts.push(f);
-      const o = place(f), over = (x: number, y: number) => { const a = o(x, y)[2], c = on(x, y)[2]; return Math.max(a, c); };
-      // A chain of office
-      for (let i = -8; i <= 8; i++) { const t = i / 8, x = t * half * 0.52, y = -101 + t * t * 27, z = over(x, y) + 0.6; if (i % 2) g.ball([x, y, z], 1.8); else g.ring([x, y, z], 2.7, 2.7, 0.9, { turn: [78, 0, 0] }); }
-      const z = over(0, -104); g.ball([0, -104.5, z + 1.5], [6, 6, 2.2]); parts.push(new Part(jewel(color), false).ball([0, -104.5, z + 3], [3.6, 3.6, 2]));
-    } else {
-      // A stiff open collar, edged in gold
-      const col = new Part(cloth(blend(color, '#0a0d16', 0.62), { fold: 0.2, rough: 0.6 }), false);
-      col.tube([0, top + 21, nz + 1], n + 5, n + 4, 9.5, 1, { flare: 0.3, turn: [-10, 0, 0] }).ball([0, top + 21, nz + n + 12], [n * 0.5, 34, 20], { cut: true, melt: 1 });
-      const e = new Part(gold, false).ring([0, top + 30.5, nz - 0.6], n + 7.9, n + 6.9, 1.25, { turn: [-10, 0, 0] }).ball([0, top + 21, nz + n + 12], [n * 0.5, 34, 20], { cut: true, melt: 0.5 });
-      if (!head.ruff) parts.push(col, e);
-      for (let i = 0; i < 4; i++) g.ball(on(0, top - 15 - i * 8, 0.4), 1.7);
-      const at = on(-half * 0.42, top - 11, 1); g.ball(at, [5.6, 5.6, 2]); parts.push(new Part(jewel(paleHex), false).ball([at[0], at[1], at[2] + 1.6], [3.3, 3.3, 1.8]));
+      break;
     }
-  } else if (garb === 'uniform') {
-    const b = torso(cloth(deepHex, { fold: 0.5, layers: [{ edge: (x) => Math.max(-x - 1, x - 14), color: linear(deepHex), high: 0.7 }] })), on = place(b), g = new Part(gold, false, 0.3), darkC = blend(color, '#06080e', 0.78);
-    const col = new Part(cloth(darkC, { fold: 0.1 }), false).tube([0, top + 17, nz + 1.5], n + 3.4, n + 3, 7.5, 1.2, { flare: 0.12, turn: [-8, 0, 0] });
-    col.limb([0, top + 28, nz + n + 6], [0, top + 6, nz + n + 8], 1.6, 2.6, { cut: true, melt: 1 });
-    const trim = new Part(gold, false, 0.3);
-    trim.ring([0, top + 25, nz + 0.6], n + 4.6, n + 4.2, 0.8, { turn: [-8, 0, 0] }).limb([0, top + 30, nz + n + 6], [0, top + 6, nz + n + 8], 1.8, 2.8, { cut: true, melt: 0.6 });
-    both((s) => {
-      trim.ball(place(col)(s * (n * 0.5), top + 16, 0.3), [2.6, 2.6, 1.2]);
-      const boards = new Part(cloth(darkC, { fold: 0.05 }), false);
-      const c: V3 = [s * half * 0.74, top + 9.5, -11];
-      boards.box(c, [half * 0.24, 1.8, 8], 1.5, { turn: [6, s * 4, s * -17] }); parts.push(boards);
-      g.box([c[0] + s * 1, c[1] + 0.6, c[2] + 8], [half * 0.23, 1.1, 0.8], 0.5, { turn: [0, s * 4, s * -17] });
-      for (let i = 0; i < 8; i++) { const a = -0.6 + i * 0.28, x = c[0] + s * half * 0.24, y = c[1] - half * 0.075; g.limb([x + s * 1, y, c[2] + Math.sin(a) * 9], [x + s * 5, y - 9, c[2] + Math.sin(a) * 11 + 1], 1.5, 1.1); }
-      for (let i = 0; i < 3; i++) g.ball([c[0] + s * (i - 1) * 6, c[1] + 2.6 - (i - 1) * 1.6, c[2]], [1.8, 1.2, 1.8]);
-      for (let i = 0; i < 4; i++) g.ball(on(s === 1 ? 10.5 : -5, top - 4 - i * 10.5, 0.3), 1.8);
-    });
-    // Braid from the shoulder, and rows of ribbons
-    for (const [d, r] of [[0, 1.4], [5, 1.2]]) strip(g, on, [[-half * 0.66, top + 4], [-half * 0.5, top - 20 - d], [-half * 0.2, top - 15 - d], [-9, top - 3]], () => r, 0.6, 1, 4);
-    const rows = rng.int(1, 3), hues = ['#b23838', '#d8b848', '#3d78b8', '#4a9460', '#e4dfd2', '#6a4a90'];
-    for (let r = 0; r < rows; r++) for (let i = 0; i < 4; i++) { const h1 = linear(rng.pick(hues)), h2 = linear(rng.pick(hues)), x = half * 0.34 + i * 5.6, at = on(x, top - 14 - r * 4.6, 0.4); parts.push(new Part({ rough: 0.8, shine: 0.2, color(p, out) { const c = Math.abs(p[0] - x) < 1 ? h2 : h1; out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; } }, false).box(at, [2.6, 2, 1], 0.3)); }
-    parts.push(b, g);
-    if (!head.ruff) parts.push(col, trim);
-  } else if (garb === 'corporate') {
-    const v = -114, lapel: [number, number][] = [[n * 0.72, top + 18], [n * 0.7 + 1, top - 6], [3, v]], cutC = linear(blend(deepHex, '#14171f', 0.55)), dark = linear(blend(deepHex, '#10131a', 0.7));
-    const b = torso(cloth(cutC, { fold: 0.45, shine: 0.2, paint: (p, out) => { if (Math.abs((p[0] % 5 + 5) % 5 - 2.5) < 0.2) shade(out, 1.35); }, layers: [
-      { edge: opening(v, top + 14, n * 0.72), color: [0.6, 0.62, 0.66], high: -1.4 },
-      // The lapels are notched halfway up
-      { edge: mirror((x, y) => Math.max(band(lapel, (t) => 2.5 + Math.sin(Math.min(1, t * 1.15) * 3.1) * 7.5)(x, y), 1.1 - Math.abs(y - (top - 3) - (x - n * 0.7) * 0.5) + (x < n * 0.7 ? 9 : 0) * -1)), color: dark, high: 1.5 },
-    ] })), on = place(b), shirt = new Part(cloth([0.62, 0.64, 0.68], { fold: 0 }), false, 0.8);
-    both((s) => shirt.limb([s * (n * 0.8), top + 21, nz + n * 0.62], [s * 5.5, top + 8, nz + n + 5.5], 5.4, 1, { flat: 0.24, face: [s * 0.6, 0.35, 1] }));
-    shirt.tube([0, top + 18, nz + 1], n + 2, n + 2, 6.5, 0.9, { flare: 0.08, turn: [-8, 0, 0] });
-    const stripes = rng.int(0, 2), tieC = linear(blend(color, '#ffffff', 0.08)), tie = new Part({ rough: 0.42, shine: 0.55, bump: (x, y) => Math.sin((x + y) * 4) * 0.04, color(p, out) { const k = stripes === 1 ? (Math.sin((p[0] + p[1]) * 0.9) > 0.4 ? 0.35 : 1) : stripes === 2 ? (Math.hypot((p[0] % 4 + 4) % 4 - 2, (p[1] % 4 + 4) % 4 - 2) < 0.7 ? 2 : 0.8) : 0.9; for (let i = 0; i < 3; i++) out[i] = tieC[i] * k; } }, false, 0.8);
-    const knot = on(0, top + 5, 1.6); knot[2] < nz + n + 4 && (tie.ball([0, top + 5, nz + n + 5], [4, 4.4, 3]), 0); tie.ball(knot, [4, 4.4, 3]);
-    strip(tie, on, [[0, top + 1], [0, top - 20], [0, -122]], (t) => 3 + t * 4, 1, 0.34, 5);
-    const pin = on(half * 0.44, top - 12, 1.4); if (!head.ruff) parts.push(shirt);
-    parts.push(b, tie, new Part(ember(paleHex, pin, 2.4, 0.7), false).ball(pin, [2.2, 2.2, 1]), new Part(gold, false).box(on(0, top - 17, 3.4), [5, 0.9, 0.7], 0.4));
-  } else if (garb === 'clergy') {
-    const stole = mirror(band([[n + 12, top + 24], [n * 0.7 + 6, top - 8], [15, top - 22], [14, -140]], 7)), cowlC = linear(blend(color, '#0a0d16', 0.4));
-    const b = torso(cloth(blend(color, '#e8e0d0', 0.12), { fold: 1.1, layers: [
-      { edge: (x, y) => Math.hypot(x, (y - top - 16) * 1.05) - n - 15 - Math.sin(Math.atan2(x, -y) * 5) * 0.8, color: cowlC, high: 2 },
-      { edge: stole, color: IVORY, high: 1.6, paint: (p, out) => { const u = Math.abs((p[1] % 17 + 17) % 17 - 8.5); if (u < 1 || (u > 5 && u < 5.7)) { tint(out, GOLD, 0.8); out[4] = 0.5; } } },
-      { edge: (x, y) => Math.abs(stole(x, y) + 1) - 0.6, color: GOLD, high: 0.4, paint: (_, out) => { out[4] = 0.5; } },
-    ] })), on = place(b), g = new Part(gold, false, 0.4), cowl = new Part(cloth(cowlC, { fold: 0.25 }), false, 4);
-    if (!head.ruff) cowl.tube([0, top + 16, nz + 1.5], n + 3.5, n + 3.5, 5.5, 2, { flare: 0.15, turn: [-6, 0, 0] });
-    const at = on(0, top - 22, 2); g.ring(at, 7.4, 7.4, 1.4, { turn: [84, 0, 0] }).ball(at, [2.4, 2.4, 1.6]); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.limb([at[0] + Math.cos(a) * 8.5, at[1] + Math.sin(a) * 8.5, at[2]], [at[0] + Math.cos(a) * (i % 2 ? 11 : 13.4), at[1] + Math.sin(a) * (i % 2 ? 11 : 13.4), at[2]], 1.1, 0.35); }
-    for (let i = 1; i < 11; i++) both((s) => g.ball(on(s * i * 1.7, top - 13 + i * i * 0.17, 0.5), 0.9));
-    parts.push(b, cowl, g);
-  } else if (garb === 'civic') {
-    const v = -112, sash: [number, number][] = [[half * 0.8, top + 14], [half * 0.45, top - 14], [-half * 0.12, -140]], trimC = linear(blend(color, '#ffffff', 0.22)), pale = linear(blend(color, '#f0e8d0', 0.5));
-    // The robe folds over itself, with a sash across it
-    const b = torso(cloth(deepHex, { fold: 0.9, layers: [
-      { edge: opening(v, top + 14, n * 0.66), color: [IVORY[0] * 0.85, IVORY[1] * 0.85, IVORY[2] * 0.85], high: -1.2 },
-      { edge: mirror(band([[n * 0.68, top + 16], [2, v], [2, v - 3]], 3.6)), color: trimC, high: 1 },
-      { edge: band([[-3, v + 4], [half * 0.35, -145]], 3.6), color: trimC, high: 1 },
-      { edge: band(sash, 8.5), color: pale, high: 1.8, paint: (p, out) => { const d = Math.abs(band(sash, 0)(p[0], p[1])); if (Math.abs(d - 5.6) < 0.7) { tint(out, linear(deepHex), 0.8); } } },
-    ] })), on = place(b);
-    const at = on(half * 0.42, top - 16, 1.2); parts.push(b, new Part(gold, false).ball(at, [5, 5, 1.8]).ring(at, 5, 5, 0.9, { turn: [84, 0, 0] }), new Part(jewel(color), false).ball([at[0], at[1], at[2] + 1.4], [2.4, 2.4, 1.3]));
-  } else {
-    const drab = blend(blend(color, '#6a6258', 0.62), '#1a1c22', 0.25), kind = rng.int(0, 2);
-    const b = torso(cloth(drab, { layers: kind === 1 ? [{ edge: (x) => Math.abs(x) - 1.5, color: [0.05, 0.05, 0.055], high: -0.6 }, { edge: band([[-half * 0.8, top + 14], [-half * 0.2, top - 16], [half * 0.4, -140]], 4.4), color: linear(blend(drab, '#0c0e14', 0.5)), high: 1.6 }] : kind === 2 ? [{ edge: opening(-118, top + 14, n * 0.8), color: linear(blend(color, '#40434c', 0.45)), high: -1 }, { edge: mirror(band([[n * 0.82, top + 16], [n * 0.5 + 3, top - 14], [2, -118]], (t) => 6.5 - t * 3)), color: linear(blend(drab, '#0c0e14', 0.3)), high: 1.4 }] : [{ edge: (x) => Math.max(-x - 3, x - 13), color: linear(drab), high: 0.8 }] })), on = place(b);
-    parts.push(b);
-    if (kind === 0) {
-      // A wound scarf
-      const s = new Part(cloth(blend(color, '#8a7a64', 0.35), { fold: 1, rough: 0.92 }), false, 3); for (let i = 0; i < 3; i++) s.ring([rng.range(-1, 1), top + 15 - i * 6, nz + 2 + i], n + 4 + i * 2.6, n + 5 + i * 2.8, 5.6, { turn: [8 + rng.range(-5, 9), 0, rng.range(-7, 7)] }); strip(s, on, [[-10, top], [-13, top - 20], [-11, top - 42]], (t) => 7 - t, 1.6, 0.4, 4); parts.push(s);
-    } else if (kind === 1) {
-      // A work jacket with a turned-down collar and a strap
-      const c = new Part(cloth(blend(drab, '#0c0e14', 0.4), { fold: 0.3 }), false, 1.5), g = new Part({ rough: 0.35, shine: 0.9, metal: true, color(_, out) { out[0] = 0.32; out[1] = 0.32; out[2] = 0.34; } }, false);
-      both((s) => c.curve([s * (n * 0.5), top + 21, nz - n * 0.7], [s * (n + 12), top + 21, nz - 2], [s * (n + 6), top + 13, nz + n * 0.8], [s * 5, top - 4, nz + n + 9], (t) => 6 + Math.sin(t * 3) * 1.5, 7, { flat: 0.4, face: [s * 0.5, 0.6, 0.8], melt: 2 }));
-      const at = on(-half * 0.3, top - 12, 1.6); g.box(at, [5.2, 5.2, 1], 0.6, { turn: [0, 0, -42] }).box(at, [3.2, 3.2, 3], 0.4, { cut: true, turn: [0, 0, -42] }); strip(g, on, [[0, top - 3], [0, -122]], () => 0.8, 0.3, 1, 8); parts.push(c, g);
-    } else {
-      // A thick rolled neck under a seamed coat
-      const r = new Part(cloth(blend(color, '#40434c', 0.45), { fold: 0.2, rough: 0.95, paint: (p, out) => shade(out, 0.75 + 0.25 * Math.abs(Math.sin(Math.atan2(p[0], p[2] - nz) * 26))) }), false, 2); r.tube([0, top + 16, nz + 1.5], n + 3, n + 3, 8, 3, { turn: [-6, 0, 0] }).ring([0, top + 23, nz + 0.6], n + 4, n + 4, 3.6, { turn: [-6, 0, 0] });
-      if (!head.ruff) parts.push(r);
+    case 'civic': {
+      const linen = '#e9e4da', c = dark(color, 0.16);
+      body = cloth(c, { fold: 0.8 }) + clip(path(curve([[-n - 4, 154], [0, 170], [n + 4, 154], [11, 196], [4, 230], [-4, 230], [-11, 196]], true), i.across([-14, 160], [16, 220], [0, '#fbf8f0'], [0.5, linen], [1, '#a9a19a']), `stroke="#6d655f" stroke-width=".7"`) + line(strands(rng, [[[-7, 172], [-6, 200], [-2, 228]], [[7, 172], [6, 200], [2, 228]]] as P[][], 9, 0, 1, 0.3), '#8f867e', 0.5, fade(0.7)) + [180, 192, 204, 216].map((y) => oval(0, y, 1.1, 1.1, '#cfc7bb', 'stroke="#7d746c" stroke-width=".4"')).join('')
+        + both((s) => { const p: P[] = [[s * (n + 4), 154], [s * (n + 1), 172], [s * 14, 196], [s * 7, 230]]; return strip(p, 4, deepC, GOLD) + dots(Array.from({ length: 15 }, (_, k) => along(p, k / 14)), light(GOLD, 0.35), 1.3); }))
+        + clip(strip([[-half * 0.72, 164], [-8, 192], [half * 0.44, 232]], 7, light(color, 0.3), GOLD) + line(`M${f(-half * 0.72)} 164Q-8 192 ${f(half * 0.44)} 232`, dark(color, 0.4), 2, fade(0.55))) + sun(i, 15, 205, 6.4) + gem(i, 15, 205, 2.4, 2.4, color)
+        + collar(linen, 147, 3.4, 1);
+      break;
+    }
+    case 'corporate': {
+      const suit = blend(color, '#1c222e', 0.76), shirt = '#edeef2', stripe = light(suit, 0.3);
+      body = cloth(suit, { fold: 0.7, over: line(Array.from({ length: 34 }, (_, k) => { const x = (k - 17) * 5.2; return `M${f(x)} 150L${f(x * 1.06)} 230`; }).join(''), stripe, 0.45, fade(0.5)) })
+        + clip(path(curve([[-n - 5, 154], [0, 172], [n + 5, 154], [15, 196], [2, 232], [-2, 232], [-15, 196]], true), i.across([-14, 160], [16, 220], [0, '#ffffff'], [0.5, shirt], [1, '#a3a7b4'])) + i.soft(1.6, both((s) => ink([[s * 4, 172], [s * 9, 196], [s * 5, 226]], '#7d8293', 2.6, fade(0.6)))));
+      const tie = poly([[-3.6, 178], [3.6, 178], [7.2, 214], [6.4, 232], [-6.4, 232], [-7.2, 214]]), knot = curve([[-5, 169], [0, 167.6], [5, 169], [3.5, 179], [0, 180.4], [-3.5, 179]], true), bands = i.tile(7, 7, `<rect width="7" height="2.6" fill="${light(color, 0.45)}"/><rect y="3.6" width="7" height=".6" fill="${GOLD}"/>`, -34);
+      body += clip(path(tie, '#07060d', `transform="translate(1.2 1.4)" ${fade(0.4)}`) + path(tie, i.across([-7, 180], [7, 200], [0, light(color, 0.18)], [0.4, color], [1, dark(color, 0.45)]), `stroke="${dark(color, 0.7)}" stroke-width=".7"`) + path(tie, bands, fade(0.55)) + ink([[-1, 181], [-2.4, 188], [-1.6, 198]], dark(color, 0.75), 1.4, fade(0.6))) + path(knot, i.across([-5, 168], [5, 180], [0, light(color, 0.26)], [0.5, color], [1, dark(color, 0.5)]), `stroke="${dark(color, 0.7)}" stroke-width=".7"`) + i.inside(knot, path(knot, bands, fade(0.5))) + path('M-6.4 200h13v2.1h-13Z', metal(i, 0, 201, 6, '#c9ced8'), 'stroke="#454a55" stroke-width=".35"')
+        + clip(both((s) => { const p: P[] = [[s * (n + 5), 153], [s * (n + 15), 163], [s * (n + 21), 180], [s * (n + 13), 183], [s * (n + 17), 190], [s * 4, 230], [s * 15, 194], [s * (n + 1), 172]]; return path(poly(p.map(([x, y]) => [x + 1.2, y + 2] as P)), '#05050b', fade(0.45)) + path(poly(p), i.across([-n - 20, 160], [n + 20, 220], [0, light(suit, 0.16)], [0.5, suit], [1, dark(suit, 0.5)]), `stroke="${dark(suit, 0.75)}" stroke-width=".9" stroke-linejoin="round"`) + line(`M${f(s * (n + 14))} 164L${f(s * (n + 19.4))} 179.4M${f(s * (n + 15.4))} 190.6L${f(s * 7)} 222`, light(suit, 0.42), 0.45, `stroke-dasharray="1.6 1.1" ${fade(0.8)}`); }))
+        + both((s) => path(poly([[s * 1.4, 168.6], [s * (n - 1), 151], [s * (n + 4.6), 153.4], [s * (n + 6), 165], [s * 9.4, 178]]), i.across([-n, 152], [n + 5, 178], [0, '#ffffff'], [0.6, shirt], [1, '#a9adba']), 'stroke="#6b6f7d" stroke-width=".8" stroke-linejoin="round"'))
+        + clip(path(poly([[half * 0.42, 203], [half * 0.46, 196], [half * 0.52, 200], [half * 0.58, 194.5], [half * 0.64, 202.4]]), light(color, 0.55), `stroke="${dark(color, 0.5)}" stroke-width=".5"`) + line(`M${f(half * 0.4)} 203.4L${f(half * 0.68)} 202`, dark(suit, 0.8), 1.4)) + gem(i, -n - 13, 178, 1.9, 1.9, color);
+      break;
+    }
+    case 'uniform': {
+      const c = dark(color, 0.3), pipe = light(color, 0.4), cuff = dark(color, 0.62);
+      body = cloth(c, { fold: 0.7 }) + clip(path(curve([[-n - 4, 170], [-19, 176], [-20, 232], [22, 232], [21, 176], [n + 4, 170], [0, 174]], true), i.across([-20, 172], [22, 220], [0, light(c, 0.15)], [0.5, c], [1, dark(c, 0.34)]), `stroke="${dark(c, 0.7)}" stroke-width=".9"`) + both((s) => line(`M${f(s * 19)} 176.5Q${f(s * 20)} 200 ${f(s * 20.4)} 230`, pipe, 0.9)) + [183, 197, 211].map((y) => button(i, -14, y, 2.4) + button(i, 15, y, 2.4)).join(''));
+      body += path(mirrored([[0, 153], [n + 2.6, 150], [n + 4.6, 162], [n + 2, 171], [0, 174]]), i.across([-n - 4, 150], [n + 4, 172], [0, light(cuff, 0.22)], [0.5, cuff], [1, dark(cuff, 0.4)]), `stroke="${dark(c, 0.78)}" stroke-width="1"`) + line(`M${f(-n - 2.6)} 151Q0 154.6 ${f(n + 2.6)} 151M0 153.6V174`, pipe, 0.9) + both((s) => path(poly([[s * 4, 159], [s * (n - 1), 157.4], [s * (n - 0.4), 165.4], [s * 4, 168]]), color, `stroke="${GOLD}" stroke-width="1"`) + path(`M${f(s * (n * 0.5 + 1.6))} 159.6l1.3 2.6 2.9.3-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.3Z`, light(GOLD, 0.3)));
+      // Shoulder boards with a fringe of twisted cord
+      body += both((s) => { const x = s * (half - 12), y = 170 + sh; return line(Array.from({ length: 15 }, (_, k) => { const a = (k - 7) * 0.13, q = x + s * 2 + Math.sin(a) * 17; return `M${f(q)} ${f(y + 5)}q${f(Math.sin(a) * 2)} 5 ${f(Math.sin(a) * 4)} ${f(9.5 - Math.abs(k - 7) * 0.35)}`; }).join(''), dark(GOLD, 0.4), 2) + line(Array.from({ length: 15 }, (_, k) => { const a = (k - 7) * 0.13, q = x + s * 2 + Math.sin(a) * 17; return `M${f(q - 0.3)} ${f(y + 5)}q${f(Math.sin(a) * 2)} 5 ${f(Math.sin(a) * 4)} ${f(9 - Math.abs(k - 7) * 0.35)}`; }).join(''), light(GOLD, 0.15), 0.9) + `<g transform="rotate(${s * 14} ${f(x)} ${f(y)})">` + `<rect x="${f(x - 19)}" y="${f(y - 5)}" width="38" height="11" rx="5.4" fill="${metal(i, x, y, 16)}" stroke="${dark(GOLD, 0.7)}" stroke-width=".8"/><rect x="${f(x - 16.4)}" y="${f(y - 2.9)}" width="32.8" height="6.8" rx="3.4" fill="${color}" stroke="${dark(GOLD, 0.5)}" stroke-width=".5"/>` + [-1, 0, 1].map((k) => path(`M${f(x + k * 8)} ${f(y - 2.4)}l.9 1.9 2 .2-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.2Z`, light(GOLD, 0.4))).join('') + '</g>'; });
+      const rows = rng.int(2, 3), ribbon = ['#b8433f', '#dcb64a', '#4681b8', '#4f9a66', '#e6e0d4', '#7a4f96'];
+      for (let r = 0; r < rows; r++) for (let k = 0; k < 4; k++) { const x = 24 + k * 6.6, y = 187 + r * 4.8, [a, b] = [rng.pick(ribbon), rng.pick(ribbon)]; body += `<rect x="${f(x)}" y="${f(y)}" width="6.2" height="4.3" fill="${a}" stroke="#15121c" stroke-width=".35"/><path d="M${f(x + 2.1)} ${f(y + 0.2)}h2v3.9h-2Z" fill="${b}"/>`; }
+      const my = 187 + rows * 4.8 + 1;
+      body += [28, 39].map((x) => path(`M${x - 2.6} ${f(my)}h5.2l-1 6h-3.2Z`, rng.pick(ribbon), 'stroke="#15121c" stroke-width=".4"') + sun(i, x, my + 9.4, 3.7, 8)).join('');
+      // Braided cord from the shoulder to the breast
+      body += [0, 4].map((k) => { const p: P[] = [[-half + 14, 171 + sh], [-half * 0.62 - k, 192 + k * 1.8], [-18, 187 + k]]; return line(curve(p), dark(GOLD, 0.6), 2.7) + line(curve(p), GOLD, 1.9) + line(Array.from({ length: 24 }, (_, q) => { const [x, y] = along(p, q / 23); return `M${f(x - 0.8)} ${f(y - 0.9)}l1.6 1.8`; }).join(''), dark(GOLD, 0.55), 0.5); }).join('');
+      break;
+    }
+    case 'clergy': {
+      const robe = blend(color, IVORY, 0.12), stole = IVORY;
+      body = inside(robe) + cloth(robe, { fold: 1.4 }) + clip(both((s) => {
+        const p: P[] = [[s * (n + 5), 154], [s * (n + 6), 176], [s * (n + 8), 200], [s * (n + 9), 232]];
+        return strip(p, 7.6, stole, GOLD) + [184, 200, 216].map((y, k) => { const x = s * (n + 6.6 + k * 0.9); return k % 2 ? path(`M${f(x)} ${y - 5.4}l3.6 5.4-3.6 5.4-3.6-5.4Z`, color, `stroke="${GOLD}" stroke-width=".8"`) + oval(x, y, 1.1, 1.1, GOLD) : line(`M${f(x)} ${y - 5}v10M${f(x - 5)} ${y}h10M${f(x - 3.4)} ${y - 3.4}l6.8 6.8M${f(x + 3.4)} ${y - 3.4}l-6.8 6.8`, dark(GOLD, 0.12), 0.9) + oval(x, y, 1.8, 1.8, stole, `stroke="${dark(GOLD, 0.2)}" stroke-width=".9"`); }).join('');
+      })) + collar(dark(robe, 0.16), 150, 2.2, 0.5, GOLD);
+      body += chain([[-n - 8, 161], [-n * 0.7, 186], [0, 197], [n * 0.7, 186], [n + 8, 161]], 26, 1.6) + sun(i, 0, 206, 9.4, 14) + gem(i, 0, 206, 3.4, 3.4, light(color, 0.1));
+      break;
+    }
+    case 'crown': {
+      const velvet = dark(color, 0.12), fur = (p: P[], w: number) => {
+        const d = brush(p, (t) => w * (0.86 + Math.sin(t * 40) * 0.045), 26); let tuft = '', shade = '', tails = '';
+        for (let k = 0; k < 170; k++) { const t = rng.next(), [x, y] = along(p, t), a = rng.range(-w, w), b = rng.range(-w, w) * 0.4; const l = `M${f(x + a)} ${f(y + b)}q${f(rng.range(-1, 1))} 2 ${f(rng.range(-1.6, 1.6))} ${f(rng.range(3, 5.4))}`; if (k % 3) shade += l; else tuft += l; }
+        for (let k = 0; k < 9; k++) { const [x, y] = along(p, 0.07 + k * 0.108), o = (k % 2 ? 0.38 : -0.38) * w; tails += ink([[x + o, y - 2.4], [x + o + 0.5, y + 1.6], [x + o, y + 5.6]], '#1b161c', 3); }
+        return path(d, '#07060d', `transform="translate(1 2.4)" ${fade(0.4)}`) + path(d, i.across([-half, 160], [half, 220], [0, '#ffffff'], [0.45, IVORY], [1, '#a39a92']), 'stroke="#79706a" stroke-width=".7"') + line(shade, '#b9b0a5', 0.5, fade(0.85)) + line(tuft, '#ffffff', 0.55) + tails;
+      };
+      body = inside(velvet) + cloth(velvet, { grain: 0.1, fold: 1.3, over: brocade(velvet) }) + clip(strip(down(0), 6.4, light(color, 0.1), GOLD) + [184, 198, 212].map((y) => gem(i, 0, y + 6, 1.8, 2.4, y === 198 ? '#b9303c' : light(color, 0.2))).join('') + both((s) => fur([[s * (n + 4), 157], [s * (n + 11), 178], [s * (half * 0.5), 204], [s * (half * 0.52), 234]], 10)));
+      body += both((s) => fur([[s * (n + 2), 158], [s * (n + 16), 164 + sh * 0.4], [s * (half - 14), 174 + sh], [s * (half + 1), 190 + sh]], 8)) + chain([[-half * 0.6, 170 + sh * 0.6], [-n - 3, 189], [0, 199], [n + 3, 189], [half * 0.6, 170 + sh * 0.6]], 30, 2.1);
+      for (const k of [0.24, 0.38, 0.62, 0.76]) { const [x, y] = along([[-half * 0.6, 170], [-n - 3, 189], [0, 199], [n + 3, 189], [half * 0.6, 170]], k); body += gem(i, x, y + sh * 0.3, 2.4, 2.4, k > 0.3 && k < 0.7 ? color : '#b9303c'); }
+      body += sun(i, 0, 206, 7.4, 10) + gem(i, 0, 206, 3.1, 3.7, '#b9303c');
+      break;
+    }
+    case 'noble': {
+      const c = dark(color, 0.14);
+      back = both((s) => path(curve([[s * (n - 3), 168], [s * (n + 1), 146], [s * (n + 12), 133], [s * (n + 18), 142], [s * (n + 13), 166]], true), i.across([-n - 14, 134], [n + 14, 168], [0, dark(c, 0.24)], [1, dark(c, 0.62)]), `stroke="${dark(c, 0.75)}" stroke-width="1"`));
+      body = inside(c) + cloth(c, { grain: 0.1, over: brocade(c, 12) }) + clip(both((s) => strip([[s * 3.4, 172], [s * 4.4, 200], [s * 5, 230]], 1.7, GOLD)) + [181, 194, 207, 220].map((y) => button(i, 0, y, 2.1)).join('') + strip([[half * 0.76, 166], [10, 194], [-half * 0.36, 232]], 6.4, light(color, 0.34), GOLD)) + gem(i, 22, 188, 3.6, 3.6, color) + both((s) => ink([[s * (n + 16), 164 + sh * 0.4], [s * (half * 0.66), 170 + sh * 0.7], [s * (half - 4), 181 + sh]], GOLD, 2.2)) + collar(c, 141, 2.6, 8, GOLD);
+      break;
+    }
+    case 'gestalt': {
+      // Bare shoulders threaded with conduits that meet in a lit node
+      const deep = shadow(skin, 0.6), glow = light(color, 0.3), plate = blend(skin, '#59616e', 0.72);
+      body = path(shape, i.across([-half, 160], [half, 216], [0, light(skin, 0.14)], [0.4, dark(skin, 0.12)], [1, shadow(skin, 0.75)]), `stroke="${dark(skin, 0.7)}" stroke-width="1.1"`) + clip(bare + i.soft(3.4, both((s) => ink([[s * 5, 174], [s * n, 170], [s * half * 0.7, 175 + sh]], deep, 5, fade(0.6)) + ink([[s * 4, 180], [s * 8, 204], [s * 5, 228]], deep, 6, fade(0.45))) + oval(4, 163, n + 11, 8, '#07060d', fade(0.55)))
+        + [0, 1, 2, 3].map((k) => both((s) => { const p: P[] = [[s * (6 + k * 1.4), 196 - k * 2.4], [s * (n + 4 + k * 7), 186 - k * 4.4], [s * (half * 0.5 + k * 9), 196 - k * 6], [s * (half + 6), 214 - k * 11]]; return line(curve(p), dark(plate, 0.7), 3.6) + line(curve(p), plate, 2.4) + line(curve(p), glow, 0.9, `stroke-dasharray="5 3.4"`) + [0.35, 0.68].map((t) => { const [x, y] = along(p, t); return oval(x, y, 3.1, 3.1, metal(i, x, y, 3, plate), `stroke="${dark(plate, 0.75)}" stroke-width=".6"`) + oval(x, y, 1.2, 1.2, glow); }).join(''); })).join(''));
+      body += i.soft(5, oval(0, 194, 17, 17, glow, fade(0.62))) + oval(0, 194, 11, 11, metal(i, 0, 194, 11, plate), `stroke="${dark(plate, 0.78)}" stroke-width="1"`) + line(Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return `M${f(Math.cos(a) * 7.6)} ${f(194 + Math.sin(a) * 7.6)}L${f(Math.cos(a) * 9.8)} ${f(194 + Math.sin(a) * 9.8)}`; }).join(''), dark(plate, 0.6), 1) + oval(0, 194, 6, 6, i.around([0, 194], 6, [0, '#ffffff'], [0.4, light(color, 0.55)], [1, color]));
+      break;
     }
   }
 
-  // Headwear, in the head's own frame
-  const { band: band0 } = head, spin = turn([band0.tilt ?? 0, 0, 0]), up = (x: number, y: number, z: number): V3 => { const [a, b, c] = apply(spin, [x, y, z]); return [a, b + band0.y, c + band0.z]; }, tilt: V3 = [band0.tilt ?? 0, 0, 0], at0: V3 = [0, band0.y, band0.z], { rx, rz } = band0;
+  // ---------------------------------------------------------------- what they wear on the head
+  const { y, w } = head.band;
   if (garb === 'crown') {
-    const g = new Part(gold, true, 0.5), gems = new Part(jewel('#c8283c')), stones = new Part(jewel(color)), points = 10, tall = rng.range(13, 19), style = rng.int(0, 2);
-    g.tube(at0, rx + 1.2, rz + 1.2, 5, 1.2, { flare: 0.08, turn: tilt }).ring(up(0, -4.6, 0), rx + 1.6, rz + 1.6, 1.2, { turn: tilt }).ring(up(0, 4.8, 0), rx + 2.4, rz + 2.4, 1, { turn: tilt });
-    for (let i = 0; i < points; i++) {
-      const a = (i / points) * Math.PI * 2, [s, c] = [Math.sin(a), Math.cos(a)], h = tall * (i % 2 ? 0.68 : 1), e = 1.13;
-      const foot = up(s * (rx + 1.8), 3, c * (rz + 1.8)), tip = up(s * (rx + 1.8) * e, 4 + h, c * (rz + 1.8) * e);
-      if (style === 2) { g.limb(foot, tip, 1.7, 1.2); g.ball(tip, i % 2 ? 2 : 2.9); } else { g.limb(foot, tip, style ? 5.4 : 6.6, 0.6, { flat: 0.26, face: [s, 0.1, c] }); g.ball(tip, i % 2 ? 1.6 : 2.3); if (style && !(i % 2)) both((k) => g.ball([mix(foot[0], tip[0], 0.62) + c * k * 3.6, mix(foot[1], tip[1], 0.62), mix(foot[2], tip[2], 0.62) - s * k * 3.6], 1.7)); }
-      (i % 2 ? stones : gems).ball(up(s * (rx + 2.9), 0, c * (rz + 2.9)), i % 2 ? 1.9 : 2.7);
-    }
-    parts.push(g, gems, stones);
+    const h = 20, points = 5, at = (k: number): P => { const a = (k / points - 0.5) * 2; return [Math.sin(a * 1.36) * w * 1.03, y - 7 - (1 - a * a) * -3]; };
+    const rim = `M${f(-w - 1)} ${f(y - 9)}Q0 ${f(y - 1)} ${f(w + 1)} ${f(y - 9)}L${f(w + 0.4)} ${f(y + 0.4)}Q0 ${f(y + 8.6)} ${f(-w - 0.4)} ${f(y + 0.4)}Z`;
+    behind = path(`M${f(-w - 1)} ${f(y - 9)}Q0 ${f(y - 19)} ${f(w + 1)} ${f(y - 9)}Q0 ${f(y - 1)} ${f(-w - 1)} ${f(y - 9)}Z`, dark(GOLD, 0.66));
+    const cap = `M${f(-w * 0.9)} ${f(y - 7)}C${f(-w * 0.98)} ${f(y - 34)} ${f(w * 0.98)} ${f(y - 34)} ${f(w * 0.9)} ${f(y - 7)}Q0 ${f(y + 1)} ${f(-w * 0.9)} ${f(y - 7)}Z`;
+    let spikes = `M${f(-w - 1)} ${f(y - 8)}`, tips: P[] = [];
+    for (let k = 0; k < points; k++) { const [x0, y0] = at(k), [x1, y1] = at(k + 1), m = (x0 + x1) / 2, big = k === 2 ? 7 : k % 2 ? 0 : 3, tip: P = [m * 1.13, (y0 + y1) / 2 - h - big]; spikes += `Q${f(x0 * 1.03 + (m - x0) * 0.2)} ${f(y0 - 7)} ${f(tip[0] - 2.2)} ${f(tip[1] + 5)}L${f(tip[0])} ${f(tip[1])}L${f(tip[0] + 2.2)} ${f(tip[1] + 5)}Q${f(x1 * 1.03 - (x1 - m) * 0.2)} ${f(y1 - 7)} ${f(x1)} ${f(y1 - 5)}`; tips = [...tips, tip]; }
+    spikes += `L${f(w + 1)} ${f(y - 8)}Q0 ${f(y)} ${f(-w - 1)} ${f(y - 8)}Z`;
+    hat = path(cap, i.around([-w * 0.3, y - 24], w * 1.5, [0, light(color, 0.2)], [0.45, dark(color, 0.12)], [1, dark(color, 0.66)]), `stroke="${dark(color, 0.75)}" stroke-width=".8"`) + i.soft(1.2, [-0.5, -0.15, 0.2, 0.55].map((k) => ink([[k * w * 0.5, y - 26], [k * w, y - 16], [k * w * 1.2, y - 5]], dark(color, 0.75), 3, fade(0.5))).join(''))
+      + path(spikes, i.across([-w, y - h], [w, y], [0, light(GOLD, 0.5)], [0.25, GOLD], [0.5, dark(GOLD, 0.3)], [0.72, light(GOLD, 0.2)], [1, dark(GOLD, 0.5)]), `stroke="${dark(GOLD, 0.75)}" stroke-width="1" stroke-linejoin="round"`)
+      + tips.map(([x, yy], k) => { const [bx, by] = [x / 1.13, y - 10 + (1 - Math.abs(k - 2) / 2.4) * 3]; return line(`M${f(x)} ${f(yy + 6)}L${f(bx)} ${f(by - 5)}M${f(bx - 3.4)} ${f(by - 3)}q3.4-5 6.8 0`, dark(GOLD, 0.5), 0.7, fade(0.8)) + oval(x, yy - 1.6, 2.6, 2.6, i.around([x - 0.8, yy - 2.4], 4, [0, '#ffffff'], [0.5, '#e6e0da'], [1, '#8d8791']), 'stroke="#5b5560" stroke-width=".4"') + gem(i, bx, by - 5.6, 1.3, 1.7, k % 2 ? color : '#b9303c'); }).join('')
+      + path(rim, i.across([-w, y - 6], [w, y + 4], [0, light(GOLD, 0.55)], [0.3, GOLD], [0.55, dark(GOLD, 0.34)], [0.75, light(GOLD, 0.25)], [1, dark(GOLD, 0.5)]), `stroke="${dark(GOLD, 0.78)}" stroke-width="1"`) + line(`M${f(-w)} ${f(y - 6.6)}Q0 ${f(y + 1.4)} ${f(w)} ${f(y - 6.6)}M${f(-w + 0.4)} ${f(y - 1.6)}Q0 ${f(y + 6.4)} ${f(w - 0.4)} ${f(y - 1.6)}`, dark(GOLD, 0.6), 0.7) + line(`M${f(-w)} ${f(y - 7.6)}Q0 ${f(y + 0.4)} ${f(w)} ${f(y - 7.6)}`, light(GOLD, 0.7), 0.6)
+      + [-0.84, -0.44, 0, 0.44, 0.84].map((k, q) => gem(i, k * w, y - 4.2 + (1 - k * k) * 4, q === 2 ? 3 : 2.2, q === 2 ? 2.8 : 2.1, q % 2 ? color : q === 2 ? '#b9303c' : light(color, 0.3))).join('') + dots([-0.64, -0.22, 0.22, 0.64].flatMap((k) => [[k * w - 1.6, y - 4.2 + (1 - k * k) * 4], [k * w + 1.6, y - 4.2 + (1 - k * k) * 4]] as P[]), '#f3eee6', 1.9);
+    top = y - h - 22;
+  } else if (garb === 'uniform') {
+    const c = dark(color, 0.34), r = w + 11, crown = curve([[-w - 1, y - 9], [-r, y - 25], [-r * 0.66, y - 36], [0, y - 41], [r * 0.66, y - 36], [r, y - 25], [w + 1, y - 9], [0, y - 3]], true), bandD = `M${f(-w - 1.4)} ${f(y - 12)}Q0 ${f(y - 5)} ${f(w + 1.4)} ${f(y - 12)}L${f(w + 0.6)} ${f(y + 1)}Q0 ${f(y + 8)} ${f(-w - 0.6)} ${f(y + 1)}Z`, visor = curve([[-w + 1.6, y + 1.6], [0, y + 5], [w - 1.6, y + 1.6], [w * 0.76, y + 10], [0, y + 15.4], [-w * 0.76, y + 10]], true);
+    hat = path(crown, i.around([-w * 0.4, y - 33], r * 1.7, [0, light(c, 0.3)], [0.4, c], [1, dark(c, 0.6)]), `stroke="${dark(c, 0.78)}" stroke-width="1.1"`) + i.inside(crown, i.soft(1.8, ink([[-r, y - 19], [-w * 0.4, y - 24], [w * 0.2, y - 17]], dark(c, 0.75), 4, fade(0.5)) + ink([[r, y - 22], [w * 0.5, y - 27], [0, y - 21]], dark(c, 0.75), 4, fade(0.5)) + oval(-w * 0.4, y - 33, 15, 3, light(c, 0.6), fade(0.4))) + path(crown, i.tile(2, 2, `<path d="M0 0L2 2M2 0L0 2" stroke="${dark(c, 0.75)}" stroke-width=".35"/>`), fade(0.22))) + line(`M${f(-r + 0.6)} ${f(y - 26)}Q0 ${f(y - 16)} ${f(r - 0.6)} ${f(y - 26)}`, dark(c, 0.62), 0.8) + line(curve([[-r + 0.4, y - 26.4], [-r * 0.66, y - 36.4], [0, y - 41.4], [r * 0.66, y - 36.4], [r - 0.4, y - 26.4]]), light(color, 0.36), 1)
+      + path(bandD, i.across([-w, y - 8], [w, y], [0, light(color, 0.1)], [0.35, dark(color, 0.6)], [1, dark(color, 0.84)]), `stroke="${dark(c, 0.8)}" stroke-width=".9"`) + line(`M${f(-w - 1)} ${f(y - 10)}Q0 ${f(y - 3)} ${f(w + 1)} ${f(y - 10)}`, GOLD, 1)
+      + i.soft(1.6, path(visor, '#05040a', `transform="translate(0 2.6)" ${fade(0.55)}`)) + path(visor, i.across([-w * 0.6, y + 2], [w * 0.5, y + 15], [0, '#5b5f70'], [0.22, '#262835'], [1, '#08080e']), 'stroke="#050409" stroke-width=".9"') + line(`M${f(-w * 0.74)} ${f(y + 9)}Q0 ${f(y + 20)} ${f(w * 0.74)} ${f(y + 9)}`, GOLD, 1) + ink([[-w * 0.62, y + 5.6], [-w * 0.3, y + 7.6], [w * 0.05, y + 8.4]], '#c9d0e2', 1.6, fade(0.6))
+      + (() => { const p: P[] = [[-w + 0.4, y + 0.6], [0, y + 5.4], [w - 0.4, y + 0.6]]; return line(curve(p), dark(GOLD, 0.62), 3) + line(curve(p), GOLD, 2.1) + line(Array.from({ length: 30 }, (_, k) => { const [x, yy] = along(p, k / 29); return `M${f(x - 0.8)} ${f(yy - 1)}l1.6 2`; }).join(''), dark(GOLD, 0.55), 0.5); })() + both((s) => button(i, s * (w - 1.4), y + 0.6, 1.9))
+      + both((s) => [0, 1, 2, 3].map((k) => ink([[s * 4, y - 13 - k * 2.4], [s * (11 + k), y - 16 - k * 3.4], [s * (18 - k * 1.6), y - 18 - k * 4.4]], light(GOLD, 0.15), 2)).join('')) + sun(i, 0, y - 18.4, 6.4, 12) + gem(i, 0, y - 18.4, 2.5, 2.5, color);
+    top = y - 44;
+  } else if (garb === 'clergy') {
+    const c = blend(color, IVORY, 0.72), d = `M${f(-w - 0.6)} ${f(y - 1)}C${f(-w - 5)} ${f(y - 26)} ${f(-w * 0.55)} ${f(y - 46)} 0 ${f(y - 58)}C${f(w * 0.55)} ${f(y - 46)} ${f(w + 5)} ${f(y - 26)} ${f(w + 0.6)} ${f(y - 1)}Q0 ${f(y + 7)} ${f(-w - 0.6)} ${f(y - 1)}Z`;
+    hat = path(d, i.across([-w, y - 40], [w, y - 6], [0, light(c, 0.35)], [0.4, c], [1, dark(c, 0.46)]), `stroke="${dark(c, 0.68)}" stroke-width="1.1"`) + i.inside(d, line(strands(rng, [[[-w, y], [-w * 0.8, y - 28], [0, y - 58]], [[0, y + 4], [0, y - 28], [0, y - 58]], [[w, y], [w * 0.8, y - 28], [0, y - 58]]] as P[][], 16, 0, 1, 0), dark(c, 0.4), 0.4, fade(0.6)) + path(`M-6 ${f(y + 8)}V${f(y - 60)}H6V${f(y + 8)}Z`, color) + line(`M-6 ${f(y + 8)}V${f(y - 60)}M6 ${f(y + 8)}V${f(y - 60)}`, GOLD, 1.3) + [0, 1, 2, 3].map((k) => path(`M0 ${f(y - 47 + k * 9)}l2.8 3.8-2.8 3.8-2.8-3.8Z`, GOLD, `stroke="${dark(GOLD, 0.5)}" stroke-width=".4"`)).join('')
+      + both((s) => [0, 1].map((k) => line(`M${f(s * (10 + k * 1.4))} ${f(y - 14 - k * 13)}q${f(s * 6)}-7 ${f(s * (11 - k * 4))}-1q${f(s * -1)} 6 ${f(s * -6)} 4M${f(s * (13 + k))} ${f(y - 17 - k * 13)}q${f(s * 3)} 5 ${f(s * 9)} 5`, dark(GOLD, 0.16), 0.95)).join('')) + i.soft(3, ink([[w, y], [w * 0.92, y - 24], [w * 0.4, y - 46]], dark(c, 0.8), 9, fade(0.42))))
+      + (() => { const b = `M${f(-w - 1.6)} ${f(y - 9)}Q0 ${f(y - 1)} ${f(w + 1.6)} ${f(y - 9)}L${f(w + 0.8)} ${f(y)}Q0 ${f(y + 8)} ${f(-w - 0.8)} ${f(y)}Z`; return path(b, i.across([-w, y - 6], [w, y + 2], [0, light(GOLD, 0.5)], [0.35, GOLD], [0.6, dark(GOLD, 0.35)], [1, dark(GOLD, 0.5)]), `stroke="${dark(GOLD, 0.75)}" stroke-width=".9"`) + line(`M${f(-w)} ${f(y - 6.8)}Q0 ${f(y + 1.2)} ${f(w)} ${f(y - 6.8)}M${f(-w)} ${f(y - 2)}Q0 ${f(y + 6)} ${f(w)} ${f(y - 2)}`, dark(GOLD, 0.6), 0.6) + [-0.7, -0.36, 0.36, 0.7].map((k) => gem(i, k * w, y - 4.4 + (1 - k * k) * 4, 1.7, 1.7, color)).join(''); })() + sun(i, 0, y - 13, 8, 14) + gem(i, 0, y - 13, 3, 3, light(color, 0.15)) + sun(i, 0, y - 59, 3.4, 8);
+    top = y - 64;
   } else if (garb === 'noble') {
-    const g = new Part(gold, true, 1); g.ring(at0, rx + 0.8, rz + 0.8, 1.7, { turn: tilt }); const gem = up(0, 0.5, rz + 2.2);
-    g.ball(gem, [4.4, 4.8, 2.2]); both((s) => { g.limb(up(s * 5, 1, rz + 1.8), up(s * 12, 4.5, rz * 0.93 + 0.8), 1.5, 0.5).limb(up(s * 5, -0.5, rz + 1.8), up(s * 11, -3.4, rz * 0.94 + 1.2), 1.2, 0.5); });
-    parts.push(g, new Part(jewel(paleHex)).ball([gem[0], gem[1], gem[2] + 1.6], [2.7, 3.1, 1.8]));
-  } else if (garb === 'uniform' && !head.bare) {
-    const felt = new Part(cloth(deepHex, { fold: 0.12, rough: 0.75 }), true, 5), r = head.room, brim = new Part({ rough: 0.2, shine: 0.6, color(_, out) { out[0] = 0.012; out[1] = 0.013; out[2] = 0.018; } }), g = new Part(gold, true, 0.5), strap = new Part(cloth(blend(color, '#05070c', 0.82), { fold: 0 }));
-    felt.ball(up(0, r * 0.55 + 3, 0), [rx + 7.5, r * 0.62 + 3, rz + 6]).ball(up(0, r * 0.7 + 7, rz * 0.45), [rx * 0.8, r * 0.42, rz * 0.45], { melt: 9 });
-    strap.tube(up(0, 1, 0), rx + 1.8, rz + 1.8, 4.6, 1.2, { turn: tilt });
-    brim.ball(up(0, -5, rz * 0.62), [rx * 0.98, 2.2, rz * 0.82], { turn: [16 + (band0.tilt ?? 0), 0, 0] }).ball(up(0, -4, 0), [rx + 0.5, 12, rz + 0.5], { cut: true, melt: 0.5 });
-    g.ring(up(0, -2.4, 0), rx + 3, rz + 3, 0.9, { turn: tilt }); const e = up(0, r * 0.62 + 1, rz + 5.6); g.ball(e, [4.6, 5.4, 2]); both((s) => { for (let i = 0; i < 3; i++) g.limb([e[0] + s * 3.5, e[1] - 2 + i * 2.4, e[2]], [e[0] + s * (11 - i), e[1] + i * 3.4, e[2] - 2.6], 1.4, 0.4); }); parts.push(felt, strap, brim, g, new Part(jewel(color)).ball([e[0], e[1], e[2] + 1.5], [2.3, 2.7, 1.5]));
-  } else if (garb === 'clergy' && !head.bare) {
-    const tall = 42 + head.room * 0.35, rows = [3, 21, 36], wide = rx + 3, deep = rz + 3, high = band0.y;
-    const trim: Paint = (p, out) => { const y = p[1] - high - (p[2] - band0.z) * 0.12, near = Math.min(...rows.map((r, i) => Math.abs(y - r) - (i ? 1.5 : 3.6)), p[2] > 0 ? Math.abs(p[0]) - 1.7 : 9), t = 1 - step(-0.3, 0.4, near); shade(out, 1 - 0.35 * Math.exp(-Math.max(0, near) / 1.4)); tint(out, GOLD, t * 0.95); if (t > 0.5) out[4] = 0.42; };
-    const m = new Part(cloth(blend(color, '#f4ecdc', 0.6), { fold: 0, rough: 0.75, paint: trim }), true, 4), planes: { n: V3; d: number }[] = [{ n: [0, -1, 0], d: 3 }];
-    // A tall dome that comes to a point, bounded by the planes that touch it all around
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, e = Math.hypot(wide * Math.cos(a), deep * Math.sin(a)), r = (tall * tall + e * e) / (2 * e); for (let k = 0; k < 6; k++) { const t = 0.02 + (k / 5) * (Math.acos(Math.max(-1, (r - e) / r)) - 0.06), d = r + (e - r) * Math.cos(t); planes.push({ n: [Math.cos(t) * Math.cos(a), Math.sin(t), Math.cos(t) * Math.sin(a)], d }); } }
-    m.hull([0, high - 1, band0.z], planes, tall * 1.25, 1.5, { turn: tilt });
-    const g = new Part(gold, true, 0.5), c = place(m)(0, high + 13, 0.4); g.ring(c, 5.6, 5.6, 1.1, { turn: [76, 0, 0] }).ball(c, [2.2, 2.2, 1.4]).ball(up(0, tall + 1, 0), 3); parts.push(m, g, new Part(jewel(color)).ball([c[0], c[1], c[2] + 1.2], 1.5));
+    const p: P[] = [[-w * 0.95, y - 7], [-w * 0.52, y - 3], [0, y - 1.6], [w * 0.52, y - 3], [w * 0.95, y - 7]];
+    hat = i.soft(1, line(curve(p.map(([x, yy]) => [x, yy + 2.4] as P)), '#07060d', 2.6, fade(0.5))) + line(curve(p), dark(GOLD, 0.7), 4.4) + line(curve(p), i.across([-w, y], [w, y], [0, light(GOLD, 0.6)], [0.3, GOLD], [0.55, dark(GOLD, 0.3)], [0.75, light(GOLD, 0.3)], [1, dark(GOLD, 0.45)]), 3.3) + line(curve(p.map(([x, yy]) => [x, yy - 0.8] as P)), light(GOLD, 0.75), 0.5) + dots(Array.from({ length: 17 }, (_, k) => along(p, 0.04 + k * 0.0575)), dark(GOLD, 0.55), 0.9)
+      + both((s) => ink([[s * 4, y - 2], [s * 10, y - 9], [s * 17, y - 6.4]], GOLD, 2.2) + ink([[s * 4, y - 3], [s * 7, y - 12], [s * 11, y - 14.4]], light(GOLD, 0.2), 1.9)) + gem(i, 0, y - 4.4, 3.5, 4.3, color);
+    top = y - 20;
   } else if (garb === 'gestalt') {
-    const lit = linear(paleHex), a0 = rng.next() * 6, y = head.bare ? 16 : head.room + 6;
-    const halo = new Part({ rough: 0.4, shine: 0.6, color(p, out) { const a = (Math.atan2(p[0], p[2] - band0.z) + a0) * 3.5, seg = a / Math.PI - Math.floor(a / Math.PI); if (seg < 0.7) { for (let i = 0; i < 3; i++) out[i] = lit[i] * 1.1; out[3] = 0.9; } else { out[0] = out[1] = out[2] = 0.02; } } }); halo.ring(up(0, y, -2), rx * 1.16, rz * 1.12, 1.15, { turn: [(band0.tilt ?? 0) - 6, 0, 5] });
-    parts.push(halo); glows.push({ at: up(0, y, 0), r: rx * 1.2, color: paleHex, power: 0.09 });
+    const glow = light(color, 0.35), cy = y - 34 < head.top - 6 ? y - 34 : head.top - 6, rx = clamp(w * 1.05, 26, 46), arc = (sweep: 0 | 1) => `M${f(-rx)} ${f(cy)}A${f(rx)} 8 0 0 ${sweep} ${f(rx)} ${f(cy)}`;
+    const ring = (sweep: 0 | 1, t: number) => group(i.soft(2.6, line(arc(sweep), glow, 6, fade(0.75))) + line(arc(sweep), '#2b303b', 3.6) + line(arc(sweep), '#7d8797', 2.2) + line(arc(sweep), light(color, 0.6), 1.3, 'stroke-dasharray="9 4 3 4"'), fade(t));
+    behind = ring(1, 0.75); hat = ring(0, 1); top = cy - 12;
   }
-  return { parts, glows };
+  return { back, body, hat, behind, top };
 }
+/** Woven scatter for skin that shows at the shoulders. */

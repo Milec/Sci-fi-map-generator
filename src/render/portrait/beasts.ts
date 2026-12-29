@@ -1,311 +1,242 @@
+import type { PRNG } from '../../sim/prng';
 import { blend } from '../../sim/species';
-import { cells, clamp, clouds, linear, mix, noise, shingles, step, tint } from './grain';
-import type { Head, Pen } from './parts';
-import { BLACK, blood, both, eye, markings } from './parts';
-import type { Material, V3 } from './solid';
-import { Part, Scene } from './solid';
+import { along, both, brush, curve, dark, dots, eyesAt, f, fade, ink, iris, light, line, mirrored, oval, path, poly, scatter, shadow, stamped, strands, whole, within, type Head, type Ink, type P, type Pen } from './pen';
 
-/** Heads of birds, reptiles, sea creatures, and insects. */
+/** Birds, reptiles, mollusks, and insects. */
 
-const flat = { turn: [0, 0, 0] as V3, pivot: [0, 0, 0] as V3 };
-const dim = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
-
-/** A leaf of keratin with a quill, for crests and ruffs. */
-const plume = (color: string, tip: string): Material => {
-  const c = linear(color), t = linear(tip);
-  return {
-    rough: 0.6, shine: 0.35, soft: 0.4, under: c,
-    bump: (x, y, z) => Math.sin((x * 1.2 + y * 1.7 + z) * 2.1) * 0.09 + noise(x * 1.2, y * 0.4, z) * 0.25,
-    color(p, out) {
-      const far = step(48, 86, Math.hypot(p[0], p[1] - 4, p[2]));
-      for (let i = 0; i < 3; i++) out[i] = mix(c[i] * 0.75, t[i], far) * (0.72 + noise(p[0] * 0.5, p[1] * 0.5, p[2] * 0.5) * 0.5);
-    },
-  };
+/** Rounds a head: light from the upper left, shade on the right and below. */
+export const modeled = (i: Ink, outline: string, skin: string, W: number, top: number, low: number, strength = 1) => {
+  const h = low - top, sh = shadow(skin, 0.62);
+  return i.inside(outline, i.soft(5, path(curve([[W + 8, top + h * 0.1], [W * 0.7, top + h * 0.26], [W * 0.74, top + h * 0.56], [W * 0.42, low - h * 0.1], [0, low + 2], [W + 10, low + 8]], true), sh, fade(0.72 * strength)) + path(curve([[-W - 8, top + h * 0.62], [-W * 0.84, top + h * 0.7], [-W * 0.4, low - h * 0.05], [-W - 8, low + 8]], true), sh, fade(0.5 * strength)))
+    + i.soft(4, oval(-W * 0.34, top + h * 0.17, W * 0.4, h * 0.1, '#fffaf0', fade(0.34 * strength)) + ink([[-W * 0.86, top + h * 0.3], [-W * 0.92, top + h * 0.48], [-W * 0.8, top + h * 0.64]], '#fffaf0', 4, fade(0.3 * strength))));
 };
+const rim = (outline: string, skin: string, w = 1.1) => `stroke="${shadow(skin, 0.95)}" stroke-width="${w}" stroke-linejoin="round"`;
+/** A neck that widens into the shoulders */
+const throat = (pen: Pen, n: number, c: string, inner: (d: string) => string, from = 116) => {
+  const d = mirrored([[0, from], [n, from], [n + 0.6, 140], [n + 4, 156], [n + 17, 168], [n + 26, 192], [0, 194]]);
+  return path(d, pen.ink.across([-n - 6, 150], [n + 12, 160], [0, shadow(c, 0.25)], [0.34, c], [1, shadow(c, 0.7)]), rim(d, c, 0.9)) + pen.ink.inside(d, inner(d) + pen.ink.soft(4, path(curve([[-n - 6, from - 4], [n + 8, from - 6], [n + 7, 142], [4, 150], [-n - 4, 141]], true), shadow(c, 1), fade(0.6))));
+};
+const creases = (pen: Pen, x: number, y: number, r: number, skin: string) => (pen.age > 0.4 ? both((s) => [0, 1, 2].map((k) => ink([[s * (x + r * 0.7), y + r + k * 2.4], [s * x, y + r + 2.4 + k * 2.8], [s * (x - r * 0.8), y + r + k * 2.2]], shadow(skin, 0.7), 0.8, fade(pen.age * (0.75 - k * 0.18)))).join('')) : '');
 
-export function avian(pen: Pen): Head {
-  const { rng, kin, look, skin, accent, age, mood, child } = pen, W = 29 + look.build * 4;
-  const base = linear(skin), pale = linear(blend(skin, '#ffffff', 0.35)), deep = dim(base, 0.4), trim = linear(accent), ash: V3 = [0.42, 0.42, 0.42], marks = markings(pen, rng.int(1, 90), W + 3);
-  const feather = (x: number, y: number, z: number) => { const u = Math.atan2(x, z + 14), size = y > -14 ? 4.4 : 4.4 + (-14 - y) * 0.055; return shingles((u * 30) / size, (y + Math.abs(x) * 0.12) / size, 1); };
-  const hide: Material = {
-    rough: 0.68, shine: 0.32, soft: 0.45, under: base,
-    bump: (x, y, z) => feather(x, y, z) * (y > 0 ? 0.55 : 0.85) + noise(x * 2.4, y * 0.8, z * 2.4) * 0.2,
-    color(p, out) {
-      const [x, y, z] = p, h = feather(x, y, z);
-      for (let i = 0; i < 3; i++) out[i] = base[i] * (0.62 + h * 0.5);
-      tint(out, pale, step(-6, -48, y) * step(-6, 14, z) * 0.55);
-      tint(out, trim, step(0.45, 0.75, noise(x * 0.05 + 9, y * 0.045, z * 0.05)) * step(-20, -44, y) * 0.6);
-      tint(out, deep, Math.exp(-(((Math.abs(x) - 17) / 9) ** 2) - ((y - 6) / 8) ** 2) * 0.6);
-      marks(p, out);
-      tint(out, ash, age * 0.32 * noise(x * 0.3, y * 0.3, z * 0.3) * 1.6);
-    },
-  };
-  const f = new Part(hide, true, 8);
-  f.ball([0, 12, -4], [W, 28, 33]).ball([0, -4, 4], [W * 0.82, 24, 25], { melt: 12 }).ball([0, 2, 17], [15, 14, 13], { melt: 11 });
-  f.limb([0, -14, -8], [0, -88, -16], W * 0.74, W * 0.95 + 5, { melt: 16 });
-  both((s) => { f.ball([s * 17, -14, 8], [9, 10, 11], { melt: 10 }); f.ball([s * 17.5, 7, 25], [8, 7.5, 9], { cut: true, melt: 7 }); });
+// ---------------------------------------------------------------- birds
 
-  // The bill: a hooked upper half over a shorter lower one
-  const horn = blend(accent, '#dda544', 0.55), hc = linear(horn), hd = linear(blend(horn, '#1c1410', 0.72)), long = (child ? 0.55 : 1) * (22 + kin.next() * 17), hook = kin.range(5, 15), fat = 8 + look.build * 3 + kin.next() * 2;
-  const billed: Material = {
-    rough: 0.36, shine: 0.6, soft: 0.35, under: hc, bump: (x, y, z) => noise(x * 0.35, y * 0.8, z * 0.14) * 0.6 + noise(x, y, z * 0.4) * age * 0.3,
-    color(p, out) { const t = step(30 + long * 0.35, 32 + long, p[2]); for (let i = 0; i < 3; i++) out[i] = mix(hc[i], hd[i], t * 0.85) * (0.78 + noise(p[0] * 0.4, p[1] * 0.8, p[2] * 0.16) * 0.4); },
-  };
-  const upper = new Part(billed, true, 5), y0 = -1;
-  const tipZ = 31 + long;
-  upper.curve([0, y0, 25], [0, y0 + 2, 28 + long * 0.5], [0, y0 - 1, 31 + long * 0.9], [0, y0 - 6 - hook, tipZ], (t) => fat * (1 - t) ** 0.72 + 0.9, 9, { melt: 3 });
-  both((s) => { upper.limb([s * fat * 0.62, y0 - 4.5, 24], [0, y0 - 5.5, 28 + long * 0.72], 3.4, 1.8, { melt: 4 }); upper.ball([s * fat * 0.62, y0 + 1.5, 33], [1.5, 1.4, 3], { cut: true, melt: 1.4 }); });
-  upper.ball([0, y0 - 10.4, 30 + long * 0.3], [fat * 1.3, 2.5, long * 0.62], { cut: true, melt: 1.2, turn: [4, 0, 0] });
-  const lower = new Part(billed, true, 4).curve([0, y0 - 9, 20], [0, y0 - 10, 27], [0, y0 - 10.5, 27 + long * 0.42], [0, y0 - 9.6 - hook * 0.15, 28 + long * 0.66], (t) => (fat * 0.74) * (1 - t) ** 0.65 + 0.7, 6, { melt: 3 });
-  const parts: Part[] = [f, upper, lower];
-  f.ball([0, y0 + 1, 23.5], [fat + 3.5, fat + 2, 7], { melt: 4 });
+/** A feather from its root, with a shaft, combed vanes, and a few splits. */
+function plume({ ink: i, rng }: Pen, root: P, a: number, len: number, wide: number, c: string, bend = 0, eye?: string): string {
+  const [dx, dy] = [Math.sin(a), -Math.cos(a)], [nx, ny] = [-dy, dx], at = (t: number): P => [root[0] + dx * len * t + nx * bend * t * t, root[1] + dy * len * t + ny * bend * t * t];
+  const spine = [0, 0.3, 0.65, 1].map(at), w = (t: number) => wide * (0.24 + 0.76 * Math.sin(Math.PI * Math.min(1, t * 0.72 + 0.12)) ** 0.8) * (t > 0.86 ? Math.sqrt(Math.max(0, (1 - t) / 0.14)) : 1), d = brush(spine, w, 14);
+  let vanes = '', bright = '';
+  for (let k = 1; k < 26; k++) for (const s of [-1, 1]) { const t = k / 27, [x, y] = along(spine, t), r = w(Math.min(0.97, t + 0.12)) * 0.98, q = `M${f(x)} ${f(y)}Q${f(x + nx * s * r * 0.5 + dx * 2)} ${f(y + ny * s * r * 0.5 + dy * 2)} ${f(x + nx * s * r + dx * len * 0.13)} ${f(y + ny * s * r + dy * len * 0.13)}`; if (rng.chance(0.4)) bright += q; else vanes += q; }
+  return path(d, i.across([root[0] - wide, root[1]], [at(1)[0] + wide, at(1)[1]], [0, dark(c, 0.42)], [0.5, c], [1, light(c, 0.16)]), `stroke="${dark(c, 0.68)}" stroke-width=".8"`)
+    + i.inside(d, line(vanes, dark(c, 0.52), 0.55, fade(0.8)) + line(bright, light(c, 0.4), 0.5, fade(0.65)) + (eye ? (() => { const [x, y] = at(0.8); return oval(x, y, wide * 0.6, wide * 0.72, dark(eye, 0.4)) + oval(x, y, wide * 0.42, wide * 0.52, eye) + oval(x, y + 0.6, wide * 0.2, wide * 0.27, '#0e0a14'); })() : ''))
+    + ink([spine[0], spine[1], spine[2], at(0.95)], light(c, 0.55), 1.2);
+}
+/** Small body feathers in a few tints, stamped where they are needed. */
+const down = (i: Ink, c: string) => [light(c, 0.16), c, dark(c, 0.18)].map((t) => i.stamp(`<path d="M-2.6-3C-3.8 1-2.6 4.6 0 6.2C2.6 4.6 3.8 1 2.6-3Z" fill="${t}" stroke="${dark(c, 0.55)}" stroke-width=".45"/><path d="M0-2V5M-1.9 0L-.3 2M1.9 0L.3 2M-2 2.2L-.3 4M2 2.2L.3 4" fill="none" stroke="${dark(c, 0.42)}" stroke-width=".35"/><path d="M-2.5 1.4C-2.3 3.4-1.4 4.8 0 5.7" fill="none" stroke="${light(t, 0.5)}" stroke-width=".5"/>`));
 
-  // Bare rings around wide, watchful eyes
-  const ringed: Material = { rough: 0.5, shine: 0.5, soft: 0.6, under: hc, bump: (x, y, z) => { const c = cells(x * 1.1, y * 1.1 + z * 0.4, 4); return (c[1] - c[0]) * 0.5; }, color(_, out) { for (let i = 0; i < 3; i++) out[i] = mix(hc[i], base[i], 0.45) * 0.7; } };
-  const eyes: V3[] = [[-16.5, 7, 17.5], [16.5, 7, 17.5]];
-  if (look.eyeCount >= 4) eyes.push([-9.5, 21.5, 17.5], [9.5, 21.5, 17.5]);
-  const lids = new Part(ringed, true, 1.4), slant = { stern: 2.6, calm: 0.8, warm: 0 }[mood];
-  eyes.forEach(([x, y, z], i) => {
-    const s = Math.sign(x), small = i > 1, r = small ? 5 : child ? 9 : 8, out = 34;
-    const g: V3 = [mix(Math.sin(out / 57.3) * s, pen.gaze[0], 0.6), pen.gaze[1] * 0.7, 0.9], l = Math.hypot(...g);
-    parts.push(new Part(eye([x, y, z], pen.eyes, { iris: 0.92, pupil: 'round', pupilSize: 0.46, gaze: [g[0] / l, g[1] / l, g[2] / l], white: [0.1, 0.08, 0.07] })).ball([x, y, z], r));
-    lids.ball([x, y, z], r + 1.1);
-    const [dx, dz] = [Math.sin(out / 57.3) * s, Math.cos(out / 57.3)];
-    lids.ball([x + dx * r, y - 0.3, z + dz * r], [r * 0.93, r * (0.86 - slant * 0.03 - age * 0.12), r * 0.8], { cut: true, melt: 0.6, turn: [0, s * out, 0] });
-    if (!small) f.limb([x - s * 9, y + 8.4 - slant * 1.6, z + 8.5], [x + s * 9, y + 10.5, z + 1], 2.6 + slant * 0.5, 2.6, { melt: 5 });
-  });
-  parts.push(lids);
-
-  const crest = (n: number, make: (t: number, i: number) => [V3, V3, V3, V3], wide: number, c1: string, c2: string) => {
-    const [a, b] = [new Part(plume(c1, c2), true, 0.4), new Part(plume(blend(c1, '#0a0f1a', 0.35), c2), true, 0.4)];
-    for (let i = 0; i < n; i++) { const g = make(n === 1 ? 0.5 : i / (n - 1), i); (i % 2 ? a : b).curve(...g, (t) => wide * Math.sin(Math.PI * (0.16 + t * 0.8)) ** 0.8 + 0.3, 7, { flat: 0.24, face: [0.15, 0.2, 1], melt: 1 }); }
-    parts.push(a, b);
-  };
-  const size = child ? 0.5 : 0.85 + kin.next() * 0.3;
-  let room = 18;
-  if (look.feature === 0) { crest(7, (t) => { const h = (58 - t * 26) * size, x = rng.range(-5, 5); return [[x * 0.5, 33 - t * 5, 14 - t * 30], [x, 44 + h * 0.4, 6 - t * 32], [x * 1.4, 40 + h * 0.9, -14 - t * 32], [x * 1.8 + 8, 32 + h * 0.86, -44 - t * 26]]; }, 6.4, accent, blend(accent, '#ffffff', 0.35)); room = 22; }
-  if (look.feature === 1) { crest(11, (t) => { const a = (t - 0.5) * 2.5, h = (58 - Math.abs(t - 0.5) * 18) * size, [sx, cy] = [Math.sin(a), Math.cos(a)]; return [[sx * 16, 24 + cy * 9, -4], [sx * (18 + h * 0.35), 24 + cy * (12 + h * 0.35), -6], [sx * (18 + h * 0.72), 24 + cy * (12 + h * 0.72), -9], [sx * (20 + h), 22 + cy * (12 + h), -15]]; }, 7, accent, blend(accent, skin, 0.5)); }
-  if (look.feature === 3) both((s) => { const p = new Part(plume(blend(skin, '#0a0f1a', 0.4), accent), true, 0.8); for (let i = 0; i < 4; i++) p.curve([s * (5 + i * 2.5), 17 + i * 1.5, 27 - i * 2], [s * (17 + i * 2), 23 + i * 3, 25 - i * 4], [s * (29 + i), (29 + i * 5) * 1, 13 - i * 5], [s * (36 + i * 3), (38 + i * 7) * (0.8 + size * 0.2), -2 - i * 5], (t) => 3.9 * Math.sin(Math.PI * (0.2 + t * 0.78)) + 0.2, 6, { flat: 0.45, melt: 1 }); parts.push(p); });
-  // Ruff over the neck
-  const ruff = new Part(plume(blend(skin, '#ffffff', 0.16), blend(skin, accent, 0.4)), true, 0.6);
-  for (let i = 0; i < 17; i++) { const a = -1.9 + (i / 16) * 3.8, r = W * 0.8 + 5, q = rng.range(-3, 3); ruff.curve([Math.sin(a) * r * 0.86, -48, Math.cos(a) * r * 0.86 - 13], [Math.sin(a) * (r + 5), -56, Math.cos(a) * (r + 5) - 13], [Math.sin(a) * (r + 9), -66 + q, Math.cos(a) * (r + 8) - 13], [Math.sin(a) * (r + 9), -79 + q, Math.cos(a) * (r + 7) - 13], (t) => 5.8 * Math.sin(Math.PI * (0.2 + t * 0.76)) + 0.2, 4, { flat: 0.35, face: [Math.sin(a), 0.2, Math.cos(a)], melt: 1 }); }
-  parts.push(ruff);
-  return { parts, band: { y: 27, z: -5, rx: W + 1.2, rz: 32, tilt: -8 }, room, neck: { r: W * 0.86 + 4, z: -14 }, hide, ruff: true };
+export function avian(pen: Pen, marks: (ring: P[]) => string): Head {
+  const { ink: i, rng, kin, look, skin, accent, eyes, age, mood, child, hat } = pen, W = 34 + look.build * 5 + rng.range(-1, 1), top = 48, low = 142, by = child ? 102 : 99;
+  const ring = whole([[0, top], [W * 0.56, top + 4], [W * 0.93, top + 18], [W, 88], [W * 0.92, 106], [W * 0.72, 124], [W * 0.62, low], [0, low + 6]]), outline = curve(ring, true), n = W * 0.62;
+  const horn = blend(accent, kin.pick(['#d9a03c', '#38343c', '#c9b48a']), 0.6), long = (22 + kin.range(0, 13)) * (child ? 0.72 : 1), wide = 9.6 + kin.range(0, 4) + look.build * 2.6;
+  const [a, b, c] = down(i, skin), face = down(i, light(skin, 0.18)), bib = down(i, blend(skin, accent, 0.45)), pick = (set: string[]) => set[rng.int(0, 2)];
+  // The neck: rows of feathers, each over the one below
+  let ruff = '';
+  for (let y = 190; y > 112; y -= 5.4) { const half = n + 4 + Math.max(0, y - 146) * 0.62; for (let x = -half; x <= half; x += 5.2) ruff += stamped(pick(Math.abs(x) < 12 + (y - 120) * 0.1 ? bib : [a, b, c]), x + rng.range(-0.8, 0.8), y + rng.range(-1, 1), 1.12, -x * 0.7); }
+  const neck = throat(pen, n, skin, () => ruff);
+  // The head: feathers lie away from the beak, and those nearer to it cover the rest
+  const spots: [P, number][] = [];
+  for (let y = top + 1; y < low + 4; y += 4.4) for (let x = -W; x <= W; x += 4.5) { const p: P = [x + rng.range(-1, 1) + (Math.round(y / 4.4) % 2) * 2.2, y + rng.range(-0.8, 0.8)]; if (within(ring, p[0], p[1])) spots.push([p, Math.hypot(p[0], (p[1] - by) * 1.1)]); }
+  spots.sort((p, q) => q[1] - p[1]);
+  const coat = spots.map(([[x, y], r]) => stamped(pick(r < 25 ? face : [a, b, c]), x, y, 0.58 + r * 0.007, (Math.atan2(-x, y - by) * 180) / Math.PI)).join('');
+  let back = '', crest = '', high = top;
+  const r0 = (deg: number): P => { const q = (deg * Math.PI) / 180; return [Math.sin(q) * W * 0.62, 72 - Math.cos(q) * 20]; };
+  if (look.feature === 0) { for (let k = 6; k >= 0; k--) { const deg = 14 + k * 14; back += plume(pen, r0(deg * 0.8), (deg * Math.PI) / 180, (child ? 34 : 53) - k * 3.4, 5.6, k % 2 ? accent : dark(accent, 0.22), 12); } high = child ? 22 : 6; }
+  if (look.feature === 1) { for (const k of [-5, 5, -4, 4, -3, 3, -2, 2, -1, 1, 0]) back += plume(pen, r0(k * 13), (k * 14 * Math.PI) / 180, (child ? 30 : 50) - Math.abs(k) * 1.6, 5.8, k % 2 ? dark(accent, 0.2) : accent, k * 0.8, light(blend(accent, eyes, 0.5), 0.2)); high = child ? 24 : 4; }
+  if (look.feature === 2) for (let k = -2; k <= 2; k++) crest += hat ? '' : stamped(pick([a, b, c]), k * 4.5, top + 2 + Math.abs(k), 1.25, 180 + k * 14);
+  if (look.feature === 3) crest += both((s) => [2, 1, 0].map((k) => plume(pen, [s * (9 + k * 2.4), 81 - k * 3], s * (1.02 - k * 0.15), 40 - k * 6, 4 - k * 0.4, k % 2 ? accent : dark(accent, 0.24), s * -5)).join(''));
+  // The beak: a hooked upper half over the lower, ridged, worn, and glossy
+  const gape = { stern: 0, calm: 1.2, warm: 2.6 }[mood], upper: P[] = whole([[0, by - 11], [wide * 0.6, by - 8.6], [wide, by - 0.5], [wide * 0.86, by + long * 0.36], [wide * 0.42, by + long * 0.68], [0, by + long]]), lower: P[] = whole([[0, by + 2], [wide * 0.8, by + 2], [wide * 0.62, by + long * 0.55 + gape], [wide * 0.28, by + long * 0.8 + gape], [0, by + long * 0.84 + gape]]), up = curve(upper, true), under = curve(lower, true);
+  let beak = i.soft(3, oval(3, by + long * 0.55, wide * 1.1, long * 0.55, shadow(skin, 1), fade(0.6))) + path(under, i.across([-wide, by], [wide, by + long], [0, dark(horn, 0.12)], [1, dark(horn, 0.62)]), rim(under, horn)) + path(up, i.across([-wide, by - 6], [wide * 1.1, by + long * 0.4], [0, light(horn, 0.32)], [0.4, horn], [0.62, dark(horn, 0.2)], [1, dark(horn, 0.6)]), rim(up, horn));
+  beak += i.inside(up, line(strands(rng, [[[-wide, by], [-wide * 0.8, by + long * 0.4], [0, by + long]], [[0, by - 11], [0, by + long * 0.4], [0, by + long]], [[wide, by], [wide * 0.8, by + long * 0.4], [0, by + long]]] as P[][], 17, 0, 1, 0.3), dark(horn, 0.5), 0.4, fade(0.55)) + i.soft(1, ink([[-1.4, by - 9], [-2.4, by + long * 0.3], [-0.8, by + long * 0.86]], light(horn, 0.75), 3.2, fade(0.75))) + ink([[wide * 0.5, by + 2], [wide * 0.55, by + long * 0.3], [wide * 0.2, by + long * 0.7]], dark(horn, 0.7), 2, fade(0.35)) + (age > 0.4 ? [0.3, 0.46, 0.6].map((t) => ink([[-wide * 0.8, by + long * t - 1], [-2, by + long * t + 1.4], [wide * 0.4, by + long * t]], dark(horn, 0.55), 0.8, fade(age * 0.7))).join('') : ''))
+    + both((s) => ink([[s * wide * 0.36, by + 2.2], [s * wide * 0.6, by - 0.6], [s * wide * 0.72, by + 2.4]], '#0c0810', 2.4) + ink([[s * wide * 0.34, by - 0.4], [s * wide * 0.58, by - 2.8]], light(horn, 0.6), 0.8, fade(0.7)))
+    + ink([[-wide * 0.98, by + 0.5], [-wide * 0.72, by + long * 0.42], [-wide * 0.3, by + long * 0.72]], dark(horn, 0.72), 0.9, fade(0.6));
+  // Bristles where the beak meets the feathers
+  beak += both((s) => [0, 1, 2, 3, 4, 5].map((k) => stamped(pick(face), s * (wide * (0.25 + k * 0.17)), by - 11.5 + k * k * 0.42, 0.72, 180 + s * (12 + k * 17))).join(''));
+  // Eyes in a ring of bare, pebbled skin
+  const bare = blend(accent, horn, 0.35), sight = eyesAt(look.eyeCount, W * 0.55, by - 14, child ? 8 : 7, 16).map(({ x, y, r }) => {
+    const s = x === 0 ? 0 : Math.sign(x), brow = { stern: 2.8, calm: -1.6, warm: -3.4 }[mood];
+    return i.soft(1.6, oval(x, y + 0.8, r * 1.65, r * 1.5, shadow(skin, 1), fade(0.55))) + oval(x, y, r * 1.42, r * 1.32, i.around([x - r * 0.5, y - r * 0.6], r * 2.4, [0, light(bare, 0.25)], [0.6, bare], [1, dark(bare, 0.5)]), `stroke="${dark(bare, 0.62)}" stroke-width=".7"`) + dots(Array.from({ length: 20 }, (_, k) => [x + Math.cos(k * 0.314) * r * 1.22, y + Math.sin(k * 0.314) * r * 1.13] as P), light(bare, 0.45), r * 0.17, fade(0.85)) + oval(x, y, r * 1.05, r, '#0b0810') + iris(pen, x, y, r * 0.92, eyes, oval(x, y, r * 0.4, r * 0.4, '#050409'))
+      + (s ? path(curve([[x - s * r * 1.6, y - r * 0.55 + brow], [x, y - r * 1.12 + brow * 0.45], [x + s * r * 1.9, y - r * 1.3], [x + s * r * 1.2, y - r * 1.9], [x - s * r * 0.4, y - r * 1.9]], true), i.across([x, y - r * 2], [x, y - r * 0.6], [0, light(skin, 0.1)], [1, dark(skin, 0.45)]), rim('', skin, 0.8)) + [0, 1, 2, 3, 4].map((k) => stamped(pick([a, b, c]), x + s * (k * r * 0.62 - r * 1.1), y - r * 1.5 - k * 0.5 + brow * (0.8 - k * 0.2), 0.62, 180 + s * (52 + k * 5))).join('') : '');
+  }).join('') + creases(pen, W * 0.55, by - 14, 9, skin);
+  const body = path(outline, skin, rim(outline, skin)) + i.inside(outline, coat + `<g style="mix-blend-mode:multiply">${marks(ring)}</g>`) + modeled(i, outline, skin, W, top, low);
+  return { back, neck, face: body + sight + beak + crest, n, band: { y: 66, w: W * 0.96 }, top: hat ? Math.max(high, 9) : high, side: look.feature === 1 || look.feature === 0 ? 70 : W + 14 };
 }
 
-export function reptilian(pen: Pen): Head {
-  const { rng, kin, look, skin, accent, age, mood, child } = pen, W = 30 + look.build * 5;
-  const base = linear(skin), belly = linear(blend(blend(skin, accent, 0.4), '#f0e6c8', 0.35)), deep = dim(base, 0.32), trim = linear(accent), marks = markings(pen, rng.int(1, 90), W + 3);
-  const scale = (x: number, y: number, z: number) => {
-    // Small beads on the face, broad plates on the throat and crown
-    const throat = y < -30 && z > -6 && Math.abs(x) < 15;
-    if (throat) { const v = y / 7.5, t = v - Math.floor(v); return step(0, 0.14, t) * (1 - step(0.86, 1, t) * 0.4) * 1.5; }
-    const big = step(12, 30, y) * 0.35 + step(-24, -60, y) * 0.35, g = 0.36 - big * 0.32, c = cells(Math.atan2(x, z + 16) * 34 * g, (y - z * 0.35) * g, 3);
-    // Smooth lips
-    return (step(0.02, 0.42, c[1] - c[0]) + c[2] * 0.15 - 0.8) * (1 - 0.85 * Math.exp(-(((y + 16.5) / 5) ** 2)) * step(8, 22, z)) + 0.8;
-  };
-  const hide: Material = {
-    rough: 0.46, shine: 0.55, soft: 0.45, under: blood(skin).under,
-    bump: (x, y, z) => scale(x, y, z) * 0.62 + noise(x * 1.4, y * 1.4, z * 1.4) * 0.14 * (1 + age),
-    color(p, out) {
-      const [x, y, z] = p, h = scale(x, y, z), n = clouds(x * 0.07, y * 0.07, z * 0.07);
-      for (let i = 0; i < 3; i++) out[i] = base[i] * (0.45 + h * 0.6);
-      tint(out, trim, clamp(n * 1.7 - 0.72) * step(4, 24, y) * 0.75);
-      tint(out, belly, step(-14, -24, y) * step(2, 14, z + (15 - Math.abs(x)) * 0.5) * 0.75);
-      tint(out, deep, Math.exp(-(((Math.abs(x) - 20) / 8) ** 2) - ((y - 9) / 7) ** 2) * 0.6 + clamp(0.46 - n) * 1.2);
-      marks(p, out);
-      if (age > 0.4) tint(out, [0.45, 0.45, 0.42], (age - 0.4) * 0.6 * noise(x * 0.2, y * 0.2, z * 0.2));
-    },
-  };
-  const long = (child ? 0.62 : 1) * (15 + kin.next() * 14), snout = 13.5 + kin.next() * 3 + look.build * 3;
-  const f = new Part(hide, true, 9), nose = 30 + long, grin = { stern: -1.5, calm: 1, warm: 4 }[mood];
-  f.ball([0, 14, -9], [W, 25, 33]).ball([0, 3, 4], [W * 0.92, 20, 25], { melt: 12 });
-  f.limb([0, -4, 14], [0, -9.5, nose - 7], snout + 2, snout * 0.78, { melt: 10, flat: 0.8, face: [0, 1, 0] });
-  f.ball([0, -8.5, nose - 5], [snout * 0.84, 8.8, 8.5], { melt: 6 });
-  f.limb([0, -22, 2], [0, -21.5, nose - 9], snout * 0.98, snout * 0.62, { melt: 6, flat: 0.62, face: [0, 1, 0] });
-  both((s) => {
-    f.ball([s * (W * 0.74), -12, -1], [9.5 + look.build * 3, 13, 13], { melt: 9 });
-    // Where the jaws meet, curling up toward the cheek
-    f.curve([s * 0.1, -16.2, nose + 5], [s * snout * 0.8, -16, nose + 1], [s * (snout + 3), -17.5, 22], [s * (W * 0.78), -14 + grin, 9], () => 0.85, 7, { cut: true, melt: 1.6 });
-    f.ball([s * 5.4, -3.8, nose - 0.5], [1.5, 2.2, 2.6], { cut: true, melt: 1.5, turn: [0, 0, s * -30] });
-    f.ball([s * 5.4, -3.4, nose - 3], [3.6, 3.4, 4], { melt: 3 });
-    f.ball([s * 20, 9, 23], [8, 6.5, 8.5], { cut: true, melt: 6 });
-    f.limb([s * 9, 14.5 - (mood === 'stern' ? 1.6 : 0), 24], [s * 27, 18.5, 9], 3.6, 3, { melt: 4 });
-  });
-  f.limb([0, -14, -12], [0, -90, -18], W * 0.72, W * 0.98 + 5, { melt: 15 });
-  both((s) => f.limb([s * W * 0.6, -20, -12], [s * W * 0.95, -88, -14], 9, 14, { melt: 12 }));
-  const parts: Part[] = [f];
-  const eyes: V3[] = [[-19.5, 9, 14.5], [19.5, 9, 14.5]];
-  if (look.eyeCount >= 4) eyes.push([-11.5, 23, 14], [11.5, 23, 14]);
-  eyes.forEach(([x, y, z], i) => {
-    const s = Math.sign(x), small = i > 1, r = small ? 5 : child ? 9.6 : 8.6, a = 26, [dx, dz] = [Math.sin(a / 57.3) * s, Math.cos(a / 57.3)];
-    const g: V3 = [mix(dx, pen.gaze[0], 0.6), pen.gaze[1] * 0.6, 0.92], l = Math.hypot(...g);
-    f.ball([x, y, z], r + 1.5, { melt: 2.4 });
-    f.ball([x + dx * (r + 1), y - 0.4, z + dz * (r + 1)], [r * 0.9, r * ({ stern: 0.42, calm: 0.56, warm: 0.58 }[mood] - age * 0.08), 6.5], { cut: true, melt: 0.8, turn: [0, s * a, s * 8] });
-    parts.push(new Part(eye([x, y, z], pen.eyes, { iris: 1.05, pupil: 'slit', gaze: [g[0] / l, g[1] / l, g[2] / l], white: [0.12, 0.09, 0.05] })).ball([x, y, z], r));
-  });
-  const body = new Scene([f], flat), horn: Material = {
-    rough: 0.36, shine: 0.7, bump: (x, y, z) => noise(x * 0.8, y * 0.3, z * 0.8) * 0.7 + Math.sin(y * 1.5 + z) * 0.12,
-    color(p, out) { const c = linear(blend(accent, '#d8ccb0', 0.4)), t = step(26, 66, Math.hypot(p[0], p[1], p[2] * 0.7)); for (let i = 0; i < 3; i++) out[i] = mix(c[i] * 0.22, c[i], t) * (0.7 + noise(p[0] * 0.5, p[1] * 0.3, p[2] * 0.5) * 0.5); },
-  };
-  const size = child ? 0.5 : 0.85 + kin.next() * 0.3;
-  if (look.feature === 0) {
-    const skinC = linear(accent), veins = dim(skinC, 0.3), fold = (x: number, y: number) => { const a = Math.atan2(x, y + 22) * 9; return Math.abs(Math.sin(a * 1.0)); };
-    const web: Material = {
-      rough: 0.55, shine: 0.4, soft: 0.9, under: skinC, bump: (x, y, z) => fold(x, y) ** 3 * 2.4 + noise(x * 0.5, y * 0.5, z) * 0.5,
-      color(p, out) { const r = Math.hypot(p[0], (p[1] + 6) * 1.05), v = fold(p[0], p[1]); for (let i = 0; i < 3; i++) out[i] = skinC[i] * (0.65 + noise(p[0] * 0.12, p[1] * 0.12, 4) * 0.6); tint(out, veins, (1 - step(0.08, 0.3, v)) * 0.6 + step(64, 72, r) * 0.55 + (1 - step(28, 50, r)) * 0.6); tint(out, base, Math.max(0, Math.sin(r * 0.34)) ** 6 * 0.6); },
-    };
-    const frill = new Part(web, true, 3);
-    both((s) => { frill.ball([s * 34, -4, -20], [38 * size, 47 * size, 4.2], { turn: [0, s * -26, s * -8], melt: 5 }); for (let i = 0; i < 5; i++) { const a = -0.15 + i * 0.5; f.curve([s * 18, 2, -14], [s * (18 + Math.cos(a - 0.9) * 22), 2 + Math.sin(a - 0.9) * 22, -13], [s * (20 + Math.cos(a - 0.9) * 40 * size), Math.sin(a - 0.9) * 42 * size, -20], [s * (20 + Math.cos(a - 0.9) * 55 * size), Math.sin(a - 0.9) * 56 * size - 2, -28], (t) => 2.6 * (1 - t) + 0.7, 5, { melt: 3 }); } });
-    parts.push(frill);
+// ---------------------------------------------------------------- reptiles
+
+/** Interlocking scales: dark seams, with light on the upper left of each. */
+function scales(rng: PRNG, ring: P[], c: string, size: (x: number, y: number) => number, raised = 1): string {
+  const ys = ring.map((p) => p[1]), xs = ring.map((p) => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys);
+  let seams = '', lights = '', pale = '', deep = '', row = 0;
+  for (let y = Math.min(...ys); y < y1 + 4; row++) {
+    const h = size(0, y);
+    for (let x = x0 - 4; x < x1 + 4;) {
+      const r = size(x, y), cx = x + (row % 2 ? r : 0) + rng.range(-0.15, 0.15) * r, cy = y + rng.range(-0.12, 0.12) * r;
+      if (within(ring, cx, cy) || within(ring, cx * 0.95, cy)) {
+        const d = `M${f(cx - r)} ${f(cy)}Q${f(cx - r * 0.85)} ${f(cy - r * 0.8)} ${f(cx)} ${f(cy - r * 0.92)}Q${f(cx + r * 0.85)} ${f(cy - r * 0.8)} ${f(cx + r)} ${f(cy)}Q${f(cx + r * 0.7)} ${f(cy + r * 0.85)} ${f(cx)} ${f(cy + r * 1.02)}Q${f(cx - r * 0.7)} ${f(cy + r * 0.85)} ${f(cx - r)} ${f(cy)}Z`;
+        seams += d;
+        lights += `M${f(cx - r * 0.66)} ${f(cy - r * 0.05)}Q${f(cx - r * 0.5)} ${f(cy - r * 0.56)} ${f(cx + r * 0.12)} ${f(cy - r * 0.62)}`;
+        const q = rng.next(); if (q < 0.16) pale += d; else if (q > 0.82) deep += d;
+      }
+      x += r * 2;
+    }
+    y += h * 1.5;
   }
-  if (look.feature === 1) {
-    const spikes = new Part(horn, true, 0.6);
-    for (let i = 0; i < 8; i++) { const t = i / 7, a = 0.55 - t * 2.1, y = 14 + Math.cos(a) * 24, z = -8 + Math.sin(a) * 31, h = (13 + Math.sin(t * 2.6 + 0.4) * 17) * size; spikes.curve([0, y - 3, z], [0, y + h * 0.4, z + 1], [0, y + h * 0.8, z - h * 0.2], [0, y + h, z - h * 0.55], (v) => (4.6 - t) * (1 - v) + 0.4, 5); }
-    both((s) => { for (let i = 0; i < 5; i++) { const y = 20 - i * 9, z = 2 - i * 3, h = (17 - i * 1.6) * size, x = s * (W - 3 - i * 0.5); spikes.curve([x, y, z - 6], [x + s * h * 0.5, y + h * 0.15, z - 7], [x + s * h * 0.8, y + h * 0.3, z - 12], [x + s * h, y + h * 0.6, z - 20], (v) => 3.6 * (1 - v) + 0.4, 4); } });
-    parts.push(spikes);
-  }
-  if (look.feature === 2) { both((s) => { parts.push(new Part(horn, true, 1).curve([s * 14, 30, 2], [s * 20, 52 * size + 4, -4], [s * 34, 66 * size, -20], [s * (30 + 14 * size), 84 * size, -34], (t) => 6.6 * (1 - t) ** 0.8 + 0.6, 10).curve([s * 24, 22, -8], [s * 34, 28, -12], [s * 40, 32, -20], [s * 45, 40, -26], (t) => 4 * (1 - t) + 0.5, 6)); f.ball([s * 14, 30, 2], [9, 6, 9], { melt: 5 }); }); }
-  if (look.feature === 3) both((s) => { for (let i = 0; i < 4; i++) { const x = s * (7 + i * 4.5), y = 26 - i * 0.8; f.ball([x, y, body.front(x, y)], [2.8, 1.8, 2], { melt: 2 }); } });
-  return { parts, band: { y: 27, z: -9, rx: W - 0.5, rz: 32, tilt: -9 }, room: 15, neck: { r: W + 4, z: -17 }, hide };
+  return path(pale, light(c, 0.4), fade(0.3)) + path(deep, dark(c, 0.5), fade(0.34)) + line(seams, shadow(c, 0.85), 0.55, fade(0.75)) + line(lights, light(c, 0.65), 0.6, fade(0.42 * raised));
 }
 
-export function molluscoid(pen: Pen): Head {
-  const { rng, kin, look, skin, accent, age, mood, child } = pen, W = 34 + look.build * 5;
-  const base = linear(skin), trim = linear(accent), deep = dim(base, 0.35), pale = linear(blend(blend(skin, accent, 0.5), '#ffffff', 0.25)), marks = markings(pen, rng.int(1, 90), W);
-  const hide: Material = {
-    rough: 0.36, shine: 0.7, soft: 1, under: [mix(base[0], trim[0], 0.5), mix(base[1], trim[1], 0.5), mix(base[2], trim[2], 0.5)],
-    bump: (x, y, z) => { const c = cells(x * 0.24 + noise(x * 0.1, y * 0.1, z * 0.1) * 2, y * 0.24, 6); return clouds(x * 0.16, y * 0.16, z * 0.16) * 1.5 + step(0.32, 0, c[0]) * 0.35 * step(-8, 12, y) + Math.max(0, Math.sin(y * 0.9 + noise(x * 0.06, 0, z * 0.06) * 6)) ** 4 * age * 0.5 * step(8, 16, y); },
-    color(p, out) {
-      const [x, y, z] = p, n = clouds(x * 0.05, y * 0.05, z * 0.05), m = noise(x * 0.35, y * 0.35, z * 0.35);
-      for (let i = 0; i < 3; i++) out[i] = base[i] * (0.72 + n * 0.5);
-      tint(out, trim, step(0.5, 0.75, n) * 0.4 + step(24, 60, y) * 0.3);
-      tint(out, deep, step(0.6, 0.72, m) * 0.35 + Math.exp(-(((Math.abs(x) - 20) / 10) ** 2) - ((y - 0) / 10) ** 2) * 0.35);
-      tint(out, pale, step(-10, -26, y) * step(4, 24, z) * 0.4);
-      marks(p, out);
-    },
-  };
-  const f = new Part(hide, true, 10), tall = (child ? 0.8 : 0.92 + kin.next() * 0.26) * (look.feature === 1 ? 0.8 : 1), sweep = kin.range(-4, -14);
-  f.ball([0, 14, -2], [W * 0.93, 26, 30]).ball([0, 32 * tall, -10 + sweep * 0.4], [W * 1.04, 34 * tall, 35], { melt: 14 }).ball([0, -8, 6], [W * 0.76, 20, 23], { melt: 12 });
-  const parts: Part[] = [f];
-  const stalk = look.feature === 3;
-  const eyes: V3[] = look.eyeCount === 1 ? [[0, 6, 24]] : [[-W * 0.56, 2, 17], [W * 0.56, 2, 17]];
-  if (stalk) eyes.splice(0, eyes.length, ...(look.eyeCount === 1 ? [[0, 82, 10]] : [[-27, 78, 6], [27, 78, 6]]) as unknown as V3[]);
-  if (look.eyeCount === 3) eyes.push([0, 24, 24]);
-  if (look.eyeCount >= 4) eyes.push([-13, 25, 21], [13, 25, 21]);
-  eyes.forEach((at, i) => {
-    const [x, y, z] = at, small = eyes.length > 2 && i > 1, r = small ? 5.6 : look.eyeCount === 1 ? 13 : child ? 12 : 10.8, s = Math.sign(x), a = stalk || !s ? 0 : 24, [dx, dz] = [Math.sin(a / 57.3) * s, Math.cos(a / 57.3)];
-    if (stalk && !small) f.curve([x * 0.42, 40 * tall, 2], [x * 0.6, 58, 6], [x, 58, 4], [x, y - 4, z - 3], (t) => 9 - t * 2.2, 6, { melt: 6 });
-    f.ball([x, y, z], r + 2, { melt: 5 });
-    const open = { stern: 0.5, calm: 0.62, warm: 0.7 }[mood] - age * 0.12;
-    f.ball([x + dx * (r + 1.6), y, z + dz * (r + 1.6)], [r * 0.95, r * open, 7], { cut: true, melt: 1.6, turn: [0, s * a, s * (mood === 'stern' ? 12 : -6)] });
-    const g: V3 = [mix(dx, pen.gaze[0], 0.65), pen.gaze[1] * 0.7, 0.92], l = Math.hypot(...g);
-    parts.push(new Part(eye([x, y, z], pen.eyes, { iris: 1.12, pupil: 'bar', gaze: [g[0] / l, g[1] / l, g[2] / l], white: dim(base, 0.4) })).ball([x, y, z], r));
-  });
-  // Arms hang where a mouth would be, with suckers along the ones in front
-  const cup: Material = { rough: 0.3, shine: 0.8, soft: 1, under: pale, color(_, out) { for (let i = 0; i < 3; i++) out[i] = pale[i]; } }, suckers = new Part(cup, true, 0.4);
-  const n = 7 + rng.int(0, 2), arms: Part[] = [new Part(hide, true, 2.4), new Part(hide, true, 2.4)];
-  for (let i = 0; i < n; i++) {
-    const t = (i / (n - 1)) * 2 - 1, back = i % 2, a = t * 1.25, r0 = W * 0.52, x0 = Math.sin(a) * r0, z0 = Math.cos(a) * 17 + 5 - back * 5, len = (child ? 34 : 50) + rng.next() * 24 - Math.abs(t) * 6, sway = rng.range(-9, 9) + t * 15, fat = 7.4 + look.build * 2.4 - back;
-    const [g0, g1, g2, g3]: V3[] = [[x0, -10, z0], [x0 * 1.35, -18 - len * 0.25, z0 + 9 - back * 6], [x0 * 1.3 + sway * 0.6, -18 - len * 0.7, z0 + 3], [x0 * 1.2 + sway * 1.5 + rng.range(-6, 6), -14 - len, z0 + 5 + rng.range(0, 8)]];
-    arms[back].curve(g0, g1, g2, g3, (v) => fat * (1 - v) ** 0.72 + 1.1, 9, { melt: 2.4 });
-    if (!back) for (let k = 2; k < 9; k++) { const v = k / 10, u = 1 - v, at = [0, 1, 2].map((j) => u * u * u * g0[j] + 3 * u * u * v * g1[j] + 3 * u * v * v * g2[j] + v * v * v * g3[j]), w = fat * (1 - v) ** 0.72 + 1.1; both((s) => suckers.ring([at[0] + s * w * 0.42, at[1] + (s > 0 ? 1.5 : 0), at[2] + w * 0.86], w * 0.27, w * 0.27, w * 0.13, { turn: [78, s * 22, 0] })); }
-  }
-  parts.push(...arms, suckers);
+export function reptilian(pen: Pen, marks: (ring: P[]) => string): Head {
+  const { ink: i, rng, kin, look, skin, accent, eyes, mood, child, hat } = pen, W = 36 + look.build * 5 + rng.range(-1, 1), top = 50, snout = W * (0.5 + kin.range(0, 0.14)) * (child ? 0.92 : 1), low = child ? 133 : 139, ey = child ? 90 : 87;
+  const ring = whole([[0, top], [W * 0.52, top + 3], [W * 0.88, top + 15], [W * 1.02, 82], [W * 0.98, 97], [snout + 5, 111], [snout + 1.5, 124], [snout * 0.72, low - 3], [0, low]]), outline = curve(ring, true), n = W * 0.7, belly = light(blend(skin, accent, 0.25), 0.38), deep = shadow(skin, 0.7);
+  // The neck: scales at the sides, broad plates down the front
+  const strip: P[] = whole([[0, 118], [n * 0.6, 118], [n * 0.62, 150], [n * 0.95, 194], [0, 194]]), sides: P[] = [[-n - 28, 116], [n + 28, 116], [n + 28, 194], [-n - 28, 194]];
+  const neck = throat(pen, n, skin, () => scales(rng, sides, skin, () => 3) + path(poly(strip), i.across([-n * 0.6, 150], [n * 0.7, 150], [0, belly], [1, dark(belly, 0.5)]), `stroke="${dark(belly, 0.65)}" stroke-width=".8"`) + i.inside(poly(strip), Array.from({ length: 11 }, (_, k) => { const y = 122 + k * 6.8; return ink([[-n * 1.1, y - 3], [0, y + 3.4], [n * 1.1, y - 3]], dark(belly, 0.62), 1.5) + ink([[-n * 0.8, y - 0.4], [-2, y + 5], [n * 0.5, y + 1.8]], light(belly, 0.6), 1, fade(0.6)); }).join('')));
+  let back = '', crest = '', high = top, side = W + 14;
+  const bone = light(blend(accent, '#8d8272', 0.4), 0.16);
   if (look.feature === 0) {
-    // A cowl of thicker skin with a ruffled hem
-    const cowl = new Part({ ...hide, rough: 0.3, color(p, out) { hide.color(p, out); tint(out, trim, 0.45 + step(30, 14, p[1]) * 0.3); } }, true, 5);
-    cowl.ball([0, 36 * tall, -10 + sweep * 0.4], [W * 1.12, 33 * tall, 37]).ball([0, -6, 30], [W * 1.3, 26, 40], { cut: true, melt: 4 });
-    for (let i = 0; i < 13; i++) { const a = -1.7 + (i / 12) * 3.4; cowl.ball([Math.sin(a) * W * 1.06, 19 + Math.cos(a) * 4 + (i % 2) * 3.5, Math.cos(a) * 33 - 9], [5.4, 4.2, 4.6], { melt: 4 }); }
-    parts.push(cowl);
+    // A frill of skin stretched over long spines
+    back = both((s) => {
+      const spines = [0, 1, 2, 3, 4].map((k) => { const a = -0.72 + k * 0.5, r = W * (1.94 - Math.abs(k - 1.6) * 0.1) * (child ? 0.82 : 1); return [[s * W * 0.62, 78 + k * 9], [s * (W * 0.62 + Math.cos(a) * r * 0.5), 82 + k * 6 + Math.sin(a) * r * 0.46], [s * (W * 0.62 + Math.cos(a) * r * 0.92), 84 + k * 4 + Math.sin(a) * r * 0.9]] as P[]; });
+      const edge: P[] = spines.flatMap((p, k) => { const e = p[2], q = spines[k + 1]?.[2]; return q ? [e, [(e[0] + q[0]) / 2 - s * 5, (e[1] + q[1]) / 2] as P] : [e]; }), d = curve([[s * W * 0.5, 62], ...edge, [s * W * 0.5, 128]], true);
+      return path(d, i.around([s * W * 0.6, 92], W * 1.6, [0, dark(accent, 0.62)], [0.55, accent], [0.86, light(accent, 0.24)], [1, dark(accent, 0.25)]), rim(d, accent)) + i.inside(d, line(strands(rng, spines, 46, 0.1, 1, 0.5), dark(accent, 0.55), 0.45, fade(0.6)) + [0.55, 0.78].map((t) => ink(spines.map((p) => along(p, t)), light(accent, 0.45), 2.4, fade(0.5))).join('') + spines.slice(0, 4).map((p, k) => { const m = along(p, 0.78), q = along(spines[k + 1], 0.78), x = (m[0] + q[0]) / 2, y = (m[1] + q[1]) / 2; return oval(x, y, 4, 4.6, dark(accent, 0.55)) + oval(x, y, 2.4, 2.9, light(eyes, 0.1)); }).join(''))
+        + spines.map((p) => path(brush([p[0], p[1], [p[2][0] + s * 3, p[2][1] - 1]], (t) => 2.2 * (1 - t * 0.72)), i.across([p[0][0], p[0][1] - 4], [p[2][0], p[2][1] + 4], [0, dark(skin, 0.2)], [1, light(skin, 0.3)]), rim('', skin, 0.7))).join('');
+    });
+    side = child ? 84 : 96; high = child ? 30 : 24;
   }
-  let bandY = 38 * tall + 4;
   if (look.feature === 1) {
-    const c1 = linear(blend(accent, '#ffffff', 0.12)), c2 = dim(linear(accent), 0.28), [sx, sy, sz] = [0, 46, -12];
-    const shell: Material = {
-      rough: 0.3, shine: 0.9, soft: 0.3, under: c1, bump: (x, y, z) => Math.sin(Math.atan2(y - sy, x - sx) * 26) * 0.35 + noise(x * 0.3, y * 0.3, z * 0.3) * 0.7,
-      color(p, out) { const a = Math.atan2(p[1] - sy, p[0] - sx), r = Math.hypot(p[0] - sx, p[1] - sy), b = Math.sin(a * 11 + r * 0.25 + noise(p[0] * 0.08, p[1] * 0.08, 1) * 4); for (let i = 0; i < 3; i++) out[i] = mix(c1[i], c2[i], step(0.1, 0.8, b) * 0.6 + (1 - step(3, 14, r)) * 0.4); },
-    };
-    const sh = new Part(shell, true, 1.6), turns = 2.7;
-    for (let i = 0; i < 46; i++) { const at = (k: number): [V3, number] => { const t = k / 46, a = -0.5 + t * turns * Math.PI * 2, r = 31 * (1 - t) ** 1.05; return [[sx + Math.cos(a) * r, sy + Math.sin(a) * r * 0.92, sz + t * 25], 12.5 * (1 - t) ** 0.85 + 1.6]; }; const [a, ra] = at(i), [b, rb] = at(i + 1); sh.limb(a, b, ra, rb); }
-    sh.ball([sx, sy, sz - 12], [36, 34, 20], { melt: 4 });
-    parts.push(sh); bandY = 70;
+    for (const k of [-4, 4, -3, 3, -2, 2, -1, 1, 0]) { const x = k * W * 0.2, len = (child ? 13 : 27) - Math.abs(k) * 3, y = top + 5 + k * k * 0.75, p: P[] = [[x, y + 6], [x * 1.12, y - len * 0.4], [x * 1.3 + k * 1.4, y - len]], c = k % 2 ? dark(accent, 0.18) : accent, d = brush(p, (t) => 5 * (1 - t) ** 0.8 + 0.2); back += path(d, i.across([x - 5, y], [x + 6, y], [0, light(c, 0.42)], [0.45, c], [1, dark(c, 0.6)]), rim(d, c, 0.8)) + i.inside(d, line(strands(rng, [p.map(([a, b]) => [a - 4, b] as P), p.map(([a, b]) => [a + 4, b] as P)], 6), dark(c, 0.55), 0.4, fade(0.6))); }
+    high = child ? 40 : 26;
   }
   if (look.feature === 2) {
-    const frond = new Part({ ...hide, soft: 1, color(p, out) { const t = step(46, 104, Math.hypot(p[0], p[1])); for (let i = 0; i < 3; i++) out[i] = mix(base[i], trim[i], t); out[3] = look.pattern === 'glow' ? step(78, 100, Math.hypot(p[0], p[1])) * 0.45 : 0; } }, true, 1.5), size = child ? 0.55 : 1;
-    for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.27, l = (32 + rng.next() * 14) * size, b = rng.range(-6, 6); const tip: V3 = [Math.sin(a) * (30 + l) + b, 30 * tall + Math.cos(a) * (32 + l * 0.9), -6 + rng.range(-10, 8)]; frond.curve([Math.sin(a) * 25, 26 * tall + Math.cos(a) * 31, -8], [Math.sin(a) * 34, 30 * tall + Math.cos(a) * 44, -4], [Math.sin(a) * (30 + l * 0.7) - b, 30 * tall + Math.cos(a) * (32 + l * 0.7), -8], tip, (t) => 4.2 - t * 1.9, 6).ball(tip, 4.6, { melt: 2 }); }
-    parts.push(frond);
+    crest = both((s) => { const p: P[] = [[s * W * 0.42, 62], [s * W * 0.62, 44], [s * W * 0.98, 26], [s * W * 1.5, 14]].map(([x, y]) => (child ? [x * 0.9, y + (62 - y) * 0.45] : [x, y])) as P[], w = (t: number) => 6.6 * (1 - t) ** 0.75 + 0.3, d = brush(p, w, 14); let rings = ''; for (let k = 1; k < 12; k++) { const t = k / 15, [x, y] = along(p, t), [x2, y2] = along(p, t + 0.03), a = Math.atan2(y2 - y, x2 - x) + Math.PI / 2, r = w(t); rings += ink([[x + Math.cos(a) * r, y + Math.sin(a) * r], [x + (x2 - x) * 2, y + (y2 - y) * 2], [x - Math.cos(a) * r, y - Math.sin(a) * r]], dark(bone, 0.6), 1.2, fade(0.75)); }
+      return i.soft(1.4, oval(s * W * 0.42, 65, 9, 4, deep, fade(0.8))) + path(d, i.across([s * W * 0.4 - 7, 40], [s * W * 0.9 + 7, 52], [0, light(bone, 0.4)], [0.5, bone], [1, dark(bone, 0.6)]), rim(d, bone, 0.9)) + i.inside(d, rings) + [0, 1, 2, 3, 4].map((k) => oval(s * W * 0.42 + (k - 2) * 3.4, 65.5 - Math.abs(k - 2) * 0.6, 2.4, 2, k % 2 ? skin : light(skin, 0.16), `stroke="${deep}" stroke-width=".6"`)).join(''); });
+    high = child ? 34 : 9; side = W * 1.5 + 8;
   }
-  return { parts, band: { y: bandY, z: -10 + sweep * 0.4, rx: W * (look.feature === 1 ? 0.6 : 1.0), rz: look.feature === 1 ? 14 : 34, tilt: -6 }, room: 26, neck: { r: W * 0.72, z: -8 }, hide, bare: look.feature === 1 };
+  // Larger plates on the crown and snout, small scales about the eyes
+  const size = (x: number, y: number) => (look.feature === 3 ? 3.4 : 2.7) * (Math.hypot(Math.abs(x) - W * 0.6, y - ey) < 15 ? 0.62 : y < top + 20 || y > 116 ? 1.12 : 0.9);
+  const skull = path(outline, i.around([-10, 76], 76, [0, light(skin, 0.2)], [0.5, skin], [1, dark(skin, 0.36)]), rim(outline, skin)) + i.inside(outline, i.soft(3, path(curve([[0, 108], [snout + 8, 121], [snout, low + 4], [0, low + 6], [-snout, low + 4], [-snout - 8, 121]], true), belly, fade(0.62)) + oval(0, 78, W * 0.3, 24, light(skin, 0.3), fade(0.3))) + marks(ring) + scales(rng, ring, skin, size)) + modeled(i, outline, skin, W, top, low);
+  // Bridge plates, nostrils, and the long mouth with its row of lip scales
+  const my = low - 14, smile = { stern: 2.6, calm: 0.8, warm: -2.4 }[mood], seam: P[] = [[-snout - 3.4, my - 5 + smile], [-snout * 0.7, my + 0.6], [-snout * 0.25, my + 2.6], [0, my + 1], [snout * 0.25, my + 2.6], [snout * 0.7, my + 0.6], [snout + 3.4, my - 5 + smile]];
+  let front = [0, 1, 2, 3].map((k) => path(curve(whole([[0, 80 + k * 7.4], [3.4 + k * 0.9, 81 + k * 7.4], [4.6 + k, 85 + k * 7.4], [0, 88.4 + k * 7.4]]), true), i.across([-6, 80], [7, 92], [0, light(skin, 0.36)], [0.5, blend(skin, accent, 0.16)], [1, dark(skin, 0.4)]), `stroke="${deep}" stroke-width=".7"`)).join('')
+    + both((s) => i.soft(1, oval(s * snout * 0.36, my - 12, 4, 3.4, deep, fade(0.8))) + ink([[s * snout * 0.2, my - 11.4], [s * snout * 0.36, my - 14.4], [s * snout * 0.54, my - 12.4], [s * snout * 0.44, my - 10.4]], '#0b070d', 2.8) + ink([[s * snout * 0.16, my - 14.6], [s * snout * 0.38, my - 17], [s * snout * 0.6, my - 14.4]], light(skin, 0.55), 1.1, fade(0.75)));
+  front += Array.from({ length: 9 }, (_, k) => { const [x, y] = along(seam, 0.14 + k * 0.09); return [-1, 1].map((v) => `<rect x="${f(x - 2.3)}" y="${f(v < 0 ? y - 5 : y + 0.5)}" width="4.6" height="4.4" rx="1.5" fill="${v < 0 ? light(skin, 0.14) : light(belly, 0.05)}" stroke="${deep}" stroke-width=".55" opacity=".92"/>`).join(''); }).join('') + ink(seam, '#0d070c', 2) + i.soft(1.2, ink(seam.map(([x, y]) => [x, y + 6] as P), deep, 3, fade(0.5)));
+  if (mood !== 'warm' && !child) front += both((s) => path(poly([[s * snout * 0.56, my], [s * snout * 0.7, my - 0.4], [s * snout * 0.63, my + 5.4]]), '#f1ead9', 'stroke="#6f6555" stroke-width=".4"'));
+  // Slit eyes beneath a heavy brow
+  front += eyesAt(look.eyeCount, W * 0.6, ey, child ? 7.4 : 6.4, 15).map(({ x, y, r }) => {
+    const s = Math.sign(x) || 1, low1 = mood === 'stern' ? 0.62 : mood === 'warm' ? 0.95 : 0.84, lids = curve([[x - s * r * 1.35, y + r * 0.35], [x - s * r * 0.3, y - r * low1], [x + s * r * 1.05, y - r * low1 * 0.72], [x + s * r * 1.45, y - r * 0.05], [x + s * r * 0.5, y + r * 0.82], [x - s * r * 0.6, y + r * 0.72]], true);
+    return i.soft(1.8, oval(x, y, r * 1.8, r * 1.35, deep, fade(0.78))) + path(lids, eyes, `stroke="#0c070c" stroke-width="1.9"`) + i.inside(lids, iris(pen, x, y, r * 1.12, eyes, oval(x, y, r * 0.2, r * 0.95, '#06040a')) + path(curve([[x - r * 2, y - r * 1.2], [x + r * 2, y - r * 1.2], [x + r * 1.6, y - r * 0.4], [x - r * 1.6, y - r * 0.4]], true), '#0c070c', fade(0.35))) + path(lids, 'none', `stroke="${light(skin, 0.35)}" stroke-width=".5"`)
+      + (x && y >= ey - 1 ? (() => { const v = { stern: 3.2, calm: 0, warm: -1.4 }[mood], d = curve([[x - s * r * 1.9, y - r * 0.5 + v], [x - s * r * 0.6, y - r * 1.4 + v * 0.5], [x + s * r * 0.9, y - r * 1.5], [x + s * r * 2.1, y - r * 0.7], [x + s * r * 1.4, y - r * 2.1], [x - s * r * 0.3, y - r * 2.3], [x - s * r * 1.7, y - r * 1.4 + v * 0.6]], true); return path(d, i.across([x, y - r * 2.4], [x, y - r * 0.6], [0, light(skin, 0.3)], [0.5, blend(skin, accent, 0.2)], [1, shadow(skin, 0.7)]), rim(d, skin, 0.9)) + i.inside(d, line([-1, 0, 1, 2].map((k) => `M${f(x + s * k * r * 0.72 - s * r * 0.3)} ${f(y - r * 2.6)}q${f(s * 1.6)} ${f(r)} ${f(s * 0.4)} ${f(r * 2.2)}`).join(''), deep, 0.8)); })() : '');
+  }).join('') + creases(pen, W * 0.6, ey, 7, skin);
+  return { back, neck, face: skull + front + crest, n, band: { y: 67, w: W * 0.98 }, top: hat ? Math.max(high, 20) : high, side };
 }
 
-export function insectoid(pen: Pen): Head {
-  const { rng, kin, look, skin, accent, age, mood, child } = pen, W = 27 + look.build * 5;
-  const base = linear(skin), trim = linear(accent), deep = dim(base, 0.25), marks = markings(pen, rng.int(1, 90), W + 2), sheen = linear(blend(accent, '#60ffe0', 0.4));
-  const hide: Material = {
-    rough: 0.27, shine: 1, bump: (x, y, z) => clouds(x * 0.22, y * 0.22, z * 0.22) * 0.9 + noise(x * 1.6, y * 1.6, z * 1.6) * 0.09 + (noise(x * 0.9, y * 0.9, z * 0.9) > 0.8 - age * 0.12 ? -0.25 : 0),
-    color(p, out) {
-      const [x, y, z] = p, n = clouds(x * 0.08, y * 0.08, z * 0.08);
-      for (let i = 0; i < 3; i++) out[i] = base[i] * (0.6 + n * 0.75);
-      // Shell shimmers where it turns away
-      tint(out, sheen, (1 - clamp(p[5])) ** 2 * 0.4);
-      tint(out, deep, step(0.55, 0.7, noise(x * 0.14, y * 0.14, z * 0.14)) * 0.35 + Math.exp(-((x / 1.3) ** 2)) * 0.6 * step(-8, 6, y) + step(-22, -36, y) * 0.35);
-      tint(out, trim, Math.exp(-(((Math.abs(x) - 7) / 3) ** 2) - ((y - 24) / 12) ** 2) * 0.55);
-      marks(p, out);
-    },
+// ---------------------------------------------------------------- mollusks
+
+export function molluscoid(pen: Pen, marks: (ring: P[]) => string): Head {
+  const { ink: i, rng, kin, look, skin, accent, eyes, age, mood, child, hat } = pen, W = 41 + look.build * 5, top = child ? 38 : 30, base = 122, deep = shadow(skin, 0.8), pale = light(skin, 0.42);
+  const ring = whole([[0, top], [W * 0.56, top + 5], [W * 0.98, top + 27], [W * 1.02, 82], [W * 0.84, 101], [W * 0.74, 114], [W * 0.6, base + 2], [0, base + 6]]), outline = curve(ring, true), n = W * 0.6;
+  /** An arm with a lit edge, a dark underside, and a row of suckers that grow smaller toward the tip */
+  const arm = (x: number, len: number, sway: number, fat: number, c: string, cups: boolean) => {
+    const p: P[] = [[x, base - 8], [x * 1.12 + sway * 0.15, base + len * 0.28], [x * 1.1 + sway * 0.8, base + len * 0.62], [x * 1.1 + sway * 0.7, base + len * 0.88], [x * 1.1 + sway * 1.3, base + len]], w = (t: number) => fat * (1 - t) ** 0.72 + 0.7, d = brush(p, w, 16);
+    let out = path(brush(p.map(([a, b]) => [a + 2, b + 2.6] as P), w, 12), '#05040a', fade(0.34)) + path(d, i.across([x - fat, base], [x + fat, base + 6], [0, light(c, 0.24)], [0.45, c], [1, dark(c, 0.5)]), rim(d, c, 0.9)) + i.inside(d, dots(scatter(rng, [[x - 30, base - 8], [x + 30, base - 8], [x + 30, base + len], [x - 30, base + len]], 90), dark(accent, 0.2), 1.1, fade(0.5)) + ink(p.map(([a, b]) => [a - fat * 0.5, b] as P), light(c, 0.65), 1.8, fade(0.55)));
+    if (cups) for (let k = 0; k < 11; k++) { const t = 0.1 + k * 0.078, [a, b] = along(p, t), r = w(t) * 0.36; out += oval(a + w(t) * 0.28, b, r * 1.15, r, light(accent, 0.45), `stroke="${dark(accent, 0.55)}" stroke-width=".55"`) + oval(a + w(t) * 0.28, b + 0.2, r * 0.5, r * 0.42, dark(accent, 0.62)); }
+    return out;
   };
-  const f = new Part(hide, true, 7), narrow = kin.range(0.8, 1.1);
-  f.ball([0, 17, -4], [W, 25, 25]).ball([0, -2, 5], [19 * narrow, 22, 20], { melt: 12 }).ball([0, -19, 11], [13.5 * narrow, 14, 13], { melt: 8 });
-  // Face plates: a shield over the mouth, cheeks, and a seam down the middle
-  f.ball([0, -13, 20], [9.5, 8.5, 7], { melt: 2 }).limb([-11, -4, 21], [11, -4, 21], 0.6, 0.6, { cut: true, melt: 1.6 }).limb([0, 3, 26.5], [0, 40, 12], 0.7, 0.5, { cut: true, melt: 2 });
-  both((s) => { f.ball([s * 13, -14, 9], [6, 11, 9], { melt: 2.4, turn: [0, 0, s * 14] }); f.ball([s * 22, 15, 9], [12, 18, 12], { melt: 4, turn: [0, 0, s * -16] }); f.ball([s * 8, 30, 17], [5, 5, 4], { melt: 4 }); });
-  f.ball([0, -27, 15], [8.5, 4, 7], { melt: 1.5 });
-  // Many-sided eyes
-  const hue = linear(pen.eyes), dusk = dim(hue, 0.16), alt = linear(blend(pen.eyes, '#40e0ff', 0.45)), parts: Part[] = [f];
-  const compound: Material = {
-    rough: 0.2, shine: 1.5,
-    bump: (x, y, z) => { const g = 0.62, v = y * g * 1.15, r = Math.round(v), u = (Math.atan2(x, z + 6) * 30 + 0) * g + (r & 1) * 0.5, du = u - Math.round(u), dv = v - r; return -Math.min(1, (du * du + dv * dv) * 4) * 0.42; },
-    color(p, out) {
-      const t = clamp(p[5]), band = Math.sin(p[1] * 0.42 + p[0] * 0.2);
-      for (let i = 0; i < 3; i++) out[i] = mix(dusk[i], hue[i], 0.25 + t * 0.55) + alt[i] * (1 - t) * 0.35;
-      tint(out, dusk, step(0.2, 0.9, band) * 0.3);
-      // A dark spot seems to follow whoever looks
-      const d = Math.hypot(p[3] - pen.gaze[0], p[4] - pen.gaze[1]);
-      tint(out, BLACK, (1 - step(0.12, 0.26, d)) * 0.7);
-    },
-  };
-  const eyes = new Part(compound), wideEye = child ? 1.15 : 0.92 + kin.next() * 0.2, lean = mood === 'stern' ? -26 : mood === 'warm' ? -10 : -17;
-  both((s) => eyes.ball([s * (W * 0.88), 15, 11], [10.5 * wideEye, 17 * wideEye, 13.5], { turn: [0, s * 20, s * lean] }));
-  if (look.eyeCount >= 4) both((s) => { eyes.ball([s * 8.5, 33, 15.5], 4.4); f.ball([s * 8.5, 32.5, 14.4], 5.2, { melt: 2 }); });
-  if (look.eyeCount >= 6) both((s) => { eyes.ball([s * 17, 36, 7], 3.7); f.ball([s * 17, 35.5, 6], 4.5, { melt: 2 }); });
-  parts.push(eyes);
-  // Jaws and feelers
-  const jawC = linear(blend(accent, '#2a1408', 0.45)), jawD = dim(jawC, 0.15), jawM: Material = { rough: 0.2, shine: 1.1, bump: (x, y, z) => noise(x * 0.5, y * 1.4, z * 0.5) * 0.6, color(p, out) { const t = step(-26, -52, p[1]); for (let i = 0; i < 3; i++) out[i] = mix(jawC[i], jawD[i], t); } };
-  const bite = { stern: 3, calm: 6, warm: 9 }[mood], big = (child ? 0.6 : 1) * (0.85 + kin.next() * 0.4), jaws = new Part(jawM, true, 1);
-  both((s) => {
-    jaws.curve([s * 12, -20, 17], [s * (21 * big), -28, 25], [s * (18 * big), -30 - 17 * big, 29], [s * bite, -28 - 21 * big, 29], (t) => 5.6 * (1 - t) ** 0.7 * big + 0.6, 9);
-    jaws.limb([s * (16 * big), -35 - 6 * big, 28], [s * (11 * big), -37 - 6 * big, 29], 2, 0.4);
-    jaws.curve([s * 5, -28, 18], [s * 7, -36, 23], [s * 5, -43, 24], [s * 2.5, -47, 21], (t) => 2 - t * 1.2, 6);
-  });
-  parts.push(jaws);
-  const wire: Material = { rough: 0.35, shine: 0.8, bump: (x, y, z) => Math.sin((y + z * 0.5) * 2.2) * 0.22, color(p, out) { const t = 0.4 + 0.6 * step(-0.2, 0.5, Math.sin(p[1] * 0.7)); for (let i = 0; i < 3; i++) out[i] = trim[i] * 0.6 * t; void p; } };
-  if (look.feature === 0 || look.feature === 2) {
-    const reach = (child ? 0.55 : 1) * (42 + rng.next() * 14), feelers = new Part(wire, true, 0.5);
-    both((s) => {
-      const q = rng.range(-5, 5), g: V3[] = [[s * 7, 35, 18], [s * 10, 40 + reach * 0.55, 30], [s * (26 + q), 44 + reach, 22], [s * (46 + reach * 0.3), 34 + reach * 0.86 + q, 2]];
-      f.ball([s * 7, 34, 17], 4, { melt: 2.5 });
-      feelers.curve(g[0], g[1], g[2], g[3], (t) => 2.2 - t * 1.3, 14);
-      if (look.feature === 2) for (let i = 3; i < 15; i++) { const v = i / 15, u = 1 - v, at = [0, 1, 2].map((j) => u * u * u * g[0][j] + 3 * u * u * v * g[1][j] + 3 * u * v * v * g[2][j] + v * v * v * g[3][j]), l = 13 * Math.sin(v * 3) + 2; feelers.limb(at as unknown as V3, [at[0] - s * l * 0.7, at[1] + l * 0.75, at[2] + 2], 0.8, 0.35).limb(at as unknown as V3, [at[0] + s * l * 0.85, at[1] - l * 0.35, at[2] + 2], 0.8, 0.35); }
-    });
-    parts.push(feelers);
+  const count = 6 + kin.int(0, 1); let far = '', near = '';
+  for (let k = 0; k < count; k++) { const t = (k / (count - 1)) * 2 - 1; far += arm(t * W * 0.68, rng.range(66, 88) * (child ? 0.7 : 1), rng.range(-10, 10) + t * 20, 7, dark(skin, 0.36), false); }
+  for (const k of [-2, 2, -1, 1, 0]) near += arm(k * W * 0.27, rng.range(50, 70) * (child ? 0.7 : 1) - Math.abs(k) * 3, rng.range(-12, 12) + k * 5, 7.6 + look.build * 2, k % 2 ? skin : light(skin, 0.07), true);
+  // A wet, freckled mantle whose color cells open and close
+  const cells = scatter(rng, ring, 620), wrinkles = [0, 1, 2, 3].map((k) => ink([[-W * 0.52, 74 - k * 9.6], [-W * 0.2, 70 - k * 10], [W * 0.18, 70.6 - k * 10], [W * 0.5, 75 - k * 9.6]], deep, 1.1, fade(0.16 + age * 0.55))).join('');
+  const skull = path(outline, i.around([-13, top + 26], 88, [0, light(skin, 0.3)], [0.42, skin], [1, dark(skin, 0.42)]), rim(outline, skin)) + i.inside(outline, i.soft(6, oval(0, base - 6, W, 15, light(blend(skin, accent, 0.3), 0.15), fade(0.5))) + marks(ring) + dots(cells.slice(0, 170), dark(accent, 0.25), 1.7, fade(0.42)) + dots(cells.slice(170, 340), dark(accent, 0.4), 0.9, fade(0.55)) + dots(cells.slice(340), pale, 0.6, fade(0.55)) + wrinkles) + modeled(i, outline, skin, W, top, base)
+    + i.inside(outline, i.soft(1.2, ink([[-W * 0.76, top + 30], [-W * 0.56, top + 14], [-W * 0.14, top + 7]], '#ffffff', 3.4, fade(0.62)) + oval(-W * 0.78, top + 40, 1.7, 3, '#ffffff', fade(0.5)) + ink([[W * 0.88, 66], [W * 0.93, 80], [W * 0.82, 96]], light(skin, 0.5), 2, fade(0.4))));
+  let crest = '', back = far, high = top, side = W + 22;
+  if (look.feature === 0) {
+    const hood = curve([[-W * 0.98, 76], [-W * 0.9, top + 14], [-W * 0.34, top - 3], [W * 0.34, top - 3], [W * 0.9, top + 14], [W * 0.98, 76], [W * 0.72, 68], [W * 0.46, 60], [W * 0.22, 65], [0, 59], [-W * 0.22, 65], [-W * 0.46, 60], [-W * 0.72, 68]], true), c = blend(skin, accent, 0.62);
+    crest = i.soft(2, path(hood, '#05040a', `transform="translate(1 3)" ${fade(0.4)}`)) + path(hood, i.around([-W * 0.34, top + 8], W * 1.9, [0, light(c, 0.4)], [0.4, c], [1, dark(c, 0.55)]), rim(hood, c)) + i.inside(hood, line(strands(rng, [[[-W, 80], [-W * 0.86, top + 20], [-6, top - 4]], [[-W * 0.4, 66], [-W * 0.32, top + 16], [-2, top - 4]], [[W * 0.4, 66], [W * 0.32, top + 16], [2, top - 4]], [[W, 80], [W * 0.86, top + 20], [6, top - 4]]] as P[][], 34), dark(c, 0.55), 0.7, fade(0.6)) + dots(scatter(rng, ring, 90, (_, y) => y < 64), light(c, 0.5), 1.6, fade(0.55)) + i.soft(1.2, ink([[-W * 0.66, top + 20], [-W * 0.46, top + 7], [-W * 0.08, top + 2]], '#ffffff', 3, fade(0.6))));
+    high = top - 4;
   }
-  if (look.feature === 1) { const h = child ? 0.5 : 1; parts.push(new Part(jawM.bump ? { ...hide, color(p, out) { hide.color(p, out); tint(out, dim(trim, 0.6), step(32, 60, p[1]) * 0.8); } } : hide, true, 2).curve([0, 26, 20], [0, 36 + 14 * h, 34], [0, 38 + 34 * h, 34], [0, 34 + 54 * h, 16], (t) => 7.4 * (1 - t) ** 0.75 + 0.8, 10).curve([0, 44, 30], [0, 52, 38], [0, 58, 41], [0, 40 + 28 * h, 44], (t) => 3.2 * (1 - t) + 0.4, 5)); }
+  if (look.feature === 1) {
+    // A coiled shell, its whorls ribbed and banded
+    const [cx, cy, r] = [0, child ? 48 : 40, W * (child ? 0.74 : 0.86)], disc = `M${f(cx - r)} ${cy}A${f(r)} ${f(r * 0.84)} 0 1 1 ${f(cx + r)} ${cy}A${f(r)} ${f(r * 0.84)} 0 1 1 ${f(cx - r)} ${cy}Z`, c = light(blend(accent, '#cbb28c', 0.35), 0.1), q = (a: number) => r * Math.exp(-a * 0.115), pt = (a: number, k = 1): P => [cx + Math.cos(a + 0.5) * q(a) * k, cy + Math.sin(a + 0.5) * q(a) * k * 0.84];
+    const spiral = Array.from({ length: 74 }, (_, k) => pt(k * 0.32)); let ribs = '', bands = '';
+    for (let k = 0; k < 92; k++) { const a = k * 0.2, p = pt(a, 0.99), e = pt(a + 0.16, 0.5); ribs += `M${f(p[0])} ${f(p[1])}Q${f((p[0] + e[0]) / 2 + (p[1] - cy) * 0.05)} ${f((p[1] + e[1]) / 2)} ${f(e[0])} ${f(e[1])}`; if (k % 7 < 2) bands += ribs.slice(ribs.lastIndexOf('M')); }
+    crest = i.soft(3, path(disc, '#05040a', `transform="translate(2 5)" ${fade(0.5)}`)) + path(disc, i.around([cx - r * 0.35, cy - r * 0.4], r * 1.5, [0, light(c, 0.5)], [0.45, c], [1, dark(c, 0.55)]), rim(disc, c, 1.3)) + i.inside(disc, line(bands, dark(accent, 0.35), 4, fade(0.4)) + line(ribs, dark(c, 0.55), 0.55, fade(0.75)) + i.soft(1.4, line(curve(spiral.map(([x, y]) => [x + 1.2, y + 2] as P)), dark(c, 0.8), 4, fade(0.6)))) + line(curve(spiral), dark(c, 0.72), 1.5) + line(curve(spiral.slice(2).map(([x, y]) => [x + 0.8, y + 1.3] as P)), light(c, 0.55), 0.8, fade(0.8)) + i.inside(disc, i.soft(2, ink([[-r * 0.76, cy - r * 0.2], [-r * 0.5, cy - r * 0.56], [0, cy - r * 0.7]], '#ffffff', 4, fade(0.6))));
+    high = cy - r * 0.84;
+  }
+  if (look.feature === 2) { for (const k of [-4, 4, -3, 3, -2, 2, -1, 1, 0]) { const x = k * W * 0.19, len = (child ? 22 : 38) - Math.abs(k) * 2.6, sway = rng.range(-5, 5) + k * 5, p: P[] = [[x, top + 14 + k * k * 0.7], [x * 1.1 + sway * 0.1, top - len * 0.3], [x * 1.15 + sway, top - len + 12]], c = k % 2 ? accent : dark(accent, 0.18), d = brush(p, (t) => 3.9 - t * 1.6); back += path(d, i.across([x - 4, 0], [x + 5, 0], [0, light(c, 0.35)], [0.5, c], [1, dark(c, 0.5)]), rim(d, c, 0.8)) + i.inside(d, line(Array.from({ length: 12 }, (_, q) => { const [a, b] = along(p, q / 12); return `M${f(a - 4)} ${f(b)}q4 1.6 8 0`; }).join(''), dark(c, 0.5), 0.5, fade(0.65))) + i.soft(2, oval(p[2][0], p[2][1], 6, 6, light(c, 0.3), fade(0.5))) + oval(p[2][0], p[2][1], 4.6, 4.9, i.around([p[2][0] - 1.6, p[2][1] - 2], 8, [0, light(c, 0.8)], [0.4, light(c, 0.3)], [1, dark(c, 0.4)]), rim('', c, 0.7)); } high = top - (child ? 16 : 32); }
+  // Horizontal pupils, heavy lids
+  // Eyes on stalks hang lower beneath a hat
+  const stalk = look.feature === 3, root = hat ? 101 : 74, ey = stalk ? (hat ? 81 : top - 1) : 92;
+  const sight = eyesAt(look.eyeCount, W * (stalk ? 0.62 : 0.56), ey, child ? 9.6 : 8.6, stalk ? 11 : 19).map(({ x, y, r }) => {
+    const s = Math.sign(x) || 1, lidY = { stern: 0.42, calm: 0.66, warm: 0.8 }[mood], ball = curve(Array.from({ length: 12 }, (_, k) => [x + Math.cos((k / 12) * Math.PI * 2) * r * 1.12, y + Math.sin((k / 12) * Math.PI * 2) * r * 0.98] as P), true); let out = '';
+    if (stalk) { const p: P[] = [[x * 0.62, root], [x * 0.95, root - (root - y) * 0.4], [x, y]], d = brush(p, (t) => 7.4 - t * 1.6); out += i.soft(2.2, oval(x * 0.62, root + 1, 13, 7, deep, fade(0.7))) + oval(x * 0.62, root, 10.4, 6, i.around([x * 0.62 - 3, root - 3], 14, [0, light(skin, 0.3)], [0.6, skin], [1, dark(skin, 0.3)]), rim('', skin, 0.8)) + path(d, i.across([x - 7, 0], [x + 8, 0], [0, light(skin, 0.3)], [0.45, skin], [1, dark(skin, 0.5)]), rim(d, skin, 0.9)) + i.inside(d, Array.from({ length: 8 }, (_, q) => { const [a, b] = along(p, q / 8); return ink([[a - 8, b - 1], [a, b + 1.6], [a + 8, b - 1]], deep, 1, fade(0.55)); }).join('')) + oval(x, y, r * 1.62, r * 1.5, i.around([x - r * 0.6, y - r * 0.8], r * 2.8, [0, light(skin, 0.4)], [0.45, skin], [1, dark(skin, 0.45)]), rim('', skin)); }
+    else out += i.soft(2.4, oval(x + 0.6, y + 1.6, r * 1.8, r * 1.55, deep, fade(0.72))) + oval(x, y, r * 1.52, r * 1.36, i.around([x - r * 0.6, y - r * 0.8], r * 2.8, [0, light(skin, 0.36)], [0.5, blend(skin, accent, 0.25)], [1, dark(skin, 0.5)]), rim('', skin, 0.8));
+    out += path(ball, eyes, 'stroke="#0b0810" stroke-width="1.5"') + i.inside(ball, iris(pen, x, y, r * 1.14, eyes, path(curve([[x - r * 0.78, y - r * 0.12], [x - r * 0.3, y + r * 0.12], [x, y + r * 0.02], [x + r * 0.3, y + r * 0.12], [x + r * 0.78, y - r * 0.12], [x + r * 0.6, y + r * 0.3], [x, y + r * 0.36], [x - r * 0.6, y + r * 0.3]], true), '#050309')) + path(curve([[x - r * 1.6, y - r * 1.5], [x + r * 1.6, y - r * 1.5], [x + r * 1.5, y - r * lidY + s * -0.6 * (mood === 'stern' ? 2 : 0)], [x, y - r * lidY - r * 0.12], [x - r * 1.5, y - r * lidY + s * 0.6 * (mood === 'stern' ? 2 : 0)]], true), i.across([x, y - r * 1.2], [x, y - r * lidY], [0, light(skin, 0.18)], [1, dark(blend(skin, accent, 0.2), 0.3)]), `stroke="${deep}" stroke-width="1.1"`));
+    return out;
+  }).join('') + (stalk ? '' : creases(pen, W * 0.56, 92, 10, skin));
+  if (stalk) high = ey - (look.eyeCount > 2 ? 27 : 14);
+  // The breathing siphon at the side of the mantle
+  const sx = W * 0.92, siphon = path(brush([[W * 0.74, 100], [W * 0.98, 106], [W * 1.12, 116]], (t) => 6 - t * 1.2), i.across([W * 0.7, 98], [W * 1.1, 118], [0, light(skin, 0.18)], [1, dark(skin, 0.45)]), rim('', skin, 0.9)) + oval(sx + W * 0.2, 117.4, 4.2, 3.2, '#120a14', `stroke="${light(skin, 0.3)}" stroke-width="1.2" transform="rotate(38 ${f(sx + W * 0.2)} 117.4)"`);
+  const neck = throat(pen, n, dark(skin, 0.24), () => dots(scatter(rng, [[-60, 116], [60, 116], [60, 194], [-60, 194]], 130), dark(accent, 0.3), 1.3, fade(0.5)));
+  return { back, neck, face: siphon + near + skull + sight + crest, n, band: { y: top + 27, w: W * 0.88 }, top: hat ? Math.min(high, top) : high, side };
+}
+
+// ---------------------------------------------------------------- insects
+
+export function insectoid(pen: Pen, marks: (ring: P[]) => string): Head {
+  const { ink: i, rng, look, skin, accent, eyes, age, mood, child, hat } = pen, W = 33 + look.build * 5 + rng.range(-1, 1), top = 52, low = 128, deep = shadow(skin, 0.9), gloss = light(skin, 0.75), plate = dark(blend(skin, accent, 0.3), 0.12), n = W * 0.42;
+  const ring = whole([[0, top], [W * 0.6, top + 3], [W * 0.98, top + 17], [W * 1.02, 84], [W * 0.8, 104], [W * 0.5, 118], [W * 0.34, low], [0, low + 2]]), outline = curve(ring, true);
+  // Ringed neck, each segment overlapping the next
+  let neck = '';
+  for (let k = 7; k >= 0; k--) { const y = 124 + k * 7.4, w = n + 1 + k * 0.7, d = curve([[-w, y - 4], [0, y - 1], [w, y - 4], [w + 1.4, y + 3], [0, y + 8], [-w - 1.4, y + 3]], true), c = k % 2 ? plate : skin; neck += path(d, i.across([-w, y], [w, y], [0, light(c, 0.24)], [0.35, c], [1, dark(c, 0.62)]), rim(d, c, 0.9)) + ink([[-w * 0.8, y - 0.4], [-w * 0.3, y + 1.6], [w * 0.1, y + 2]], gloss, 1.4, fade(0.55)); }
+  neck += i.soft(4, oval(3, 126, n + 8, 11, '#05040a', fade(0.6)));
+  let back = '', crest = '', high = top, side = W + 18;
+  /** Antennae with jointed segments; the feathered kind carries a comb of fine hairs */
+  const antenna = (p: P[], feathered: boolean) => {
+    let out = path(brush(p, (t) => 1.9 - t * 1.2, 16), i.across(p[0], p[p.length - 1], [0, dark(plate, 0.1)], [1, light(accent, 0.2)]), rim('', plate, 0.7)), hairs = '';
+    if (feathered) for (let k = 3; k < 40; k++) { const t = k / 41, [x, y] = along(p, t), [x2, y2] = along(p, t + 0.02), a = Math.atan2(y2 - y, x2 - x), r = 12.5 * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) ** 0.7; for (const s of [-1, 1]) hairs += `M${f(x)} ${f(y)}Q${f(x + Math.cos(a + s * 1.15) * r * 0.6)} ${f(y + Math.sin(a + s * 1.15) * r * 0.6)} ${f(x + Math.cos(a + s * 0.8) * r)} ${f(y + Math.sin(a + s * 0.8) * r)}`; }
+    out = (hairs && line(hairs, dark(accent, 0.45), 1.7, fade(0.9)) + line(hairs, light(accent, 0.2), 0.85)) + out + dots(Array.from({ length: 19 }, (_, k) => along(p, 0.05 + k * 0.05)), light(accent, 0.45), 1.3, fade(0.85));
+    return out + both((s) => (s > 0 ? oval(p[0][0], p[0][1], 4.2, 3.7, i.around([p[0][0] - 1.4, p[0][1] - 1.4], 6, [0, light(plate, 0.5)], [0.5, plate], [1, dark(plate, 0.5)]), rim('', plate, 0.8)) : ''));
+  };
+  if (look.feature === 0) { crest = both((s) => antenna([[s * 9, 66], [s * 15, 44], [s * 27, 22], [s * 48, 13], [s * 66, 28]], false)); high = 9; side = 74; }
+  if (look.feature === 2) { crest = both((s) => antenna([[s * 9, 66], [s * 18, 46], [s * 33, 28], [s * 52, 20]], true)); high = 10; side = 72; }
+  if (look.feature === 1) {
+    const p: P[] = [[0, 74], [-1, 52], [2, 32], [9, child ? 28 : 12]], d = brush(p, (t) => 8.6 * (1 - t) ** 0.72 + 0.6, 16);
+    crest = i.soft(1.6, oval(2, 75, 13, 5, deep, fade(0.7))) + path(d, i.across([-9, 40], [10, 50], [0, light(plate, 0.45)], [0.4, plate], [1, dark(plate, 0.62)]), rim(d, plate)) + i.inside(d, line(strands(rng, [p.map(([x, y]) => [x - 7, y] as P), p.map(([x, y]) => [x + 7, y] as P)], 14), dark(plate, 0.6), 0.5, fade(0.6)) + ink(p.map(([x, y], k) => [x - 3.4 + k, y] as P), gloss, 2.2, fade(0.7))) + both((s) => antenna([[s * 11, 72], [s * 20, 58], [s * 34, 52]], false));
+    high = child ? 24 : 8;
+  }
   if (look.feature === 3) {
-    const dome = new Part({ ...hide, color(p, out) { for (let i = 0; i < 3; i++) out[i] = trim[i] * (0.55 + clouds(p[0] * 0.1, p[1] * 0.1, p[2] * 0.1) * 0.6); tint(out, sheen, (1 - clamp(p[5])) ** 2 * 0.5); } }, true, 2);
-    dome.ball([0, 27, -6], [W + 7, 25, 31]).ball([0, -2, 24], [W * 1.5, 27, 30], { cut: true, melt: 3 }).limb([0, 60, 20], [0, 34, 32], 0.8, 0.8, { cut: true, melt: 2 });
-    both((s) => dome.ball([s * 14, 45, 8], [5, 4, 6], { melt: 4 })); parts.push(dome);
+    const dome = curve([[-W * 1.06, 82], [-W * 1.02, 54], [-W * 0.5, 34], [0, 30], [W * 0.5, 34], [W * 1.02, 54], [W * 1.06, 82], [W * 0.6, 70], [0, 65], [-W * 0.6, 70]], true);
+    crest = both((s) => antenna([[s * 10, 72], [s * 20, 62], [s * 38, 60]], false)) + i.soft(2, path(dome, '#05040a', `transform="translate(0 3)" ${fade(0.5)}`)) + path(dome, i.around([-W * 0.4, 42], W * 2, [0, light(accent, 0.45)], [0.35, accent], [1, dark(accent, 0.66)]), rim(dome, accent, 1.2)) + line('M0 30V65', dark(accent, 0.7), 1.3) + i.inside(dome, both((s) => [0, 1, 2].map((k) => { const [x, y] = [s * W * (0.34 + k * 0.23), 48 + k * 8]; return oval(x, y, 4.6 - k, 4 - k * 0.8, dark(accent, 0.6)) + oval(x - 0.5, y - 0.6, 2.8 - k * 0.6, 2.2 - k * 0.5, dark(accent, 0.35)); }).join('') + ink([[s * 4, 34], [s * W * 0.5, 40], [s * W * 0.92, 60]], dark(accent, 0.55), 0.8, fade(0.6))) + dots(scatter(rng, [[-W, 32], [W, 32], [W, 78], [-W, 78]], 190), dark(accent, 0.55), 0.7, fade(0.5)) + i.soft(1.4, ink([[-W * 0.86, 58], [-W * 0.62, 43], [-W * 0.16, 36]], '#ffffff', 3.4, fade(0.75))));
+    high = 28;
   }
-  // Rings of shell around the neck
-  for (let i = 0; i < 4; i++) f.ball([0, -36 - i * 10.5, -10 - i * 1.6], [14 + i * 3.4 + look.build * 3, 6.6, 14 + i * 3], { melt: 1.4 });
-  return { parts, band: { y: 32, z: -5, rx: W * 0.98, rz: 25, tilt: -7 }, room: 14, neck: { r: 23 + look.build * 4, z: -15 }, hide };
+  // Mandibles and feelers around the mouth, drawn before the face shield that covers their roots
+  const open = { stern: 0, calm: 1.6, warm: 4 }[mood], jaws = both((s) => {
+    const p: P[] = [[s * W * 0.42, 112], [s * (W * 0.62 + open), 126], [s * (W * 0.42 + open), 142], [s * (4 + open * 0.8), 149]], d = brush(p, (t) => 6.4 * (1 - t) ** 0.62 + 0.5, 14);
+    return path(d, i.across([s * W * 0.3, 112], [s * W * 0.5, 148], [0, light(plate, s < 0 ? 0.4 : 0.1)], [0.5, plate], [1, dark(plate, 0.66)]), rim(d, plate)) + [0.52, 0.66, 0.8].map((t) => { const [x, y] = along(p, t); return path(poly([[x - s * 2.4, y - 2.6], [x - s * 6.4, y - 1], [x - s * 2.6, y + 1.4]]), dark(plate, 0.3), rim('', plate, 0.6)); }).join('') + ink(p.map(([x, y]) => [x + s * 1.6, y - 1] as P), gloss, 1.3, fade(0.6));
+  }) + both((s) => { const p: P[] = [[s * 6, 122], [s * 9, 136], [s * 5.4, 148], [s * 8, 157]]; return path(brush(p, (t) => 2.1 - t * 0.9), skin, rim('', skin, 0.7)) + [0.35, 0.68].map((t) => { const [x, y] = along(p, t); return oval(x, y, 2.1, 1.7, light(plate, 0.2), rim('', plate, 0.6)); }).join(''); });
+  const skull = path(outline, i.around([-10, 68], 72, [0, light(skin, 0.34)], [0.42, skin], [1, dark(skin, 0.5)]), rim(outline, skin, 1.2)) + i.inside(outline, marks(ring) + dots(scatter(rng, ring, 260), deep, 0.65, fade(0.42)) + dots(scatter(rng, ring, 110), gloss, 0.45, fade(0.42))) + modeled(i, outline, skin, W, top, low, 0.85);
+  // Seams between the plates of the head
+  const shield = curve(whole([[0, 94], [W * 0.24, 96], [W * 0.34, 108], [W * 0.27, 119], [0, 122]]), true), lip = curve(whole([[0, 118], [W * 0.23, 118.4], [W * 0.18, 127], [0, 131]]), true);
+  let front = line(`M0 ${top}V78M0 78Q${f(-W * 0.28)} 86 ${f(-W * 0.32)} 98M0 78Q${f(W * 0.28)} 86 ${f(W * 0.32)} 98`, deep, 1.1) + line(`M.9 ${top}V77`, gloss, 0.5, fade(0.5));
+  front += [[lip, 118, 130], [shield, 94, 122]].map(([d, a, b]) => path(d as string, i.across([-W * 0.3, a as number], [W * 0.34, b as number], [0, light(plate, 0.42)], [0.45, plate], [1, dark(plate, 0.56)]), rim('', plate)) + i.inside(d as string, i.soft(1, ink([[-W * 0.2, (a as number) + 4], [-W * 0.08, (a as number) + 3], [W * 0.06, (a as number) + 3.4]], '#ffffff', 2.4, fade(0.6))) + dots(scatter(rng, [[-12, a as number], [12, a as number], [12, b as number], [-12, b as number]], 34), deep, 0.7, fade(0.6)))).join('');
+  // Compound eyes: a honeycomb of lenses, with a dark spot that seems to look back
+  const cell = i.tile(3.4, 5.9, `<path d="M1.7 0L3.4 1V2.95L1.7 3.9L0 2.95V1ZM1.7 3.9V5.9" fill="none" stroke="${dark(eyes, 0.75)}" stroke-width=".5"/><path d="M.7 1.4L1.7.8" stroke="${light(eyes, 0.7)}" stroke-width=".5"/>`), size = child ? 1.12 : 1;
+  front += eyesAt(look.eyeCount, W * 0.66, 82, 7, 18).map(({ x, y, r }) => {
+    const s = Math.sign(x), big = r > 6 && s, [rx, ry] = big ? [10.2 * size, 15.4 * size] : [r * 0.62, r * 0.62], d = `M${f(x - rx)} ${f(y)}A${f(rx)} ${f(ry)} 0 1 1 ${f(x + rx)} ${f(y)}A${f(rx)} ${f(ry)} 0 1 1 ${f(x - rx)} ${f(y)}Z`, turn = big ? `transform="rotate(${s * (mood === 'stern' ? 24 : 16)} ${f(x)} ${f(y)})"` : '';
+    return `<g ${turn}>${i.soft(1.6, oval(x, y + 1, rx + 2.6, ry + 2.4, deep, fade(0.75)))}${path(d, i.around([x - rx * 0.4, y - ry * 0.45], ry * 1.7, [0, light(eyes, 0.5)], [0.35, eyes], [0.8, dark(eyes, 0.62)], [1, dark(eyes, 0.85)]), `stroke="${light(plate, 0.15)}" stroke-width="1.9"`)}${path(d, 'none', `stroke="#08050b" stroke-width=".8"`)}${big ? i.inside(d, path(d, cell, fade(0.85)) + i.soft(1.4, oval(x + 0.4, y + 1.4, rx * 0.3, ry * 0.26, '#060309', fade(0.75)))) : ''}${i.inside(d, i.soft(0.8, oval(x - rx * 0.36, y - ry * 0.5, rx * 0.34, ry * 0.18, '#ffffff', fade(0.85))) + ink([[x + rx * 0.4, y + ry * 0.66], [x + rx * 0.76, y + ry * 0.26], [x + rx * 0.82, y - ry * 0.12]], light(eyes, 0.7), 1.3, fade(0.6)))}</g>`;
+  }).join('');
+  if (look.feature !== 3) front += [[0, 63], [-4.6, 68.6], [4.6, 68.6]].map(([x, y]) => oval(x, y, 1.9, 1.9, i.around([x - 0.6, y - 0.7], 2.6, [0, '#ffffff'], [0.4, light(accent, 0.2)], [1, dark(accent, 0.6)]), 'stroke="#0a060c" stroke-width=".5"')).join('');
+  // Stiff hairs at the edge, thicker with age
+  const hairs = Array.from({ length: 30 + Math.round(age * 60) }, () => { const [x, y] = rng.pick(ring), k = rng.range(0.9, 1); return `M${f(x * k + rng.range(-3, 3))} ${f(y * 1 + rng.range(-4, 4))}l${f(Math.sign(x || 1) * rng.range(1.6, 4.4))} ${f(rng.range(-3, 1))}`; }).join('');
+  return { back, neck, face: jaws + line(hairs, age > 0.5 ? '#b9b4b0' : dark(accent, 0.3), 0.55, fade(0.75)) + skull + front + crest, n: Math.max(n, 13), band: { y: look.feature === 3 ? 60 : 67, w: W * 1.02 }, top: hat ? Math.max(high, 20) : high, side };
 }
