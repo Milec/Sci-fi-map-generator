@@ -20,7 +20,7 @@ export const CurrentRuler: React.FC<Props & { onRead?: (key: string) => void }> 
   const family = galaxy.houses?.find((h) => h.id === ruler.houseId);
   return (
     <div className="life-row">
-      <Portrait spec={rulerPortrait(galaxy, empire, ruler, displayYear)} name={ruler.name} size={72} />
+      <Portrait spec={rulerPortrait(galaxy, empire, ruler, displayYear)} name={ruler.name} size={88} />
       <div>
         <strong>
           <Crown size={12} color="#fbbf24" aria-hidden="true" /> {ruler.title} {ruler.endedYear !== null && ruler.endedYear <= displayYear ? rulerName(ruler) : ruler.name}

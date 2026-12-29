@@ -1,7 +1,8 @@
 import { houseTitle, lifespan } from '../sim/dynasties';
+import { isWoman } from '../sim/etymology';
 import { lookOf } from '../sim/species';
-import type { Empire, Figure, FigureRole, GalaxyData, House, OfficialTrait, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
-import type { Garb, Mood, PortraitSpec } from './portrait';
+import type { Empire, Figure, FigureRole, GalaxyData, House, NameSource, OfficialTrait, Person, Ruler, RulerTrait, Species } from '../types/galaxy';
+import type { Garb, Mood, PortraitSpec } from './portrait/sitter';
 
 /** Works out how the people of a galaxy look from what is known about them. */
 
@@ -37,7 +38,7 @@ export function personPortrait(g: GalaxyData, h: House, p: Person, year = g.curr
   const life = lifespan(species), at = Math.min(p.died ?? year, year), years = Math.max(0, at - p.born) / life;
   return {
     ...known, seed: p.kin?.personId ?? p.id, family: born?.id ?? (p.origin ? p.id : h.branchOf ?? h.id), color: nation?.color,
-    age: years, child: years < 0.17, mood: MOODS[p.trait],
+    age: years, child: years < 0.17, mood: MOODS[p.trait], woman: isWoman(g, p.name, p.nameIn),
     garb: years < 0.17 ? 'plain' : p.rulerId ? garbOf(nation, true) : h.kind === 'royal' && !(p.origin && !p.kin) ? 'noble' : 'plain',
   };
 }
@@ -48,7 +49,7 @@ export function rulerPortrait(g: GalaxyData, e: Empire, r: Ruler, year = g.curre
   const species = speciesOf(g, e.speciesId), known = base(species);
   if (!known) return null;
   return {
-    ...known, seed: r.id, family: r.house ?? undefined, color: e.color, garb: garbOf(e, true), mood: MOODS[r.traits[0]],
+    ...known, seed: r.id, family: r.house ?? undefined, color: e.color, garb: garbOf(e, true), mood: MOODS[r.traits[0]], woman: isWoman(g, r.name, r.nameIn),
     age: Math.min(1, 0.35 + (Math.min(r.endedYear ?? year, year) - r.accededYear) / lifespan(species)),
   };
 }
@@ -59,16 +60,16 @@ const FIGURE_LOOKS: Record<FigureRole, [Garb, Mood]> = {
 export function figurePortrait(g: GalaxyData, f: Figure): PortraitSpec | null {
   const species = speciesOf(g, f.speciesId), known = base(species), [garb, mood] = FIGURE_LOOKS[f.role];
   if (!known) return null;
-  return { ...known, seed: f.id, family: f.name.split(' ')[1], color: g.empires.find((e) => e.id === f.empireId)?.color, garb, mood, age: Math.min(1, ((f.deeds[0]?.year ?? f.born + 40) - f.born) / lifespan(species)) };
+  return { ...known, seed: f.id, family: f.name.split(' ')[1], color: g.empires.find((e) => e.id === f.empireId)?.color, garb, mood, woman: isWoman(g, f.name, f.nameIn), age: Math.min(1, ((f.deeds[0]?.year ?? f.born + 40) - f.born) / lifespan(species)) };
 }
 
 /** Somebody in office, or anybody else with a name and a nation. */
-export function officialPortrait(g: GalaxyData, e: Empire | undefined, name: string, trait?: string): PortraitSpec | null {
+export function officialPortrait(g: GalaxyData, e: Empire | undefined, name: string, trait?: string, nameIn?: NameSource): PortraitSpec | null {
   const known = base(speciesOf(g, e?.speciesId));
   if (!known) return null;
   return {
     ...known, seed: `${e?.id}:${name}`, family: name.split(' ').slice(1).join(' ') || undefined, color: e?.color, garb: garbOf(e, false),
-    mood: MOODS[trait as RulerTrait] ?? 'calm', age: 0.35,
+    mood: MOODS[trait as RulerTrait] ?? 'calm', age: 0.35, woman: isWoman(g, name, nameIn),
   };
 }
 

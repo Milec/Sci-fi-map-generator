@@ -97,6 +97,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Etymology (`src/sim/tongue.ts`, `src/sim/etymology.ts`)**: each language builds personal, dynastic, star, nation, species, and city names from its lexicon and displays source language and English glosses (e.g., “Long Gate” or “Slow Moon of the Bitter Loom”). Officials take names from the active administrative language at appointment. Legacy saves retain original names without glosses.
 - **Renamed Stars**: conquerors may rename systems and liberated populations may restore prior names, with historical names preserved on record.
 - **Earth-Inspired Cultures (`src/sim/cultures.ts`)**: optional historical Earth cultural templates (Roman, Greek, Russian, Norse, German, Welsh, Egyptian, Persian, Arabic, Turkish, Mongolian, Indian, Chinese, Japanese, Māori, Aztec, Inca, Swahili) supply vocabulary, naming conventions, titles (with English equivalents), customs, and city landmarks without altering species ethics, government, or power. Controlled by the **Earth-Inspired Cultures** slider (0%–100%).
+- **Humans**: with the *Humans* switch on (default for new maps), one of the galaxy's early species is human, with its own homeworld and history. Share links and saves from before the switch open without them. Human is also a body type in the species designer.
 - **Laws, Customs & Calendars**: justice, inheritance, marriage, funerals, hospitality, labor norms, and calendar eras attach to languages rather than species and evolve over time.
 
 ### Faith, People & Society
@@ -124,7 +125,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Story Mode (`src/sim/story.ts`, `src/components/StoryPlayer.tsx`)**
   - Plays a guided camera recap across the key turning points of the galaxy or a single nation, with playback controls, keyboard stepping, and direct links to Codex entries.
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
-  - **Portraits (`src/render/portrait.ts`, `src/render/likeness.ts`)**: procedural vector portraits for species, rulers, dynasty members, and officials based on anatomy, lineage, age, and office.
+  - **Portraits (`src/render/portrait/`, `src/render/likeness.ts`, `src/state/portraits.ts`)**: detailed 2D drawings of species, rulers, dynasty members, and officials, built as SVG. Anatomy, lineage, age, and office determine the sitter; hair, skin, scales, feathers, stone, metal, and cloth are each drawn with their own texture and shading. Humans vary in skin, hair, and eye color by family, and women and men follow their names where the language marks them. Book exports include the portraits as images.
   - **Family Trees (`src/components/FamilyTree.tsx`)**: interactive genealogies for every ruling house, accessible from the Codex or nation pages.
   - Cross-linked reference covering every nation, ruler, ruling house, war, species, language, faith, crop, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
@@ -302,13 +303,13 @@ src/
 ├── edit/                 # Map editing mutations, custom name lists, locked regeneration & Player View
 ├── state/                # Undo/redo history, autosave, IndexedDB map library & web workers
 │   ├── sim.worker.ts     # Background simulation worker (with simClient.ts & simJobs.ts)
-│   └── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
+│   ├── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware hit testing
 │   ├── labelLayout.ts    # System-count label sizing & collision-free placement
 │   ├── lenses.ts         # Data overlay views (divisions, species, faith, population, etc.)
-│   ├── portrait.ts       # Vector portrait generator for 8 species archetypes
+│   ├── portrait/         # 2D portrait drawings (SVG): 9 body types, hair, markings & dress
 │   ├── likeness.ts       # Portrait spec builder for rulers, dynasty members & officials
 │   ├── frontMap.ts       # War frontline progression map renderer (SVG)
 │   ├── familyTree.ts     # Dynasty family tree layout & renderer (SVG)

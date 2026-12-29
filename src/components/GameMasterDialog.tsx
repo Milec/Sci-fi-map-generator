@@ -339,7 +339,7 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
   const nation = nationOf(galaxy, p.empireId) ?? undefined;
   const reign = nation?.rulers?.find((r) => r.id === p.rulerId);
   const figure = p.figureId ? galaxy.figures?.find((f) => f.id === p.figureId) : undefined;
-  const likeness = figure ? figurePortrait(galaxy, figure) : nation && reign ? rulerPortrait(galaxy, nation, reign) : officialPortrait(galaxy, nation, p.name, p.trait);
+  const likeness = figure ? figurePortrait(galaxy, figure) : nation && reign ? rulerPortrait(galaxy, nation, reign) : officialPortrait(galaxy, nation, p.name, p.trait, p.nameIn);
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (open) first.current?.focus(); }, [open]);
@@ -351,7 +351,7 @@ const PersonCard: React.FC<{ galaxy: GalaxyData; person: Person; place: string; 
         <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Done' : 'Edit'}</button>
       </div>
       <div className="person-head">
-        <Portrait spec={likeness} size={64} />
+        <Portrait spec={likeness} size={80} />
         <div>
           <strong>{p.name}</strong>
           <p>{p.role}</p>

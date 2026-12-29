@@ -62,6 +62,7 @@ export const TONGUE_STYLES: Record<TongueStyle, { label: string; note: string } 
 
 /** Tongues that each body plan is likely to have. */
 const USUAL: Record<Archetype, TongueStyle[]> = {
+  Human: ['flowing', 'harsh', 'clipped', 'open', 'resonant'],
   Humanoid: ['flowing', 'harsh', 'clipped', 'open', 'resonant'],
   Avian: ['clipped', 'flowing', 'open', 'clicking'],
   Reptilian: ['sibilant', 'harsh', 'sibilant', 'resonant'],

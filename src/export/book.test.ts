@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateGalaxy } from '../sim/generator';
 import { DEFAULT_GALAXY_CONFIG } from '../types/galaxy';
-import { bookHTML, bookMarkdown, buildBook, chaptersFor } from './book';
+import { bookHTML, bookMarkdown, buildBook, chaptersFor, placePortraits, wantedPortraits } from './book';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'BOOK', systemsPerSubSector: 2, historyYears: 1500 });
 const living = g.empires.filter((e) => !e.crisisId && e.status === 'Active').sort((a, b) => (b.rulers?.length ?? 0) - (a.rulers?.length ?? 0));
@@ -26,6 +26,18 @@ describe('The book', () => {
   it('needs nothing from outside itself', () => {
     expect(html.match(/(?:src|href)="(?!data:|#)[^"]*"/g)).toBeNull();
     expect(html).not.toMatch(/<script/i);
+  });
+
+  it('holds a place for each portrait until it is drawn', () => {
+    const wanted = wantedPortraits(book, html);
+    expect(wanted.length).toBeGreaterThan(5);
+    expect(new Set(wanted.map((w) => w.key)).size).toBe(wanted.length);
+    expect(wanted.every((w) => w.spec?.look)).toBe(true);
+    // One that could not be drawn is left blank
+    const done = placePortraits(html, new Map(wanted.slice(1).map((w) => [w.key, `data:image/jpeg;base64,${w.key}`])));
+    expect(done).not.toContain('data:portrait');
+    expect(done.split('data:image/jpeg').length).toBeGreaterThan(wanted.length - 1);
+    expect(done).toContain('data:image/gif');
   });
 
   it('can be about one nation, living or fallen', () => {

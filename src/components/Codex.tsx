@@ -82,7 +82,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
           </>
         ) : page ? (
           <article>
-            {page.portrait && <Portrait className="codex-portrait" spec={page.portrait} name={page.entry.name} size={148} />}
+            {page.portrait && <Portrait className="codex-portrait" spec={page.portrait} name={page.entry.name} size={200} />}
             <div className="codex-kind">{CODEX_KINDS[page.entry.kind]}</div>
             <h2>{page.entry.name}</h2>
             <div className="codex-actions">

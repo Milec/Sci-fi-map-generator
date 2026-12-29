@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import { downloadText } from '../export/exporters';
-import { bookHTML, bookMarkdown, buildBook, chaptersFor, CHAPTERS, type ChapterId } from '../export/book';
+import { bookHTML, bookMarkdown, buildBook, chaptersFor, CHAPTERS, placePortraits, wantedPortraits, type ChapterId } from '../export/book';
 import { svgFontStyle } from '../render/font';
+import { drawPortraits } from '../state/portraits';
 import type { GalaxyData } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { nationOption } from './format';
@@ -24,23 +25,36 @@ export const BookDialog: React.FC<Props> = ({ galaxy, start, isPlayerView, onClo
   const [without, setWithout] = useState<Set<ChapterId>>(new Set());
   const [made, setMade] = useState<Made | null>(null);
   const [state, setState] = useState<'idle' | 'working' | 'failed'>('idle');
+  const [drawn, setDrawn] = useState<[number, number] | null>(null);
+  const work = useRef<AbortController | null>(null);
   const nations = useMemo(() => [...galaxy.empires].filter((e) => !e.crisisId).sort((a, b) => Number(a.status === 'Extinct') - Number(b.status === 'Extinct') || a.name.localeCompare(b.name)), [galaxy]);
   const chapters = chaptersFor(about || null), chosen = chapters.filter((c) => !without.has(c));
 
   // A book belongs to the choices it was made from
-  useEffect(() => setMade(null), [about, without, galaxy]);
+  useEffect(() => {
+    setMade(null);
+    return () => work.current?.abort();
+  }, [about, without, galaxy]);
   useEffect(() => () => { if (made) URL.revokeObjectURL(made.url); }, [made]);
 
   const make = () => {
+    const mine = new AbortController();
+    work.current = mine;
     setState('working');
+    setDrawn(null);
     // Lets the message appear before the work begins
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         const book = buildBook(galaxy, about || null, chosen);
-        const html = bookHTML(book, svgFontStyle('Exo 2'));
+        const page = bookHTML(book, svgFontStyle('Exo 2')), wanted = wantedPortraits(book, page);
+        if (mine.signal.aborted) return setState('idle');
+        setDrawn([0, wanted.length]);
+        const urls = await drawPortraits(wanted, (n) => setDrawn([n, wanted.length]), mine.signal);
+        const html = placePortraits(page, new Map(wanted.flatMap((w, i) => (urls[i] ? [[w.key, urls[i]] as const] : []))));
         setMade({ html, markdown: bookMarkdown(book), url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), name: fileName(book.title) });
         setState('idle');
       } catch (err) {
+        if (mine.signal.aborted) return setState('idle');
         console.error(err);
         setState('failed');
       }
@@ -78,7 +92,10 @@ export const BookDialog: React.FC<Props> = ({ galaxy, start, isPlayerView, onClo
               <p className="life-dim">To save a PDF, open the printable view, press Print, and choose “Save as PDF”. The Markdown export is text-only Markdown for notes apps like Obsidian.</p>
             </>
           ) : (
-            <button className="btn btn-primary" disabled={!chosen.length || state === 'working'} onClick={make}>{state === 'working' ? 'Building book…' : 'Build Book'}</button>
+            <>
+              <button className="btn btn-primary" disabled={!chosen.length || state === 'working'} onClick={make}>{state !== 'working' ? 'Build Book' : drawn?.[1] ? `Rendering portraits: ${drawn[0]} of ${drawn[1]}…` : 'Building book…'}</button>
+              {state === 'working' && !!drawn?.[1] && <button className="btn" onClick={() => work.current?.abort()}>Cancel</button>}
+            </>
           )}
           {state === 'failed' && <p className="text-warn">Failed to build book. Try excluding some chapters.</p>}
         </section>

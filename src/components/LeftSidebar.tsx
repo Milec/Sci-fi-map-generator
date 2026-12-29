@@ -116,6 +116,7 @@ const CONTROL_HELP: Record<string, string> = {
   powerImbalance: 'Controls the size gap between Galactic Conquerors, Regional Powers, and Minor Powers.',
   crisisFactor: 'Frequency of galaxy-wide crises (plagues, machine revolts, extragalactic invasions). Set to 0% to disable.',
   earthCultures: 'Share of species using historical Earth cultural templates (e.g., Roman, Greek, Russian) for names, titles, customs, and cities without affecting ethics or strength. Set to 0% for procedural cultures only.',
+  humans: 'Makes one of the early species human, usually with an Earth-inspired culture. Turn off for a galaxy without humans, unless one is designed under Custom Species.',
   wildSpace: 'Target share of the galaxy left untamed (nebulae, dead zones, nests, precursor guardians, pirate havens). Set to 0% to disable.',
   ships: 'Base FTL travel speed. Slower ships limit empire reach, weaken distant supply lines, and increase regional price spreads.',
   messages: 'Interstellar communication model. Courier ships introduce delays that increase local autonomy; relay stations are 12× faster than freight; instant comms eliminate delay.',
@@ -809,6 +810,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     onConfigChange({ ...config, earthCultures: Number(e.target.value) })
                   }
                 />
+              </div>
+              <div className="field-row">
+                <label className="toggle-row">
+                  <span className="field-label-left">
+                    <span>Humans</span>
+                    {renderInfoBtn('humans', 'Humans')}
+                  </span>
+                  <input type="checkbox" aria-label="Humans" checked={!!config.humans} onChange={() => onConfigChange({ ...config, humans: !config.humans })} />
+                </label>
+                {renderInfoBox('humans')}
               </div>
               <div className="field-row">
                 <div className="field-label">

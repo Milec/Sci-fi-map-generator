@@ -12,7 +12,7 @@ import type {
 import { CULTURE_IDS } from './cultures';
 import { biomeLabel, lifeCradle, Phrasebook, plural, withArticle } from './narrative';
 import { generateSpeciesName, generateSyllableName, PRNG } from './prng';
-import { ARCHETYPES, CLIMATES, designLook, originOf, readCustomSpecies } from './species';
+import { ALIENS, CLIMATES, designLook, originOf, readCustomSpecies } from './species';
 import { pickTongue, speak, tongueOf } from './tongue';
 
 /*
@@ -230,6 +230,10 @@ export function simulateDeepTime(
   const open = heritage.shuffle(chosen.flatMap((c, i) => (c.design ? [] : [i])));
   const spare = heritage.shuffle(CULTURE_IDS.filter((id) => !taken.has(id)));
   const cultures = new Map(open.slice(0, Math.round(open.length * (config.earthCultures ?? 0))).map((i, n) => [i, spare[n % Math.max(1, spare.length)]]));
+  // Humans take the place of one of the first peoples, unless somebody designed them already
+  const kindred = chosen.flatMap((c, i) => (c.design ? [] : [i])), early = kindred.filter((i) => i < 4), rooted = early.filter((i) => cultures.has(i));
+  const candidates = !config.humans || chosen.some((c) => c.design?.archetype === 'Human') ? [] : rooted.length ? rooted : early.length ? early : kindred;
+  const humans = candidates.length ? new PRNG(`${config.seed}:humans`).pick(candidates) : -1;
   chosen.forEach(({ planet, system, microbes, complexLife, design }, i) => {
     // The first species defines Year 0. Most others follow within centuries; some are far behind.
     const farBehind = !design && i >= 4 && rng.chance(0.18);
@@ -246,7 +250,7 @@ export function simulateDeepTime(
       atomic: Math.round(pace - rng.range(90, 170)),
       starflight,
     };
-    const archetype = design?.archetype ?? rng.pick(ARCHETYPES), culture = archetype === 'Machine' ? undefined : cultures.get(i);
+    const body = design?.archetype ?? rng.pick(ALIENS), archetype = i === humans ? 'Human' : body, culture = archetype === 'Machine' ? undefined : cultures.get(i);
     const invented = design ? undefined : pickTongue(rng, archetype);
     const tongue = design ? { ...design.tongue, lexicon: true as const } : culture ? tongueOf(culture, invented!.seed) : invented!;
     const peopleName = () => {

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dices, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
-  ARCHETYPES, describeLook, ETHIC_PAIRS, eyeCountsFor, HEAD_FEATURES, HOME_CLIMATES, MOST_CUSTOM, NICHES, nichesFor, PATTERNS, randomSpecies, STARTS, TRAITS, describeOrigin,
+  ARCHETYPES, describeLook, designLook, ETHIC_PAIRS, eyeCountsFor, HEAD_FEATURES, HOME_CLIMATES, MOST_CUSTOM, NICHES, nichesFor, PATTERNS, patternsFor, randomSpecies, STARTS, TRAITS, describeOrigin,
 } from '../sim/species';
 import { biomeLabel } from '../sim/narrative';
 import { generateRandomSeed, PRNG } from '../sim/prng';
@@ -84,10 +84,12 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
   const home = s.home ? galaxy.systems.find((x) => x.id === s.home) : undefined;
 
   const changeBody = (archetype: Archetype) => {
-    const niches = nichesFor(archetype), counts = eyeCountsFor(archetype);
+    const niches = nichesFor(archetype), counts = eyeCountsFor(archetype), patterns = patternsFor(archetype);
+    // Human coloring and height are their own, so they replace whatever an alien had, and the other way around
+    const colors = (archetype === 'Human') !== (s.archetype === 'Human') ? designLook(new PRNG(`${s.name}:${archetype}`), archetype) : s.look;
     set({
       archetype, niche: niches.includes(s.niche) ? s.niche : niches[0],
-      look: { ...s.look, feature: Math.min(s.look.feature, HEAD_FEATURES[archetype].length - 1), eyeCount: counts.includes(s.look.eyeCount) ? s.look.eyeCount : counts[0] },
+      look: { ...s.look, skin: colors.skin, accent: colors.accent, eyes: colors.eyes, heightM: colors.heightM, pattern: patterns.includes(s.look.pattern) ? s.look.pattern : patterns[0], feature: Math.min(s.look.feature, HEAD_FEATURES[archetype].length - 1), eyeCount: counts.includes(s.look.eyeCount) ? s.look.eyeCount : counts[0] },
     });
   };
   const select = <T extends string>(label: string, value: T, options: [T, string][], pick: (v: T) => void, note?: string) => (
@@ -136,11 +138,11 @@ const Designer: React.FC<DesignerProps> = ({ galaxy, selection, species: s, onCh
 
           <fieldset>
             <legend>Appearance</legend>
-            <div className="design-colors">{color('Skin', 'skin')}{color('Accent', 'accent')}{color('Eyes', 'eyes')}</div>
+            <div className="design-colors">{color('Skin', 'skin')}{color(s.archetype === 'Human' ? 'Hair' : 'Accent', 'accent')}{color('Eyes', 'eyes')}</div>
             <div className="design-pair">
               {select('Head', String(s.look.feature), HEAD_FEATURES[s.archetype].map((f, i) => [String(i), f]), (v) => setLook({ feature: Number(v) }))}
-              {select<SkinPattern>('Markings', s.look.pattern, Object.entries(PATTERNS) as [SkinPattern, string][], (pattern) => setLook({ pattern }))}
-              {select(s.archetype === 'Machine' ? 'Sensors' : 'Eyes', String(s.look.eyeCount), eyeCountsFor(s.archetype).map((n) => [String(n), String(n)]), (v) => setLook({ eyeCount: Number(v) }))}
+              {patternsFor(s.archetype).length > 1 && select<SkinPattern>('Markings', s.look.pattern, patternsFor(s.archetype).map((p) => [p, PATTERNS[p]]), (pattern) => setLook({ pattern }))}
+              {eyeCountsFor(s.archetype).length > 1 && select(s.archetype === 'Machine' ? 'Sensors' : 'Eyes', String(s.look.eyeCount), eyeCountsFor(s.archetype).map((n) => [String(n), String(n)]), (v) => setLook({ eyeCount: Number(v) }))}
               {range('Build', s.look.build, s.look.build < 0.3 ? 'Slender' : s.look.build > 0.7 ? 'Heavy' : 'Medium', 0, 1, 0.05, (build) => setLook({ build }))}
               {range('Height', s.look.heightM, `${s.look.heightM.toFixed(1)} m`, 0.4, 4, 0.1, (heightM) => setLook({ heightM }))}
             </div>

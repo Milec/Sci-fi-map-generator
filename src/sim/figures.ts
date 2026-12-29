@@ -205,6 +205,8 @@ export function stepFigures(ctx: HistoryContext, year: number) {
     // One life, told in two places
     if (self && f.died === null && self.died !== null) endLife(f, self.died, self.fate ?? `Died in ${ctx.empireById.get(f.empireId)?.name ?? 'exile'}`);
     else if (self && f.died !== null && self.died === null && !self.rulerId) die(ctx, house!, self, f.died, f.fate);
+    // Someone executed or killed in the field did not die of old age at home a few years later
+    else if (self && f.died !== null && self.died! > f.died && !self.rulerId) Object.assign(self, { died: f.died, until: f.died, fate: f.fate });
     else if (self?.rulerId && f.died === null) endLife(f, year, `Left the fleet to rule ${ctx.empireById.get(house!.empireId)?.name ?? 'a nation'}`);
     if (f.died === null && f.until <= year) f.died = f.until;
   }
