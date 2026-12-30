@@ -161,6 +161,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Rooms (`src/battle/layout.ts`, `src/battle/furnish.ts`, `src/battle/rooms.ts`)**: every ship has a bridge at the bow, engines at the stern, and berths, washrooms, a galley, a mess, a sick bay, life support, an airlock, and escape pods, and every station and base has its own list. Rooms that work together share a door, such as a galley and its mess. Inside, seats face their consoles, beds stand against walls, and a room too small for everything keeps what it is for.
   - **Furniture (`src/battle/assets.ts`, `src/battle/fitted.ts`, `src/battle/home.ts`)** suits the place: built-in metal and padding aboard ships, stations, and sealed shelters, grown furniture on living ships, wood in houses and taverns, and clay ovens and plank counters before industry.
   - **Open Country (`src/battle/country.ts`)**: camps, ambushes, landing sites, battlefields, digs, burial grounds, and nests are fitted to the land around them. The land comes first (a valley, shore, pass, chasm, hollow, or clearing), then the way through and its bridge or ford, then whatever happened there. Camps stand on level ground and differ by who made them, from patrols and traders to raiders and surveyors who never came back. Ambushers have cover and a clear view of the road, trenches face each other across broken ground, and nests differ by kind of creature.
+  - **The Party's Ship (`src/battle/own.ts`, `src/battle/ownPlan.ts`, `src/battle/ownCrash.ts`, `src/state/shipPicture.ts`)**: upload the battle map of the party's ship under *Game Master → Party*, as a PNG, JPEG, or WebP picture or a Universal VTT file. Its outline is traced, corrected with a brush where needed, and the ship then lies at crash sites with its own rooms, square to the grid: mostly whole, torn open, or broken in two. Walls, doors, and lights from a Universal VTT file are kept in exports. The picture stays in the browser and in saved galaxy files, and is left out of player copies.
   - **World Features (`src/battle/world.ts`, `src/battle/wonders.ts`)**: every planetary feature, phenomenon, and scar has battle maps of its own, as do several mysteries and kinds of wildlife, from bottomless pits and floating islands to buried machines and drowned towns, with a camp, shrine, works, or guard post where people have reached them. The same details carry over to a world's other maps: sea and plant colors, haze, permanent dusk, auroras, ash, snow, cracks, crystals, and bones.
   - **Settlements (`src/battle/settlement.ts`, `src/battle/metropolis.ts`, `src/battle/home.ts`)**: population sets the size: outpost, village, town, city, or metropolis. The world sets how it is built: mud-brick walls and shade cloths in deserts, insulated houses and greenhouses in the cold, boardwalks in jungles, linked floats at sea, decks in the clouds of giants, and pressurized modules with airlocks and garden domes where the air is thin or deadly.
   - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
@@ -325,6 +326,7 @@ src/
 ├── state/                # Undo/redo history, autosave, IndexedDB map library & web workers
 │   ├── sim.worker.ts     # Background simulation worker (with simClient.ts & simJobs.ts)
 │   ├── battle.worker.ts  # Paints battle maps in tiles (with battlePainter.ts)
+│   ├── shipPicture.ts    # Opens uploaded ship maps & hands their pictures to the painters
 │   ├── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, animated fleets/convoys & skybox
@@ -370,6 +372,7 @@ src/
 │   ├── town.ts, quarter.ts, farm.ts # Towns & market squares, city districts, farmsteads
 │   ├── land.ts           # Works, ports, forts, caves, mines, ruins & asteroid fields
 │   ├── country.ts        # Open country: camps, ambushes, landings, battlefields, digs & nests
+│   ├── own.ts, ownPlan.ts, ownCrash.ts # The party's uploaded ship: import, outline & crash
 │   ├── settlement.ts     # Outposts, villages, floating towns & sealed habitats
 │   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
 │   ├── urban.ts, moor.ts # Towers, paving & signs; boats & kelp
@@ -424,6 +427,7 @@ src/
 │   ├── PlanDialog.tsx    # Interactive city, station & moon base plan viewer
 │   ├── ShipsPanel.tsx    # Nation ship class showcase & export dialog
 │   ├── GameMasterDialog.tsx # Adventures, party tracker, encounter tables & NPCs
+│   ├── ShipDialog.tsx    # Upload of the party's ship: grid, outline & bow
 │   ├── useModal.ts       # Shared modal Escape, Tab & focus management
 │   ├── CrashScreen.tsx   # Error boundary with session reload & fresh-start fallback
 │   ├── Tour.tsx          # First-visit interface walkthrough

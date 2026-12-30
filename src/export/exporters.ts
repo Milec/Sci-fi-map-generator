@@ -1,3 +1,4 @@
+import { readShip } from '../battle/ownPlan';
 import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
 import { layoutLabels, type LabelInput } from '../render/labelLayout';
@@ -79,7 +80,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
       humans: undefined,
       ...parsed.config,
     },
-    party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? parsed.party : undefined,
+    party: Array.isArray(parsed.party?.journey) && Array.isArray(parsed.party.charted) && Array.isArray(parsed.party.log) && parsed.systems.some((s) => s.id === parsed.party!.systemId) ? { ...parsed.party, ship: readShip(parsed.party.ship) } : undefined,
     hooks: Array.isArray(parsed.hooks) ? parsed.hooks.filter((h) => h?.id && typeof h.text === 'string') : undefined,
     cast: parsed.cast && typeof parsed.cast === 'object' ? parsed.cast : undefined,
     markers: (Array.isArray(parsed.markers) ? parsed.markers : []).filter(

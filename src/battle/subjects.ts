@@ -182,11 +182,16 @@ const buildingOn = (g: GalaxyData, planet: Planet, key: string, kind: Building, 
   return map(key, LABELS[kind], onWorld(g, key, planet, { title: `${LABELS[kind]} on ${planet.name}`, about: '', empire: ownerOf(g, planet), tone, ...l }, biome), { kind: 'works', works: { ...W, tone } });
 };
 
-function crashOn(g: GalaxyData, planet: Planet, biome?: PlanetBiome, key = 'crash', role?: ShipRole, from?: Empire | null): BattleMap {
+function crashOn(g: GalaxyData, planet: Planet, biome?: PlanetBiome, key = 'crash', role?: ShipRole, from?: Empire | null, party = false): BattleMap {
   const rng = pickOf(`${planet.id}|${key}|ship`), e = from ?? shipsHere(g, starOf(g, planet.systemId)), what = role ?? rng.pick<ShipRole>(['corvettes', 'freighter', 'corvettes']);
   const name = e ? shipDesign(g, e, what).className : 'Unmarked';
-  return map(key, 'Crash site', { ...onWorld(g, key, planet, { title: `Crash site on ${planet.name}`, about: `${name} ${what === 'freighter' ? 'freighter' : 'corvette'}${e ? ` of ${shortNationName(e.name)}` : ''}, down hard and still burning`, empire: e, wear: 0.9 }, biome) }, { kind: 'crash', role: what });
+  const site = map(key, 'Crash site', { ...onWorld(g, key, planet, { title: `Crash site on ${planet.name}`, about: `${name} ${what === 'freighter' ? 'freighter' : 'corvette'}${e ? ` of ${shortNationName(e.name)}` : ''}, down hard and still burning`, empire: e, wear: 0.9 }, biome) }, { kind: 'crash', role: what });
+  // Anyone could have come down here, the players among them
+  const own = g.party?.ship;
+  return { ...site, ship: own ? { of: own, title: `${own.name} down on ${planet.name}`, about: `${own.name}, the ship of ${g.party!.name.replace(/^The /, 'the ')}, at the end of its own furrow`, first: party && g.party!.systemId === planet.systemId } : g.playerCopy ? undefined : null };
 }
+/** The players' ship, down on any world of a system. */
+export const crashMaps = (g: GalaxyData, system: StarSystem): Group[] => [{ title: `Crash landing in the ${system.name} system`, maps: system.planets.map((p) => ({ ...crashOn(g, p, undefined, 'crash', undefined, undefined, true), id: `crash|${p.id}`, label: p.name })) }];
 
 /** Who has pitched their tents there. */
 const CAMPS: Record<Camper, [label: string, about: string]> = {
@@ -204,14 +209,14 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
     ...(planet.populationBillions > 0 ? [] : [post]),
     map(`${at}landing`, 'Sky platform', on('landing', `Platform over ${where}`, 'A landing deck in the upper clouds'), { kind: 'wild', what: 'landing' }),
     map(`${at}works`, 'Gas works', on('works', `Gas works above ${where}`, 'Collectors, tanks, and a long way down'), { kind: 'works', works: { ...BUILDINGS.power, around: 'none' } }),
-    crashOn(g, planet, biome, `${at}crash`),
+    crashOn(g, planet, biome, `${at}crash`, undefined, undefined, true),
   ];
   // A world that is one city has no country: what happens outside a building happens above the streets or below them
   if ((biome ?? planet.biome) === 'Ecumenopolis') return [
     map(`${at}wilds`, 'Rooftops', on('wilds', `Rooftops of ${where}`, 'Planks, footbridges, and a very long way down'), { kind: 'wild', what: 'wilds' }),
     map(`${at}ambush`, 'Ambush on the skyway', on('ambush', `Skyway across ${where}`, 'An elevated road, with nothing beside it but air'), { kind: 'wild', what: 'ambush' }),
     map(`${at}landing`, 'Landing platform', on('landing', `Landing platform on ${where}`, 'A pad between towers, and one way off it'), { kind: 'wild', what: 'landing' }),
-    crashOn(g, planet, biome, `${at}crash`),
+    crashOn(g, planet, biome, `${at}crash`, undefined, undefined, true),
     map(`${at}camp`, 'Squatters’ camp', on('camp', `Camp in the lower levels of ${where}`, rng.pick(['Tents between the columns, and one watch awake', 'People who are on nobody’s list'])), { kind: 'wild', what: 'camp' }),
     map(`${at}cave`, 'Service levels', on('cave', `Service levels under ${where}`, 'Pumps, pipes, and a platform where no tram stops'), { kind: 'cave', what: 'cave' }),
     ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, 'They came up through the drains, and stayed'), { kind: 'cave', what: 'nest' })] : []),
@@ -221,7 +226,7 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
     map(`${at}camp`, ...((c) => [c[0], on('camp', `${c[0]} on ${where}`, c[1])] as const)(CAMPS[who]), { kind: 'wild', what: 'camp', who }),
     map(`${at}ambush`, 'Ambush on the road', on('ambush', `Road across ${where}`, 'The one road, and cover on both sides of it'), { kind: 'wild', what: 'ambush' }),
     map(`${at}landing`, 'Landing site', on('landing', `Landing site on ${where}`, 'Level ground, and nobody close enough to hear it'), { kind: 'wild', what: 'landing' }),
-    crashOn(g, planet, biome, `${at}crash`),
+    crashOn(g, planet, biome, `${at}crash`, undefined, undefined, true),
     map(`${at}cave`, 'Cave', on('cave', `Cave under ${where}`, 'Dry in places'), { kind: 'cave', what: 'cave' }),
     ...(planet.populationBillions > 0 && !at ? [] : [post]),
     ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, LIFE[life.kind].what), life.kind === 'burrowers' || life.kind === 'swarms' ? { kind: 'cave', what: 'nest' } : { kind: 'wild', what: 'nest', life: life.kind })] : []),

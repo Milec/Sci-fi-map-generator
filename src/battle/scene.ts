@@ -2,6 +2,7 @@ import type { BuildStyle } from '../render/plan';
 import type { FloorKind } from './floors';
 import type { Terrain } from './ground';
 import type { Air, Lamp } from './light';
+import type { OwnHull } from './own';
 import type { RGB, Shape } from './tile';
 
 /** Everything a battle map holds, before any of it is painted. One unit is one square of the grid. */
@@ -46,8 +47,8 @@ export interface Look {
   dim?: boolean;
 }
 
-/** What stands between two squares. `slant` is a side that a slanted wall leaves outside; `secret` is a door that looks like the wall around it. */
-export const EDGE = { open: 0, wall: 1, door: 2, window: 3, gap: 4, hull: 5, low: 6, slant: 7, secret: 8 } as const;
+/** What stands between two squares. `slant` is a side that a slanted wall leaves outside; `secret` is a door that looks like the wall around it; `drawn` is a wall that is already in somebody's own picture. */
+export const EDGE = { open: 0, wall: 1, door: 2, window: 3, gap: 4, hull: 5, low: 6, slant: 7, secret: 8, drawn: 9 } as const;
 export type Edge = (typeof EDGE)[keyof typeof EDGE];
 
 /** A building nobody enters on this map, seen from above. It may run off the edge. */
@@ -106,6 +107,8 @@ export interface Scene {
   depths?: { seed: number; haze: RGB; glow: RGB };
   towers?: Tower[];
   hulls: Hull[];
+  /** A ship from somebody's own map, lying on the ground */
+  own?: OwnHull;
   /** Room of every square, 0 for none */
   cells: Uint8Array;
   rooms: Room[];

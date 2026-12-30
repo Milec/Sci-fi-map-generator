@@ -1,3 +1,4 @@
+import type { PartyShip } from '../types/galaxy';
 import type { ShipRole } from '../render/shipDesign';
 import { hashString } from '../sim/prng';
 import type { Scene } from './scene';
@@ -9,6 +10,8 @@ import { urban, type Setting } from './setting';
 import { stationMap, type Works as Station } from './stations';
 import type { Deck } from './decks';
 import { boardingMap, crashMap, shipMap } from './vessels';
+import type { ShipPlan } from './own';
+import { crashOwn, type Damage } from './ownCrash';
 import { vaultMap } from './vaults';
 import { wonderMap, type Wonder } from './wonders';
 import { countryMap, type Hints, type Wild } from './country';
@@ -18,7 +21,7 @@ import { asteroidMap, caveMap, portMap, ruinMap, worksMap, type Named, type Town
 export type Make =
   | { kind: 'ship'; role: ShipRole; deck: Deck }
   | { kind: 'boarding'; role: ShipRole; theirs: ShipRole; other: Setting }
-  | { kind: 'crash'; role: ShipRole }
+  | { kind: 'crash'; role: ShipRole; /** The players' own ship, in place of one that was built nearby */ own?: ShipPlan; damage?: Damage }
   | { kind: 'station'; station: Station }
   | ({ kind: 'wild'; what: Wild } & Hints)
   | { kind: 'cave'; what: 'cave' | 'nest' | 'mine' | 'hideout' }
@@ -41,6 +44,8 @@ export interface BattleMap {
   others?: { name: string; note: string };
   /** How the place is found */
   state?: State;
+  /** The players' ship, which could be the one that lies here, and whether it is unless somebody says otherwise. Null if they have none. */
+  ship?: { of: PartyShip; title: string; about: string; first: boolean } | null;
 }
 
 /** The same place under even light, for tabletops that do their own lighting. */
@@ -54,7 +59,7 @@ function build(set: Setting, m: Make): Scene {
   switch (m.kind) {
     case 'ship': return shipMap(set, m.role, m.deck);
     case 'boarding': return boardingMap(set, m.other, m.role, m.theirs);
-    case 'crash': return crashMap(set, m.role);
+    case 'crash': return m.own ? crashOwn(set, m.own, m.damage ?? 'heavy') : crashMap(set, m.role);
     case 'station': return stationMap(set, m.station);
     case 'wild': return countryMap(set, m.what, m);
     case 'cave': return caveMap(set, m.what);
@@ -74,13 +79,15 @@ const LOOSE = new Set<Make['kind']>(['town', 'farm', 'wonder', 'port', 'works', 
 /** Laid out with one side to the road, which may be any side once the map is done */
 const TURNED = new Set<Make['kind']>(['port', 'works', 'ruin', 'cave', 'crash', 'rocks']);
 export function sceneOf({ set, make, others }: Pick<BattleMap, 'set' | 'make' | 'others'>, state: State = 'quiet'): Scene {
+  // Aboard and outside have to be joined, and a ship can be a small part of its map
+  const own = make.kind === 'crash' && !!make.own, loose = own || LOOSE.has(make.kind);
   let best: Scene | null = null, least = Infinity;
   const done = (s: Scene) => (TURNED.has(make.kind) ? spin(s, hashString(`${set.seed}|turn`) % 4) : s);
   // A place with a corner nobody can get to is laid out again
-  for (let i = 0; i < (LOOSE.has(make.kind) ? 6 : 1); i++) {
+  for (let i = 0; i < (loose ? 6 : 1); i++) {
     const s = stage(build(i ? { ...set, seed: `${set.seed}^${i}` } : set, make), state, others);
-    if (!LOOSE.has(make.kind)) return done(s);
-    const { lost, whole } = reach(s), bad = lost.length * 2 + (whole < 0.6 ? 1 - whole : 0);
+    if (!loose) return done(s);
+    const { lost, whole } = reach(s), bad = lost.length * 2 + (whole < (own ? 0.85 : 0.6) ? 1 - whole : 0);
     if (bad < least) [least, best] = [bad, s];
     if (!bad) break;
   }

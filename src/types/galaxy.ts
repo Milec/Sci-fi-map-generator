@@ -1797,6 +1797,24 @@ export interface GalaxyData {
   gravityField: GravityFieldSample[];
 }
 
+/** The players' own ship, from a map that somebody made elsewhere. Lengths are in squares of its grid, as the picture lies. */
+export interface PartyShip {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  /** The side of the picture that the bow points to: 0 top, 1 right, 2 bottom, 3 left */
+  bow: 0 | 1 | 2 | 3;
+  /** The picture itself, as a data address */
+  picture: string;
+  /** What is ship and what is background, as bits in base 64 */
+  outline: string;
+  /** Color of its plating */
+  plate: string;
+  walls: { kind: 'wall' | 'window' | 'door'; line: [number, number, number, number] }[];
+  lights: { x: number; y: number; r: number; power: number; color: string }[];
+}
+
 /** Where the players are, and where they have been. */
 export interface Party {
   name: string;
@@ -1811,6 +1829,7 @@ export interface Party {
   charted: string[];
   /** The player view then shows only what they have seen */
   fog: boolean;
+  ship?: PartyShip;
   log: { id: string; day: number; systemId: string; text: string }[];
 }
 

@@ -33,7 +33,7 @@ export const standing = (s: Scene): Uint8Array => ground(s).map((v, i) => (v ===
 /** Where people can get to, crags included. */
 export const passable = (s: Scene): Uint8Array => ground(s).map((v) => (v === 1 || v === 3 ? 1 : 0));
 
-const shut = (e: number) => e === EDGE.wall || e === EDGE.window || e === EDGE.hull || e === EDGE.low || e === EDGE.slant;
+const shut = (e: number) => e === EDGE.wall || e === EDGE.window || e === EDGE.hull || e === EDGE.low || e === EDGE.slant || e === EDGE.drawn;
 const around = (s: Scene, i: number): [x: number, y: number, at: number, vertical: boolean][] => {
   const a = i % s.w, b = Math.floor(i / s.w);
   return ([[a, b - 1, northOf(s, a, b), false], [a, b + 1, northOf(s, a, b + 1), false], [a - 1, b, northOf(s, a, b), true], [a + 1, b, northOf(s, a + 1, b), true]] as [number, number, number, boolean][]).filter(([x, y]) => x >= 0 && y >= 0 && x < s.w && y < s.h);

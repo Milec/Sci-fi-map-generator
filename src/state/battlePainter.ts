@@ -1,6 +1,8 @@
 import { sceneFor, type Drawing } from '../battle/maps';
+import { pictureOf } from '../battle/own';
 import { painter } from '../battle/render';
 import type { Box, TileJob, TileReply } from './battle.worker';
+import { shipPixels } from './shipPicture';
 
 export interface PaintedTile { x: number; y: number; width: number; height: number; data: Uint8ClampedArray }
 
@@ -8,8 +10,8 @@ export interface PaintedTile { x: number; y: number; width: number; height: numb
 
 /** Squares along a tile. Larger ones waste less on their margins, but fine ones have to fit in memory. */
 const sideOf = (px: number) => (px > 100 ? 8 : px > 60 ? 11 : 16);
-interface Task extends TileJob { done: (r: TileReply) => void; signal: AbortSignal }
-interface Hand { worker: Worker; task: Task | null }
+interface Task extends Omit<TileJob, 'ship'> { ship?: string;  done: (r: TileReply) => void; signal: AbortSignal }
+interface Hand { worker: Worker; task: Task | null; /** The ship it has the picture of */ ship?: string }
 let hands: Hand[] | null = null, blocked = false, nextId = 1, idle = 0;
 const waiting: Task[] = [];
 
@@ -47,7 +49,9 @@ function hand() {
     if (!t) break;
     h.task = t;
     const { id, key, drawing, box, px } = t;
-    h.worker.postMessage({ id, key, drawing, box, px } satisfies TileJob);
+    const picture = t.ship && t.ship !== h.ship ? pictureOf(t.ship) : undefined;
+    if (picture) h.ship = t.ship;
+    h.worker.postMessage({ id, key, drawing, box, px, ship: picture && { id: t.ship!, ...picture } } satisfies TileJob);
   }
   // The workers are let go once nobody has asked for a map in a while
   clearTimeout(idle);
@@ -55,7 +59,9 @@ function hand() {
 }
 
 /** Paints a map and hands over every tile as it is finished, from the middle outward. Ends early when aborted. */
-export function paintMap(drawing: Drawing, size: { w: number; h: number }, px: number, onTile: (t: PaintedTile, share: number) => void, signal: AbortSignal, whole = false): Promise<void> {
+export async function paintMap(drawing: Drawing, size: { w: number; h: number }, px: number, onTile: (t: PaintedTile, share: number) => void, signal: AbortSignal, whole = false): Promise<void> {
+  const ship = drawing.make.kind === 'crash' ? drawing.make.own?.id : undefined;
+  if (ship) await shipPixels(ship);
   const key = JSON.stringify(drawing), boxes: Box[] = [], side = sideOf(px);
   if (whole) boxes.push([0, 0, size.w, size.h]);
   else for (let y = 0; y < size.h; y += side) for (let x = 0; x < size.w; x += side) boxes.push([x, y, Math.min(side, size.w - x), Math.min(side, size.h - y)]);
@@ -67,7 +73,7 @@ export function paintMap(drawing: Drawing, size: { w: number; h: number }, px: n
     if (signal.aborted) return stop();
     signal.addEventListener('abort', stop, { once: true });
     for (const box of boxes) waiting.push({
-      id: nextId++, key, drawing, box, px, signal,
+      id: nextId++, key, drawing, box, px, signal, ship,
       done: (r) => {
         if (signal.aborted) return;
         if (!r.data) return reject(new Error('This map could not be drawn'));
