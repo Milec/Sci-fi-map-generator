@@ -134,8 +134,9 @@ describe('species and culture', () => {
       expect(mixed).toBeGreaterThan(5);
       expect(faiths.size).toBeGreaterThan(1);
       expect(g.empires.some((e) => e.stateFaithId)).toBe(true);
-      expect(g.species.some((s) => s.parentSpeciesId)).toBe(true);
     });
+    // Peoples seldom part ways for good, so not every galaxy has a daughter species
+    expect(galaxies.some((g) => g.species.some((s) => s.parentSpeciesId))).toBe(true);
   });
 });
 

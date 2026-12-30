@@ -1,7 +1,7 @@
 import type { Empire, Faith, Figure, FigureRole, HistoryEvent, Planet, StarSystem, TechnologyId, WarRecord, WildRegion } from '../types/galaxy';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
-import { die, houseOf, houseTitle, lifespan, personIn, spareKin } from './dynasties';
+import { die, houseOf, houseTitle, lifespan, personIn, spareKin, takeBack } from './dynasties';
 import { nameSource } from './etymology';
 import { ills } from './finance';
 import { nationTongue } from './language';
@@ -206,7 +206,12 @@ export function stepFigures(ctx: HistoryContext, year: number) {
     if (self && f.died === null && self.died !== null) endLife(f, self.died, self.fate ?? `Died in ${ctx.empireById.get(f.empireId)?.name ?? 'exile'}`);
     else if (self && f.died !== null && self.died === null && !self.rulerId) die(ctx, house!, self, f.died, f.fate);
     // Someone executed or killed in the field did not die of old age at home a few years later
-    else if (self && f.died !== null && self.died! > f.died && !self.rulerId) Object.assign(self, { died: f.died, until: f.died, fate: f.fate });
+    else if (self && f.died !== null && self.died! > f.died && !self.rulerId) {
+      Object.assign(self, { died: f.died, until: f.died, fate: f.fate });
+      takeBack(house!, self, f.died);
+    }
+    // Nor did someone who retired outlive their own death at home
+    else if (self && f.died !== null && self.died! < f.died && !self.rulerId) f.died = f.until = self.died = self.until = Math.max(self.died!, f.deeds[f.deeds.length - 1]?.year ?? 0);
     else if (self?.rulerId && f.died === null) endLife(f, year, `Left the fleet to rule ${ctx.empireById.get(house!.empireId)?.name ?? 'a nation'}`);
     if (f.died === null && f.until <= year) f.died = f.until;
   }

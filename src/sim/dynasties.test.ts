@@ -34,6 +34,8 @@ function check(m: GalaxyData) {
       for (const link of [p.kin, p.moved]) if (link) expect(ids.has(link.houseId), p.id).toBe(true);
       for (const id of p.parents ?? []) {
         const parent = h.people.find((q) => q.id === id);
+        // Nobody has children after they have died or disappeared
+        if (parent) expect(p.born, p.id).toBeLessThanOrEqual(Math.min(parent.died ?? Infinity, parent.returned === undefined ? parent.lost ?? Infinity : Infinity));
         if (parent) expect(parent.born, p.id).toBeLessThan(p.born);
       }
     }
@@ -49,6 +51,10 @@ describe('ruling families', () => {
   it('keeps a consistent record of every family', () => {
     expect(houses.length).toBeGreaterThan(15);
     check(g);
+  });
+
+  it('records no births after a parent has died, in histories with many coups and wars', () => {
+    for (const seed of ['P1', 'P9']) check(generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed, superSectorsPerQuadrant: 2, historyYears: 2500 }));
   });
 
   it('has crowns pass within the family until the line ends', () => {

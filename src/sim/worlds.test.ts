@@ -86,7 +86,8 @@ describe('the character of worlds', () => {
 });
 
 describe('how character shows on a world', () => {
-  const plain = wear(like('Continental'), {});
+  // A mild world, since some are too hot for an ice age to freeze
+  const plain = wear({ ...like('Continental'), temperatureK: 288 }, {});
   it('freezes, floods, and turns worlds', () => {
     const cold = wear(plain, { phenomenon: { kind: 'iceAge', since: 0, until: 100, dead: 0 } });
     expect(share(cold, 'ice', 'seaIce')).toBeGreaterThan(share(plain, 'ice', 'seaIce') + 0.05);
