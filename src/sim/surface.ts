@@ -907,7 +907,7 @@ function settle({ planet, height, terrain, shore, isSea, wetness, heat, rivers }
   const comfort = 0.7 + (planet.society?.prosperity ?? 0.5) * 0.45;
   const crowd = ({ hive: 1.4, garden: 0.55, memorial: 0.7, penal: 0.7 } as Partial<Record<SpecialtyKind, number>>)[planet.specialty?.kind as SpecialtyKind] ?? 1;
   const size = (n: number) => clamp((1.3 + 6 * n ** 0.5) * comfort * crowd, 0.7, 14) * (planet.biome === 'Ecumenopolis' ? 0.42 : 1);
-  const rank = (n: number) => (planet.biome === 'Ecumenopolis' ? 'City district' : n >= 0.8 ? 'Megacity' : n >= 0.15 ? 'Metropolis' : n >= 0.02 ? 'City' : 'Outpost');
+  const rank = (n: number) => (planet.biome === 'Ecumenopolis' ? 'City district' : n >= 0.8 ? 'Megacity' : n >= 0.15 ? 'Metropolis' : n >= 0.02 ? 'City' : n >= 0.002 ? 'Town' : n >= 0.0002 ? 'Village' : 'Outpost');
   const order = picked.map((_, k) => stands.slice(0, k).filter(Boolean).length);
   return picked.map((i, k): Place | null => {
     const name = speak(rng, planet.tongue, 'place') + (rng.chance(0.2) ? rng.pick([' Landing', ' Port', ' Gate', ' Hold', ' Reach']) : '');

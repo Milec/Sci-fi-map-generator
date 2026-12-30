@@ -379,6 +379,77 @@ add('sentinel', 0.8, [1, 1], 1, (b) => { b.fill(poly(star(3, 0.62, 0.3, () => 0.
 add('grave', 0.75, [1, 2], 0.4, (b, _p, l, q) => { b.fill(rough(rect(0, 0.25, 0.75, 1.3, 0.2), 0.05, 0.2, _p.seed), { color: rgb('#55432f'), z: 0.14, edge: 0.25, round: true, mat: earth, a: 0.8 }); b.fill(rect(0, -0.62, 0.68, 0.2, 0.06), { color: scale(l.stone, 0.9 + q(1) * 0.3), z: 0.7, edge: 0.05, mat: concrete }); });
 add('buoy', 1.2, [2, 2], 0, (b, _p, l) => { b.fill(disc(0, 0, 0.62), metal(YELLOW, 0.6, { edge: 0.3, round: true, mat: plated(0.4) })); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; b.fill(bar(Math.cos(a) * 0.5, Math.sin(a) * 0.5, Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0.03), metal(STEEL, 0.5)); } b.fill(disc(0, 0, 0.18), { color: l.light, z: 0.75, glow: l.light }); }, { color: 'light', r: 6, power: 1.4 });
 
+/* ---------------------------------------------------------------- How people live elsewhere */
+
+const thatch = (n: number) => (u: number, v: number, _d: number, s: number, o: { m: number; t: number; bump: number }) => { const a = Math.atan2(v, u), r = Math.hypot(u, v), k = hash(Math.floor(a * n), Math.floor(r * 5 + hash(Math.floor(a * n), 3, s) * 3), s); o.m = 0.72 + k * 0.42; o.t = k > 0.8 ? 0.35 : 0; o.bump = (k - 0.5) * 0.05; };
+add('hut', 2.3, [4, 4], 2, (b, p, l, q) => {
+  b.fill(rough(disc(0, 0, 1.95), 0.07, 0.3, p.seed), { color: rgb('#a5864c'), second: rgb('#5f4a26'), z: 2.1, edge: 1.9, drop: 1.25, mat: thatch(16) });
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28 + q(i) * 0.2; b.fill(bar(Math.cos(a) * 0.3, Math.sin(a) * 0.3, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0.03), { color: l.bark, z: 1.2 + 0.05, a: 0.75 }); }
+  b.fill(disc(0, 0, 0.3), { color: scale(l.bark, 1.1), z: 2.2, edge: 0.12, round: true, mat: wood }); b.fill(disc(0, 0, 0.17), { color: BLACK, z: 2.05, cut: true });
+  b.fill(poly([[-0.42, 1.62], [0.42, 1.62], [0.5, 2.15], [-0.5, 2.15]], 0.04), { color: scale(l.flesh, 0.6), second: rgb('#6d5236'), z: 1.05, edge: 0.3, mat: cloth });
+});
+add('shelter', 1.75, [3, 3], 1.4, (b, p, l) => {
+  const c = p.tint ?? blend(CREAM, l.tint, 0.18);
+  b.fill(rect(0, 1.25, 0.95, 0.75, 0.12), metal(l.metal, 0.95, { edge: 0.1, mat: ribbed(0.14) })); b.fill(rect(0, 1.62, 0.6, 0.06), metal(YELLOW, 0.97)); lampDot(b, 0, 1.35, l.light, 1, 0.07);
+  b.fill(disc(0, 0, 1.38), { color: scale(c, 0.6), z: 0.12, edge: 0.1, mat: rubber });
+  b.fill(disc(0, 0, 1.28), { color: c, second: WHITE, z: 1.6, edge: 1.28, round: true, mat: cloth, shine: 0.25 });
+  for (let i = 0; i < 4; i++) { const a = i * 0.785; b.fill(bar(-Math.cos(a) * 1.18, -Math.sin(a) * 1.18, Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0.028), { color: l.tint, a: 0.85 }); }
+  b.fill(disc(0, 0, 0.24), metal(STEEL, 1.66, { edge: 0.05 }));
+});
+add('glassdome', 3.4, [6, 6], 1.8, (b, p, l, q) => {
+  b.fill(disc(0, 0, 2.95), metal(l.metal, 0.5, { edge: 0.12, mat: plated(0.7) })); b.fill(ring(0, 0, 2.8, 0.05), { color: l.tint, z: 0.55 });
+  b.fill(disc(0, 0, 2.55), { color: rgb('#3d3020'), z: 0.3, cut: true, mat: earth });
+  for (let i = 0; i < 46; i++) { const a = q(i) * 6.28, r = Math.sqrt(q(i + 60)) * 2.35; b.fill(rough(disc(Math.cos(a) * r, Math.sin(a) * r, 0.2 + q(i + 120) * 0.26), 0.08, 0.16, p.seed + i), { color: scale(blend(l.leaf, l.leaf2, q(i + 180) * 0.7), 0.85 + q(i + 9) * 0.4), second: l.leaf2, z: 0.55 + q(i + 30) * 0.4, edge: 0.25, round: true, mat: leaves(12) }); }
+  b.fill(rect(0, 0, 0.5, 4.9), { color: CREAM, z: 0.42, cut: true, mat: concrete });
+  // Panes, with their frame and one long highlight
+  b.fill(disc(0, 0, 2.55), { color: scale(GLASS, 1.15), a: 0.2, z: 1.7, edge: 2.5, round: true, shine: 1 });
+  for (let i = 0; i < 6; i++) { const a = i * 0.524; b.fill(bar(-Math.cos(a) * 2.55, -Math.sin(a) * 2.55, Math.cos(a) * 2.55, Math.sin(a) * 2.55, 0.035), { color: WHITE, z: 1.85, edge: 0.03 }); }
+  for (const r of [0.85, 1.7]) b.fill(ring(0, 0, r, 0.03), { color: WHITE, z: 1.84, edge: 0.03 });
+  for (const [r, w] of [[2.1, 0.09], [1.25, 0.06]]) b.fill(both(ring(0, 0, r, w), poly([[0, 0], [-4, -1.2], [-1.2, -4]])), { color: WHITE, a: 0.5 });
+}, { color: rgb('#d9f0c8'), r: 6, power: 0.7 });
+add('heater', 0.6, [1, 1], 0.9, (b, _p, l) => {
+  b.fill(poly([[-0.34, -0.34], [0.34, -0.34], [0.34, 0.34], [-0.34, 0.34]], 0.1), metal(scale(l.metal, 0.6), 0.5, { edge: 0.08 }));
+  for (let i = 0; i < 3; i++) b.fill(ring(0, 0, 0.27 - i * 0.09, 0.022), { color: HOT, z: 0.72 + i * 0.08, edge: 0.03, glow: [1, 0.4, 0.1] });
+  bolts(b, corners(0.27, 0.27), 0.54);
+}, { color: rgb('#ff9a55'), r: 5.5, power: 1.4 });
+add('jar', 0.45, [1, 1], 0.7, (b, _p, _l, q) => { const c = blend(rgb('#a5603a'), rgb('#c79a6a'), q(1)); for (const [x, y, r] of q(2) > 0.5 ? [[0, 0, 0.36]] : [[-0.17, -0.12, 0.26], [0.2, 0.14, 0.21]]) { b.fill(disc(x, y, r), { color: c, second: scale(c, 0.6), z: 0.8, edge: r, drop: 0.55, round: true, mat: earth, shine: 0.25 }); b.fill(ring(x, y, r * 0.42, 0.035), { color: scale(c, 1.2), z: 0.86, edge: 0.03 }); b.fill(disc(x, y, r * 0.36), { color: BLACK, z: 0.6, cut: true }); b.fill(ring(x, y, r * 0.76, 0.012), { color: CREAM, a: 0.7 }); } });
+add('cart', 2.1, [2, 4], 0.9, (b, _p, l, q) => {
+  for (const x of [-0.82, 0.82]) { b.fill(rect(x, 0.45, 0.14, 1.35, 0.06), { color: scale(l.wood, 0.7), z: 0.95, edge: 0.05, mat: wood }); b.fill(disc(x, 0.45, 0.1), metal(DARK, 1)); }
+  b.fill(rect(0, 0.45, 1.36, 2.3, 0.04), { color: l.wood, second: scale(l.wood, 0.5), z: 0.72, edge: 0.04, mat: planks(0.24) }); b.fill(rect(0, 0.45, 1.16, 2.1), { color: scale(l.wood, 0.75), z: 0.58, cut: true, mat: planks(0.24) });
+  for (const x of [-0.42, 0.42]) b.fill(bar(x, -0.7, x * 0.8, -1.9, 0.045), { color: l.wood, z: 0.5, edge: 0.04, round: true, mat: wood });
+  for (let i = 0; i < 7; i++) b.fill(rough(rect((q(i) - 0.5) * 0.75, -0.25 + q(i + 9) * 1.4, 0.38, 0.34, 0.12), 0.04, 0.12, i), { color: blend(CREAM, i % 3 ? rgb('#8f7446') : l.tint, 0.55), z: 0.78 + q(i + 20) * 0.15, edge: 0.12, round: true, mat: cloth });
+});
+add('woodpile', 1.1, [2, 1], 0.7, (b, _p, l, q) => { for (let r = 0; r < 3; r++) for (let i = 0; i < 7 - r; i++) { const x = -0.8 + i * 0.265 + r * 0.13; b.fill(bar(x, -0.36, x, 0.36 - q(i + r * 9) * 0.06, 0.12), { color: scale(l.bark, 1 + q(i + r * 7) * 0.35), second: scale(l.bark, 0.55), z: 0.24 + r * 0.2, edge: 0.12, round: true, mat: wood }); b.fill(disc(x, 0.35, 0.085), { color: rgb('#c9a56f'), z: 0.25 + r * 0.2, edge: 0.02 }); } });
+add('snowbank', 1.3, [2, 1], 0.5, (b, p, _l, q) => { b.fill(rough(oval(0, 0, 1.05, 0.42), 0.12, 0.35, p.seed), { color: rgb('#e6eff5'), second: rgb('#b9cddb'), z: 0.55, edge: 0.42, round: true, mat: earth }); for (let i = 0; i < 4; i++) b.fill(rough(disc(-0.7 + i * 0.45, (q(i) - 0.5) * 0.3, 0.17), 0.05, 0.1, i), { color: WHITE, z: 0.62, edge: 0.15, round: true }); });
+add('netrack', 1.15, [2, 1], 0.8, (b, _p, l, q) => {
+  for (const x of [-0.88, 0.88]) for (const y of [-0.26, 0.26]) b.fill(bar(x, y, x, 0, 0.045), { color: l.bark, z: 1, edge: 0.04, round: true, mat: wood });
+  b.fill(bar(-0.95, 0, 0.95, 0, 0.045), { color: l.bark, z: 1.12, edge: 0.04, round: true, mat: wood });
+  const hide = q(1) > 0.55, c = hide ? rgb('#8d6a4a') : rgb('#7f8f86');
+  b.fill({ box: [-0.8, -0.32, 0.8, 0.32], d: (u, v) => { const e = Math.max(Math.abs(u) - 0.76 - Math.sin(v * 9) * 0.03, Math.abs(v) - 0.27 - Math.sin(u * 7) * 0.04); return hide ? e : Math.max(e, 0.022 - Math.min(Math.abs(((u + v) * 7) % 1) / 7, Math.abs(((u - v + 9) * 7) % 1) / 7)); } }, { color: c, second: scale(c, 1.4), z: 0.96, edge: 0.2, mat: hide ? cloth : undefined });
+});
+add('shade', 2.1, [3, 3], 0, (b, p, l, q) => {
+  const c = p.tint ?? [rgb('#c98a4b'), rgb('#b5573f'), rgb('#d8c39a'), l.tint][Math.floor(q(1) * 4)];
+  for (const [x, y] of corners(1.38, 1.38)) { b.fill(disc(x, y, 0.07), { color: l.bark, z: 1.9, edge: 0.05, mat: wood }); b.fill(bar(x, y, x * 0.86, y * 0.86, 0.015), { color: CREAM, z: 1.88 }); }
+  b.fill({ box: [-1.3, -1.3, 1.3, 1.3], d: (u, v) => Math.max(Math.abs(u) + v * v * 0.16, Math.abs(v) + u * u * 0.16) - 1.24 }, { color: c, second: scale(c, 1.35), z: 1.85, edge: 0.9, drop: 0.3, mat: (u, v, d, s, o) => { cloth(u, v, d, s, o); if (((u + 9) * 1.7) % 1 < 0.42) o.m *= 0.8; } });
+});
+add('boat', 2.7, [2, 5], 0.8, (b, p, l) => {
+  const c = p.tint ?? blend(l.tint, CREAM, 0.45), hull = poly([[0, -2.45], [0.55, -1.6], [0.84, -0.4], [0.8, 1.9], [0.55, 2.3], [-0.55, 2.3], [-0.8, 1.9], [-0.84, -0.4], [-0.55, -1.6]], 0.05);
+  b.fill({ box: [-1.15, -2.8, 1.15, 2.8], d: (u, v) => Math.abs(hull.d(u, v) - 0.16) - 0.05 }, { color: WHITE, a: 0.3 });
+  b.fill(hull, { color: c, second: scale(c, 0.6), z: 0.62, edge: 0.12, mat: painted, shine: 0.3 });
+  b.fill({ box: hull.box, d: (u, v) => hull.d(u, v) + 0.16 }, { color: l.wood, second: scale(l.wood, 0.55), z: 0.42, cut: true, mat: planks(0.2) });
+  b.fill(rect(0, 0.75, 0.94, 1.05, 0.14), { color: scale(CREAM, 0.92), second: l.wood, z: 1.05, edge: 0.14, mat: planks(0.16) }); b.fill(ring(0.2, 0.95, 0.13, 0.025), metal(STEEL, 1.1)); b.fill(poly([[-0.4, 0.2], [0.4, 0.2], [0.46, 0.42], [-0.46, 0.42]]), { color: rgb('#2c4a58'), z: 1.02, mat: glass, second: WHITE, shine: 1 });
+  for (const y of [-1.1, -0.45]) b.fill(rect(0, y, 1.3, 0.2, 0.03), { color: scale(l.wood, 1.15), z: 0.56, edge: 0.03, mat: wood });
+  b.fill(rect(0, 2.2, 0.42, 0.34, 0.06), metal(DARK, 0.8)); b.fill(ring(-0.4, -0.75, 0.16, 0.05), { color: HOT, z: 0.6, edge: 0.04 });
+});
+add('canoe', 2.1, [1, 4], 0.4, (b, _p, l) => { const h = poly([[0, -1.95], [0.36, -1], [0.4, 0.8], [0, 1.95], [-0.4, 0.8], [-0.36, -1]], 0.06); b.fill(h, { color: l.bark, second: scale(l.bark, 0.6), z: 0.45, edge: 0.1, mat: wood }); b.fill({ box: h.box, d: (u, v) => h.d(u, v) + 0.12 }, { color: scale(l.bark, 0.6), z: 0.2, cut: true, mat: wood }); for (const y of [-0.6, 0.5]) b.fill(rect(0, y, 0.62, 0.14), { color: l.wood, z: 0.42, mat: wood }); b.fill(bar(0.1, -0.4, 0.3, 1.2, 0.03, 0.07), { color: l.wood, z: 0.5 }); });
+add('kelp', 0.8, [1, 1], 0, (b, p, _l, q) => { for (let i = 0; i < 7; i++) { const x = (q(i) - 0.5) * 0.9, y = (q(i + 9) - 0.5) * 0.8, a = q(i + 18) * 6.28; b.fill(rough(oval(x, y, 0.12, 0.3), 0.07, 0.14, p.seed + i), { color: blend(rgb('#4f7a35'), rgb('#a39a3a'), q(i + 27)), second: rgb('#c0b85a'), z: 0.04, a: 0.85, mat: leaves(9) }); b.fill(bar(x, y, x + Math.cos(a) * 0.4, y + Math.sin(a) * 0.4, 0.03, 0.01), { color: rgb('#5e7f33'), z: 0.05, a: 0.8 }); } b.fill(disc(0, 0, 0.1), { color: HOT, z: 0.18, edge: 0.09, round: true }); });
+add('turbine', 2, [3, 3], 1.5, (b, p, l, q) => {
+  b.fill(disc(0, 0, 0.55), { color: rgb('#8f8f8a'), z: 0.3, edge: 0.08, mat: concrete }); b.fill(disc(0, 0, 0.2), metal(WHITE, 1.6, { edge: 0.06 }));
+  const t = q(1) * 2.1; b.fill(rect(0, 0, 0.34, 1.1, 0.12), metal(WHITE, 2.1, { edge: 0.12, round: true }));
+  for (let i = 0; i < 3; i++) { const a = t + i * 2.094, c = Math.cos(a), s = Math.sin(a); b.fill(poly([[c * 0.1 - s * 0.09, s * 0.1 + c * 0.09], [c * 1.9, s * 1.9], [c * 0.35 + s * 0.17, s * 0.35 - c * 0.17]], 0.02), metal(WHITE, 2.15, { edge: 0.05 })); b.fill(bar(c * 1.55, s * 1.55, c * 1.85, s * 1.85, 0.035), { color: RED, z: 2.17 }); }
+  b.fill(disc(0, 0, 0.17), metal(l.tint, 2.3, { edge: 0.14, round: true })); void p;
+});
+
 /* ---------------------------------------------------------------- Craft and wreckage */
 
 const thruster = (b: Brush, x: number, y: number, r: number, z: number, lit: RGB | null) => { b.fill(poly([[x - r * 0.7, y - r], [x + r * 0.7, y - r], [x + r, y + r * 0.8], [x - r, y + r * 0.8]]), metal(DARK, z, { edge: 0.05, mat: ribbed(0.09, true) })); b.fill(rect(x, y + r * 0.8, r * 1.5, r * 0.35, 0.03), { color: BLACK, z: z - 0.05, glow: lit ? dim(lit, 0.9) : undefined }); };

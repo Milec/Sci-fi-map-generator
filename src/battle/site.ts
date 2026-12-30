@@ -1,3 +1,4 @@
+import { oldFloor } from './home';
 import { hashString, PRNG } from '../sim/prng';
 import { ASSETS, lampColor } from './assets';
 import type { FloorKind } from './floors';
@@ -34,6 +35,8 @@ export class Site {
   /** The open deck everything outdoors stands on, where there is no ground */
   deck: Room | null = null;
   inside: Uint8Array | null = null;
+  /** Built to hold air in, with nothing but airlocks for doors */
+  sealed = false;
 
   constructor(readonly w: number, readonly h: number, readonly seed: string, readonly look: Look) {
     this.rng = new PRNG(hashString(seed));
@@ -144,7 +147,8 @@ export class Site {
     return used / Math.max(1, all);
   }
 
-  prop(kind: string, x: number, y: number, turn = 0, more: Partial<Prop> = {}): Prop {
+  prop(what: string, x: number, y: number, turn = 0, more: Partial<Prop> = {}): Prop {
+    const kind = this.look.swap?.[what] ?? what;
     const p: Prop = { kind, x, y, turn, k: 1, seed: this.rng.int(1, 1e6), ...more };
     this.props.push(p);
     const l = ASSETS[kind]?.lamp;
@@ -221,19 +225,20 @@ export class Site {
 
   /** Lamps on the ceiling. */
   light(r: Room, color: RGB, power = 0.75) {
+    if (this.look.dim) { color = [1, 0.66, 0.36]; power *= 0.8; }
     const nx = Math.max(1, Math.round(r.w / 5)), ny = Math.max(1, Math.round(r.h / 5)), reach = Math.min(7.5, 2.6 + Math.max(r.w / nx, r.h / ny));
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) this.lamps.push({ x: r.x + ((i + 0.5) * r.w) / nx, y: r.y + ((j + 0.5) * r.h) / ny, r: reach, color, power });
   }
 
   /** Whether open ground here is dry, level, and free. */
-  clear(x: number, y: number, r: number): boolean {
+  clear(x: number, y: number, r: number, id = this.deck?.id ?? 0): boolean {
     const e = Math.ceil(r);
     for (let j = -e; j <= e; j++) for (let i = -e; i <= e; i++) {
       if (i * i + j * j > (r + 0.5) ** 2) continue;
       const a = Math.floor(x + i), b = Math.floor(y + j);
-      if (this.has(a, b) && (this.cells[cellOf(this, a, b)] !== (this.deck?.id ?? 0) || this.busy[cellOf(this, a, b)] || this.keep[cellOf(this, a, b)])) return false;
+      if (this.has(a, b) && (this.cells[cellOf(this, a, b)] !== id || this.busy[cellOf(this, a, b)] || this.keep[cellOf(this, a, b)])) return false;
     }
-    if (!this.terrain) return true;
+    if (!this.terrain || id) return true;
     const l = lieAt(this.terrain, x, y);
     return l.deep < -0.25 && l.crag < 0.12 && l.road < 0.05 && l.path < 0.2 && l.trench < 0.1;
   }
@@ -244,6 +249,7 @@ export class Site {
   nameRooms(halls = false) { for (const r of this.rooms) if (r.name && (halls || !r.hall)) this.mark(r.name, r.note, r.x + r.w / 2, r.y + r.h / 2); }
 
   finish(more: Pick<Scene, 'title' | 'about' | 'walls' | 'air'> & Partial<Scene>): Scene {
+    if (this.look.dim) for (const r of this.rooms) r.floor = oldFloor(r.floor);
     return {
       w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], towers: this.towers, cells: this.cells, rooms: this.rooms, north: this.north, west: this.west,
       props: this.props, lamps: this.lamps, look: this.look, spots: this.spots, facts: [], ...more,

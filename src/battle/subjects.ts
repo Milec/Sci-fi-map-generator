@@ -1,5 +1,5 @@
 import { cultureOf } from '../sim/cultures';
-import { inRuins } from '../sim/cities';
+import { cityCount, cityShares, inRuins } from '../sim/cities';
 import { appearanceOf, LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
 import { shortNationName } from '../sim/narrative';
 import { hashString, PRNG } from '../sim/prng';
@@ -13,6 +13,7 @@ import { buildStyle, hex, type BuildStyle } from '../render/plan';
 import { shipDesign, yardOf, type ShipRole } from '../render/shipDesign';
 import { moonBasePlan, stationKind, stationPlan } from '../render/stationPlan';
 import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, WildRegion } from '../types/galaxy';
+import { cityLand, homeOf, levelOf, type Era, type Level } from './home';
 import type { BattleMap, Make } from './maps';
 import type { Named, Works } from './land';
 import type { Setting } from './setting';
@@ -140,6 +141,22 @@ const toneOf = (p: Planet): Tone => { const v = p.society?.prosperity ?? (p.popu
 
 export interface Group { title: string; maps: BattleMap[] }
 
+const OLD_SHOPS: Named[][] = [
+  [['Alehouse bar', 'Loud until the lamps burn low'], ['Kitchen'], ['Cellar store']], [['Smithy workshop', 'Hot work, and always behind'], ['Tool store']], [['Potter’s workshop'], ['Drying store']], [['Shrine chapel', 'Offerings from this morning']], [['Weaver’s workshop'], ['Bedroom']],
+  [['Granary store', 'Watched day and night']], [['Healer’s kitchen', 'Bundles of herbs from every beam'], ['Bedroom']], [['Bakery kitchen'], ['Shop']], [['Elder’s office', 'Disputes, tallies, and taxes'], ['Archive']], [['Watch armory'], ['Bunks']],
+];
+const ERAS: Record<string, Era | undefined> = { Stone: 'stone', Bronze: 'early', Industrial: 'steam' };
+/** People born on a world that nobody has settled from outside */
+const nativesOf = (p: Planet) => (p.populationBillions <= 0 && p.nativeSpeciesId !== null && p.techAge !== 'None' && !p.cities?.some((c) => c.until === undefined) ? { age: p.techAge, era: ERAS[p.techAge] } : null);
+/** The size of the largest settlement of a world */
+const largestOn = (p: Planet): Level => levelHere(p, cityShares(Math.max(1, p.cities?.filter((x) => x.until === undefined).length || cityCount(p)), p.biome === 'Ecumenopolis')[0] * p.populationBillions);
+const levelHere = (p: Planet, people: number, capital = true): Level => { const n = nativesOf(p); return !n ? levelOf(people) : n.age === 'Stone' ? 'village' : n.age === 'Bronze' ? 'town' : n.age === 'Industrial' ? 'city' : capital ? 'metropolis' : 'city'; };
+/** Gives a map the ground of a place of that size, built by whoever lives there. */
+const settled = (p: Planet, m: BattleMap, level: Level): BattleMap => {
+  const n = nativesOf(p), land = m.set.land && (n ? { ...m.set.land, era: n.era, native: true } : m.set.land);
+  return !land ? m : { ...m, set: { ...m.set, style: n?.era ? 'built' : m.set.style, land: m.make.kind === 'town' ? land : cityLand(land, level) }, make: m.make.kind === 'town' ? { ...m.make, town: { ...m.make.town, level, walled: n?.age === 'Bronze' } } : m.make };
+};
+
 // ---------------------------------------------------------------- worlds
 
 const ownerOf = (g: GalaxyData, p: Planet) => nationOf(g, p.colonyEmpireId);
@@ -165,7 +182,9 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
   const e = ownerOf(g, planet), rng = pickOf(`${planet.id}|${at}|country`), sky = planet.biome === 'GasGiant' || planet.biome === 'IceGiant';
   const on = (key: string, title: string, about: string, more: Partial<Look> = {}) => onWorld(g, `${at}${key}`, planet, { title, about, empire: e, ...more }, biome);
   const life = planet.character?.life;
+  const [label, note] = SMALL[homeOf(landOf(planet, biome))].outpost, post = map(`${at}outpost`, label, on('outpost', `${label} on ${where}`, note, { wear: 0.45 }), { kind: 'town', town: { level: 'outpost', shops: SHOPS, crossing: false, tone: 'plain', stalls: 0 } });
   if (sky) return [
+    ...(planet.populationBillions > 0 ? [] : [post]),
     map(`${at}landing`, 'Sky platform', on('landing', `Platform over ${where}`, 'A landing deck in the upper clouds'), { kind: 'wild', what: 'landing' }),
     map(`${at}works`, 'Gas works', on('works', `Gas works above ${where}`, 'Collectors, tanks, and a long way down'), { kind: 'works', works: { ...BUILDINGS.power, around: 'none' } }),
     crashOn(g, planet, biome, `${at}crash`),
@@ -187,6 +206,7 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
     map(`${at}landing`, 'Landing site', on('landing', `Landing site on ${where}`, 'A pad, a shuttle, and lights on stands'), { kind: 'wild', what: 'landing' }),
     crashOn(g, planet, biome, `${at}crash`),
     map(`${at}cave`, 'Cave', on('cave', `Cave under ${where}`, 'Dry in places'), { kind: 'cave', what: 'cave' }),
+    ...(planet.populationBillions > 0 && !at ? [] : [post]),
     ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, LIFE[life.kind].what), life.kind === 'burrowers' || life.kind === 'swarms' ? { kind: 'cave', what: 'nest' } : { kind: 'wild', what: 'nest' })] : []),
   ];
 }
@@ -209,7 +229,8 @@ function mysteryOf(g: GalaxyData, planet: Planet, biome?: PlanetBiome): BattleMa
 export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   const e = ownerOf(g, planet), tone = toneOf(planet), lives = planet.populationBillions > 0 || (planet.cities ?? []).some((c) => c.until === undefined), c = planet.character, out: Group[] = [];
   const signs = named(planet, 'world'), city = planet.cities?.find((x) => x.until === undefined), town = city?.name ?? planet.name;
-  if (lives) out.push({ title: `Settlements on ${planet.name}`, maps: townMaps(g, planet, town, undefined, city && inRuins(city) ? 0.85 : undefined) });
+  if (lives || nativesOf(planet)) out.push({ title: `Settlements on ${planet.name}`, maps: townMaps(g, planet, town, largestOn(planet), undefined, city && inRuins(city) ? 0.85 : undefined) });
+  if (lives && planet.biome !== 'Ecumenopolis') out.push({ title: `Smaller places on ${planet.name}`, maps: smallPlaces(g, planet, largestOn(planet)) });
   const task = planet.specialty && TASKS[planet.specialty.kind], sites: BattleMap[] = [];
   if (task) sites.push(buildingOn(g, planet, 'task', task, {}));
   if (planet.specialty?.kind === 'brood' || planet.specialty?.kind === 'hive') sites.push(map('brood', 'Brood chambers', onWorld(g, 'brood', planet, { title: `Brood chambers on ${planet.name}`, about: 'Warm, wet, and never quite dark', empire: e, style: 'grown' }), { kind: 'cave', what: 'nest' }));
@@ -249,24 +270,45 @@ function strongholdOf(g: GalaxyData, planet: Planet, w: NonNullable<NonNullable<
   return { ...buildingOn(g, planet, `power-${w.kind}`, kind, { title: `Seat of ${w.name}`, about: `${POWERS[w.kind].label} led by ${w.chief}`, tint }, biome), label: w.name };
 }
 
+/** What the smaller sizes of settlement are called, and how they strike a visitor, by how people live */
+const SMALL: Record<ReturnType<typeof homeOf>, Record<'outpost' | 'village' | 'town', [label: string, about: string]>> = {
+  open: { outpost: ['Outpost', 'A fence, a mast, and a supply shuttle once a month'], village: ['Village', 'A green, a few dozen people, and no secrets'], town: ['Country town', 'One street, and everyone on it knows a stranger'] },
+  dry: { outpost: ['Desert outpost', 'Mud walls, solar panels, and a water tally on the door'], village: ['Well village', 'It is here because the well is'], town: ['Caravan town', 'Shade is charged for by the hour'] },
+  cold: { outpost: ['Ice station', 'Nobody steps outside alone'], village: ['Winter village', 'Woodpiles up to the windows, and vegetables under glass'], town: ['Northern town', 'The road is cleared twice a day'] },
+  jungle: { outpost: ['Jungle platform', 'Raised above the floods, most years'], village: ['Stilt village', 'Boards from door to door, and mud under them'], town: ['River town', 'Cut out of the trees, which want it back'] },
+  ruins: { outpost: ['Survey post', 'Built from what was lying around, which is older than anyone'], village: ['Village among ruins', 'Every wall here was part of something else'], town: ['Town among ruins', 'Dig a cellar and you find another cellar'] },
+  sea: { outpost: ['Sea platform', 'Two floats, a generator, and the horizon'], village: ['Floating village', 'Decks lashed together, and nets on every rail'], town: ['Floating town', 'Everything arrives by boat, including the neighbors'] },
+  sky: { outpost: ['Cloud station', 'One pad, two huts, and nothing underneath'], village: ['Cloud village', 'Decks held up by gas and good maintenance'], town: ['Cloud town', 'Children learn about railings first'] },
+  sealed: { outpost: ['Sealed outpost', 'A few modules, and air for a week'], village: ['Habitat', 'Modules, tubes, and one dome of green'], town: ['Domed town', 'An arcade under glass, and airlocks at every end of it'] },
+};
+/** Settlements too small for the map of a world. */
+function smallPlaces(g: GalaxyData, planet: Planet, largest: Level): BattleMap[] {
+  const e = ownerOf(g, planet), signs = named(planet, 'country'), shops = signs.rng.shuffle([...SHOPS]), tone = toneOf(planet), order: Level[] = ['outpost', 'village', 'town', 'city', 'metropolis'];
+  return (['town', 'village', 'outpost'] as const).filter((k) => order.indexOf(k) < order.indexOf(largest)).map((k) => {
+    const [label, about] = SMALL[homeOf(landOf(planet))][k];
+    return map(`small-${k}`, label, onWorld(g, `small-${k}`, planet, { title: `${label} of ${signs.word()}, ${planet.name}`, about, empire: e, tone: k === 'town' ? tone : 'poor' }), { kind: 'town', town: { level: k, shops, crossing: k === 'town', tone: k === 'town' || tone !== 'rich' ? tone : 'plain', stalls: 2 } });
+  });
+}
+
 /** The cities of a hive world leave no open ground between them. */
 const crowd = (planet: Planet, m: BattleMap): BattleMap => (planet.specialty?.kind === 'hive' && m.set.land ? { ...m, set: { ...m.set, land: { ...m.set.land, city: true } } } : m);
 /** Streets, squares, and rooms of one city. */
-function townMaps(g: GalaxyData, planet: Planet, name: string, biome?: PlanetBiome, wear?: number, capital = false, key = ''): BattleMap[] {
+function townMaps(g: GalaxyData, planet: Planet, name: string, level: Level, biome?: PlanetBiome, wear?: number, capital = false, key = ''): BattleMap[] {
   const e = ownerOf(g, planet), tone = toneOf(planet), signs = named(planet, name), rng = signs.rng, inn = signs.inn(), facts: [string, string][] = planet.occupied ? [['Occupied by', nationOf(g, planet.colonyEmpireId)?.name ?? 'an enemy army']] : [];
-  const shops = rng.shuffle([...SHOPS]);
-  shops.unshift([['Tavern bar', `${inn}: loud until late`], ['Kitchen']]);
+  const natives = nativesOf(planet), dim = natives?.era === 'stone' || natives?.era === 'early', shops = rng.shuffle([...(dim ? OLD_SHOPS : SHOPS)]), home = homeOf({ ...landOf(planet, biome), native: !!natives });
+  if (!dim) shops.unshift([['Tavern bar', `${inn}: loud until late`], ['Kitchen']]);
+  const small = level === 'outpost' || level === 'village' || level === 'town' ? SMALL[home][level] : null, squares = !small || (level === 'town' && !['sea', 'sky', 'sealed'].includes(home)), inns = !dim && level !== 'outpost';
   const on = (k: string, l: Partial<Look> & { title: string; about: string }) => onWorld(g, `${key}${name}|${k}`, planet, { empire: e, tone, wear, facts, ...l }, biome);
   const state: BattleMap['state'] = planet.occupied ? 'held' : 'quiet';
   return [
-    map(`${key}street`, 'Street', on('street', { title: `Street in ${name}`, about: `${planet.name}${tone === 'poor' ? ', where the paving ends early' : ''}` }), { kind: 'town', town: { shops, crossing: true, tone, stalls: 2 } }, { state }),
-    map(`${key}market`, 'Market square', on('market', { title: `${signs.word()} ${signs.market}, ${name}`, about: 'Stalls, strangers, and too many ways out' }), { kind: 'town', town: { shops, crossing: false, square: true, tone, stalls: 2 } }, { state }),
-    map(`${key}back`, 'Back streets', on('back', { title: `Back streets of ${name}`, about: 'Dense, dark, and watched from windows', tone: 'poor', wear: Math.max(0.6, wear ?? 0) }), { kind: 'town', town: { shops: shops.slice(3), crossing: true, tone: 'poor', stalls: 4 } }),
-    { ...buildingOn(g, planet, `${key}tavern`, 'tavern', { title: `${inn}, ${name}`, about: 'A tavern with rooms upstairs and a door in the cellar', tone, wear }, biome) },
-    { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse in ${name}`, about: 'Cargo that arrived without papers', tone, wear }, biome) },
-    ...(tone === 'rich' ? [buildingOn(g, planet, `${key}villa`, 'villa', { title: `${signs.word()} villa, ${name}`, about: 'High walls and very good locks', wear }, biome)] : []),
+    map(`${key}street`, natives?.age === 'Stone' ? 'Camp' : natives?.age === 'Bronze' ? 'Walled town' : small?.[0] ?? 'Street', on('street', { title: natives?.era || small ? name : `Street in ${name}`, about: natives?.age === 'Stone' ? 'Huts around a fire that never goes out' : natives?.age === 'Bronze' ? 'Inside the gate, on the one street that is wide enough for a cart' : small?.[1] ?? `${planet.name}${tone === 'poor' ? ', where the paving ends early' : ''}` }), { kind: 'town', town: { shops, crossing: true, tone, stalls: 2 } }, { state }),
+    ...(squares ? [map(`${key}market`, 'Market square', on('market', { title: `${signs.word()} ${signs.market}, ${name}`, about: 'Stalls, strangers, and too many ways out' }), { kind: 'town', town: { shops, crossing: false, square: true, tone, stalls: 2 } }, { state })] : []),
+    ...(small ? [] : [map(`${key}back`, 'Back streets', on('back', { title: `Back streets of ${name}`, about: 'Dense, dark, and watched from windows', tone: 'poor', wear: Math.max(0.6, wear ?? 0) }), { kind: 'town', town: { shops: shops.slice(3), crossing: true, tone: 'poor', stalls: 4 } })]),
+    ...(!inns ? [] : [{ ...buildingOn(g, planet, `${key}tavern`, 'tavern', { title: `${inn}, ${name}`, about: 'A tavern with rooms upstairs and a door in the cellar', tone, wear }, biome) }]),
+    ...(!inns || level === 'village' ? [] : [{ ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse in ${name}`, about: 'Cargo that arrived without papers', tone, wear }, biome) }]),
+    ...(tone === 'rich' && !small ? [buildingOn(g, planet, `${key}villa`, 'villa', { title: `${signs.word()} villa, ${name}`, about: 'High walls and very good locks', wear }, biome)] : []),
     ...(capital && e ? [buildingOn(g, planet, `${key}hall`, 'hall', { title: `Seat of ${shortNationName(e.name)}, ${name}`, about: 'Where the nation is governed from', wear }, biome)] : []),
-  ].map((m) => crowd(planet, m));
+  ].map((m) => crowd(planet, settled(planet, m, level)));
 }
 
 // ---------------------------------------------------------------- one place on a planet map
@@ -279,7 +321,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   const outside: Group = { title: 'Around it', maps: country(g, planet, biome, key, place.name) };
   if (place.kind === 'city' || place.kind === 'capital') {
     const past = place.city === undefined ? undefined : planet.cities?.[place.city], hurt = past ? inRuins(past) : undefined;
-    const maps = townMaps(g, planet, place.name, biome, hurt ? 0.8 : undefined, place.kind === 'capital' && e?.capitalSystemId === planet.systemId, key);
+    const maps = townMaps(g, planet, place.name, levelHere(planet, place.people ?? 0, place.kind === 'capital'), biome, hurt ? 0.8 : undefined, place.kind === 'capital' && e?.capitalSystemId === planet.systemId, key);
     if (hurt) maps.push(ruinOf(g, planet, `${key}ruined`, false, biome, `Ruins in ${place.name}`, `Left as they fell in Year ${hurt.year}`));
     return [{ title: place.name, maps }, outside];
   }
@@ -287,7 +329,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   if (place.kind === 'mine') here.push(map(`${key}galleries`, 'Galleries', on('galleries', { title: `${title}, below ground`, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
   if (place.kind === 'silo') here.push(map(`${key}farm`, biome === 'Ecumenopolis' ? 'Vertical farm' : 'Farm', on('farm', { title: `Farm near ${title}`, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
   if (place.kind === 'spaceport') here.push(map(`${key}port`, 'Spaceport', on('port'), { kind: 'port' }));
-  if (place.kind === 'market') here.push(map(`${key}market`, 'Trading square', on('market'), { kind: 'town', town: { shops: SHOPS, crossing: false, square: true, tone: toneOf(planet), stalls: 5 } }), { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse of ${title}`, about }, biome) });
+  if (place.kind === 'market') here.push(map(`${key}market`, 'Trading square', on('market'), { kind: 'town', town: { shops: SHOPS, crossing: false, square: true, tone: toneOf(planet), stalls: 5, level: homeOf(landOf(planet, biome)) === 'sealed' ? 'metropolis' : 'town' } }), { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse of ${title}`, about }, biome) });
   if (place.kind === 'graves' || (place.kind === 'wonder' && place.look === 'bones')) here.push(map(`${key}graves`, 'Graves', on('graves'), { kind: 'wild', what: 'graves' }));
   if (place.kind === 'nest') here.push(map(`${key}nest`, 'Chambers', on('nest', { style: 'grown' }), { kind: 'cave', what: 'nest' }));
   if (place.kind === 'ruin') here.push(ruinOf(g, planet, `${key}ruin`, /precursor|ancient|old/i.test(about) || !planet.cities?.some((c) => c.until !== undefined), biome, title, about), map(`${key}dig`, 'Excavation', on('dig'), { kind: 'wild', what: 'dig' }));
@@ -306,7 +348,7 @@ const QUARTERS: Record<string, Building | 'market' | 'street' | 'back' | 'port' 
 };
 export function quarterMap(...of: Parameters<typeof quarterOf>): BattleMap | null {
   const m = quarterOf(...of);
-  return m && crowd(of[1], m);
+  return m && crowd(of[1], ['wild', 'port', 'ruin'].includes(m.make.kind) ? m : settled(of[1], m, levelHere(of[1], of[3].people ?? 0, of[3].kind === 'capital')));
 }
 function quarterOf(g: GalaxyData, planet: Planet, surface: Surface | null, city: Place, spot: { id: string; name: string; note: string }): BattleMap | null {
   const id = spot.id.split('/').at(-1)!, biome = groundAt(planet, surface, city), what = QUARTERS[id], look = { title: `${spot.name}, ${city.name}`, about: spot.note, empire: ownerOf(g, planet), tone: toneOf(planet) }, on = () => onWorld(g, spot.id, planet, look, biome);
@@ -494,7 +536,7 @@ export function pageMaps(g: GalaxyData, key: string, war?: HistoryEvent[]): Grou
   if (kind === 'nation') {
     const e = nationOf(g, id), home = e && starOf(g, e.capitalSystemId), planet = home?.planets.filter((p) => p.colonyEmpireId === id).sort((a, b) => b.populationBillions - a.populationBillions)[0];
     if (!e || e.status === 'Extinct') return [];
-    return [...(planet ? [{ title: `Capital, ${home!.name}`, maps: townMaps(g, planet, planet.cities?.find((c) => c.until === undefined)?.name ?? planet.name, undefined, undefined, true) }] : []), ...(['flagship', 'cruisers', 'corvettes', 'freighter'] as ShipRole[]).flatMap((r) => shipMaps(g, e, r).map((x) => ({ title: x.title === 'What can become of it' ? `${ROLE_NAMES[r]}: ${x.title.toLowerCase()}` : x.title, maps: x.maps.map((m) => ({ ...m, id: `${r}/${m.id}` })) })))];
+    return [...(planet ? [{ title: `Capital, ${home!.name}`, maps: townMaps(g, planet, planet.cities?.find((c) => c.until === undefined)?.name ?? planet.name, largestOn(planet), undefined, undefined, true) }] : []), ...(['flagship', 'cruisers', 'corvettes', 'freighter'] as ShipRole[]).flatMap((r) => shipMaps(g, e, r).map((x) => ({ title: x.title === 'What can become of it' ? `${ROLE_NAMES[r]}: ${x.title.toLowerCase()}` : x.title, maps: x.maps.map((m) => ({ ...m, id: `${r}/${m.id}` })) })))];
   }
   return [];
 }

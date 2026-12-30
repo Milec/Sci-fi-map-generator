@@ -7,7 +7,7 @@ export type FloorKind = (typeof FLOORS)[number];
 export const floorId = (k: FloorKind) => FLOORS.indexOf(k);
 
 export interface Dab { r: number; g: number; b: number; z: number; shine: number; er: number; eg: number; eb: number }
-export interface FloorLook { metal: RGB; tint: RGB; soil: RGB; wear: number }
+export interface FloorLook { metal: RGB; tint: RGB; soil: RGB; wear: number; slab?: RGB }
 
 const seam = (v: number, w: number) => { const f = v - Math.floor(v), e = Math.min(f, 1 - f); return e < w ? 1 - e / w : 0; };
 const put = (o: Dab, c: RGB, m: number) => { o.r = c[0] * m; o.g = c[1] * m; o.b = c[2] * m; };
@@ -146,7 +146,7 @@ export function floorAt(kind: FloorKind, x: number, y: number, s: number, l: Flo
     case 'paving': {
       // Long slabs in courses, crossed by dark strips with a light where they meet
       const r = Math.floor(y / 1.25), a = x / 2.5 + (r & 1) * 0.5, j = Math.max(seam(a, 0.008), seam(y / 1.25, 0.014)), fx = Math.abs(x / 8 - Math.round(x / 8)) * 8, fy = Math.abs(y / 8 - Math.round(y / 8)) * 8, band = Math.min(fx, fy);
-      put(o, SLAB, (0.72 + hash(Math.floor(a), r, s) * 0.16 + cloud * 0.16 + fine * 0.05) * (1 - j * 0.5));
+      put(o, (l.slab ?? SLAB), (0.72 + hash(Math.floor(a), r, s) * 0.16 + cloud * 0.16 + fine * 0.05) * (1 - j * 0.5));
       o.z = -j * 0.02; o.shine = 0.3;
       if (band < 0.17) { put(o, STRIP, 0.8 + fine * 0.12 + (band > 0.145 ? -0.3 : 0)); o.z = -0.012; }
       if (fx < 0.09 && fy < 0.09) { o.er = 0.55; o.eg = 0.75; o.eb = 0.9; }

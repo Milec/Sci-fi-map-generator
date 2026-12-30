@@ -291,7 +291,7 @@ export function painter(s: Scene): Painter {
   // What is bolted to a hull stands on its plating
   for (const q of props) { const { x, y } = q.p, on = towerAt(s, x, y); if (on) { q.base = on.z - 0.1; continue; } if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) { if (h.shape.d(x, y) < 0.05) q.base = h.z ?? 1.62; else for (const p of h.parts ?? []) if (p.shape.d(x, y) < 0.2) q.base = p.z; } }
   const clear = clearance(s), roomFloor = new Map(s.rooms.map((r) => [r.id, r.floor]));
-  const floorLook = { metal: s.look.metal, tint: s.look.tint, soil: rgb('#5a452f'), wear: s.look.wear };
+  const floorLook = { metal: s.look.metal, tint: s.look.tint, soil: rgb('#5a452f'), wear: s.look.wear, slab: s.look.slab };
   return {
     paint(x0, y0, w, h, px) {
       const pad = Math.ceil(PAD * px), W = Math.round(w * px) + pad * 2, H = Math.round(h * px) + pad * 2, t = new Tile(x0 - pad / px, y0 - pad / px, W, H, px);

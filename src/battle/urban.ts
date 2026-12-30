@@ -2,7 +2,7 @@ import { hashString } from '../sim/prng';
 import { ASSETS } from './assets';
 import type { FloorKind } from './floors';
 import { cellOf, EDGE, northOf, type Room, type Scene, type Tower } from './scene';
-import { lookOf, wallsOf, type Setting } from './setting';
+import { localOf, lookOf, terrainOf, wallsOf, type Setting } from './setting';
 import { Site, type Side } from './site';
 import { blend, rgb, scale, type RGB } from './tile';
 
@@ -18,21 +18,25 @@ export const NEON = ['#ff4f8b', '#38d6ff', '#ffb13d', '#9a6bff', '#4dffa6', '#ff
 /** A site whose whole floor is a deck that runs off the map on every side. */
 export function cityGround(set: Setting, w: number, h: number, floor: FloorKind = 'paving', wear = set.wear): Site {
   const s = new Site(w, h, set.seed, lookOf({ ...set, wear }));
-  s.deck = deckOver(s, floor);
+  const { base } = set.land!;
+  s.deck = deckOver(s, floor, base === 'ground' ? 'none' : 'rail');
+  if (base === 'sea') { s.terrain = terrainOf({ ...set, land: { ...set.land!, biome: 'Ocean', wet: 3.2 } }, hashString(set.seed)); s.terrain.hills = 0; }
+  if (base === 'ground') s.terrain = { ...terrainOf(set, hashString(set.seed)), wet: 0.3, hills: 0 };
   return s;
 }
-export const deckOver = (s: Site, floor: FloorKind = 'paving'): Room => s.add({ x: 0, y: 0, w: s.w, h: s.h }, { name: '', kind: 'yard', floor, open: 'rail' });
+export const deckOver = (s: Site, floor: FloorKind = 'paving', open: 'rail' | 'none' = 'rail'): Room => s.add({ x: 0, y: 0, w: s.w, h: s.h }, { name: '', kind: 'yard', floor, open });
 
 /** Cuts an opening into the deck. */
 export function shaft(s: Site, b: Box) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (s.has(x, y)) s.cells[cellOf(s, x, y)] = 0; }
 
-const roofOf = (set: Setting, s: { rng: Site['rng'] }): RGB => { const c = wallsOf(set, 'plain').color, tones = [c, scale(c, 0.72), blend(c, rgb('#7c8a9c'), 0.6), blend(c, rgb('#94785e'), 0.5), blend(c, rgb('#4a5f6e'), 0.7), blend(c, rgb('#9a9488'), 0.6)]; return s.rng.pick(tones); };
+const roofOf = (set: Setting, s: { rng: Site['rng'] }): RGB => { const c = wallsOf(set, 'plain').color, own = localOf(set), base = set.land!.base, tones = [c, scale(c, 0.72), blend(c, rgb('#7c8a9c'), 0.6), blend(c, rgb('#94785e'), 0.5), blend(c, rgb('#4a5f6e'), 0.7), blend(c, rgb('#9a9488'), 0.6)], t = s.rng.pick(tones); return base && own ? blend(t, own[0], s.rng.range(0.45, 0.8)) : t; };
 
 /** Closes a piece of the deck off under a tower, and puts whatever such roofs carry on top. */
 export function tower(set: Setting, s: Site, b: Box, more: Partial<Tower> = {}): Tower {
-  const { rng } = s, t: Tower = { ...b, z: rng.range(1.75, 2.3), color: roofOf(set, s), seed: rng.int(1, 9999), lit: rng.chance(0.4) ? rng.pick([s.look.light, s.look.tint, rng.pick(NEON)]) : undefined, ...more };
+  const { rng } = s, t: Tower = { ...b, z: rng.range(1.75, 2.3), color: roofOf(set, s), seed: rng.int(1, 9999), lit: !set.land!.era && rng.chance(0.4) ? rng.pick([s.look.light, s.look.tint, rng.pick(NEON)]) : undefined, ...more };
   shaft(s, b);
   s.towers.push(t);
+  for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (s.has(x, y)) s.busy[cellOf(s, x, y)] = 1;
   if (t.plain) return t;
   if (b.w >= 7 && b.h >= 7 && rng.chance(0.7)) { const w = b.w * rng.range(0.4, 0.62), h = b.h * rng.range(0.4, 0.62); t.tier = { x: b.x + 0.9 + (b.w - w - 1.8) * rng.next(), y: b.y + 0.9 + (b.h - h - 1.8) * rng.next(), w, h, glass: rng.chance(0.35) }; }
   const put: Box[] = t.tier ? [t.tier] : [], fits = (k: string, n: number) => {
@@ -69,7 +73,7 @@ export function seal(s: Site) {
     const one = shut[cellOf(s, x, y)], two = shut[cellOf(s, a, b)];
     if (one !== two && (one ? s.roomAt(a, b) : s.roomAt(x, y))) s.setEdge(x, y, vertical, EDGE.wall);
   }
-  s.wallUp();
+  s.wallUp(s.terrain ? EDGE.wall : EDGE.hull);
   runOff(s);
 }
 /** Takes the railing away where a deck does not end but only leaves the map. */
@@ -113,7 +117,11 @@ export function dress(s: Site, tone: 'rich' | 'plain' | 'poor', much = 1, where:
   if (tone !== 'rich') s.strew(deck, tone === 'poor' ? ['puddle', 'puddle', 'scrap', 'steam', 'pebbles', 'puddle'] : ['puddle', 'steam', 'puddle'], Math.round(((s.w * s.h) / (tone === 'poor' ? 60 : 150)) * much));
 }
 
-export const depthsOf = (set: Setting): NonNullable<Scene['depths']> => { const n = hashString(set.seed); return { seed: n % 9973, haze: rgb(['#3a4f86', '#5a3f86', '#2f6a78', '#7a4a4a'][n % 4]), glow: rgb(['#ffb465', '#ff9a4f', '#7fd8ff', '#ffd08a'][(n >>> 3) % 4]) }; };
+/** Clouds under anything that floats in them. */
+export const cloudsOf = (set: Setting): NonNullable<Scene['clouds']> => { const [a, b] = set.land!.biome === 'IceGiant' ? ['#4d7fa6', '#b9e0ea'] : ['#a8683c', '#eed0a0']; return { a: rgb(a), b: rgb(b) }; };
+/** What is seen past the edge of a city's streets. */
+export const beneath = (set: Setting): Partial<Scene> => (set.land!.base === 'sky' ? { clouds: cloudsOf(set) } : set.land!.base ? {} : { depths: depthsOf(set) });
+const depthsOf = (set: Setting): NonNullable<Scene['depths']> => { const n = hashString(set.seed); return { seed: n % 9973, haze: rgb(['#3a4f86', '#5a3f86', '#2f6a78', '#7a4a4a'][n % 4]), glow: rgb(['#ffb465', '#ff9a4f', '#7fd8ff', '#ffd08a'][(n >>> 3) % 4]) }; };
 
 /** Sets a finished site between towers: a ring of them on every side, with the rows in `open` left as streets. */
 export function surround(set: Setting, s: Scene, ring: { left?: number; right?: number; top?: number; bottom?: number }, open: { rows?: [number, number][]; columns?: [number, number][] } = {}): Scene {

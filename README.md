@@ -156,6 +156,9 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Ship Classes (`src/render/shipDesign.ts`, `src/render/shipForm.ts`, `src/render/shipArt.ts`)**: six hull designs per nation, shaped by its species: forked bows and engine pods, feathered wings, slabs of armor, floating shards, scutes and horns, or claws and membranes. Each nation has its own pattern, livery, and plating; technologies add weapons and shields. Pictures and deck maps are drawn from the same shape. Plans and ship diagrams export to PNG/SVG.
 - **Battle Maps (`src/battle/`, `src/components/BattleDialog.tsx`)**: top-down maps on a square grid, generated from the galaxy's own data and painted pixel by pixel with heights, shadows, and lamplight.
   - **Places**: ship decks by class and building style, boarding actions, orbital stations, moon bases, crash sites, streets and squares, farms, spaceports, factories and other works, forts, caves, mines, vaults, ruins, asteroid fields, and open country for every biome that has solid ground.
+  - **Settlements (`src/battle/settlement.ts`, `src/battle/metropolis.ts`, `src/battle/home.ts`)**: population sets the size: outpost, village, town, city, or metropolis. The world sets how it is built: mud-brick walls and shade cloths in deserts, insulated houses and greenhouses in the cold, boardwalks in jungles, linked floats at sea, decks in the clouds of giants, and pressurized modules with airlocks and garden domes where the air is thin or deadly.
+  - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
+  - **Natives**: hut camps, walled towns, and brick cities, by their technological age, with nothing on them from a later one.
   - **Sources**: a world's biome, plants, water, air, prosperity, and local powers set the ground, furniture, and wear. Encounters and adventures add starting points for both sides, and battles from the Event Log can be fought on the spot.
   - **Where to open them**: **Game Master → Battle Maps** for any star, plus buttons on star systems, worlds, planet maps, city and deck plans, ship classes, wild regions, wars, encounters, adventures, and codex pages.
   - **Options**: day, dusk, or night; quiet, barricaded, or after a battle; and a new layout on request. The same place always gives the same map until then. Maps are derived on demand and are not saved with the galaxy.
@@ -352,6 +355,10 @@ src/
 │   ├── setting.ts        # Colors, wear, light & terrain taken from the galaxy
 │   ├── vessels.ts        # Ships, boarding actions, stations & crash sites
 │   ├── land.ts           # Towns, works, ports, farms, forts, caves, ruins & asteroid fields
+│   ├── settlement.ts     # Outposts, villages, floating towns, sealed habitats & farms
+│   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
+│   ├── urban.ts, moor.ts # Towers, paving & signs; boats & kelp
+│   ├── home.ts           # How people live on each kind of world, and what suits it
 │   ├── nature.ts         # Plants, rocks & wreckage by biome
 │   ├── site.ts           # Rooms, walls, doors & free squares while a map is laid out
 │   ├── furnish.ts        # Furniture by a room's use

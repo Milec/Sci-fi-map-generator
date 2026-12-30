@@ -50,20 +50,20 @@ export function nature(s: Site, much = 1, where?: (x: number, y: number) => bool
   const wood = (x: number, y: number) => fbm(x * 0.1, y * 0.1, seed, 4);
   if (g.tall.length) for (let i = 0; i < area * 0.34 * g.thick * much; i++) {
     const x = rng.range(-0.5, s.w + 0.5), y = rng.range(-0.5, s.h + 0.5), kind = rng.pick(g.tall);
-    if (wood(x, y) > 0.66 - g.thick * 0.17 + rng.next() * 0.1 && s.clear(x, y, Math.min(1.7, GAP[kind] ?? 1))) put(kind, x, y, rng.range(0.78, 1.18));
+    if (wood(x, y) > 0.66 - g.thick * 0.17 + rng.next() * 0.1 && s.clear(x, y, Math.min(1.7, GAP[kind] ?? 1), 0)) put(kind, x, y, rng.range(0.78, 1.18));
   }
   if (g.stone.length) for (let i = 0; i < area * 0.045 * Math.max(0.6, much); i++) {
     const x = rng.range(0, s.w), y = rng.range(0, s.h), l = lieAt(t, x, y);
     // Stones gather at the foot of the rocks they fell from
-    if ((l.crag > 0.02 && l.crag < 0.4) || rng.chance(0.25)) { const kind = rng.pick(g.stone); if (l.deep < 0 && (l.crag > 0 || s.clear(x, y, 0.8)) && !s.roomAt(Math.floor(x), Math.floor(y)) && l.road < 0.05 && l.path < 0.3) put(kind, x, y, rng.range(0.6, 1.1)); }
+    if ((l.crag > 0.02 && l.crag < 0.4) || rng.chance(0.25)) { const kind = rng.pick(g.stone); if (l.deep < 0 && (l.crag > 0 || s.clear(x, y, 0.8, 0)) && !s.roomAt(Math.floor(x), Math.floor(y)) && l.road < 0.05 && l.path < 0.3) put(kind, x, y, rng.range(0.6, 1.1)); }
   }
   if (g.mid.length) for (let i = 0; i < area * 0.11 * (0.35 + g.thick) * much; i++) {
     const x = rng.range(0, s.w), y = rng.range(0, s.h);
-    if (wood(x, y) > 0.42 + rng.next() * 0.14 && s.clear(x, y, 0.7)) put(rng.pick(g.mid), x, y, rng.range(0.65, 1.1));
+    if (wood(x, y) > 0.42 + rng.next() * 0.14 && s.clear(x, y, 0.7, 0)) put(rng.pick(g.mid), x, y, rng.range(0.65, 1.1));
   }
   if (g.low.length) for (let i = 0; i < area * 0.16 * (0.45 + g.thick) * much; i++) {
     const x = rng.range(0, s.w), y = rng.range(0, s.h);
-    if (s.clear(x, y, 0.3)) put(rng.pick(g.low), x, y, rng.range(0.7, 1.2));
+    if (s.clear(x, y, 0.3, 0)) put(rng.pick(g.low), x, y, rng.range(0.7, 1.2));
   }
   if (g.shore?.length) for (let i = 0; i < area * 0.3; i++) {
     const x = rng.range(0, s.w), y = rng.range(0, s.h), l = lieAt(t, x, y);

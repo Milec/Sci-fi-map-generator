@@ -34,6 +34,14 @@ export interface Look {
   light: RGB;
   /** 0 new .. 1 falling apart */
   wear: number;
+  /** What stands here in place of something that would be out of place */
+  swap?: Record<string, string>;
+  /** What streets are paved with */
+  slab?: RGB;
+  /** Built before there were engines on the roads */
+  old?: boolean;
+  /** Built before there was electric light */
+  dim?: boolean;
 }
 
 /** What stands between two squares. */

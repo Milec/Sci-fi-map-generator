@@ -2,9 +2,10 @@ import type { ShipRole } from '../render/shipDesign';
 import type { Scene } from './scene';
 import { stage, type State } from './stage';
 import { cityMap, cityWild, underCity, verticalFarm } from './metropolis';
+import { farm, settlement } from './settlement';
 import { urban, type Setting } from './setting';
 import { boardingMap, crashMap, shipMap, stationMap, type Deck, type Works as Station } from './vessels';
-import { asteroidMap, caveMap, farmMap, portMap, ruinMap, townMap, vaultMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
+import { asteroidMap, caveMap, portMap, ruinMap, vaultMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
 
 /** One battle map: where it is, and what to build there. Plain data, so that a worker can draw it. */
 export type Make =
@@ -53,8 +54,8 @@ export function sceneOf({ set, make: m, others }: Pick<BattleMap, 'set' | 'make'
       case 'vault': return vaultMap(set, m);
       case 'ruin': return ruinMap(set, m.rooms, m.old);
       case 'works': return worksMap(set, m.works);
-      case 'town': return townMap(set, m.town);
-      case 'farm': return farmMap(set, m);
+      case 'town': return settlement(set, m.town);
+      case 'farm': return farm(set, m.crop);
       case 'port': return portMap(set);
       case 'rocks': return asteroidMap(set, m.what);
     }

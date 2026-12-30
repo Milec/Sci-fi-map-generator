@@ -5,15 +5,16 @@ import { zip } from '../export/zip';
 import { cityPlan } from '../render/cityPlan';
 import { generateGalaxy } from '../sim/generator';
 import { surfaceOf } from '../sim/surface';
-import { DEFAULT_GALAXY_CONFIG } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type Planet } from '../types/galaxy';
 import { ASSETS } from './assets';
 import { barriers } from './barriers';
 import { LANDS } from './ground';
+import { homeOf, swapsOf, type Level } from './home';
 import { sceneFor, sceneOf, type BattleMap } from './maps';
 import { painter } from './render';
-import { cellOf, type Scene } from './scene';
+import { cellOf, EDGE, type Scene } from './scene';
 import { passable, walk } from './stage';
-import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, shipMaps, starMaps, wildMaps } from './subjects';
+import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, shipMaps, starMaps, wildMaps, worldMaps } from './subjects';
 import { foundryScene, universalVTT } from './tabletop';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'BATTLEMAPS', systemsPerSubSector: 3, historyYears: 1500 });
@@ -89,6 +90,52 @@ describe('battle maps', () => {
       for (const p of s.spots.slice(0, 2)) expect(free[cellOf(s, Math.floor(p.x), Math.floor(p.y))], `${key} ${p.name}`).toBeTruthy();
       expect(JSON.parse(foundryScene(s, 'x', 70, true, { distance: 5, units: 'ft' })).walls.length, key).toBeGreaterThan(8);
     }
+  });
+
+  it('builds every size of settlement to suit every kind of world', () => {
+    const town = first('town'), shops = town.make.kind === 'town' ? town.make.town.shops : [], OPEN_AIR = ['campfire', 'brazier', 'tent', 'haystack', 'well', 'stall', 'crop', 'log'], MODERN = ['rover', 'truck', 'aircar', 'terminal', 'lamppost', 'solar', 'generator', 'dish'];
+    let n = 0;
+    for (const biome of Object.keys(LANDS) as (keyof typeof LANDS)[]) {
+      const shapes = new Set<string>(), airless = ['Molten', 'Barren', 'BarrenCold', 'Frozen', 'Shattered'].includes(biome);
+      const at = (level: Level, more: Partial<NonNullable<BattleMap['set']['land']>> = {}, make?: BattleMap['make']) => {
+        const key = `${biome} ${more.era ?? ''} ${make?.kind ?? level}`, set: BattleMap['set'] = { ...town.set, seed: key, wear: 0.3, land: { biome, wet: 1, airless, ...more } };
+        const s = sceneOf({ ...town, make: make ?? { kind: 'town', town: { shops, level, crossing: true, tone: 'plain', stalls: 2, walled: more.era === 'early' } }, others: { name: 'Opposition', note: '' }, set }, (['quiet', 'held', 'fought'] as const)[n++ % 3]);
+        expect(cutOff(s), key).toEqual([]);
+        expect(s.rooms.filter((r) => !r.open && !r.hall).length, key).toBeGreaterThan(more.era === 'stone' || level === 'outpost' ? 1 : 3);
+        const free = passable(s);
+        for (const p of s.spots.slice(0, 2)) expect(free[cellOf(s, Math.floor(p.x), Math.floor(p.y))], `${key} ${p.name}`).toBeTruthy();
+        return s;
+      };
+      for (const level of ['outpost', 'village', 'town', 'city', 'metropolis'] as const) {
+        const s = at(level);
+        shapes.add(`${s.w}x${s.h}`);
+        if (homeOf({ biome, airless }) === 'sealed' && level !== 'metropolis') {
+          expect(s.rooms.some((r) => r.kind === 'airlock'), `${biome} ${level}`).toBe(true);
+          expect(s.props.filter((p) => OPEN_AIR.includes(p.kind) && !s.cells[cellOf(s, Math.floor(p.x), Math.floor(p.y))]).map((p) => p.kind), `${biome} ${level}`).toEqual([]);
+          expect([...s.west, ...s.north].filter((e) => e === EDGE.hull).length, `${biome} ${level}`).toBeGreaterThan(60);
+        }
+      }
+      if (biome !== 'Ecumenopolis') expect(shapes.size, biome).toBeGreaterThan(3);
+      at('village', {}, { kind: 'farm', crop: 'grain' }); at('town', {}, { kind: 'port' });
+      if (/Giant|Ecumenopolis/.test(biome)) continue;
+      for (const [era, level] of [['stone', 'village'], ['early', 'town']] as const) expect(at(level, { era, native: true }).props.filter((p) => MODERN.includes(p.kind)).map((p) => p.kind), `${biome} ${era}`).toEqual([]);
+    }
+  });
+
+  it('never swaps a thing for a larger one', () => {
+    for (const home of ['open', 'dry', 'cold', 'jungle', 'ruins', 'sea', 'sky', 'sealed'] as const) for (const era of [undefined, 'stone', 'early', 'steam'] as const) for (const [a, b] of Object.entries(swapsOf(home, era))) {
+      expect(ASSETS[a] && ASSETS[b], `${a} ${b}`).toBeTruthy();
+      expect(ASSETS[b].size[0] <= ASSETS[a].size[0] && ASSETS[b].size[1] <= ASSETS[a].size[1], `${home} ${era} ${a} ${b}`).toBe(true);
+    }
+  });
+
+  it('offers smaller places next to large cities, and what natives build', () => {
+    const world = worlds.find((p) => p.populationBillions > 1 && p.biome !== 'Ecumenopolis')!, ids = (p: Planet) => worldMaps(g, p).flatMap((x) => x.maps).filter((m) => m.make.kind === 'town').map((m) => (m.make.kind === 'town' ? `${m.id}:${m.make.town.level}` : ''));
+    expect(ids(world)).toEqual(expect.arrayContaining(['street:metropolis', 'small-town:town', 'small-village:village', 'small-outpost:outpost']));
+    const wild = { ...worlds.find((p) => p.biome === 'Continental' || p.biome === 'Savanna' || p.biome === 'Ocean')!, populationBillions: 0, cities: undefined, colonyEmpireId: null, nativeSpeciesId: g.species[0].id };
+    expect(ids({ ...wild, techAge: 'Stone' })).toContain('street:village');
+    expect(ids({ ...wild, techAge: 'Bronze' })).toContain('street:town');
+    expect(ids({ ...wild, nativeSpeciesId: null, techAge: 'None' })).toEqual(['outpost:outpost']);
   });
 
   it('draws the same place the same way, until a new layout is asked for', () => {

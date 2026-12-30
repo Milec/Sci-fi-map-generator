@@ -1,6 +1,7 @@
 import type { BuildStyle } from '../render/plan';
 import type { PlanetBiome } from '../types/galaxy';
 import { LANDS, type Terrain } from './ground';
+import { homeOf, swapsOf, type Era, type Home } from './home';
 import type { Air } from './light';
 import type { Look, Scene } from './scene';
 import { blend, rgb, scale, type RGB } from './tile';
@@ -21,7 +22,7 @@ export interface Setting {
   wear: number;
   time: Time;
   /** The ground, where there is any */
-  land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean; /** Built over from end to end, whatever the ground once was */ city?: boolean; /** Far below the upper levels, where no daylight comes */ deep?: boolean };
+  land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean; /** Built over from end to end, whatever the ground once was */ city?: boolean; /** Far below the upper levels, where no daylight comes */ deep?: boolean; /** What shows where the streets of a city stop, if not its lower levels */ base?: 'ground' | 'sea' | 'sky'; /** Built by people who have not left their world */ era?: Era; /** By people born here, whatever they build with */ native?: boolean };
   /** The nation's shipyards: ships of one yard look alike, here and in their pictures */
   yard?: string;
   /** Color of the star */
@@ -39,13 +40,24 @@ const LEAF: Partial<Record<PlanetBiome, [string, string]>> = {
 /** Whether there is any ground left to see. */
 export const urban = (s: Setting): boolean => !!s.land && (s.land.biome === 'Ecumenopolis' || !!s.land.city);
 
+/** How people live here; nothing special in a city, which is the same everywhere. */
+export const homeHere = (s: Setting) => (s.land && !urban(s) ? homeOf(s.land) : null);
+
+/** Roofs and paving, in whatever there is most of */
+const LOCAL: Partial<Record<Home, [roof: RGB, slab: RGB]>> = { dry: [rgb('#c2a077'), rgb('#a08a6c')], cold: [rgb('#d3dde4'), rgb('#7f8a95')], jungle: [rgb('#6f7d5a'), rgb('#6d7468')], sea: [rgb('#b4ccd2'), rgb('#7d9096')], ruins: [rgb('#9a917c'), rgb('#7f796c')] };
+const SLATE: [RGB, RGB] = [rgb('#75513f'), rgb('#8d867c')];
+export const localOf = (set: Setting) => (set.land!.era ? SLATE : LOCAL[homeOf(set.land!)]);
+
 export function lookOf(s: Setting): Look {
   const tint = rgb(s.tint), land = s.land ? LANDS[s.land.biome] : null, [a, b] = (s.land && LEAF[s.land.biome]) || ['#4d7a3a', '#93ab4e'], flora = s.land?.flora;
+  const home = homeHere(s), era = s.land?.era, composite = home === 'sealed' || home === 'sky';
   const light: Record<BuildStyle, string> = { grown: '#ffb27a', machined: '#7fe0ff', carved: '#ffd08a', winged: '#bfe4ff', plated: '#a8f08a', built: '#a9dcff' };
   return {
-    style: s.style, metal: rgb(PLATE[s.style]), tint: blend(tint, rgb('#8a8a8a'), 0.12), wood: rgb('#8a5f3c'),
+    style: s.style, metal: rgb(PLATE[s.style]), tint: blend(tint, rgb('#8a8a8a'), 0.12), wood: rgb(composite ? '#7f8890' : home === 'cold' ? '#79583f' : '#8a5f3c'),
     leaf: flora ? blend(rgb(a), flora, 0.75) : rgb(a), leaf2: flora ? scale(blend(rgb(b), flora, 0.7), 1.25) : rgb(b), bark: rgb('#5f4a37'),
-    stone: land ? blend(land.rock, rgb('#8d877c'), 0.25) : rgb('#837d76'), flesh: rgb('#a9566c'), light: rgb(light[s.style]), wear: s.wear,
+    stone: land ? blend(land.rock, rgb('#8d877c'), 0.25) : rgb('#837d76'), flesh: rgb('#a9566c'), light: rgb(era ? '#ffb469' : light[s.style]), wear: s.wear,
+    slab: s.land?.base ? localOf(s)?.[1] : undefined,
+    swap: home || era ? { ...swapsOf(home ?? 'open', era), ...(s.land?.airless ? { fire: 'steam' } : {}) } : undefined, old: !!era, dim: era === 'stone' || era === 'early',
   };
 }
 
@@ -82,7 +94,22 @@ const WALLS: Record<BuildStyle, Scene['walls']> = {
 /** Walls aboard, and walls on the ground, where cheaper things are at hand. */
 export function wallsOf(s: Setting, ground: 'aboard' | 'rich' | 'plain' | 'poor' | 'ancient' = 'aboard'): Scene['walls'] {
   if (ground === 'ancient') return { color: rgb('#46534f'), cap: rgb('#7f908b'), kind: 'ancient', thick: 0.42, tall: 1.7 };
+  const home = homeHere(s), w = groundWalls(s, ground);
+  // Snow lies on top of whatever stands long enough in the cold
+  if (home === 'cold' && ground !== 'aboard' && (s.land!.snow || s.land!.biome === 'Arctic' || s.land!.biome === 'Frozen')) return { ...w, cap: blend(w.cap, rgb('#eef4f8'), 0.85), thick: w.thick + 0.04 };
+  return w;
+}
+function groundWalls(s: Setting, ground: 'aboard' | 'rich' | 'plain' | 'poor'): Scene['walls'] {
   if (ground === 'aboard' || s.style === 'grown' || s.style === 'carved') return WALLS[s.style];
+  const home = homeHere(s), brick = s.land?.era === 'steam', of = (color: string, cap: string, kind: Scene['walls']['kind'], thick = 0.3): Scene['walls'] => ({ color: rgb(color), cap: rgb(cap), kind, thick, tall: 1.5 });
+  if (home === 'sealed' || home === 'sky') return WALLS[s.style];
+  if (brick) return ground === 'poor' ? of('#5e3a2e', '#8a5f4d', 'stone', 0.34) : of('#7a4a38', '#a5745c', 'stone', 0.36);
+  if (home === 'dry') return ground === 'poor' ? of('#8a6243', '#b98f62', 'stone', 0.38) : ground === 'plain' ? of('#a27a50', '#d3b081', 'stone', 0.4) : of('#b59a74', '#ecdcbc', 'stone', 0.4);
+  if (home === 'cold' && ground === 'plain') return of('#5f6f7c', '#a5b4bf', 'metal', 0.34);
+  if (home === 'jungle' && ground !== 'rich') return of('#6a4f2e', ground === 'poor' ? '#94743f' : '#bb9a5c', 'wood', 0.24);
+  if (home === 'sea' && ground !== 'rich') return ground === 'poor' ? of('#6d6a62', '#a39c8c', 'wood', 0.24) : of('#8f9ba0', '#dde4e6', 'wood', 0.26);
+  if (s.land?.era && home === 'open') return of('#6f5236', '#a08058', 'wood', 0.28);
+  if (home === 'ruins') return of('#69645a', ground === 'poor' ? '#8f8979' : '#b3aa96', 'stone', 0.4);
   if (ground === 'poor' && urban(s)) return { color: rgb('#45474d'), cap: rgb('#8b8078'), kind: 'metal', thick: 0.28, tall: 1.5 };
   if (ground === 'poor') return { color: rgb('#6b4c33'), cap: rgb('#9a7350'), kind: 'wood', thick: 0.24, tall: 1.4 };
   if (ground === 'rich') return { color: rgb('#8b857a'), cap: rgb('#cfc8b8'), kind: 'stone', thick: 0.34, tall: 1.6 };
