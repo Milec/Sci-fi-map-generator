@@ -22,7 +22,7 @@ export function playerView(g: GalaxyData): GalaxyData {
     hooks: undefined,
     cast: undefined,
     party: g.party && !gone.has(g.party.systemId)
-      ? { ...g.party, log: [], fog: false, charted: [], journey: g.party.journey.filter((id) => !gone.has(id)) } : undefined,
+      ? { ...g.party, log: [], fog: false, charted: [], ship: undefined, journey: g.party.journey.filter((id) => !gone.has(id)) } : undefined,
     markers: g.markers?.filter((m) => !m.secret && !gone.has(m.systemId ?? '')),
     systems: g.systems
       .filter((s) => !gone.has(s.id))

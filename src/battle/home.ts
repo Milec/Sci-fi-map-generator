@@ -30,7 +30,7 @@ const PLACES: Partial<Record<Home, Swap>> = {
   cold: { well: 'tank' },
 };
 const TIMES: Record<Era, Swap> = {
-  steam: { aircar: 'cart', rover: 'cart', holo: 'statue', kiosk: 'barrel', terminal: 'barrel', console: 'desk', server: 'locker', shelter: 'tent', heater: 'brazier', robotarm: 'press', holotable: 'furnace', shuttle: 'cart', truck: 'cart', helm: 'desk', workdesk: 'desk', toilet: 'stool', basin: 'barrel', shower: 'barrel', fridge: 'locker', foodunit: 'stove', washer: 'barrel', suitrack: 'locker', podhatch: 'pipes', scrubber: 'pipes', monitor: 'barrel', cabinet: 'locker', labbench: 'workbench', solar: 'skylight', dish: 'barrels', turbine: 'barrels', container: 'cart' },
+  steam: { aircar: 'cart', rover: 'cart', crawler: 'cart', holo: 'statue', kiosk: 'barrel', terminal: 'barrel', console: 'desk', server: 'locker', shelter: 'tent', heater: 'brazier', robotarm: 'press', holotable: 'furnace', shuttle: 'cart', truck: 'cart', helm: 'desk', workdesk: 'desk', toilet: 'stool', basin: 'barrel', shower: 'barrel', fridge: 'locker', foodunit: 'stove', washer: 'barrel', suitrack: 'locker', podhatch: 'pipes', scrubber: 'pipes', monitor: 'barrel', cabinet: 'locker', labbench: 'workbench', solar: 'skylight', dish: 'barrels', turbine: 'barrels', container: 'cart' },
   early: {},
   stone: {},
 };

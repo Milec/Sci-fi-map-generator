@@ -3440,6 +3440,28 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
 
 .encounters .on { background: rgba(76, 201, 240, 0.16); }
 
+.ship-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 190px;
+  margin: 0 auto 8px;
+  border-radius: 6px;
+}
+
+.ship-view {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 10px;
+}
+
+.ship-view canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
 .party-log {
   margin: 8px 0 0;
   padding: 0;
@@ -4390,6 +4412,8 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   align-items: center;
   gap: 8px;
 }
+
+.dialog-ship .battle-choice label { grid-template-columns: 96px minmax(0, 1fr); }
 
 .sr-only {
   position: absolute;

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Download, Grid3x3, Hash, Printer, RefreshCw } from 'lucide-react';
 import { sceneFor, type BattleMap, type Drawing } from '../battle/maps';
+import { planOf } from '../battle/own';
+import { DAMAGES, type Damage } from '../battle/ownCrash';
 import type { Scene } from '../battle/scene';
 import type { Time } from '../battle/setting';
 import { STATES, type State } from '../battle/stage';
@@ -9,6 +11,7 @@ import { FOUNDRY_FOLDER, foundryHelp, foundryScene, universalVTT, type Measure }
 import { downloadBlob } from '../export/exporters';
 import { zip } from '../export/zip';
 import { paintMap, type PaintedTile } from '../state/battlePainter';
+import { offerShip } from '../state/shipPicture';
 import { Dialog } from './Dialog';
 import { count } from './format';
 import { fileName } from './PlanDialog';
@@ -67,7 +70,16 @@ interface BattleDialogProps {
 export const BattleDialog: React.FC<BattleDialogProps> = ({ groups, start, onClose }) => {
   const all = useMemo(() => groups.flatMap((g) => g.maps), [groups]);
   const [id, setId] = useState(start ?? all[0]?.id);
-  const chosen: BattleMap = all.find((m) => m.id === id) ?? all[0];
+  const found: BattleMap = all.find((m) => m.id === id) ?? all[0];
+  /** Whose ship lies at a crash site, and in what condition, where somebody has said so */
+  const [whose, setWhose] = useState<Record<string, boolean>>({});
+  const [damage, setDamage] = useState<Damage>('heavy');
+  const own = found.ship && (whose[found.id] ?? found.ship.first) ? found.ship : null;
+  const chosen = useMemo((): BattleMap => {
+    if (!own || found.make.kind !== 'crash') return found;
+    offerShip(own.of);
+    return { ...found, set: { ...found.set, title: own.title, about: own.about }, make: { ...found.make, own: planOf(own.of), damage } };
+  }, [found, own, damage]);
   const [asked, setTime] = useState<Time | null>(null), time = asked ?? chosen.set.time;
   const [states, setStates] = useState<Record<string, State>>({});
   const [rolls, setRolls] = useState<Record<string, number>>({});
@@ -246,11 +258,14 @@ export const BattleDialog: React.FC<BattleDialogProps> = ({ groups, start, onClo
                 </select>
               </label>
             )}
+            {found.ship && <label><span>Ship</span><select className="input" value={own ? 'own' : 'here'} onChange={(e) => setWhose({ ...whose, [found.id]: e.target.value === 'own' })}><option value="own">{found.ship.of.name}</option><option value="here">A ship from around here</option></select></label>}
+            {own && <label><span>Damage</span><select className="input" value={damage} onChange={(e) => setDamage(e.target.value as Damage)}>{(Object.keys(DAMAGES) as Damage[]).map((k) => <option key={k} value={k}>{DAMAGES[k]}</option>)}</select></label>}
             {scene.air.open && <label><span>Light</span><select className="input" value={time} onChange={(e) => setTime(e.target.value as Time)}>{TIMES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>}
             <label><span>State</span><select className="input" value={state} onChange={(e) => setStates({ ...states, [chosen.id]: e.target.value as State })}>{(Object.keys(STATES) as State[]).map((k) => <option key={k} value={k}>{STATES[k]}</option>)}</select></label>
             <button className="btn btn-sm" onClick={() => setRolls({ ...rolls, [chosen.id]: roll + 1 })}><RefreshCw size={11} /> New layout</button>
           </div>
           {chosen.set.about && <p className="life-dim">{chosen.set.about}</p>}
+          {found.ship === null && <p className="life-dim">The party’s own ship can lie here instead. Upload its map under Game Master → Party.</p>}
           {notice && <p className="life-dim" role="status">{notice}</p>}
           {failed && <p className="text-warn" role="alert">{failed}</p>}
           <ol>

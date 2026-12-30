@@ -220,6 +220,19 @@ export function boardingMap(set: Setting, other: Setting, role: ShipRole, theirs
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set, 'space'), hulls: [a.hull, b.hull], space: spaceOf(set, hashString(set.seed), w, h), facts: set.facts });
 }
 
+/** Towers along the top and bottom of a map, each as deep as `fits` leaves room for. */
+export function hemIn(set: Setting, s: Site, fits: (x: number, y: number, w: number, h: number) => boolean) {
+  const { w, h } = s;
+  for (const top of [true, false]) for (const [x, n] of lots(s, -4, w + 4, 6, 11)) for (const deep of [9, 8, 7, 6, 5, 4, 3]) {
+    const y0 = top ? 0 : h - deep;
+    if (!fits(x, y0, n, deep)) continue;
+    tower(set, s, { x, y: top ? -5 : y0, w: n, h: deep + 5 });
+    for (let u = Math.max(0, x); u < Math.min(w, x + n); u++) s.setEdge(u, top ? deep : y0, false, EDGE.wall);
+    for (let y = y0; y < y0 + deep; y++) for (const u of [x, x + n]) if (u > 0 && u < w) s.setEdge(u, y, true, EDGE.wall);
+    break;
+  }
+}
+
 /** A ship down on a planet, at the end of the furrow it plowed. */
 export function crashMap(set: Setting, role: ShipRole): Scene {
   const look = lookOf({ ...set, wear: 0.95 }), city = urban(set), w = 48, h = city ? 46 : 34, s = new Site(w, h, set.seed, look), { rng } = s, mid = Math.floor(h / 2) + rng.int(-2, 2), x0 = 4;
@@ -257,16 +270,11 @@ export function crashMap(set: Setting, role: ShipRole): Scene {
   s.mark('Torn hull', 'The stern came off here; the way in is open', x0 + 34 * 0.72 + 0.6, mid);
   s.mark('Main engine', 'Still hot, and leaking', 37, mid);
   // In a city it came down between the towers, along a deck
-  if (city) for (const top of [true, false]) for (const [x, n] of lots(s, -4, w + 4, 6, 11)) for (const deep of [9, 8, 7, 6, 5, 4, 3]) {
-    const y0 = top ? 0 : h - deep;
+  if (city) hemIn(set, s, (x, y0, n, deep) => {
     let clear = Math.hypot(Math.max(x - cx, 0, cx - x - n), Math.max(y0 - cy, 0, cy - y0 - deep)) > 4;
     for (let y = y0; y < y0 + deep && clear; y++) for (let u = Math.max(0, x); u < Math.min(w, x + n) && clear; u++) clear = l.hull.shape.d(u, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(u, y) > 1.2) && (u < 26 || Math.abs(y - mid) > 6 + (u - 26) * 0.12);
-    if (!clear) continue;
-    tower(set, s, { x, y: top ? -5 : y0, w: n, h: deep + 5 });
-    for (let u = Math.max(0, x); u < Math.min(w, x + n); u++) s.setEdge(u, top ? deep : y0, false, EDGE.wall);
-    for (let y = y0; y < y0 + deep; y++) for (const u of [x, x + n]) if (u > 0 && u < w) s.setEdge(u, y, true, EDGE.wall);
-    break;
-  }
+    return clear;
+  });
   nature(s, 1, (x, y) => !s.towers.some((q) => x > q.x - 0.5 && y > q.y - 0.5 && x < q.x + q.w + 0.5 && y < q.y + q.h + 0.5) && l.hull.shape.d(x, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(x, y) > 0.5) && Math.hypot(x - cx, y - cy) > 4.6);
   s.nameRooms();
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set), hulls: [l.hull], facts: set.facts });

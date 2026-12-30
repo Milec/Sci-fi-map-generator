@@ -10,9 +10,11 @@ import { HOOK_KINDS, hooksOf, nearestHooks, type Hook, type HookKind } from '../
 import { chartedStars, jumpsFrom, moveParty, patchParty, startParty, tripTo, writeLog } from '../gm/party';
 import { formatDays, SHIP_CLASSES } from '../sim/routing';
 import { wildSystems } from '../sim/wilds';
-import type { GalaxyData, Persona, SavedHook } from '../types/galaxy';
+import type { Draft } from '../state/shipPicture';
+import type { GalaxyData, Party, PartyShip, Persona, SavedHook } from '../types/galaxy';
 import { MARKER_ICONS } from '../render/markers';
 import { Dialog } from './Dialog';
+import { ShipDialog, ShipFile } from './ShipDialog';
 import type { Edit } from './EditorPanels';
 import { count } from './format';
 
@@ -158,7 +160,40 @@ const StarField: React.FC<{ galaxy: GalaxyData; label: string; value: string; on
   );
 };
 
-const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }) => {
+/** The party's own ship, from a map that they already play on. */
+const ShipCard: React.FC<Props & { party: Party }> = ({ galaxy, edit, party }) => {
+  const [draft, setDraft] = useState<Draft | null>(null), [failed, setFailed] = useState(''), [crash, setCrash] = useState(false);
+  const { ship } = party, system = galaxy.systems.find((s) => s.id === party.systemId), set = (next?: PartyShip, label = 'Edit the party’s ship', tag?: string) => edit(label, (g) => patchParty(g, { ship: next }), tag);
+  const lines = ship && (['wall', 'door'] as const).map((k) => ship.walls.filter((w) => w.kind === k).length);
+  return (
+    <section className="section-card">
+      <div className="section-title"><span>Ship Map</span>{ship && <span className="chip">{ship.w} × {ship.h} squares</span>}</div>
+      {ship ? (
+        <>
+          <img className="ship-picture" src={ship.picture} alt={`Map of ${ship.name}`} />
+          <label className="style-row"><span>Name</span><input className="input" value={ship.name} maxLength={80} onChange={(e) => set({ ...ship, name: e.target.value }, undefined, 'ship-name')} /></label>
+          <p className="life-dim">{ship.walls.length ? `Has ${count(lines![0], 'wall')}, ${count(lines![1], 'door')}, and ${count(ship.lights.length, 'light')} of its own. ` : ''}Crash sites in the system the party is in show this ship. At any other crash site, choose it under Ship.</p>
+          <div className="hook-tools">
+            {system && system.planets.length > 0 && <button className="btn btn-sm btn-primary" onClick={() => setCrash(true)}><Swords size={11} /> Crash Here</button>}
+            <ShipFile onOpen={setDraft} onError={setFailed}>Replace</ShipFile>
+            <button className="btn btn-sm" onClick={() => set(undefined, 'Remove the party’s ship')}><Trash2 size={11} /> Remove Ship</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="life-dim">Upload the battle map of the party’s ship, and crash sites will show it with its own rooms, torn open and lying in the landscape. Takes a PNG, JPEG, or WebP picture, or a Universal VTT file (.dd2vtt, .uvtt), which keeps its walls, doors, and lights. The map stays in this browser and in galaxy files you save.</p>
+          <ShipFile className="btn btn-sm btn-primary" onOpen={setDraft} onError={setFailed}>Upload Ship Map</ShipFile>
+        </>
+      )}
+      {failed && <p className="text-warn" role="alert">{failed}</p>}
+      {draft && <ShipDialog draft={draft} name={ship?.name} onClose={() => setDraft(null)} onSave={(s) => { set(s, 'Add the party’s ship'); setDraft(null); }} />}
+      {crash && system && <BattleWindow maps={(b) => b.crashMaps(galaxy, system)} onClose={() => setCrash(false)} />}
+    </section>
+  );
+};
+
+const PartyTab: React.FC<Props> = (props) => {
+  const { galaxy, start, edit, onGoTo, onPlayerView } = props;
   const stars = useStars(galaxy);
   const party = galaxy.party;
   const [to, setTo] = useState(start.systemId && start.systemId !== party?.systemId ? start.systemId : '');
@@ -183,7 +218,7 @@ const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }
         <div className="section-title"><span>{party.name}</span><span className="chip">Day {party.day}</span></div>
         <label className="style-row"><span>Name</span><input className="input" value={party.name} onChange={(e) => patch({ name: e.target.value }, 'party-name')} /></label>
         <label className="style-row">
-          <span>Ship</span>
+          <span>Speed</span>
           <select className="input" value={party.speed} onChange={(e) => patch({ speed: Number(e.target.value) })}>
             {SHIP_CLASSES.map((c) => <option key={c.label} value={c.speed}>{c.label}</option>)}
           </select>
@@ -206,6 +241,7 @@ const PartyTab: React.FC<Props> = ({ galaxy, start, edit, onGoTo, onPlayerView }
           {trip ? `Travel ${count(trip.route.systemIds.length - 1, 'jump')}, ${formatDays(trip.days)}` : 'Travel'}
         </button>
       </section>
+      <ShipCard {...props} party={party} />
       <section className="section-card">
         <div className="section-title"><span>Fog of War</span></div>
         <label className="hook-tools">

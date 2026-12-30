@@ -75,7 +75,7 @@ function across(c: Ctx, flat: boolean, mid: number, sway: number): P[] {
 }
 const pathTo = (points: P[], width = 2): Way => ({ kind: 'path', width, points });
 /** Goes over whatever is in between, straight across, with a rail on both sides. */
-function bridge(c: Ctx, x: number, mid: number, tall: boolean, wide: number, name = 'Bridge'): Room | null {
+export function bridge(c: Pick<Ctx, 's' | 't' | 'set' | 'rng' | 'w' | 'h' | 'after'>, x: number, mid: number, tall: boolean, wide: number, name = 'Bridge'): Room | null {
   const { s } = c, gone = (v: number) => { for (let k = 0; k < wide; k++) { const [a, b] = tall ? [x + k, v] : [v, x + k]; if (s.has(a, b)) { const l = lieAt(c.t, a + 0.5, b + 0.5); if (l.deep > -0.15 || l.drop > 0.08) return true; } } return false; };
   const m = Math.round(mid), from = Array.from({ length: 24 }, (_, i) => (i % 2 ? m - (i + 1) / 2 : m + i / 2)).find(gone);
   if (from === undefined) return null;
@@ -83,7 +83,7 @@ function bridge(c: Ctx, x: number, mid: number, tall: boolean, wide: number, nam
   const end = (by: number) => { let v = from; while (gone(v + by) || gone(v + by * 2)) v += by; return v; };
   let a = end(-1), z = end(1);
   a = Math.max(0, a - 1); z = Math.min((tall ? c.h : c.w) - 1, z + 1);
-  const r = s.add(tall ? { x, y: a, w: wide, h: z - a + 1 } : { x: a, y: x, w: z - a + 1, h: wide }, { name, note: 'One way over, and no way off it', kind: 'bridge', floor: c.set.land!.era ? 'wood' : c.rng.chance(0.3) ? 'wood' : 'metal', open: 'none' });
+  const r = s.add(tall ? { x, y: a, w: wide, h: z - a + 1 } : { x: a, y: x, w: z - a + 1, h: wide }, { name, note: 'One way over, and no way off it', kind: 'bridge', floor: c.set.land!.era || name === 'Plank bridge' || c.rng.chance(0.3) ? 'wood' : 'metal', open: 'none' });
   for (let v = a; v <= z; v++) for (const e of [x, x + wide]) if (tall) s.setEdge(e, v, true, EDGE.low); else s.setEdge(v, e, false, EDGE.low);
   c.after.push(() => s.mark(name, r.note, r.x + r.w / 2, r.y + r.h / 2));
   return r;

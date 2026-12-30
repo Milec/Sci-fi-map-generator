@@ -1,5 +1,6 @@
 import { furnish } from './furnish';
-import { dropAt, street, worksMap, type Named, type Town, type Wild } from './land';
+import { dropAt, street, worksMap, type Named, type Town } from './land';
+import type { Wild } from './country';
 import { FLATS, quarter, shop, traffic } from './quarter';
 import { cellOf, type Room, type Scene } from './scene';
 import { airOf, wallsOf, type Setting } from './setting';
