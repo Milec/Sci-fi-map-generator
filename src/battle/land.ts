@@ -1,11 +1,11 @@
-import { hashString } from '../sim/prng';
+import { hashString, PRNG } from '../sim/prng';
 import { ASSETS } from './assets';
 import { furnish } from './furnish';
 import type { FloorKind } from './floors';
 import { LANDS, lieAt } from './ground';
 import { nature } from './nature';
 import { fbm } from './noise';
-import { ABOUT, homeOf, type Level } from './home';
+import type { Level } from './home';
 import { cellOf, EDGE, type Hull, type Room, type Scene } from './scene';
 import { airOf, homeHere, lookOf, spaceOf, terrainOf, urban, wallsOf, type Setting } from './setting';
 import { Site, type Side } from './site';
@@ -104,17 +104,27 @@ export function windows(s: Site, chance = 0.5) {
   for (const arr of [s.north, s.west]) for (let i = 0; i < arr.length; i++) if (arr[i] === EDGE.hull) arr[i] = EDGE.wall;
 }
 
-/** A large building: its main hall at one end, and rooms on both sides of a passage. Returns its rooms, main hall first. */
+/**
+ * A large building: a main hall at one end or in the middle, and rooms on both sides of the passage that leads to it.
+ * One wing is often shorter than the other, or set back. Returns its rooms, main hall first.
+ */
 export function block(s: Site, b: Box, heart: Named, rooms: Named[]): Room[] {
-  const flip = s.rng.chance(0.5), hw = Math.max(7, Math.round(b.w * (rooms.length > 5 ? 0.34 : 0.42))), hx = flip ? b.x + b.w - hw : b.x, rest = { x: flip ? b.x : b.x + hw, w: b.w - hw }, deep = Math.floor((b.h - 2) / 2), y = b.y + deep, out: Room[] = [];
+  const { rng } = s, mid = rooms.length > 3 && b.w >= 22 && rng.chance(0.4), hw = Math.max(7, Math.round(b.w * (rooms.length > 5 ? 0.34 : 0.42) * rng.range(0.88, 1.08))), hx = mid ? b.x + Math.round((b.w - hw) * rng.range(0.38, 0.62)) : rng.chance(0.5) ? b.x + b.w - hw : b.x, out: Room[] = [], halls: Room[] = [];
   out.push(s.add({ x: hx, y: b.y, w: hw, h: b.h }, roomSpec(...heart)));
-  const hall = s.add({ x: rest.x, y, w: rest.w, h: 2 }, { name: '', kind: 'hall', floor: 'metal', hall: true });
-  const upper = Math.ceil(rooms.length / 2);
-  for (const [list, top] of [[rooms.slice(0, upper), true], [rooms.slice(upper), false]] as const) {
-    let x = rest.x;
-    list.forEach((r, i) => { const to = i === list.length - 1 ? rest.x + rest.w : Math.round(rest.x + (rest.w * (i + 1)) / list.length + s.rng.range(-0.9, 0.9)), h = top ? deep : b.h - deep - 2; out.push(s.add({ x, y: top ? b.y : y + 2, w: to - x, h }, roomSpec(...r))); x = to; });
-  }
-  out.push(hall);
+  const wings = [{ x: b.x, w: hx - b.x, left: true }, { x: hx + hw, w: b.x + b.w - hx - hw, left: false }].filter((k) => k.w > 3), total = wings.reduce((n, k) => n + k.w, 0), shift = rng.int(-1, 1), left = [...rooms];
+  wings.forEach((k, i) => {
+    const mine = left.splice(0, i === wings.length - 1 ? left.length : Math.max(1, Math.round((rooms.length * k.w) / total))), deep = Math.max(4, Math.min(b.h - 6, Math.floor((b.h - 2) / 2) + shift)), y = b.y + deep, below = b.h - deep - 2;
+    // Rooms go to the two sides by turns, unless one side is cut short
+    const short = mine.length > 2 && rng.chance(0.55), upper = short ? Math.ceil(mine.length * 0.6) : Math.ceil(mine.length / 2), cutTop = short && rng.chance(0.5), rows = cutTop ? [mine.slice(upper), mine.slice(0, upper)] : [mine.slice(0, upper), mine.slice(upper)];
+    halls.push(s.add({ x: k.x, y, w: k.w, h: 2 }, { name: '', kind: 'hall', floor: 'metal', hall: true }));
+    rows.forEach((list, top) => {
+      if (!list.length) return;
+      const least = list.length * 4, cut = short && (top === 0) === cutTop && k.w - 3 >= least ? Math.max(least, Math.round(k.w * rng.range(0.5, 0.75))) : k.w, full = top ? below : deep, h = full > 5 && rng.chance(0.4) ? full - rng.int(1, full > 6 ? 2 : 1) : full, x0 = k.left ? k.x + k.w - cut : k.x;
+      let x = x0;
+      list.forEach((r, j) => { const to = j === list.length - 1 ? x0 + cut : Math.max(x + 3, Math.round(x0 + (cut * (j + 1)) / list.length + rng.range(-0.9, 0.9))); out.push(s.add({ x, y: top ? y + 2 : y - h, w: to - x, h }, roomSpec(...r))); x = to; });
+    });
+  });
+  out.push(...halls);
   return out;
 }
 
@@ -356,7 +366,7 @@ export interface Works {
 
 /** One large building in its yard, with a way in, whatever it stores and drives, and a fence if it needs one. */
 export function worksMap(set: Setting, W: Works): Scene {
-  const [bw, bh] = W.size ?? [26, 14], w = bw + 20, h = bh + 18, s = begin(set, w, h), { rng } = s, bx = 10, by = 6, home = homeHere(set), gx = bx + Math.floor(bw / 2) + rng.int(-5, 5);
+  const first = new PRNG(hashString(`${set.seed}|size`)), [aw, ah] = W.size ?? [26, 14], bw = aw + first.int(-1, 4), bh = ah + first.int(0, 2), lm = first.int(9, 13), w = bw + lm + first.int(9, 13), h = bh + 18, s = begin(set, w, h), { rng } = s, bx = lm, by = 6, home = homeHere(set), gx = bx + Math.floor(bw / 2) + rng.int(-5, 5);
   const roadY = h - 3, city = urban(set);
   s.sealed = home === 'sealed';
   if (s.terrain) { s.terrain.flats.push([w / 2, h / 2 - 1, w / 2 - (W.around === 'none' ? 6 : 3), h / 2 - (W.around === 'none' ? 5 : 3)]); s.terrain.tracks.push({ kind: 'road', width: 4, points: [[-3, roadY], [w + 3, roadY]] }); }
@@ -364,7 +374,8 @@ export function worksMap(set: Setting, W: Works): Scene {
   if (city) street(s, roadY - 2);
   const all = block(s, { x: bx, y: by, w: bw, h: bh }, W.heart, W.rooms);
   const sheds: Room[] = [];
-  (W.sheds ?? []).forEach((n, i) => { const x = i % 2 ? w - 8 : 3, y = by + 1 + Math.floor(i / 2) * 7; sheds.push(s.add({ x, y, w: 5, h: i % 2 ? 6 : 5 }, roomSpec(...n))); });
+  const lead = rng.int(0, 1), drop = [rng.int(0, 3), rng.int(0, 3)];
+  (W.sheds ?? []).forEach((n, i) => { const right = (i + lead) % 2, y = by + drop[right] + Math.floor(i / 2) * 8; sheds.push(s.add({ x: right ? w - 8 : 3, y, w: 5, h: rng.int(5, 6) }, roomSpec(...n))); });
   s.connect(0.22);
   const [dx, dy] = front(s, all, 2);
   front(s, all.slice().reverse(), rng.pick([0, 1, 3]));
@@ -418,74 +429,6 @@ export const HOMES: Named[][] = [[['Family house']], [['House kitchen'], ['Bunk 
 
 export interface Town { /** How large the place is; a town if not said */ level?: Level; /** Behind a wall, with a gate */ walled?: boolean; shops: Named[][]; crossing: boolean; square?: boolean; tone: Works['tone']; stalls: number }
 
-/** A stretch of a town: a street with buildings along both sides, doors to the road and yards behind. */
-export function townMap(set: Setting, T: Town): Scene {
-  const w = 60, h = T.square ? 44 : 42, s = begin(set, w, h), { rng } = s, ry = Math.floor(h / 2), half = T.square ? 7 : 2, cross = T.crossing ? rng.int(20, 30) : -99, t = s.terrain, home = homeOf(set.land!), { era } = set.land!, kind = era || (T.tone === 'poor' && home !== 'dry') ? 'path' as const : 'road' as const, west = T.walled ? 7 : 2;
-  if (t) {
-    t.flats.push([w / 2, h / 2, w / 2, h / 2 - 3]);
-    if (T.square) for (const [a, b] of [[-3, 12], [w - 12, w + 3]]) t.tracks.push({ kind, width: 4, points: [[a, ry], [b, ry]] });
-    else t.tracks.push({ kind, width: 4, points: [[-3, ry], [w + 3, ry]] });
-    if (T.crossing) t.tracks.push({ kind, width: 3, points: [[cross, -3], [cross, h + 3]] });
-  }
-  platform(set, s, 1);
-  let square: Room | null = null;
-  if (T.square) square = s.add({ x: 11, y: ry - 5, w: w - 22, h: 10 }, { name: 'Market square', note: 'Everything passes through here', kind: 'yard', floor: T.tone === 'poor' ? 'brick' : 'stone', open: 'none' });
-  const queue = rng.shuffle([...T.shops]), doors: [number, number, Side][] = [], sizes: Room[][] = [];
-  for (const up of [true, false]) {
-    let x = west + rng.int(0, 1);
-    while (x < w - 7) {
-      const plan = queue.length && rng.chance(0.62) ? queue.pop()! : rng.pick(HOMES), bw = Math.min(w - 2 - x, 5 + plan.length * 2 + rng.int(0, 2)), bh = 6 + (plan.length > 1 ? rng.int(0, 2) : 0), back = rng.int(0, 1) + 1;
-      if (bw < 5) break;
-      if (Math.abs(x + bw / 2 - cross) < bw / 2 + 2.6) { x = cross + 3; continue; }
-      const y = up ? ry - half - back - bh : ry + half + back;
-      if (y < 1 || y + bh > h - 1) break;
-      const rooms = split(s, { x, y, w: bw, h: bh }, plan);
-      sizes.push(rooms); doors.push([...front(s, rooms, up ? 2 : 0), up ? 2 : 0]);
-      x += bw + rng.int(2, 3);
-    }
-  }
-  // A second row behind the first, wherever there is no square to take the space
-  const rear: [number, number, Side][] = [];
-  if (!square) for (const up of [true, false]) for (let i = 0, last = west - 3; i < 4 && last < w - 14; i++) {
-    const plan = queue.length ? queue.pop()! : rng.pick(HOMES), bw = 5 + plan.length * 2 + rng.int(0, 1), x = last + 3 + rng.int(1, 7), y = up ? 1 : h - 7;
-    if (x + bw > w - 2) break;
-    last = x + bw;
-    if (Math.abs(x + bw / 2 - cross) < bw / 2 + 2.6 || rng.chance(0.2)) continue;
-    const rooms = split(s, { x, y, w: bw, h: 6 }, plan);
-    sizes.push(rooms); rear.push([...front(s, rooms, up ? 2 : 0), up ? 2 : 0]);
-  }
-  s.connect(0);
-  s.wallUp(); windows(s, era ? 0.2 : 0.45);
-  if (T.walled) {
-    // The town wall, with its gate across the road
-    for (let y = 0; y < h; y++) if (Math.abs(y + 0.5 - ry) > 2) s.setEdge(4, y, true, EDGE.wall); else s.keep[cellOf(s, 4, y)] = s.keep[cellOf(s, 3, y)] = 1;
-    for (const y of [ry - 3, ry + 2]) s.stand(null, 'pillar', 4, y, 0, { k: 1.25 });
-    s.prop('gate', 4, ry, 0); s.mark('Town gate', 'Shut at sunset, and opened for nobody', 4, ry);
-  }
-  if (t) for (const [x, y, side] of doors) t.tracks.push({ kind: 'path', width: 1.3, points: [[x, y], [x, side === 2 ? ry - 1 : ry + 1]] });
-  for (const [x, y, side] of doors) for (let k = 0; k < 3; k++) { const b = Math.floor(y) + (side === 2 ? k : -1 - k); if (s.has(Math.floor(x), b)) s.keep[cellOf(s, Math.floor(x), b)] = 1; }
-  for (const [x, y, side] of rear) { const b = Math.floor(y) + (side === 2 ? 0 : -1); if (s.has(Math.floor(x), b)) s.keep[cellOf(s, Math.floor(x), b)] = 1; }
-  furnish(s);
-  if (square) {
-    s.middle(square, rng.pick(['fountain', 'well', 'fountain', 'statue']));
-    for (const y of [square.y + 1, square.y + square.h - 3]) for (let x = square.x + 2; x < square.x + square.w - 3; x += 5) if (rng.chance(0.85)) s.stand(square, 'stall', x, y, y < ry ? 2 : 0, { tint: rng.pick([rgb('#b5473c'), rgb('#3f76a8'), rgb('#c79a3c'), rgb('#4f8a52')]) });
-    s.strew(square, ['woodcrate', 'barrel', 'bench', 'crate', 'plant'], 9);
-    s.mark(square.name, square.note, w / 2, ry);
-  }
-  // The street, and what gathers behind the houses
-  for (const y of [ry - half - 0.6, ry + half + 0.6]) for (let x = 4 + rng.int(0, 3); x < w - 2; x += 9) if (!s.roomAt(Math.floor(x), Math.floor(y)) && Math.abs(x - cross) > 2.4) s.prop('lamppost', x, y, 0);
-  for (let i = 0; i < T.stalls; i++) dropAt(s, 'stall', { x: 3, y: ry - 4, w: w - 6, h: 8 }, 40, undefined, 0.6);
-  if (!square) { const x = rng.int(6, w - 8); s.prop('rover', x, ry - 0.9, Math.PI / 2, { k: 0.92 }); if (!era && rng.chance(0.6)) s.prop('truck', (x + 20) % (w - 6), ry + 0.9, -Math.PI / 2, { k: 0.9 }); }
-  const backs = [{ x: west, y: 1, w: w - west - 2, h: 7 }, { x: west, y: h - 8, w: w - west - 2, h: 7 }];
-  for (const b of backs) { for (let i = 0; i < 9; i++) dropAt(s, rng.pick(ABOUT[home]), b, 14, undefined, 0.8); if (t && home !== 'cold' && home !== 'dry' && rng.chance(0.8)) for (let i = 0, n = 0; i < 12 && n < 2; i++) if (patch(s, { x: rng.int(west + 1, w - 12), y: b.y + rng.int(0, 3), w: rng.int(5, 8), h: 3 })) n++; }
-  for (let i = 0; i < 10; i++) dropAt(s, rng.pick(ABOUT[home].filter((k) => ASSETS[k].size[0] < 3)), { x: west, y: 2, w: w - west - 2, h: h - 4 }, 8, undefined, 0.8);
-  if (home === 'dry') for (let i = 0; i < 6; i++) dropAt(s, 'shade', { x: west, y: ry - half - 4, w: w - west - 4, h: half * 2 + 8 }, 24, undefined, 0.7);
-  nature(s, T.tone === 'poor' ? 0.55 : 0.8);
-  if (!square && home !== 'cold') dropAt(s, home === 'dry' ? 'well' : rng.pick(['well', 'statue', 'tank']), { x: west, y: ry - half - 5, w: w - west - 2, h: half * 2 + 10 }, 60, undefined, 0.6);
-  // Every building under its own name, by its largest room
-  for (const rooms of sizes) { const r = rooms[0]; s.mark(r.name, r.note, r.x + r.w / 2, r.y + r.h / 2); }
-  return end(set, s, { walls: wallsOf(set, T.tone) });
-}
 /** A bed of tilled soil with something growing in rows. */
 export function patch(s: Site, b: Box): Room | null {
   for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (!s.has(x, y) || s.cells[cellOf(s, x, y)] || s.busy[cellOf(s, x, y)] || s.keep[cellOf(s, x, y)]) return null;
@@ -499,47 +442,22 @@ export function glaze(s: Site, rooms: Room[]) {
   for (const r of rooms) for (let y = r.y; y <= r.y + r.h; y++) for (let x = r.x; x <= r.x + r.w; x++) for (const v of [true, false]) if ((v ? y < r.y + r.h && (x === r.x || x === r.x + r.w) : x < r.x + r.w && (y === r.y || y === r.y + r.h)) && (s.edge(x, y, v) === EDGE.wall || s.edge(x, y, v) === EDGE.hull)) s.setEdge(x, y, v, EDGE.window);
 }
 
-export function farmMap(set: Setting, names: { crop: string }): Scene {
-  const w = 48, h = 34, s = begin(set, w, h), { rng } = s, lane = rng.int(19, 23), t = s.terrain, home = homeHere(set), { era } = set.land!;
-  if (t) { t.flats.push([w / 2, h / 2, w / 2 - 4, h / 2 - 4]); t.tracks.push({ kind: 'path', width: 2.4, points: [[lane, h + 3], [lane, 16], [lane + 1, 9]] }, { kind: 'path', width: 1.5, points: [[10, 10], [lane, 12]] }, { kind: 'path', width: 1.8, points: [[lane, 12], [w - 10, 12]] }); }
-  platform(set, s, 1);
-  // In the cold everything grows under glass
-  const fields: Box[] = [{ x: 3, y: 15, w: lane - 6, h: 7 }, { x: 3, y: 24, w: lane - 6, h: 7 }, { x: lane + 4, y: 15, w: w - lane - 8, h: 8 }, { x: lane + 4, y: 25, w: w - lane - 8, h: 6 }], glass = home === 'cold' ? fields.map((f, i) => s.add(f, { ...roomSpec(`Greenhouse ${i + 1}`, i ? '' : `Rows of ${names.crop}, and warm enough to take a coat off`), kind: 'hydro', floor: 'soil' })) : [];
-  const house = split(s, { x: 5, y: 3, w: 11, h: 7 }, [['Farmhouse kitchen', 'Boots by the door, and a radio left on'], ['Bunk room'], ['Stores']]), barn = [s.add({ x: w - 17, y: 2, w: 12, h: 9 }, { ...roomSpec('Barn', 'Machines, feed, and somewhere to hide'), kind: 'barn', floor: 'soil' })], shed = [s.add({ x: lane + 3, y: 4, w: 5, h: 5 }, roomSpec('Workshop'))];
-  s.connect(0); front(s, house, 2); front(s, barn, 2); front(s, shed, 2);
-  for (const r of glass) front(s, [r], r.x < lane ? 1 : 3);
-  for (let y = 10; y < h; y++) for (let x = lane - 1; x <= lane + 1; x++) s.keep[cellOf(s, x, y)] = 1;
-  s.wallUp(); windows(s, 0.4); glaze(s, glass); furnish(s);
-  let n = 0;
-  // Where it hardly rains, water comes to the rows in channels
-  if (home === 'dry' && t) for (const y of [22.8, 32]) t.tracks.push({ kind: 'river', width: 0.7, points: [[-3, y], [lane - 4, y], [lane - 3.4, 13.5], [lane - 3.4, 12]] }, { kind: 'river', width: 0.7, points: [[w + 3, y + 1], [lane + 3, y + 1], [lane + 3, 13.6]] });
-  if (!glass.length) for (const f of fields) if (patch(s, f) && !n++) s.mark(`Field of ${names.crop}`, 'Tall enough to crawl through unseen', f.x + f.w / 2, f.y + f.h / 2);
-  if (!glass.length) for (const f of fields) for (let x = f.x; x + 2 <= f.x + f.w; x += 2) { s.prop('fence', x + 1, f.y - 0.5, 0); }
-  for (const x of [w - 4, w - 4]) dropAt(s, 'silo', { x: x - 1, y: 2, w: 2, h: 10 }, 20);
-  dropAt(s, 'silo', { x: lane + 9, y: 2, w: 3, h: 6 }, 30); dropAt(s, 'well', { x: 10, y: 10, w: 8, h: 3 }); if (!era) dropAt(s, 'truck', { x: lane + 3, y: 9, w: 12, h: 4 }, 30, 1);
-  for (const k of ['haystack', 'haystack', 'haystack', 'rover', 'woodcrate', 'barrels', 'tank', ...(home ? rng.shuffle([...ABOUT[home]]).slice(0, 4) : [])]) dropAt(s, k, { x: 3, y: 2, w: w - 7, h: 12 });
-  if (!era && (home === 'open' || home === 'cold' || home === 'dry')) dropAt(s, 'turbine', { x: 2, y: 1, w: w - 5, h: 13 }, 60);
-  nature(s, 0.9);
-  s.nameRooms();
-  return end(set, s, { walls: wallsOf(set, 'poor') });
-}
-
 export function portMap(set: Setting): Scene {
-  const w = 52, h = 38, s = begin(set, w, h), { rng } = s, t = s.terrain, roadY = h - 3;
+  const first = new PRNG(hashString(`${set.seed}|size`)), pads = first.int(2, 4), w = Math.max(46, pads * 14 + first.int(9, 13)), h = first.int(38, 41), s = begin(set, w, h), { rng } = s, t = s.terrain, roadY = h - 3, bw = rng.int(28, 33), bx = rng.int(9, w - bw - 9), door = bx + Math.floor(bw / 2);
   s.sealed = homeHere(set) === 'sealed';
-  if (t) { t.flats.push([w / 2, h / 2, w / 2 - 2, h / 2 - 2]); t.tracks.push({ kind: 'road', width: 4, points: [[-3, roadY], [w + 3, roadY]] }, { kind: 'path', width: 3, points: [[w / 2, 24], [w / 2, roadY]] }); }
+  if (t) { t.flats.push([w / 2, h / 2, w / 2 - 2, h / 2 - 2]); t.tracks.push({ kind: 'road', width: 4, points: [[-3, roadY], [w + 3, roadY]] }, { kind: 'path', width: 3, points: [[door, 24], [door, roadY]] }); }
   platform(set, s, 1);
   const city = urban(set);
   if (city) { street(s, roadY - 2); shaft(s, { x: 0, y: 0, w, h: 2 }); }
-  const apron = s.add({ x: 3, y: 2, w: w - 6, h: 15 }, { name: '', kind: 'yard', floor: 'concrete', open: 'none' }), all = block(s, { x: 11, y: 20, w: 30, h: 11 }, ['Terminal concourse', 'Queues, food, and people waiting for someone'], [['Customs office'], ['Traffic control'], ['Security post'], ['Bonded store vault'], ['Crew hostel bunks'], ['Bar']]);
+  const apron = s.add({ x: 3, y: 2, w: w - 6, h: 15 }, { name: '', kind: 'yard', floor: 'concrete', open: 'none' }), all = block(s, { x: bx, y: 20, w: bw, h: rng.int(11, 12) }, ['Terminal concourse', 'Queues, food, and people waiting for someone'], [['Customs office'], ['Traffic control'], ['Security post'], ['Bonded store vault'], ['Crew hostel bunks'], ['Bar']]);
   s.connect(0.1); front(s, all, 2); front(s, all, 0); front(s, all.slice().reverse(), 0);
   s.wallUp(); windows(s, 0.55); furnish(s);
-  const ships = ['shuttle', 'shuttle', 'fighter'];
-  [10.5, 26, 41.5].forEach((x, i) => { s.prop('pad', x, 9.5); const full = i === 1 || rng.chance(0.7); if (full) s.prop(ships[i], x, 9.5, rng.pick([0, Math.PI, 0.3])); for (let b = 5; b < 14; b++) for (let a = -4; a < 5; a++) s.busy[cellOf(s, Math.floor(x + a), b)] = 1; s.mark(`Pad ${i + 1}`, full ? 'Occupied' : 'Clear to land', x, 9.5); });
-  for (const x of [18, 34]) for (const y of [4, 15]) s.prop('floodlight', x + 0.3, y, y < 8 ? Math.PI : 0);
+  const ships = rng.shuffle(['shuttle', 'shuttle', 'fighter', 'shuttle']), step = (w - 12) / pads;
+  [...Array(pads)].map((_, i) => Math.floor(6 + step * (i + 0.5)) + 0.5).forEach((x, i) => { s.prop('pad', x, 9.5); const full = i === 1 || rng.chance(0.7); if (full) s.prop(ships[i], x, 9.5, rng.pick([0, Math.PI, 0.3])); for (let b = 5; b < 14; b++) for (let a = -4; a < 5; a++) s.busy[cellOf(s, Math.floor(x + a), b)] = 1; s.mark(`Pad ${i + 1}`, full ? 'Occupied' : 'Clear to land', x, 9.5); });
+  for (let k = 1; k < pads; k++) for (const x of [Math.floor(6 + step * k)]) for (const y of [4, 15]) s.prop('floodlight', x + 0.3, y, y < 8 ? Math.PI : 0);
   for (const k of ['crate', 'crate', 'barrels', 'crate']) dropAt(s, k, apron, 30);
-  for (let i = 0; i < 8; i++) dropAt(s, 'container', { x: i % 2 ? 42 : 3, y: 18, w: 6, h: 12 }, 30, 0, 0.6);
-  dropAt(s, 'truck', { x: 6, y: 31, w: 16, h: 2 }, 30, 1, 0.6); dropAt(s, 'rover', { x: 30, y: 31, w: 14, h: 2 }, 30, 1, 0.6);
+  for (let i = 0; i < 8; i++) dropAt(s, 'container', i % 2 ? { x: bx + bw + 1, y: 18, w: Math.max(3, w - bx - bw - 4), h: 12 } : { x: 3, y: 18, w: Math.max(3, bx - 4), h: 12 }, 30, 0, 0.6);
+  dropAt(s, 'truck', { x: 6, y: 31, w: 16, h: 2 }, 30, 1, 0.6); dropAt(s, 'rover', { x: w - 22, y: 31, w: 14, h: 2 }, 30, 1, 0.6);
   for (let x = 8; x < w; x += 12) s.prop('lamppost', x, roadY - 2.7, 0);
   nature(s, 0.5, (_x, y) => y > 17);
   s.nameRooms();

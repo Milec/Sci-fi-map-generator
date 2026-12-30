@@ -1,3 +1,4 @@
+import { featureSite, lifeSite, moodOf, mysterySite, phenomenonSite, scarSite, type Site } from './world';
 import { cultureOf } from '../sim/cultures';
 import { cityCount, cityShares, inRuins } from '../sim/cities';
 import { appearanceOf, LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
@@ -56,7 +57,7 @@ function groundAt(planet: Planet, surface: Surface | null, place: Pick<Place, 'l
 }
 
 function landOf(planet: Planet, biome = planet.biome): NonNullable<Setting['land']> {
-  const a = appearanceOf(planet), flora = a.flora && !['Desert', 'Arctic', 'Frozen', 'Barren', 'BarrenCold', 'Molten', 'Shattered'].includes(biome) ? (a.flora.map((v) => v / 255) as unknown as RGB) : undefined;
+  const a = appearanceOf(planet), flora = a.flora && !['Arctic', 'Frozen', 'Barren', 'BarrenCold', 'Molten', 'Shattered'].includes(biome) ? (a.flora.map((v) => v / 255) as unknown as RGB) : undefined;
   return { biome, flora, wet: Math.max(0.35, Math.min(1.7, 0.5 + planet.hydrospherePct / 80)) * a.wet || 1, airless: planet.atmosphere === 'None' || planet.atmosphere === 'Trace' };
 }
 
@@ -77,7 +78,15 @@ function setting(g: GalaxyData, seed: string, system: StarSystem | undefined, l:
     yard: e ? yardOf(e) : undefined, style: l.style ?? styleOf(g, e), tint: hex(l.tint ?? e?.color, NOBODY), wear: l.wear ?? tones[l.tone ?? 'plain'], time: 'day', sun: system ? SPECTRAL_META[system.spectralClass].color : undefined,
   };
 }
-const onWorld = (g: GalaxyData, seed: string, planet: Planet, l: Look, biome?: PlanetBiome): Setting => ({ ...setting(g, `${planet.id}|${seed}`, starOf(g, planet.systemId), l), land: landOf(planet, biome) });
+const onWorld = (g: GalaxyData, seed: string, planet: Planet, l: Look, biome?: PlanetBiome): Setting => ({ ...setting(g, `${planet.id}|${seed}`, starOf(g, planet.systemId), l), land: landOf(planet, biome), mood: moodOf(planet) });
+/** The place something a world is known for looks like from close by. */
+function siteMap(g: GalaxyData, planet: Planet, s: Site | null, at = '', biome?: PlanetBiome, more: Partial<Look> = {}): BattleMap[] {
+  if (!s) return [];
+  const empire = ownerOf(g, planet), id = `${at}${s.id}`;
+  // A mind of many bodies goes on no pilgrimages
+  const of = s.of.who === 'shrine' && empire?.authority === 'Gestalt' ? { ...s.of, who: 'survey' as const } : s.of;
+  return [map(id, s.label, { ...onWorld(g, id, planet, { title: s.title, about: s.about, empire, wear: 0.45, ...more }, biome), time: s.time }, { kind: 'wonder', of }, { state: of.who === 'guard' ? 'held' : 'quiet' })];
+}
 const inOrbit = (s: Setting, system: StarSystem | undefined, planet?: Planet): Setting => {
   const p = planet ?? system?.planets.find((x) => x.populationBillions > 0) ?? system?.planets[0];
   return p ? { ...s, planet: FROM_ORBIT[p.biome] } : s;
@@ -212,6 +221,7 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
 }
 
 const MYSTERY_ROOMS: Named[] = [['Hall of plates', 'Diagrams nobody has read'], ['Dry crypt'], ['Machine workshop', 'Cold, and spotless'], ['Star archive']];
+const RELIEF: Named[] = [['Relief ward', 'Set up in the only roof still whole'], ['Kitchen'], ['Store'], ['Bunk room'], ['Office']];
 function mysteryOf(g: GalaxyData, planet: Planet, biome?: PlanetBiome): BattleMap | null {
   const m = planet.character?.mystery;
   if (!m) return null;
@@ -220,7 +230,7 @@ function mysteryOf(g: GalaxyData, planet: Planet, biome?: PlanetBiome): BattleMa
     case 'ship': return map('mystery', d.name, { ...set, style: 'winged', wear: 0.9 }, { kind: 'crash', role: 'freighter' });
     case 'city': return map('mystery', d.name, { ...set, style: 'built', wear: 0.6 }, { kind: 'town', town: { shops: SHOPS.slice(0, 6), crossing: true, square: true, tone: 'rich', stalls: 0 } });
     case 'garden': return map('mystery', d.name, set, { kind: 'works', works: { ...BUILDINGS.temple, heart: ['Walled garden', 'Everything in it is in flower'], rooms: [['Seed vault'], ['Side chapel'], ['Water plant'], ['Specimen store']] } });
-    case 'signal': case 'map': return map('mystery', d.name, set, { kind: 'wild', what: 'dig' });
+    case 'signal': case 'map': case 'door': return { ...siteMap(g, planet, mysterySite(planet, !!ownerOf(g, planet)), '', biome, { wear: 0.5 })[0], id: 'mystery' };
     default: return map('mystery', d.name, set, { kind: 'vault', heart: [d.name.replace(/^The /, ''), 'What all of this was built around'], guard: ['Guardian hall', 'They were left to watch the door'], wings: MYSTERY_ROOMS });
   }
 }
@@ -245,13 +255,17 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   }
   if (planet.minerals >= 4 && !/Giant/.test(planet.biome)) sites.push(map('mine', 'Mine galleries', onWorld(g, 'mine', planet, { title: `Mine galleries under ${planet.name}`, about: 'Rails, props, and lamps that flicker', empire: e, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
   if (sites.length) out.push({ title: 'Works and buildings', maps: sites });
+  // What the world is known for comes before what is wrong with it
+  const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => siteMap(g, planet, scarSite(planet, s.kind, !!e))), ...siteMap(g, planet, lifeSite(planet, !!e))];
+  if (known.length) out.push({ title: `Known for`, maps: known.filter((m, i) => known.findIndex((x) => x.id === m.id) === i) });
   const odd: BattleMap[] = [];
   for (const w of c?.powers ?? []) odd.push(strongholdOf(g, planet, w));
   const m = mysteryOf(g, planet);
   if (m) odd.push(m);
   if (planet.biome === 'Relic' || planet.biome === 'Tomb' || planet.character?.features.some((f) => /ruin|vault|tomb|relic|monolith|arch/i.test(f))) odd.push(ruinOf(g, planet, 'old', true));
   if (planet.cities?.some((x) => x.until !== undefined) || (planet.ruin ?? 0) > 0) odd.push(ruinOf(g, planet, 'fallen', false));
-  if (c?.phenomenon) odd.push(map('phenomenon', PHENOMENA[c.phenomenon.kind].name, onWorld(g, 'phenomenon', planet, { title: `${PHENOMENA[c.phenomenon.kind].name} on ${planet.name}`, about: PHENOMENA[c.phenomenon.kind].what, empire: e, wear: 0.9 }), lives ? { kind: 'ruin', rooms: [['Relief ward', 'Set up in the only roof still whole'], ['Kitchen'], ['Store'], ['Bunk room'], ['Office']], old: false } : { kind: 'wild', what: 'camp' }));
+  if (c?.phenomenon) odd.push(...siteMap(g, planet, phenomenonSite(planet, c.phenomenon.kind, !!e), '', undefined, { wear: 0.8 }).map((x) => ({ ...x, id: 'phenomenon' })));
+  if (c?.phenomenon && lives && PHENOMENA[c.phenomenon.kind].deadly > 0) odd.push(map('relief', 'Relief station', onWorld(g, 'relief', planet, { title: `${PHENOMENA[c.phenomenon.kind].name} on ${planet.name}`, about: PHENOMENA[c.phenomenon.kind].what, empire: e, wear: 0.9 }), { kind: 'ruin', rooms: RELIEF, old: false }));
   if (odd.length) out.push({ title: 'Trouble and secrets', maps: odd });
   out.push({ title: planet.biome === 'Ecumenopolis' ? 'Above and below the streets' : 'Open country', maps: country(g, planet) });
   return out;
@@ -315,6 +329,8 @@ function townMaps(g: GalaxyData, planet: Planet, name: string, level: Level, bio
 
 const PLACE_BUILDING: Partial<Record<Place['kind'], Building>> = { mine: 'minehead', power: 'power', lab: 'lab', base: 'base', foundry: 'foundry', plant: 'plant', dock: 'dock', depot: 'depot', prison: 'prison', archive: 'archive', ward: 'ward', core: 'core', temple: 'temple', resort: 'resort', silo: 'granary' };
 
+/** Wonders with a way in */
+const BENEATH = new Set<string>(['sleepingGate', 'buriedMachine', 'stoneMaze', 'blackMonolith', 'skyGlyphs', 'faceMountains', 'tombCity', 'frozenArchive', 'hollowWorld']);
 export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null, place: Place): Group[] {
   const biome = groundAt(planet, surface, place), key = `${place.id}|`, title = place.name, about = place.note, e = ownerOf(g, planet), kind = PLACE_BUILDING[place.kind];
   const on = (k: string, l: Partial<Look> = {}) => onWorld(g, key + k, planet, { title, about, empire: e, ...l }, biome), here: BattleMap[] = [];
@@ -330,15 +346,20 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   if (place.kind === 'silo') here.push(map(`${key}farm`, biome === 'Ecumenopolis' ? 'Vertical farm' : 'Farm', on('farm', { title: `Farm near ${title}`, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
   if (place.kind === 'spaceport') here.push(map(`${key}port`, 'Spaceport', on('port'), { kind: 'port' }));
   if (place.kind === 'market') here.push(map(`${key}market`, 'Trading square', on('market'), { kind: 'town', town: { shops: SHOPS, crossing: false, square: true, tone: toneOf(planet), stalls: 5, level: homeOf(landOf(planet, biome)) === 'sealed' ? 'metropolis' : 'town' } }), { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse of ${title}`, about }, biome) });
-  if (place.kind === 'graves' || (place.kind === 'wonder' && place.look === 'bones')) here.push(map(`${key}graves`, 'Graves', on('graves'), { kind: 'wild', what: 'graves' }));
+  if (place.kind === 'graves') here.push(map(`${key}graves`, 'Graves', on('graves'), { kind: 'wild', what: 'graves' }));
   if (place.kind === 'nest') here.push(map(`${key}nest`, 'Chambers', on('nest', { style: 'grown' }), { kind: 'cave', what: 'nest' }));
   if (place.kind === 'ruin') here.push(ruinOf(g, planet, `${key}ruin`, /precursor|ancient|old/i.test(about) || !planet.cities?.some((c) => c.until !== undefined), biome, title, about), map(`${key}dig`, 'Excavation', on('dig'), { kind: 'wild', what: 'dig' }));
   if (place.kind === 'mystery') { const m = mysteryOf(g, planet, biome); if (m) here.push(m); here.push(map(`${key}dig`, 'Expedition camp', on('dig', { title: `Camp at ${title}` }), { kind: 'wild', what: 'dig' })); }
   if (place.kind === 'stronghold') { const w = planet.character?.powers?.find((x) => `power-${x.kind}` === place.id || x.name === place.name); if (w) here.push(strongholdOf(g, planet, w, biome)); }
-  if (place.kind === 'life') here.push(map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest' }));
-  if (place.kind === 'scar') here.push(map(`${key}scar`, 'Scarred ground', on('scar', { wear: 0.9 }), { kind: 'wild', what: 'battle' }));
-  if (place.kind === 'event') here.push(map(`${key}event`, 'Disaster area', on('event', { wear: 0.95 }), planet.populationBillions > 0 ? { kind: 'ruin', old: false, rooms: [['Relief ward', 'Set up in the only roof still whole'], ['Kitchen'], ['Store'], ['Bunk room'], ['Office']] } : { kind: 'wild', what: 'camp' }));
-  if (place.kind === 'wonder') here.push(place.look === 'wreck' ? map(`${key}wreck`, 'Wreck', { ...on('wreck', { wear: 0.95 }) }, { kind: 'crash', role: 'freighter' }) : ['gate', 'machine', 'maze', 'monolith', 'glyphs', 'statue', 'hole'].includes(place.look ?? '') ? map(`${key}vault`, 'Beneath it', on('vault', { style: 'carved', wear: 0.5 }), { kind: 'vault', heart: ['Inner chamber'], guard: ['Guardian hall'], wings: MYSTERY_ROOMS }) : map(`${key}site`, 'The site itself', on('site'), { kind: 'wild', what: 'camp' }));
+  if (place.kind === 'life') here.push(...siteMap(g, planet, lifeSite(planet, !!e), key, biome), map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest' }));
+  const scar = place.kind === 'scar' && planet.character?.scars?.find((s) => place.id.includes(`scar-${s.kind}`));
+  if (scar) here.push(...siteMap(g, planet, scarSite(planet, scar.kind, !!e), key, biome));
+  const now = planet.character?.phenomenon;
+  if (place.kind === 'event' && now) here.push(...siteMap(g, planet, phenomenonSite(planet, now.kind, !!e), key, biome, { wear: 0.8 }), ...(planet.populationBillions > 0 ? [map(`${key}event`, 'Relief station', on('event', { wear: 0.95 }), { kind: 'ruin', old: false, rooms: RELIEF })] : []));
+  const feature = place.kind === 'wonder' && planet.character?.features.find((f) => place.id.includes(`wonder-${f}`));
+  if (feature) here.push(...siteMap(g, planet, featureSite(planet, feature, !!e), key, biome));
+  if (place.kind === 'wonder' && place.look === 'wreck') here.push(map(`${key}wreck`, 'Wreck', on('wreck', { wear: 0.95 }), { kind: 'crash', role: 'freighter' }));
+  if (feature && BENEATH.has(feature)) here.push(map(`${key}vault`, 'Beneath it', on('vault', { style: 'carved', wear: 0.5 }), { kind: 'vault', heart: ['Inner chamber'], guard: ['Guardian hall'], wings: MYSTERY_ROOMS }));
   return here.length ? [{ title, maps: here }, outside] : [{ title, maps: outside.maps }];
 }
 
@@ -382,11 +403,12 @@ export function stationMaps(g: GalaxyData, system: StarSystem, st: SpaceStation)
 
 export function baseMaps(g: GalaxyData, planet: Planet, moon: Moon): Group[] {
   const world = moonWorld(moon, planet), out: Group[] = [], plan = moonBasePlan(g, planet, moon), e = ownerOf(g, planet), sky = starOf(g, planet.systemId);
-  const on = (k: string, l: Look): Setting => ({ ...setting(g, `${moon.id}|${k}`, sky, l), land: landOf(world) });
+  const on = (k: string, l: Look): Setting => ({ ...setting(g, `${moon.id}|${k}`, sky, l), land: landOf(world), mood: moodOf(world) });
   if (plan) out.push({ title: plan.title, maps: [
     map('base', 'Whole base', on('base', { title: plan.title, about: plan.subtitle, empire: e }), { kind: 'station', station: { label: 'Base', layout: 'spine', rooms: rooms(plan.spots) } }),
     ...(moon.use === 'mine' ? [map('galleries', 'Galleries', on('galleries', { title: `Under ${plan.title}`, about: 'Cut by hand, by the look of it', empire: e, wear: 0.6 }), { kind: 'cave', what: 'mine' } as Make)] : []),
   ] });
+  if (moon.feature) out.push({ title: `Known for`, maps: siteMap(g, world, featureSite(world, moon.feature, !!e), '') });
   out.push({ title: `Open ground on ${moon.name}`, maps: country(g, { ...world, colonyEmpireId: planet.colonyEmpireId }) });
   return out;
 }

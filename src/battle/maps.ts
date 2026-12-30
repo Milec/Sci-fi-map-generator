@@ -1,10 +1,11 @@
 import type { ShipRole } from '../render/shipDesign';
 import type { Scene } from './scene';
-import { stage, type State } from './stage';
+import { reach, stage, type State } from './stage';
 import { cityMap, cityWild, underCity, verticalFarm } from './metropolis';
 import { farm, settlement } from './settlement';
 import { urban, type Setting } from './setting';
 import { boardingMap, crashMap, shipMap, stationMap, type Deck, type Works as Station } from './vessels';
+import { wonderMap, type Wonder } from './wonders';
 import { asteroidMap, caveMap, portMap, ruinMap, vaultMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
 
 /** One battle map: where it is, and what to build there. Plain data, so that a worker can draw it. */
@@ -21,6 +22,7 @@ export type Make =
   | { kind: 'town'; town: Town }
   | { kind: 'farm'; crop: string }
   | { kind: 'port' }
+  | { kind: 'wonder'; of: Wonder }
   | { kind: 'rocks'; what: 'mine' | 'wreck' | 'pirates' };
 
 export interface BattleMap {
@@ -38,29 +40,42 @@ export interface BattleMap {
 /** The same place under even light, for tabletops that do their own lighting. */
 const evenly = (s: Scene): Scene => ({ ...s, lamps: [], air: { sun: { x: -0.707, y: -0.707, slope: s.air.open ? 1.02 : 1.6, color: [1, 0.98, 0.94], power: s.air.open ? 0.9 : 0.55 }, sky: s.air.open ? [0.4, 0.43, 0.48] : [0.56, 0.58, 0.62], exposure: 1.13, dark: 0 } });
 
-export function sceneOf({ set, make: m, others }: Pick<BattleMap, 'set' | 'make' | 'others'>, state: State = 'quiet'): Scene {
-  const scene = ((): Scene => {
-    if (urban(set)) {
-      const city = m.kind === 'town' ? cityMap(set, m.town) : m.kind === 'farm' ? verticalFarm(set, m.crop) : m.kind === 'cave' && m.what !== 'mine' ? underCity(set, m.what) : m.kind === 'wild' ? cityWild(set, m.what) : null;
-      if (city) return city;
-    }
-    switch (m.kind) {
-      case 'ship': return shipMap(set, m.role, m.deck);
-      case 'boarding': return boardingMap(set, m.other, m.role, m.theirs);
-      case 'crash': return crashMap(set, m.role);
-      case 'station': return stationMap(set, m.station);
-      case 'wild': return wildMap(set, m.what);
-      case 'cave': return caveMap(set, m.what);
-      case 'vault': return vaultMap(set, m);
-      case 'ruin': return ruinMap(set, m.rooms, m.old);
-      case 'works': return worksMap(set, m.works);
-      case 'town': return settlement(set, m.town);
-      case 'farm': return farm(set, m.crop);
-      case 'port': return portMap(set);
-      case 'rocks': return asteroidMap(set, m.what);
-    }
-  })();
-  return stage(scene, state, others);
+function build(set: Setting, m: Make): Scene {
+  if (urban(set)) {
+    const city = m.kind === 'town' ? cityMap(set, m.town) : m.kind === 'farm' ? verticalFarm(set, m.crop) : m.kind === 'cave' && m.what !== 'mine' ? underCity(set, m.what) : m.kind === 'wild' ? cityWild(set, m.what) : null;
+    if (city) return city;
+  }
+  switch (m.kind) {
+    case 'ship': return shipMap(set, m.role, m.deck);
+    case 'boarding': return boardingMap(set, m.other, m.role, m.theirs);
+    case 'crash': return crashMap(set, m.role);
+    case 'station': return stationMap(set, m.station);
+    case 'wild': return wildMap(set, m.what);
+    case 'cave': return caveMap(set, m.what);
+    case 'vault': return vaultMap(set, m);
+    case 'ruin': return ruinMap(set, m.rooms, m.old);
+    case 'works': return worksMap(set, m.works);
+    case 'town': return settlement(set, m.town);
+    case 'farm': return farm(set, m.crop);
+    case 'port': return portMap(set);
+    case 'wonder': return wonderMap(set, m.of);
+    case 'rocks': return asteroidMap(set, m.what);
+  }
+}
+
+/** Layouts that chance puts together, and chance can also put a river through */
+const LOOSE = new Set<Make['kind']>(['town', 'farm', 'wonder', 'port', 'works', 'wild']);
+export function sceneOf({ set, make, others }: Pick<BattleMap, 'set' | 'make' | 'others'>, state: State = 'quiet'): Scene {
+  let best: Scene | null = null, least = Infinity;
+  // A place with a corner nobody can get to is laid out again
+  for (let i = 0; i < (LOOSE.has(make.kind) ? 6 : 1); i++) {
+    const s = stage(build(i ? { ...set, seed: `${set.seed}^${i}` } : set, make), state, others);
+    if (!LOOSE.has(make.kind)) return s;
+    const { lost, whole } = reach(s), bad = lost.length * 2 + (whole < 0.6 ? 1 - whole : 0);
+    if (bad < least) [least, best] = [bad, s];
+    if (!bad) break;
+  }
+  return best!;
 }
 
 /** A map with all of its choices made, ready to be painted. */

@@ -73,14 +73,15 @@ function sunlight(t: Tile, air: Air, pad: number): Float32Array {
   for (let y = out0; y < H - out0; y++) for (let x = out0; x < W - out0; x++) {
     const q = y * W + x, z0 = z[q], top = over[(y >> 4) * bw + (x >> 4)];
     if (top - z0 < 0.02) continue;
-    const far = (top - z0) / fall;
+    // No shadow reaches further than a piece can see past its own edge, or its neighbor would not know of it
+    const far = Math.min((top - z0) / fall, pad - 1);
     let dark = 0;
     for (let s = 1.5; s < far; s += 0.9 + s * 0.035) {
       const a = (x + sx * s) | 0, b = (y + sy * s) | 0;
       if (a < 0 || b < 0 || a >= W || b >= H) break;
       const over = z[b * W + a] - z0 - s * fall;
       if (over > 0) {
-        const shade = over / (0.02 + (s / px) * 0.16);
+        const shade = (over / (0.02 + (s / px) * 0.16)) * Math.min(1, (pad - s) / (pad * 0.3));
         if (shade > dark) { dark = shade; if (dark >= 1) break; }
       }
     }

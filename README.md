@@ -156,6 +156,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Ship Classes (`src/render/shipDesign.ts`, `src/render/shipForm.ts`, `src/render/shipArt.ts`)**: six hull designs per nation, shaped by its species: forked bows and engine pods, feathered wings, slabs of armor, floating shards, scutes and horns, or claws and membranes. Each nation has its own pattern, livery, and plating; technologies add weapons and shields. Pictures and deck maps are drawn from the same shape. Plans and ship diagrams export to PNG/SVG.
 - **Battle Maps (`src/battle/`, `src/components/BattleDialog.tsx`)**: top-down maps on a square grid, generated from the galaxy's own data and painted pixel by pixel with heights, shadows, and lamplight.
   - **Places**: ship decks by class and building style, boarding actions, orbital stations, moon bases, crash sites, streets and squares, farms, spaceports, factories and other works, forts, caves, mines, vaults, ruins, asteroid fields, and open country for every biome that has solid ground.
+  - **Layouts (`src/battle/roads.ts`, `src/battle/town.ts`, `src/battle/quarter.ts`, `src/battle/farm.ts`)**: streets, rivers, bridges, plots, and squares are laid out for each place, so no two towns, city districts, outposts, or farms share a plan. A layout with a room nobody can reach is laid out again.
+  - **World Features (`src/battle/world.ts`, `src/battle/wonders.ts`)**: every planetary feature, phenomenon, and scar has battle maps of its own, as do several mysteries and kinds of wildlife, from bottomless pits and floating islands to buried machines and drowned towns, with a camp, shrine, works, or guard post where people have reached them. The same details carry over to a world's other maps: sea and plant colors, haze, permanent dusk, auroras, ash, snow, cracks, crystals, and bones.
   - **Settlements (`src/battle/settlement.ts`, `src/battle/metropolis.ts`, `src/battle/home.ts`)**: population sets the size: outpost, village, town, city, or metropolis. The world sets how it is built: mud-brick walls and shade cloths in deserts, insulated houses and greenhouses in the cold, boardwalks in jungles, linked floats at sea, decks in the clouds of giants, and pressurized modules with airlocks and garden domes where the air is thin or deadly.
   - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
   - **Natives**: hut camps, walled towns, and brick cities, by their technological age, with nothing on them from a later one.
@@ -354,8 +356,12 @@ src/
 │   ├── maps.ts           # Map kinds and the scenes they become
 │   ├── setting.ts        # Colors, wear, light & terrain taken from the galaxy
 │   ├── vessels.ts        # Ships, boarding actions, stations & crash sites
-│   ├── land.ts           # Towns, works, ports, farms, forts, caves, ruins & asteroid fields
-│   ├── settlement.ts     # Outposts, villages, floating towns, sealed habitats & farms
+│   ├── world.ts          # What each world is known for, as places & as a mood
+│   ├── wonders.ts        # Feature maps: chasms, crystal fields, monoliths, storms & more
+│   ├── roads.ts          # Street networks, rivers & building plots
+│   ├── town.ts, quarter.ts, farm.ts # Towns & market squares, city districts, farmsteads
+│   ├── land.ts           # Works, ports, forts, caves, ruins & asteroid fields
+│   ├── settlement.ts     # Outposts, villages, floating towns & sealed habitats
 │   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
 │   ├── urban.ts, moor.ts # Towers, paving & signs; boats & kelp
 │   ├── home.ts           # How people live on each kind of world, and what suits it

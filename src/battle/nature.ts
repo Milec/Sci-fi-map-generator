@@ -1,5 +1,6 @@
 import type { PlanetBiome } from '../types/galaxy';
 import { fbm } from './noise';
+import { scale } from './tile';
 import { cellOf } from './scene';
 import { lieAt } from './ground';
 import type { Site } from './site';
@@ -69,4 +70,10 @@ export function nature(s: Site, much = 1, where?: (x: number, y: number) => bool
     const x = rng.range(0, s.w), y = rng.range(0, s.h), l = lieAt(t, x, y);
     if (l.deep > -0.3 && l.deep < 0.22 && rng.chance(0.55) && !s.roomAt(Math.floor(x), Math.floor(y)) && l.road < 0.05) put(rng.pick(g.shore), x, y, rng.range(0.7, 1.05));
   }
+  // What this one world has lying about, wherever one stands on it
+  for (const [kind, many, tint, size = 1] of t.scatter ?? []) for (let i = 0; i < area * many * 0.01; i++) {
+    const x = rng.range(0, s.w), y = rng.range(0, s.h);
+    if (s.clear(x, y, 0.8, 0)) s.prop(kind, x, y, rng.range(0, 6.28), { tint: tint && scale(tint, rng.range(0.8, 1.15)), k: size * rng.range(0.6, 1.2) });
+  }
+  if (t.wisps) { const glow = t.gleam ?? 0.2; for (let i = 0; i < area * 0.012; i++) { const x = rng.range(0, s.w), y = rng.range(0, s.h); if (!s.roomAt(Math.floor(x), Math.floor(y))) s.prop('wisp', x, y, 0, { tint: t.wisps, k: rng.range(0.6, 1.3) }); } for (const l of s.lamps) if (l.kind === 'wisp') l.power = 0.12 + glow * 0.7; }
 }

@@ -68,7 +68,7 @@ export const BattleDialog: React.FC<BattleDialogProps> = ({ groups, start, onClo
   const all = useMemo(() => groups.flatMap((g) => g.maps), [groups]);
   const [id, setId] = useState(start ?? all[0]?.id);
   const chosen: BattleMap = all.find((m) => m.id === id) ?? all[0];
-  const [time, setTime] = useState<Time>('day');
+  const [asked, setTime] = useState<Time | null>(null), time = asked ?? chosen.set.time;
   const [states, setStates] = useState<Record<string, State>>({});
   const [rolls, setRolls] = useState<Record<string, number>>({});
   const [grid, setGrid] = useState(true);

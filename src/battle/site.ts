@@ -127,7 +127,9 @@ export class Site {
 
   /** Whether every way into a room still meets every other with these squares taken. */
   private passable(r: Room, taken: Set<number>): boolean {
-    const free = (x: number, y: number) => this.roomAt(x, y) === r.id && !this.busy[cellOf(this, x, y)] && !taken.has(cellOf(this, x, y));
+    // Out in the open people simply walk around, over whatever floor comes next
+    const mine = (x: number, y: number) => { const o = this.roomAt(x, y); return o === r.id || (!!r.open && o > 0 && !!this.room(o).open); };
+    const free = (x: number, y: number) => mine(x, y) && !this.busy[cellOf(this, x, y)] && !taken.has(cellOf(this, x, y));
     const starts: number[] = [];
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
       if (this.roomAt(x, y) !== r.id) continue;
@@ -135,9 +137,10 @@ export class Site {
       if (way) { if (!free(x, y)) return false; starts.push(cellOf(this, x, y)); }
     }
     if (starts.length < 2) return true;
-    const seen = new Set([starts[0]]), todo = [starts[0]];
-    while (todo.length) { const c = todo.pop()!, x = c % this.w, y = Math.floor(c / this.w); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const d = cellOf(this, x + a, y + b); if (this.has(x + a, y + b) && !seen.has(d) && free(x + a, y + b)) { seen.add(d); todo.push(d); } } }
-    return starts.every((s) => seen.has(s));
+    const seen = new Uint8Array(this.w * this.h), todo = [starts[0]];
+    seen[starts[0]] = 1;
+    while (todo.length) { const c = todo.pop()!, x = c % this.w, y = Math.floor(c / this.w); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const d = cellOf(this, x + a, y + b); if (this.has(x + a, y + b) && !seen[d] && free(x + a, y + b)) { seen[d] = 1; todo.push(d); } } }
+    return starts.every((s) => seen[s]);
   }
 
   /** Share of a room's floor that something stands on. */

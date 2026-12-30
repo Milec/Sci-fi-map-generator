@@ -1,6 +1,7 @@
 import type { BuildStyle } from '../render/plan';
 import type { PlanetBiome } from '../types/galaxy';
-import { LANDS, type Terrain } from './ground';
+import { PRNG } from '../sim/prng';
+import { LANDS, type Lay, type Terrain } from './ground';
 import { homeOf, swapsOf, type Era, type Home } from './home';
 import type { Air } from './light';
 import type { Look, Scene } from './scene';
@@ -9,6 +10,24 @@ import { blend, rgb, scale, type RGB } from './tile';
 /** What a map is of and where, as handed over by the galaxy. Plain data, so that it can go to a background worker. */
 
 export type Time = 'day' | 'dusk' | 'night';
+
+/** What makes one world unlike another: its colors, its weather, and whatever lies about everywhere. */
+export interface Mood {
+  sea?: RGB;
+  /** Light in the water, in the plants, and in the sky */
+  seaGlow?: RGB;
+  floraGlow?: RGB;
+  aurora?: RGB;
+  haze?: { color: RGB; a: number };
+  /** The sun never moves from the horizon */
+  dusk?: boolean;
+  /** Cover over all of it, in part: snow, ash */
+  covers?: { lay: Lay; color: RGB; share: number }[];
+  /** Cracks opening everywhere, and how brightly they burn */
+  cracks?: { color: RGB; glow: number };
+  /** Things that lie about, how many to a hundred squares, and in what color */
+  scatter?: [kind: string, many: number, tint?: RGB, size?: number][];
+}
 
 export interface Setting {
   seed: string;
@@ -23,6 +42,8 @@ export interface Setting {
   time: Time;
   /** The ground, where there is any */
   land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean; /** Built over from end to end, whatever the ground once was */ city?: boolean; /** Far below the upper levels, where no daylight comes */ deep?: boolean; /** What shows where the streets of a city stop, if not its lower levels */ base?: 'ground' | 'sea' | 'sky'; /** Built by people who have not left their world */ era?: Era; /** By people born here, whatever they build with */ native?: boolean };
+  /** What makes this world unlike others of its kind, wherever on it one stands */
+  mood?: Mood;
   /** The nation's shipyards: ships of one yard look alike, here and in their pictures */
   yard?: string;
   /** Color of the star */
@@ -63,6 +84,15 @@ export function lookOf(s: Setting): Look {
 
 /** Light of the open sky by the hour, or of a ship under way. */
 export function airOf(s: Setting, where: 'open' | 'space' | 'under' = s.land ? 'open' : 'space'): Air {
+  const m = s.mood;
+  if (!m || where !== 'open' || s.land!.deep) return airBy(s, where);
+  // Where the sun hangs still over the horizon it is evening at every hour but night
+  const a = airBy(m.dusk && s.time === 'day' ? { ...s, time: 'dusk' } : s, where), night = s.time === 'night', out: Air = { ...a };
+  if (m.haze) { const k = Math.min(0.34, m.haze.a), c = m.haze.color, dim = night ? 0.22 : 0.62; out.haze = { color: [c[0] ** 2 * dim, c[1] ** 2 * dim, c[2] ** 2 * dim], a: k }; out.sun = { ...a.sun, power: a.sun.power * (1 - k * 0.7), color: blend(a.sun.color, c, k * 0.8) }; out.sky = blend(a.sky, scale(c, night ? 0.12 : 0.42), k * 0.8); }
+  if (m.aurora) out.sky = blend(out.sky, scale(m.aurora, night ? 0.24 : 0.5), night ? 0.55 : 0.14);
+  return out;
+}
+function airBy(s: Setting, where: 'open' | 'space' | 'under'): Air {
   const star = blend(rgb(s.sun ?? '#fff3dc'), [1, 0.97, 0.9], 0.55), sun = { x: -0.707, y: -0.707 };
   if (where === 'under') return { sun: { ...sun, slope: 1.6, color: [0.8, 0.86, 1], power: 0.1 }, sky: [0.115, 0.12, 0.14], exposure: 1.35, dark: 0.9 };
   if (where === 'space') return { sun: { ...sun, slope: 1.9, color: [0.86, 0.92, 1], power: 0.3 }, sky: [0.2, 0.225, 0.275], exposure: 1.25, dark: 0.6 };
@@ -76,7 +106,13 @@ export function airOf(s: Setting, where: 'open' | 'space' | 'under' = s.land ? '
   return { sun: { ...sun, slope: 1.02, color: star, power: 0.98 * bright }, sky: s.land!.airless ? [0.16, 0.17, 0.2] : [0.33, 0.37, 0.44].map((v) => v * bright) as unknown as RGB, exposure: 1.13, haze, dark: 0, open: true };
 }
 
-export const terrainOf = (s: Setting, seed: number): Terrain => ({ biome: s.land!.biome, seed: seed % 9973, wet: s.land!.wet ?? 1, hills: 1, tracks: [], flats: [], craters: [], scorch: [], flora: s.land!.flora });
+export const gleamOf = (s: Setting) => (s.time === 'night' ? 1 : s.time === 'dusk' || s.mood?.dusk ? 0.45 : 0.16);
+export const terrainOf = (s: Setting, seed: number): Terrain => ({ biome: s.land!.biome, seed: seed % 9973, wet: s.land!.wet ?? 1, hills: 1, tracks: [], flats: [], craters: [], scorch: [], flora: s.land!.flora, sea: s.mood?.sea, glow: s.mood?.seaGlow, gleam: gleamOf(s), covers: s.mood?.covers ? [...s.mood.covers] : undefined, scatter: s.mood?.scatter, wisps: s.mood?.floraGlow, veins: s.mood?.cracks && cracked(s.mood.cracks, seed) });
+/** A few cracks, wherever the map happens to lie among them. */
+function cracked({ color, glow }: { color: RGB; glow: number }, seed: number): Terrain['veins'] {
+  const rng = new PRNG(seed);
+  return Array.from({ length: 3 }, (_, i) => { let [x, y] = [rng.range(-6, 30) + i * 14, -4], a = Math.PI / 2 + rng.range(-0.5, 0.5); const points: [number, number][] = []; while (y < 64 && points.length < 24) { points.push([x, y]); a = Math.PI / 2 + (a - Math.PI / 2) * 0.6 + rng.range(-0.7, 0.7); x += Math.cos(a) * 4; y += Math.sin(a) * 4; } return { points, width: rng.range(0.25, 0.5), color, glow }; });
+}
 
 export const spaceOf = (s: Setting, seed: number, w: number, h: number): NonNullable<Scene['space']> => {
   const hues = ['#3b5bd0', '#7a3fc0', '#c04f7a', '#2f9a9a', '#b8763a'], a = seed % hues.length;

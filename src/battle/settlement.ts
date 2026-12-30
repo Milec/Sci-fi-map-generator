@@ -1,17 +1,19 @@
-import type { PRNG } from '../sim/prng';
-import { hashString } from '../sim/prng';
+import { hashString, PRNG } from '../sim/prng';
 import { ASSETS } from './assets';
 import { furnish } from './furnish';
 import { lieAt } from './ground';
 import { ABOUT, cityLand, homeOf, type Level } from './home';
-import { begin, dropAt, end, farmMap, front, glaze, HOMES, patch, plating, split, townMap, windows, type Named, type Town } from './land';
+import { begin, dropAt, end, front, glaze, HOMES, patch, plating, split, windows, type Named, type Town } from './land';
 import { cityMap } from './metropolis';
 import { moor, shoals } from './moor';
+import { farmMap } from './farm';
+import { hits, nearest, network, OUT, Plots, rawLand, type P } from './roads';
+import { CLOTH, house, sizeFor, townMap } from './town';
 import { nature } from './nature';
 import { cellOf, EDGE, type Room, type Scene } from './scene';
 import { airOf, lookOf, spaceOf, terrainOf, wallsOf, type Setting } from './setting';
 import { Site, type Side } from './site';
-import { baked, join, rect, rgb, scale, type Shape } from './tile';
+import { baked, join, rect, scale, type Shape } from './tile';
 import { cloudsOf, shaft, type Box } from './urban';
 import { roomSpec } from './vessels';
 
@@ -29,7 +31,6 @@ const SIZES: Record<Air, Record<Exclude<Level, 'metropolis'>, [w: number, h: num
   jungle: { outpost: [46, 34, 11, 8, 3], village: [52, 38, 12, 9, 7], town: [62, 44, 18, 11, 10], city: [62, 44, 18, 11, 10] },
 };
 
-const hits = (a: Box, b: Box, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 const lay = (s: Site, b: Box, id: number) => { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (s.has(x, y)) s.cells[cellOf(s, x, y)] = id; };
 const grown = (b: Box, by: number, r: number): Shape => rect(b.x + b.w / 2, b.y + b.h / 2, b.w + by * 2, b.h + by * 2, r);
 
@@ -85,7 +86,7 @@ function ways(rng: PRNG, boxes: Box[], wide: number, inset: number, extra: numbe
 }
 
 /** Lays the parts out a few times over, and keeps whichever attempt found room for the most of them. */
-function arrange(rng: PRNG, w: number, h: number, sizes: [number, number][], gap: number, edge: number, wide: number, inset: number, extra: number): { boxes: (Box & { of: number })[]; mods: (Box & { of: number })[]; links: Box[][] } {
+export function arrange(rng: PRNG, w: number, h: number, sizes: [number, number][], gap: number, edge: number, wide: number, inset: number, extra: number): { boxes: (Box & { of: number })[]; mods: (Box & { of: number })[]; links: Box[][] } {
   let best: ReturnType<typeof arrange> | null = null;
   for (let k = 0; k < 6 && (best?.mods.length ?? 0) < sizes.length; k++) {
     const boxes = spread(rng, w, h, sizes, gap, edge, k), { reached, links } = ways(rng, boxes, wide, inset, extra), mods = boxes.filter((_, i) => reached.has(i));
@@ -96,7 +97,6 @@ function arrange(rng: PRNG, w: number, h: number, sizes: [number, number][], gap
 
 const planSize = (rng: PRNG, plan: Named[]): [number, number] => [5 + plan.length * 2 + rng.int(0, 2), 6 + (plan.length > 1 ? rng.int(0, 1) : 0)];
 const heading = (rooms: Room[], s: Site) => { const r = rooms[0]; s.mark(r.name, r.note, r.x + r.w / 2, r.y + r.h / 2); };
-const CLOTH = ['#b5473c', '#3f76a8', '#c79a3c', '#4f8a52'].map(rgb);
 
 // ---------------------------------------------------------------- behind pressure doors
 
@@ -225,39 +225,55 @@ const POST: Named[][] = [[['Control room', 'One radio, and a long wait for an an
 
 /** A few prefabricated huts inside a fence, a mast, and nobody else for a long way. */
 function outpost(set: Setting, T: Town): Scene {
-  const w = 42, h = 32, s = begin(set, w, h), { rng } = s, t = s.terrain!, home = homeOf(set.land!), yard = { x: 5, y: 4, w: 27, h: 21 }, gx = rng.int(14, 23), cold = home === 'cold';
-  t.flats.push([yard.x + yard.w / 2, yard.y + yard.h / 2, yard.w / 2, yard.h / 2], [36, 24, 5, 5]);
-  t.tracks.push({ kind: 'path', width: 2, points: [[gx, 15], [gx, yard.y + yard.h], [gx + rng.range(-5, 5), h + 3]] }, { kind: 'path', width: 1.6, points: [[gx, 20], [30, 23], [36, 24]] });
-  const [a, b, c, d] = POST, rooms = [split(s, { x: 7, y: 6, w: rng.int(12, 14), h: 7 }, a), split(s, { x: 24, y: 6, w: 6, h: 6 }, b), split(s, { x: 7, y: 16, w: 5, h: 7 }, cold ? [['Greenhouse', 'The one warm place that smells of something']] : c), split(s, { x: 25, y: 15, w: 6, h: 8 }, rng.chance(0.5) || cold ? c : d)];
-  s.connect(0);
-  const steps = rooms.map((r, i) => front(s, r, i < 2 ? 2 : i === 2 ? 1 : 3));
-  s.wallUp(); windows(s, 0.4);
-  if (cold) glaze(s, rooms[2]);
-  for (const [x, y] of steps) t.tracks.push({ kind: 'path', width: 1.2, points: [[x, y], [gx, 15]] });
-  for (let y = 13; y < h; y++) for (const x of [gx - 1, gx]) s.keep[cellOf(s, x, y)] = 1;
+  const first = new PRNG(hashString(`${set.seed}|size`)), w = first.int(46, 54), h = first.int(37, 43), s = begin(set, w, h), { rng } = s, t = s.terrain!, home = homeOf(set.land!), cold = home === 'cold';
+  // The compound sits anywhere, and its gate is on whichever side the way comes from
+  const yw = rng.int(27, 33), yh = rng.int(23, 27), yard = { x: rng.int(4, w - yw - 4), y: rng.int(4, h - yh - 4), w: yw, h: yh }, x1 = yard.x + yw, y1 = yard.y + yh, gate = rng.pick([0, 1, 2, 3].filter((k) => [yard.y, w - x1, h - y1, yard.x][k] >= 4)) as Side ?? 2, tall = gate % 2 === 1;
+  const g: P = tall ? [gate === 1 ? x1 : yard.x, rng.int(yard.y + 6, y1 - 6)] : [rng.int(yard.x + 6, x1 - 6), gate === 2 ? y1 : yard.y], mid: P = [Math.round(yard.x + yw * rng.range(0.42, 0.58)), Math.round(yard.y + yh * rng.range(0.42, 0.58))], [ox, oy] = OUT[gate], off: P = [g[0] + ox * 5, g[1] + oy * 5], far: P = [ox ? (ox > 0 ? w + 3 : -3) : g[0] + rng.range(-9, 9), oy ? (oy > 0 ? h + 3 : -3) : g[1] + rng.range(-9, 9)];
+  t.flats.push([yard.x + yw / 2, yard.y + yh / 2, yw / 2, yh / 2]);
+  const lane = { kind: 'path' as const, width: 2, points: [mid, [g[0] - ox * 2, g[1] - oy * 2], [g[0], g[1]], off, far] as P[] };
+  t.tracks.push(lane);
+  // Whatever finds no place inside the fence stands on the other side of it
+  const pad: Box | null = [...Array(300)].map(() => ({ x: rng.int(1, w - 10), y: rng.int(1, h - 10), w: 8, h: 8 })).filter((b) => !hits(b, yard, 0) && !hits(b, { x: Math.min(g[0], off[0]) - 2, y: Math.min(g[1], off[1]) - 2, w: Math.abs(off[0] - g[0]) + 4, h: Math.abs(off[1] - g[1]) + 4 }, 0)).sort((p, q) => Math.hypot(p.x + 4 - off[0], p.y + 4 - off[1]) - Math.hypot(q.x + 4 - off[0], q.y + 4 - off[1]))[0] ?? null;
+  if (pad) { t.flats.push([pad.x + 4, pad.y + 4, 4, 4]); t.tracks.push({ kind: 'path', width: 1.6, points: [off, [pad.x + 4, pad.y + 4]] }); }
+  const plots = new Plots(s, [lane], mid), out: Room[][] = [], doors: [number, number, Side][] = [];
+  plots.taken.push({ x: 0, y: 0, w, h: yard.y - 1 }, { x: 0, y: y1 + 1, w, h: h - y1 - 1 }, { x: 0, y: 0, w: yard.x - 1, h }, { x: x1 + 1, y: 0, w: w - x1 - 1, h });
+  const glass: Named[] = [['Greenhouse', 'The one warm place that smells of something']], list = [POST[0], ...rng.shuffle([POST[1], cold ? glass : POST[2], POST[3], rng.pick([POST[2], [['Shared bunks'], ['Mess']] as Named[]])])];
+  for (const plan of list) {
+    const { p, q, wing } = sizeFor(rng, plan, 0.3), b = plots.find(p, q, { back: rng.range(1, 4), far: 12, gap: 2, center: 0.02, loose: 4 });
+    if (!b) continue;
+    const rooms = house(s, b, plan, b.side, wing);
+    out.push(rooms); doors.push([...front(s, rooms, b.side), b.side]);
+  }
+  s.connect(0); s.wallUp(); windows(s, 0.4);
+  for (const r of out) if (r[0].name === 'Greenhouse') glaze(s, r);
+  for (const [x, y, side] of doors) { const p = plots.path(x, y, side); if (p) t.tracks.push({ kind: 'path', width: 1.2, points: p }); }
+  for (let v = -3; v < 4; v++) for (const k of [-1, 0]) { const x = tall ? g[0] + v : g[0] + k, y = tall ? g[1] + k : g[1] + v; if (s.has(x, y) && !s.roomAt(x, y)) s.keep[cellOf(s, x, y)] = 1; }
   furnish(s);
-  const x1 = yard.x + yard.w, y1 = yard.y + yard.h;
-  for (let x = yard.x; x < x1 - 1; x += 2) { s.prop('fence', x + 1, yard.y, 0); if (Math.abs(x + 1 - gx) > 2) s.prop('fence', x + 1, y1, 0); }
-  for (let y = yard.y; y < y1 - 1; y += 2) for (const x of [yard.x, x1]) if (x === yard.x || y < 18) s.prop('fence', x, y + 1, Math.PI / 2);
-  s.prop('gate', gx, y1, Math.PI / 2); s.mark('Gate', 'Shut at dusk, whatever the hour', gx, y1);
-  s.prop('pad', 36, 24, 0, { k: 0.85 }); if (rng.chance(0.6)) s.prop('shuttle', 36, 24, rng.pick([0, 0.5, Math.PI]), { k: 0.9 }); s.mark('Landing pad', 'Supplies, when there are any', 36, 24);
-  for (let y = 20; y < 28; y++) for (let x = 32; x < 40; x++) s.busy[cellOf(s, x, y)] = 1;
-  const inner = { x: yard.x + 1, y: yard.y + 1, w: yard.w - 2, h: yard.h - 2 };
+  const open = (side: Side, v: number) => side === gate && Math.abs(v - (tall ? g[1] : g[0])) < 2.2;
+  for (let x = yard.x; x < x1 - 1; x += 2) for (const [side, y] of [[0, yard.y], [2, y1]] as const) if (!open(side, x + 1)) s.prop('fence', x + 1, y, 0);
+  for (let y = yard.y; y < y1 - 1; y += 2) for (const [side, x] of [[3, yard.x], [1, x1]] as const) if (!open(side, y + 1)) s.prop('fence', x, y + 1, Math.PI / 2);
+  s.prop('gate', g[0], g[1], tall ? 0 : Math.PI / 2); s.mark('Gate', 'Shut at dusk, whatever the hour', g[0], g[1]);
+  if (pad) {
+    const x = pad.x + 4, y = pad.y + 4;
+    s.prop('pad', x, y, 0, { k: 0.85 }); if (rng.chance(0.6)) s.prop('shuttle', x, y, rng.pick([0, 0.5, Math.PI]), { k: 0.9 }); s.mark('Landing pad', 'Supplies, when there are any', x, y);
+    for (let b = pad.y; b < pad.y + 8; b++) for (let a = pad.x; a < pad.x + 8; a++) s.busy[cellOf(s, a, b)] = 1;
+  }
+  const inner = { x: yard.x + 1, y: yard.y + 1, w: yw - 2, h: yh - 2 };
   for (const k of ['dish', 'rover', 'solar', 'solar', 'tank', ...rng.shuffle([...ABOUT[home]]).slice(0, 5), 'crate', 'crate', 'container']) dropAt(s, k, inner, 60, undefined, 0.6);
-  for (const x of [gx - 3, gx + 3]) if (s.clear(x, y1 - 1.5, 0.4)) s.prop('lamppost', x, y1 - 1.5);
-  if (home !== 'jungle' && rng.chance(0.7)) dropAt(s, 'turbine', { x: 34, y: 2, w: 7, h: 13 }, 50);
+  for (const k of [-3, 3]) { const x = g[0] - ox * 1.5 + (tall ? 0 : k), y = g[1] - oy * 1.5 + (tall ? k : 0); if (s.clear(x, y, 0.4)) s.prop('lamppost', x, y); }
+  if (home !== 'jungle') for (let i = 0, n = rng.int(0, 2); i < n; i++) dropAt(s, 'turbine', { x: 1, y: 1, w: w - 4, h: h - 4 }, 50);
   nature(s, 0.9, (x, y) => x < yard.x - 0.6 || x > x1 + 0.6 || y < yard.y - 0.6 || y > y1 + 0.6);
-  for (const r of rooms) heading(r, s);
+  for (const r of out) heading(r, s);
   return end(set, s, { walls: wallsOf(set, T.tone === 'poor' ? 'poor' : 'plain') });
 }
 
 const OLD_HALL: Named[] = [['Longhouse mess', 'The only roof large enough for everyone'], ['Smoke store']];
 /** Houses around a green, gardens behind them, and one road through. */
 function village(set: Setting, T: Town): Scene {
-  const w = 48, h = 36, s = begin(set, w, h), { rng } = s, t = s.terrain!, home = homeOf(set.land!), { era } = set.land!, cx = 24 + rng.int(-2, 2), cy = 18 + rng.int(-1, 1), shops = rng.shuffle([...T.shops]), stone = era === 'stone';
-  t.flats.push([cx, cy, 17, 11]);
-  const bend = rng.range(-4, 4);
-  t.tracks.push({ kind: 'path', width: stone ? 1.6 : 2.4, points: [[-3, cy + bend], [cx - 5, cy + 1], [cx + 5, cy - 1], [w + 3, cy - bend]] });
+  const first = new PRNG(hashString(`${set.seed}|size`)), w = first.int(46, 56), h = first.int(36, 42), s = begin(set, w, h), { rng } = s, t = s.terrain!, home = homeOf(set.land!), { era } = set.land!, net = network(rng, w, h, { planned: false, branches: rng.int(0, 2), kind: 'path', width: era === 'stone' ? 1.6 : 2.4 }), [cx, cy] = net.hub, shops = rng.shuffle([...T.shops]), stone = era === 'stone';
+  t.flats.push([cx, cy, 8, 7]); t.tracks.push(...net.ways); t.hills *= 0.8; t.wet *= 0.85;
+  // Some gather around their green, some are strung out along the way, and most do a little of both
+  const plots = new Plots(s, net.ways, [cx, cy], [], [], rawLand(t, lieAt)), round = rng.range(0.15, 1), green = rng.range(4.6, 6.4);
   const plans: Named[][] = [stone ? OLD_HALL : shops.pop() ?? HOMES[0]];
   if (stone) plans.push([['Elders’ house', 'Everything worth keeping is in here']]);
   else { for (let i = 0; i < 7; i++) plans.push(i < 2 && shops.length ? shops.pop()! : rng.pick(HOMES)); if (home === 'cold' && !era) plans.splice(3, 0, [['Greenhouse', 'Shared, and argued over']]); }
@@ -265,19 +281,22 @@ function village(set: Setting, T: Town): Scene {
   const place = (p: number, q: number, gap = 3): Box | null => {
     let best: Box | null = null, least = 1e9;
     for (let i = 0; i < 220; i++) {
-      const b = { x: rng.int(2, w - 2 - p), y: rng.int(2, h - 2 - q), w: p, h: q }, d = near(b), v = Math.abs(cy - b.y - q / 2);
-      if (d < 5.5 || (v < q / 2 + 3.4 && Math.abs(b.x + p / 2 - cx) > 4) || taken.some((o) => hits(o, b, gap))) continue;
-      if (d + rng.range(0, 3) < least) [least, best] = [d, b];
+      const b = { x: rng.int(2, w - 2 - p), y: rng.int(2, h - 2 - q), w: p, h: q }, d = near(b), at = (x: number, y: number) => cellOf(s, x, y), rim = Math.min(...[0, 0.5, 1].flatMap((u) => [0, 0.5, 1].map((v) => plots.near[at(Math.min(b.x + p - 1, Math.floor(b.x + p * u)), Math.min(b.y + q - 1, Math.floor(b.y + q * v)))])));
+      if (d < green || rim < 1.2 || taken.some((o) => hits(o, b, gap))) continue;
+      const cost = d * round + Math.max(0, rim - 1.5) * (1.3 - round) * 1.4 + d * 0.12 + (plots.bad[at(b.x, b.y)] + plots.bad[at(b.x + p - 1, b.y + q - 1)] + plots.bad[at(b.x + (p >> 1), b.y + (q >> 1))]) * 2;
+      if (cost + rng.range(0, 3) < least) [least, best] = [cost, b];
     }
     if (best) taken.push(best);
     return best;
   };
   const paths: [number, number][][] = [];
   for (const plan of plans) {
-    const [p, q] = plan === OLD_HALL ? [12, 6] : planSize(rng, plan), b = place(p, q);
+    const size = plan === OLD_HALL ? { p: 12, q: 6, wing: false } : sizeFor(rng, plan), turned = plan !== OLD_HALL && rng.chance(0.35), b = place(turned ? size.q : size.p, turned ? size.p : size.q);
     if (!b) continue;
-    const rooms = split(s, b, plan), dx = cx - b.x - p / 2, dy = cy - b.y - q / 2, side: Side = Math.abs(dy) * 1.4 > Math.abs(dx) ? (dy > 0 ? 2 : 0) : dx > 0 ? 1 : 3, at = front(s, rooms, side), [u, v] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
-    houses.push(rooms); paths.push([at, [at[0] + u * 2, at[1] + v * 2], [cx + (at[0] + u * 2 - cx) * 0.3, cy + (at[1] + v * 2 - cy) * 0.3]]);
+    // It faces the green if it is close to it, and the way past it otherwise
+    const p = b.w, q = b.h, dx = cx - b.x - p / 2, dy = cy - b.y - q / 2, beside = OUT.map(([u, v]) => { const x = Math.floor(b.x + p / 2 + u * (p / 2 + 1)), y = Math.floor(b.y + q / 2 + v * (q / 2 + 1)); return s.has(x, y) ? plots.near[cellOf(s, x, y)] : 99; }), side: Side = near(b) > 9 ? (beside.indexOf(Math.min(...beside)) as Side) : Math.abs(dy) * 1.4 > Math.abs(dx) ? (dy > 0 ? 2 : 0) : dx > 0 ? 1 : 3, rooms = house(s, b, plan, side, size.wing), at = front(s, rooms, side), [u, v] = OUT[side], step: P = [at[0] + u * 2, at[1] + v * 2];
+    t.flats.push([b.x + p / 2, b.y + q / 2, p / 2 + 1, q / 2 + 1]);
+    houses.push(rooms); paths.push([at, step, near(b) > 9 ? nearest(net.ways, step) : [cx + (step[0] - cx) * 0.3, cy + (step[1] - cy) * 0.3]]);
   }
   if (stone) for (let i = 0; i < 9; i++) { const b = place(4, 4, 1.4); if (b) { const a = Math.atan2(cy - b.y - 2, cx - b.x - 2) - Math.PI / 2; s.prop('hut', b.x + 2, b.y + 2, a, { k: rng.range(0.9, 1.04) }); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) s.busy[cellOf(s, b.x + x, b.y + y)] = 1; } }
   s.connect(0); s.wallUp(); windows(s, era ? 0.18 : 0.42);
@@ -295,12 +314,12 @@ function village(set: Setting, T: Town): Scene {
     for (let i = 0; i < 5; i++) { const a = i * 1.256 + 0.6, x = cx + Math.cos(a) * 5.4, y = cy + Math.sin(a) * 5; if (s.clear(x, y, 0.3)) s.prop('lamppost', x, y); }
   }
   // Behind the houses: whatever grows here, a pen, and winter's wood
-  if (home !== 'cold' && home !== 'dry') for (let i = 0, n = stone ? 1 : 4; i < 60 && n > 0; i++) { const b = { x: rng.int(1, w - 9), y: rng.int(1, h - 5), w: rng.int(4, 8), h: rng.int(3, 4) }; if (near(b) > 8 && !taken.some((o) => hits(o, b, 1)) && Math.abs(b.y + 2 - cy) > 5 && patch(s, b)) { n--; taken.push(b); } }
+  if (home !== 'cold' && home !== 'dry') for (let i = 0, n = stone ? 1 : 4; i < 60 && n > 0; i++) { const b = { x: rng.int(1, w - 9), y: rng.int(1, h - 5), w: rng.int(4, 8), h: rng.int(3, 4) }; if (near(b) > 8 && !taken.some((o) => hits(o, b, 1)) && plots.near[cellOf(s, b.x + (b.w >> 1), b.y + 1)] > 3 && plots.near[cellOf(s, b.x, b.y)] > 1.5 && plots.near[cellOf(s, b.x + b.w - 1, b.y + b.h - 1)] > 1.5 && patch(s, b)) { n--; taken.push(b); } }
   if (home === 'dry') for (let i = 0; i < 4; i++) dropAt(s, 'shade', { x: cx - 9, y: cy - 8, w: 18, h: 16 }, 30, undefined, 0.8);
   const about = stone ? ['netrack', 'netrack', 'woodpile', 'jar', 'jar', 'log', 'bones'] : ABOUT[home];
   for (let i = 0; i < 22; i++) dropAt(s, rng.pick(about), { x: 2, y: 2, w: w - 5, h: h - 5 }, 20, undefined, 0.6);
   if (!era && home !== 'ruins') for (let i = 0; i < 2; i++) dropAt(s, 'turbine', { x: 2, y: 2, w: w - 5, h: h - 5 }, 30, 0, 1);
-  if (!era) dropAt(s, 'rover', { x: 2, y: cy - 4, w: w - 6, h: 8 }, 40);
+  if (!era) dropAt(s, 'rover', { x: Math.max(1, cx - 14), y: Math.max(1, cy - 9), w: 28, h: 18 }, 40);
   if (home === 'ruins') for (let i = 0; i < 9; i++) dropAt(s, rng.pick(['brokenpillar', 'rubble', 'pillar', 'rubble']), { x: 2, y: 2, w: w - 5, h: h - 5 }, 20);
   nature(s, 1);
   for (const r of houses) heading(r, s);

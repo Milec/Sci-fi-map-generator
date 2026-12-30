@@ -4,8 +4,9 @@ import { hooksOf } from '../gm/hooks';
 import { zip } from '../export/zip';
 import { cityPlan } from '../render/cityPlan';
 import { generateGalaxy } from '../sim/generator';
+import { FEATURES, PHENOMENA, PHENOMENON_KINDS } from '../sim/features';
 import { surfaceOf } from '../sim/surface';
-import { DEFAULT_GALAXY_CONFIG, type Planet } from '../types/galaxy';
+import { DEFAULT_GALAXY_CONFIG, type Planet, type WorldFeatureId } from '../types/galaxy';
 import { ASSETS } from './assets';
 import { barriers } from './barriers';
 import { LANDS } from './ground';
@@ -16,6 +17,7 @@ import { cellOf, EDGE, type Scene } from './scene';
 import { passable, walk } from './stage';
 import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, shipMaps, starMaps, wildMaps, worldMaps } from './subjects';
 import { foundryScene, universalVTT } from './tabletop';
+import { featureSite, moodOf, phenomenonSite, scarSite, type Site } from './world';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'BATTLEMAPS', systemsPerSubSector: 3, historyYears: 1500 });
 const kindOf = (m: BattleMap) => `${m.make.kind}${'what' in m.make ? `:${m.make.what}` : ''}`;
@@ -122,6 +124,51 @@ describe('battle maps', () => {
     }
   });
 
+  it('gives no two places of a kind the same layout', () => {
+    const N = (a: string): [string, string] => [a, ''], shops = [[N('Tavern bar'), N('Kitchen')], [N('General shop'), N('Store')], [N('Repair workshop')], [N('Clinic')], [N('Town office'), N('Archive')]];
+    const town = (level: Level, square = false): BattleMap['make'] => ({ kind: 'town', town: { shops, crossing: true, square, tone: 'plain', stalls: 2, level } });
+    const makes: BattleMap['make'][] = [...(['outpost', 'village', 'town', 'city', 'metropolis'] as const).map((l) => town(l)), town('town', true), town('city', true), { kind: 'farm', crop: 'grain' }, { kind: 'port' }, { kind: 'works', works: { heart: N('Assembly hall'), rooms: [N('Machine workshop'), N('Canteen')], yard: ['truck', 'tank'], around: 'fence', tone: 'plain' } }];
+    for (const make of makes) {
+      const plans = ['a', 'b', 'c', 'd', 'e', 'f'].map((seed) => {
+        const s = sceneOf({ set: { seed, title: 't', about: '', facts: [], style: 'built', tint: '#3f7fd0', wear: 0.3, time: 'day', land: { biome: 'Continental', wet: 1 } }, make, others: { name: 'o', note: '' } });
+        return `${s.w}x${s.h}:${s.rooms.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(' ')}`;
+      });
+      expect(new Set(plans).size, JSON.stringify(make).slice(0, 160)).toBe(plans.length);
+    }
+  });
+
+  it('builds a place for everything a world can be known for, different on every world', () => {
+    const world = (id: string, biome: Planet['biome'], more: object): Planet => ({ ...worlds[0], id, name: 'Here', biome, populationBillions: 1, character: { features: [], annals: [], ...more } as unknown as Planet['character'] });
+    const check = (id: string, biome: Planet['biome'], more: object, find: (p: Planet) => Site | null) => {
+      const plans = ['a', 'b', 'c'].map((seed) => {
+        const p = world(seed + id, biome, more), site = find(p)!;
+        const s = sceneOf({ set: { seed: seed + id, title: site.title, about: site.about, facts: [], style: 'built', tint: '#3f7fd0', wear: 0.4, time: site.time, land: { biome, wet: 1 }, mood: moodOf(p) }, make: { kind: 'wonder', of: site.of }, others: { name: 'o', note: '' } });
+        expect(s.spots.length, id).toBeGreaterThan(1);
+        for (const x of s.props) expect(ASSETS[x.kind] && Number.isFinite(x.x + x.y), `${id} ${x.kind}`).toBeTruthy();
+        expect(cutOff(s), `${id} ${biome} ${seed}`).toEqual([]);
+        return `${s.w} ${s.h} ${s.props.map((x) => `${x.kind}${x.x.toFixed(1)}`).join()}`;
+      });
+      expect(new Set(plans).size, id).toBe(3);
+    };
+    for (const id of Object.keys(FEATURES) as WorldFeatureId[]) check(id, FEATURES[id].on[0], { features: [id] }, (p) => featureSite(p, id, true));
+    for (const kind of PHENOMENON_KINDS) check(kind, PHENOMENA[kind].on[0] ?? 'Relic', { phenomenon: { kind, since: 1, until: 9 } }, (p) => phenomenonSite(p, kind, true));
+    for (const kind of ['crater', 'ash', 'glass', 'drowned'] as const) check(kind, 'Continental', { scars: [{ kind, year: 3 }] }, (p) => scarSite(p, kind, true));
+  });
+
+  it('shows what a world is known for on its other maps too', () => {
+    const at = (features: WorldFeatureId[]) => {
+      const p = { ...worlds.find((w) => w.biome === 'Continental' || w.biome === 'Gaia' || w.biome === 'Tropical')!, character: { features, annals: [] } as unknown as Planet['character'] };
+      const maps = worldMaps(g, p), camp = maps.flatMap((x) => x.maps).find((m) => m.make.kind === 'wild')!;
+      return { maps, scene: sceneOf(camp) };
+    };
+    const plain = at([]), strange = at(['bloodSeas', 'crystalLife']);
+    expect(strange.maps.find((x) => x.title === 'Known for')!.maps).toHaveLength(2);
+    expect(plain.maps.some((x) => x.title === 'Known for')).toBe(false);
+    expect(strange.scene.terrain!.sea).toBeDefined();
+    const crystals = (s: Scene) => s.props.filter((p) => p.kind === 'crystals').length;
+    expect(crystals(strange.scene)).toBeGreaterThan(crystals(plain.scene));
+  });
+
   it('never swaps a thing for a larger one', () => {
     for (const home of ['open', 'dry', 'cold', 'jungle', 'ruins', 'sea', 'sky', 'sealed'] as const) for (const era of [undefined, 'stone', 'early', 'steam'] as const) for (const [a, b] of Object.entries(swapsOf(home, era))) {
       expect(ASSETS[a] && ASSETS[b], `${a} ${b}`).toBeTruthy();
@@ -198,13 +245,13 @@ describe('virtual tabletops', () => {
   });
 
   it('goes dark at night only when the tabletop does the lighting', () => {
-    const m = first('town'), measure = { distance: 1.5, units: 'm' }, at = (time: 'day' | 'night', live: boolean) => JSON.parse(foundryScene(sceneOf({ ...m, set: { ...m.set, time } }), 'x', 100, live, measure));
+    const m = first('town'), measure = { distance: 1.5, units: 'm' }, at = (time: 'day' | 'night', live: boolean) => JSON.parse(foundryScene(sceneOf({ ...m, set: { ...m.set, mood: undefined, time } }), 'x', 100, live, measure));
     expect(at('day', true).environment.darknessLevel).toBe(0);
     expect(at('night', true).environment.darknessLevel).toBeGreaterThan(0.5);
     expect(at('night', false).environment.darknessLevel).toBe(0);
     expect(at('night', false).lights.every((l: { hidden: boolean }) => l.hidden)).toBe(true);
     expect(at('day', true).grid).toMatchObject(measure);
-    const land = first('wild:wilds'), night = { ...land, set: { ...land.set, time: 'night' as const }, state: 'quiet' as const }, mean = (even: boolean) => painter(sceneFor({ ...night, even })).paint(12, 12, 8, 8, 8).data.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0);
+    const land = first('wild:wilds'), night = { ...land, set: { ...land.set, mood: undefined, time: 'night' as const }, state: 'quiet' as const }, mean = (even: boolean) => painter(sceneFor({ ...night, even })).paint(12, 12, 8, 8, 8).data.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0);
     expect(mean(true)).toBeGreaterThan(mean(false) * 1.2);
   });
 

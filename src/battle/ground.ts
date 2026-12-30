@@ -1,12 +1,12 @@
 import type { PlanetBiome } from '../types/galaxy';
 import { cells, clamp, fbm, hash, lerp, noise, remembered, ridge, span, step } from './noise';
 import type { Dab } from './floors';
-import { blend, rgb, type RGB } from './tile';
+import { blend, rgb, scale, type RGB } from './tile';
 
 /** The lie of the land: worked out the same way for whoever paints it and whoever builds on it. */
 
 export type Liquid = 'water' | 'lava' | 'acid' | 'ice' | 'void' | 'cloud';
-type Lay = 'grass' | 'sand' | 'snow' | 'rock' | 'ash' | 'mud' | 'dust' | 'moss' | 'cracked' | 'paved';
+export type Lay = 'grass' | 'sand' | 'snow' | 'rock' | 'ash' | 'mud' | 'dust' | 'moss' | 'cracked' | 'paved' | 'glass' | 'mirror' | 'hex' | 'dunes' | 'plating' | 'flesh';
 
 export interface Land { base: Lay; second: Lay; low: RGB; mid: RGB; high: RGB; rock: RGB; liquid: Liquid; /** Share of the map that liquid tends to cover */ wet: number; rough: number; snow?: number }
 
@@ -64,6 +64,26 @@ export interface Terrain {
   under?: boolean;
   /** Colors drawn from the world's own plants */
   flora?: RGB;
+  /** Color of the water, and of the light in it */
+  sea?: RGB;
+  glow?: RGB;
+  /** How far things that shine stand out, by the hour */
+  gleam?: number;
+  /** Something else lying over the ground: in patches, everywhere, or to one side of a line */
+  covers?: { lay: Lay; color: RGB; share: number; side?: [x: number, y: number, nx: number, ny: number] }[];
+  /** Places where the ground falls away out of sight, with whatever shines at the bottom */
+  drops?: { points: [number, number][]; width: number; glow?: RGB }[];
+  /** Cracks in the ground, lit from below or not */
+  veins?: { points: [number, number][]; width: number; color: RGB; glow: number }[];
+  /** Walls and heaps of rock where the land would not have any */
+  heights?: { points: [number, number][]; width: number; color?: RGB }[];
+  /** Small round waters behind rims of whatever they leave behind */
+  pools?: { x: number; y: number; r: number; color: RGB; rim: RGB; glow?: number }[];
+  /** What lies about everywhere on this world, how many to a hundred squares, and what drifts in its air */
+  scatter?: [kind: string, many: number, tint?: RGB, size?: number][];
+  wisps?: RGB;
+  /** Pieces of land with nothing around them */
+  isles?: { x: number; y: number; w: number; h: number }[];
 }
 
 /** The slow swells of a map's noise, which would otherwise be worked out anew for every point painted. */
@@ -86,6 +106,18 @@ const swellOf = (s: number) => {
   return (swellNow = f);
 };
 
+/** Whether a line is certainly further away than this, bends and all. Most lines are, from most places. */
+const boxes = new WeakMap<[number, number][], number[]>();
+function beyondLine(points: [number, number][], r: number, x: number, y: number): boolean {
+  let b = boxes.get(points);
+  if (!b || b[4] !== points.length) {
+    b = [1e9, 1e9, -1e9, -1e9, points.length];
+    for (const [u, v] of points) { b[0] = Math.min(b[0], u); b[1] = Math.min(b[1], v); b[2] = Math.max(b[2], u); b[3] = Math.max(b[3], v); }
+    boxes.set(points, b);
+  }
+  return x < b[0] - r - 1.2 || y < b[1] - r - 1.2 || x > b[2] + r + 1.2 || y > b[3] + r + 1.2;
+}
+
 /** Distance to a track's middle line, its own bends included. */
 export function along(t: Track, x: number, y: number, s: number): number {
   let d = 1e18;
@@ -99,18 +131,22 @@ export function along(t: Track, x: number, y: number, s: number): number {
 }
 
 /** Depth of liquid (negative on land), height of the ground, and how rocky it is there. */
-export const lie = { deep: 0, h: 0, crag: 0, road: 0, path: 0, trench: 0, flat: 0 };
+export const lie = { deep: 0, h: 0, crag: 0, road: 0, path: 0, trench: 0, flat: 0, drop: 0, sink: 0, away: 0, heap: -1 };
+/** Distance to a line that bends the way rivers do. */
+const bent = (points: [number, number][], width: number, x: number, y: number, s: number) => along({ points, width, kind: 'river' }, x, y, s);
 export function lieAt(t: Terrain, x: number, y: number): typeof lie {
   const l = landOf(t), s = t.seed;
   let flat = 0;
   for (const [cx, cy, w, h] of t.flats) {
     // Rounded and a little uneven, so that a bank never runs dead straight
     const u = Math.max(0, Math.abs(x - cx) - w), v = Math.max(0, Math.abs(y - cy) - h);
-    if (u < 5 && v < 5) flat = Math.max(flat, step(3.6, 0.2, span(u, v) + noise(x * 0.45, y * 0.45, s + 71) * 1.8 - 0.5));
+    if (u < 4.2 && v < 4.2 && u * u + v * v < 17) flat = Math.max(flat, step(3.6, 0.2, span(u, v) + noise(x * 0.45, y * 0.45, s + 71) * 1.8 - 0.5));
   }
   let river = 0, road = 0, path = 0, trench = 0;
   for (const k of t.tracks) {
-    const d = along(k, x, y, s), w = k.width / 2;
+    const w = k.width / 2;
+    if (beyondLine(k.points, w * 2 + 2.1, x, y)) continue;
+    const d = along(k, x, y, s);
     if (k.kind === 'river') river = Math.max(river, step(w * 1.9, w * 0.55, d));
     else if (k.kind === 'road') { road = Math.max(road, step(w + 0.12, w - 0.02, d)); flat = Math.max(flat, step(w + 2, w, d)); }
     else if (k.kind === 'path') { path = Math.max(path, step(w * 1.3, w * 0.4, d + (noise(x * 2, y * 2, s + 5) - 0.5) * 0.7)); flat = Math.max(flat, step(w + 1.6, w, d)); }
@@ -125,6 +161,28 @@ export function lieAt(t: Terrain, x: number, y: number): typeof lie {
   // Outcrops stand where the ridges meet, away from water and anything built
   const crag = step(0.8, 0.93, 1 - Math.abs(f.crest(x, y) * 2 - 1) + (l.rough * t.hills - 0.95) * 0.13) * (1 - flat) * (1 - path) * step(-0.05, -0.5, lie.deep) * (1 - trench);
   lie.crag = l.rough * t.hills > 0.25 ? crag : 0;
+  lie.heap = -1; lie.drop = 0; lie.sink = 0; lie.away = -9;
+  if (t.heights) for (let i = 0; i < t.heights.length; i++) {
+    const k = t.heights[i];
+    if (beyondLine(k.points, k.width * 0.62 + 0.5, x, y)) continue;
+    const up = step(k.width * 0.62, k.width * 0.34, bent(k.points, k.width, x, y, s) + (noise(x * 0.9, y * 0.9, s + 41) - 0.5) * 0.9) * (1 - Math.max(path, road)) * (1 - flat * 0.999);
+    if (up > lie.crag) { lie.crag = up; lie.heap = i; if (up > 0.2) lie.deep = Math.min(lie.deep, -0.3); }
+  }
+  if (t.pools) for (const k of t.pools) { const far = span(x - k.x, y - k.y) / k.r; if (far > 1.8) continue; const d = far + (noise(x * 1.3, y * 1.3, s + 43) - 0.5) * 0.35; if (d < 1) lie.deep = Math.max(lie.deep, (1 - d) * 1.2 + 0.05); if (d < 1.6) lie.crag = 0; }
+  // Nobody wades through a river of fire
+  if (t.veins) for (const k of t.veins) if (k.width > 1.6 && path < 0.4 && !beyondLine(k.points, k.width, x, y) && bent(k.points, k.width, x, y, s) < k.width * 0.36) { lie.deep = Math.max(lie.deep, 0.02); lie.crag = 0; }
+  if (t.drops) {
+    let into = -9;
+    for (const k of t.drops) if (!beyondLine(k.points, k.width * 0.5 + 1.7, x, y)) into = Math.max(into, k.width * 0.5 - bent(k.points, k.width, x, y, s) - (noise(x * 0.7, y * 0.7, s + 44) - 0.5) * 1.4);
+    lie.drop = step(-0.9, 0.9, into); lie.sink = Math.max(0, into);
+    if (lie.drop > 0.02) { lie.crag *= 1 - step(0.02, 0.4, lie.drop); if (lie.drop > 0.42) lie.deep = Math.max(lie.deep, lie.drop); }
+  }
+  if (t.isles) {
+    let d = 1e9;
+    for (const k of t.isles) { const u = Math.abs(x - k.x) - k.w + 1.6, v = Math.abs(y - k.y) - k.h + 1.6; d = Math.min(d, (u > 0 && v > 0 ? Math.sqrt(u * u + v * v) : Math.max(u, v)) - 1.6); }
+    lie.away = d + (noise(x * 0.8, y * 0.8, s + 45) - 0.5) * 1.1;
+    if (lie.away > -0.1) { lie.deep = Math.max(0.05, lie.away); lie.crag = 0; } else if (lie.away > -1.2) lie.crag *= step(-0.4, -1.2, lie.away);
+  }
   lie.h = (e - 0.5) * 0.5 * (1 - flat * 0.8) + detail * 0.12 * (1 - road) - trench * 0.8 + (trench > 0 && trench < 0.45 ? Math.sin((trench / 0.45) * Math.PI) * 0.3 : 0);
   lie.road = road; lie.path = path; lie.trench = trench; lie.flat = flat;
   return lie;
@@ -190,6 +248,41 @@ function lay(k: Lay, x: number, y: number, s: number) {
       o.m = (0.78 + hash(Math.floor(x / 2), Math.floor(y / 2), s) * 0.12 + fbm(x * 3, y * 3, s, 3) * 0.2) * (1 - j * 0.5); o.z = -j * 0.02;
       break;
     }
+    case 'glass': {
+      // Fused sheets, cracked across, with bubbles caught in them
+      const c = cells(x * 0.55 + noise(x, y, s) * 0.3, y * 0.55 + noise(x, y, s + 3) * 0.3, s), k2 = step(0.03, 0.004, c.f2 - c.f1), n = fbm(x * 0.8, y * 0.8, s + 4, 4), fine = step(0.02, 0.005, Math.abs(noise(x * 2.4, y * 2.4, s + 9) - 0.5));
+      o.m = 0.62 + n * 0.62 + c.id * 0.16 + k2 * 0.5 + fine * 0.18; o.z = (c.x * (c.id - 0.5) + c.y * (((c.id * 9) % 1) - 0.5)) * 0.1 + n * 0.12 - k2 * 0.04;
+      break;
+    }
+    case 'mirror': {
+      // The sky, upside down, between low ridges of salt
+      const c = cells(x * 0.62, y * 0.62, s), ridge2 = step(0.07, 0.015, c.f2 - c.f1), n = fbm(x * 0.11 + 5, y * 0.2, s + 4, 5), m = fbm(x * 0.4, y * 0.4, s + 6, 3);
+      o.m = lerp(0.62 + step(0.42, 0.72, n) * 0.5, 1.12, ridge2) + (m - 0.5) * 0.08; o.z = ridge2 * 0.03;
+      break;
+    }
+    case 'hex': {
+      // Columns of stone, each broken off at a height of its own
+      const u = x * 1.3, v = y * 1.126, row = Math.floor(v), pick = (r: number) => { const o = (r & 1) * 0.5, i = Math.round(u - o); return [i, r, Math.hypot(u - o - i, (v - r) * 1.155)] as const; };
+      const [p, q] = [pick(row), pick(row + 1)], [a, b2] = p[2] < q[2] ? [p, q] : [q, p], side = u - (a[1] & 1) * 0.5 > a[0] ? 1 : -1, gap = Math.min(b2[2] - a[2], Math.hypot(u - (a[1] & 1) * 0.5 - a[0] - side, (v - a[1]) * 1.155) - a[2]);
+      const id = hash(a[0], a[1], s), n = fbm(a[0] * 0.27, a[1] * 0.3, s + 2, 3), e = step(0.13, 0.03, gap), c = { id }, up = Math.floor((n * 0.9 + id * 0.5) * 5) / 5;
+      o.m = (0.66 + up * 0.4 + c.id * 0.12 + noise(x * 9, y * 9, s) * 0.14) * (1 - e * 0.5); o.z = up * 0.42 - e * 0.06;
+      break;
+    }
+    case 'dunes': {
+      const w = x * 0.34 + y * 0.12 + fbm(x * 0.07, y * 0.07, s, 3) * 5.5, f = w - Math.floor(w), up = f < 0.72 ? step(0, 0.72, f) : 1 - step(0.72, 1, f), fine = Math.sin((x * 1.1 + y * 2.7 + fbm(x * 0.5, y * 0.5, s + 3, 2) * 6) * 3) * 0.5 + 0.5;
+      o.m = 0.8 + up * 0.2 + noise(x * 36, y * 36, s) * 0.09 + fine * 0.04; o.z = up * 0.62 + fine * fine * 0.035;
+      break;
+    }
+    case 'plating': {
+      const big = 1.6, i = Math.floor(x / big), j = Math.floor(y / big), id = hash(i, j, s), cut = id > 0.55 ? 2 : 1, u = (x / big - i) * cut, v = (y / big - j) * cut, e = Math.min(u - Math.floor(u), Math.ceil(u) - u, v - Math.floor(v), Math.ceil(v) - v), k2 = step(0.05, 0.015, e / cut), id2 = hash(i * 3 + Math.floor(u), j * 3 + Math.floor(v), s + 1);
+      o.m = (0.7 + id2 * 0.34 + fbm(x * 3, y * 3, s, 3) * 0.2) * (1 - k2 * 0.55); o.z = id2 * 0.14 - k2 * 0.05;
+      break;
+    }
+    case 'flesh': {
+      const c = cells(x * 1.7, y * 1.7, s, 1), n = fbm(x * 1.1, y * 1.1, s, 4), vein = step(0.9, 1, ridge(x * 0.6, y * 0.6, s + 11));
+      o.m = 0.62 + n * 0.5 + clamp(0.6 - c.f1) * 0.3 + vein * 0.2; o.z = clamp(0.6 - c.f1) * 0.16 + n * 0.12 + vein * 0.05;
+      break;
+    }
   }
   return o;
 }
@@ -201,10 +294,20 @@ const LIQUIDS: Record<Liquid, [RGB, RGB]> = {
   void: [rgb('#000000'), rgb('#000000')], cloud: [rgb('#000000'), rgb('#000000')],
 };
 
+/** How much of a covering lies at a place. */
+function coverOf(t: Terrain, i: number, x: number, y: number): number {
+  const c = t.covers![i], s = t.seed, n = fbm(x * 0.12 + i * 9, y * 0.12, s + 51 + i, 4) + (noise(x * 2.2, y * 2.2, s + 52) - 0.5) * 0.06;
+  return c.side ? step(-2.6, 2.6, (x - c.side[0]) * c.side[2] + (y - c.side[1]) * c.side[3] + (n - 0.5) * 22) : c.share >= 1 ? 1 : step(0.78 - c.share * 0.62, 0.84 - c.share * 0.62, n);
+}
+
 /** Height of the ground without its finer grain, for places that are only there to cast shadows. */
 export function heightAt(t: Terrain, x: number, y: number): number {
   const at = lieAt(t, x, y);
-  let height = at.deep > 0 ? -0.15 : at.h + at.crag * 1.42;
+  let height = at.drop > 0.12 ? -at.drop * 1.6 : at.away > -0.1 ? -0.4 : at.deep > 0 ? -0.15 : at.h;
+  // Rock is as tall here as where it is painted, or the low sun would show the difference
+  if (at.crag > 0 && height > -0.15) height += at.crag * ((0.75 + fbm(x * 0.8, y * 0.8, t.seed + 14, 3) * 0.7) * 1.25 + lay('rock', x, y, t.seed + 13).z * 1.4);
+  // Dunes are high enough to throw shadows of their own
+  if (t.covers && at.deep <= 0) for (let i = 0; i < t.covers.length; i++) if (t.covers[i].lay === 'dunes') { const k = coverOf(t, i, x, y); if (k > 0) height += lay('dunes', x, y, t.seed + 53 + i).z * k * (1 - at.path) * (1 - at.road); }
   for (const c of t.craters) { const d = span(x - c.x, y - c.y) / c.r; if (d < 1.7) height += d < 1 ? (d * d - 1) * 0.27 * Math.min(1.3, c.r) + step(0.75, 1, d) * 0.22 : step(1.7, 1, d) * 0.22; }
   return height;
 }
@@ -213,7 +316,9 @@ export function heightAt(t: Terrain, x: number, y: number): number {
 export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
   const l = landOf(t), s = t.seed, at = lieAt(t, x, y), { deep, crag, road, path, trench } = at, h = at.h;
   o.er = o.eg = o.eb = 0; o.shine = 0.04;
-  if (l.liquid === 'void' && deep > 0.12) return false;
+  if (l.liquid === 'void' && deep > 0.12 && at.drop < 0.42 && at.away < -0.1 && !t.pools) return false;
+  const { drop, away, heap } = at;
+  if (away > 0.75) return false;
   // The first kind of ground gives way to the second in patches
   const f = swellOf(s), patch = step(0.46, 0.62, f.patch(x, y) + (noise(x * 3, y * 3, s) - 0.5) * 0.12), tone = f.tone(x, y);
   const main = t.flora && (l.base === 'grass' || l.base === 'moss') ? t.flora : null;
@@ -230,6 +335,17 @@ export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
     const n = step(1 - l.snow * 0.75, 1.02 - l.snow * 0.6, fbm(x * 0.3, y * 0.3, s + 31, 4) + 0.25 + a.z * 0.4);
     if (n > 0) { const b = lay('snow', x, y, s + 6); mixIn(o, SNOW, b.m, n); z = lerp(z, b.z + 0.07, n); }
   }
+  let gloss = 0;
+  if (t.covers) for (let i = 0; i < t.covers.length; i++) {
+    const c = t.covers[i], k = coverOf(t, i, x, y);
+    if (k <= 0) continue;
+    const b = lay(c.lay, x, y, s + 53 + i), wet = c.lay === 'glass' || c.lay === 'mirror';
+    mixIn(o, tone < 0.5 ? blend(scale(c.color, 0.86), c.color, tone * 2) : blend(c.color, scale(c.color, 1.14), tone * 2 - 1), b.m, k * 0.96);
+    z = lerp(z, b.z, k);
+    if (wet) gloss = Math.max(gloss, k * (c.lay === 'mirror' ? 0.55 : 0.95));
+    if (c.lay === 'plating' && b.z < 0.02 && k > 0.8) { const g = (t.gleam ?? 0.2) * 0.8 + 0.12; o.er += 0.25 * g; o.eg += 0.85 * g; o.eb += g; }
+  }
+  o.shine = Math.max(o.shine, gloss);
   if (path > 0) { const b = lay('mud', x, y, s + 7); mixIn(o, blend(l.low, l.rock, 0.5), b.m * 0.95, path * 0.8); z = lerp(z, b.z * 0.4 - 0.05, path); }
   if (road > 0) {
     const n = fbm(x * 3, y * 3, s + 8, 3), wear = step(0.6, 0.75, fbm(x * 0.7, y * 0.7, s + 9, 4));
@@ -248,7 +364,7 @@ export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
   if (crag > 0) {
     // Rock rises in broken steps
     const b = lay('rock', x, y, s + 13), n = fbm(x * 0.8, y * 0.8, s + 14, 3), up = crag * (0.75 + n * 0.7);
-    mixIn(o, l.rock, b.m * (0.85 + crag * 0.3), step(0.05, 0.35, crag));
+    mixIn(o, (heap >= 0 && t.heights![heap].color) || l.rock, b.m * (0.85 + crag * 0.3), step(0.05, 0.35, crag));
     height += up * 1.25 + b.z * crag * 1.4;
     if (l.snow) mixIn(o, SNOW, 0.95, step(0.55, 0.8, n) * crag * l.snow);
   }
@@ -263,8 +379,43 @@ export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
     const d = span(x - c.x, y - c.y), k = step(1.15, 0.2, d / c.r + (fbm(x * 1.3, y * 1.3, s + 19, 4) - 0.5) * 1.1);
     if (k > 0) mixIn(o, BURNT, 0.7 + noise(x * 20, y * 20, s) * 0.6, k * 0.82);
   }
-  if (deep > -0.35 && l.liquid !== 'void') {
-    const [shallow, dark] = LIQUIDS[l.liquid];
+  if (t.veins) for (const k of t.veins) {
+    if (beyondLine(k.points, k.width * 1.2 + 0.8, x, y)) continue;
+    const d = bent(k.points, k.width, x, y, s) + (noise(x * 2.6, y * 2.6, s + 55) - 0.5) * 0.4, w = k.width / 2;
+    if (d > w * 2.4 + 0.5) continue;
+    const inner = step(w, w * 0.35, d) * (k.width > 1.6 ? 1 - path * 0.92 : 1), hot = k.glow * (0.65 + noise(x * 1.4, y * 1.4, s + 56) * 0.7);
+    mixIn(o, k.glow ? BURNT : k.color, k.glow ? 1.2 : 1, k.glow ? step(w * 2.4 + 0.5, w * 0.6, d) * 0.62 : inner * 0.85);
+    height -= step(w * 1.5, w * 0.5, d) * 0.22;
+    if (hot > 0) { o.er += k.color[0] ** 2 * inner * hot; o.eg += k.color[1] ** 2 * inner * hot; o.eb += k.color[2] ** 2 * inner * hot; }
+  }
+  if (t.pools) for (const k of t.pools) {
+    const d = span(x - k.x, y - k.y) / k.r + (noise(x * 1.3, y * 1.3, s + 43) - 0.5) * 0.35;
+    if (d > 1.75) continue;
+    // Terraces, each a little lower than the last
+    const f = (1.75 - d) * 5, stair = Math.floor(f) + step(0.7, 1, f - Math.floor(f));
+    if (d >= 1) { mixIn(o, blend(k.rim, k.color, step(1.35, 1, d) * 0.4), 0.8 + noise(x * 7, y * 7, s) * 0.3, step(1.75, 1.45, d) * 0.9); height += stair * 0.035; o.shine = Math.max(o.shine, 0.35 * step(1.5, 1, d)); continue; }
+    const wave = noise(x * 4, y * 4, s + 57);
+    put(o, blend(k.rim, k.color, step(1, 0.6, d)), (0.72 + wave * 0.16) * (0.75 + d * 0.4)); o.shine = 0.85; o.z = -0.08 + wave * 0.02;
+    if (k.glow) { const g = k.glow * (0.4 + step(1, 0.3, d) * 0.6); o.er = k.color[0] ** 2 * g; o.eg = k.color[1] ** 2 * g; o.eb = k.color[2] ** 2 * g; }
+    return true;
+  }
+  if (away > -0.1) {
+    // The torn edge of a piece of land, and then nothing
+    const b = lay('rock', x, y, s + 58), k = step(-0.1, 0.75, away);
+    put(o, blend(l.rock, BURNT, 0.25 + k * 0.45), b.m * (1 - k * 0.35)); o.z = height * (1 - k) - k * 0.75 + b.z * 0.6; o.er = o.eg = o.eb = 0; o.shine = 0.04;
+    return true;
+  }
+  if (drop > 0.12) {
+    // Ledges of rock going down into the dark
+    const b = lay('rock', x, y, s + 59), f = at.sink * 1.15 + noise(x * 0.6, y * 0.6, s + 60) * 1.3, ledge = Math.floor(f) + step(0.62, 1, f - Math.floor(f)), k = step(0.12, 0.42, drop), light = Math.exp(-at.sink / 1.9), deepest = 1 - light, mist = step(2.4, 5.5, at.sink) * (0.3 + fbm(x * 0.16, y * 0.2, s + 63, 4) * 0.9);
+    mixIn(o, blend(blend(l.rock, l.low, 0.2), [0.2, 0.27, 0.34], deepest * 0.55), b.m * (0.13 + light * 0.85) + mist * 0.13, k); height = lerp(height, -ledge * 0.4 + b.z * (0.25 + light * 0.4), k); o.shine = 0.03; o.er *= 1 - k; o.eg *= 1 - k; o.eb *= 1 - k;
+    let glow: RGB | undefined;
+    for (const c of t.drops!) if (c.glow) glow = c.glow;
+    if (glow) { const g = deepest * (0.12 + fbm(x * 0.5, y * 0.5, s + 61, 3) * 0.5); o.er += glow[0] ** 2 * g; o.eg += glow[1] ** 2 * g; o.eb += glow[2] ** 2 * g; }
+    if (drop > 0.42) { o.z = height; return true; }
+  }
+  if (deep > -0.35 && l.liquid !== 'void' && !(t.veins && deep === 0.02)) {
+    const [shallow, dark] = t.sea && (l.liquid === 'water') ? [blend(t.sea, [0.8, 0.86, 0.84], 0.25), scale(t.sea, 0.62)] : LIQUIDS[l.liquid];
     if (deep <= 0) {
       // Wet or heated banks
       const k = step(-0.35, 0, deep);
@@ -292,6 +443,7 @@ export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
           mixIn(o, FOAM, 1, step(0.16, 0.02, deep + (wave - 0.5) * 0.14) * 0.45 * (l.liquid === 'water' ? 1 : 0.35) + step(0.93, 1, glint) * 0.13);
           height = -0.15 + wave * 0.028 + glint * 0.03; o.shine = 0.85;
           if (l.liquid === 'acid') { o.er = 0.05; o.eg = 0.075; }
+          else if (t.glow) { const g = step(0.45, 0.85, n * 0.6 + wave * 0.5) * (0.06 + (t.gleam ?? 0.2) * 0.7) + step(0.86, 0.95, noise(x * 11, y * 11, s + 62)) * (t.gleam ?? 0.2) * 0.8; o.er = t.glow[0] ** 2 * g; o.eg = t.glow[1] ** 2 * g; o.eb = t.glow[2] ** 2 * g; }
         }
       }
     }

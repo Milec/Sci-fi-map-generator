@@ -1,166 +1,20 @@
-import { ASSETS } from './assets';
 import { furnish } from './furnish';
-import { dropAt, front, HOMES, split, street, worksMap, type Named, type Town, type Wild } from './land';
-import { moor } from './moor';
-import { nature } from './nature';
+import { dropAt, street, worksMap, type Named, type Town, type Wild } from './land';
+import { FLATS, quarter, shop, traffic } from './quarter';
 import { cellOf, type Room, type Scene } from './scene';
 import { airOf, wallsOf, type Setting } from './setting';
 import type { Side, Site } from './site';
 import { rgb } from './tile';
-import { beneath, cityGround, dress, lots, NEON, panes, seal, shaft, sign, tower, type Box } from './urban';
+import { beneath, cityGround, dress, lots, panes, seal, shaft, sign, tower, type Box } from './urban';
 import { roomSpec } from './vessels';
 
 /** Streets, squares, roofs, and lower levels of a world that is one city. */
 
 const deepIn = (set: Setting): Setting => ({ ...set, land: { ...set.land!, deep: true } });
 const done = (set: Setting, s: Site, tone: Town['tone'], more: Partial<Scene> = {}): Scene => s.finish({ title: set.title, about: set.about, facts: set.facts, air: airOf(set), walls: wallsOf(set, tone), ...beneath(set), ...more });
-const FLATS: Named[][] = [...HOMES.slice(1), [['Apartment lounge'], ['Private bedroom'], ['Kitchen']], [['Workshop'], ['Bunk room']]];
+export function cityMap(set: Setting, T: Town): Scene { return !T.square && T.tone === 'poor' ? alleys(set, T) : quarter(set, T); }
 
-/** A building people can go into, filling its lot. Returns the way in. */
-function shop(s: Site, b: Box, plan: Named[], side: Side): [number, number, Side] {
-  const rooms = split(s, b, plan), [x, y] = front(s, rooms, side), big = rooms[0];
-  s.mark(big.name, big.note, big.x + big.w / 2, big.y + big.h / 2);
-  return [x, y, side];
-}
-const vehicles = (s: Site, y: number, n: number, clear: (x: number) => boolean, wide = 6) => {
-  for (let i = 0; i < n * 8 && n > 0; i++) {
-    const right = s.rng.chance(0.5), x = s.rng.int(1, s.w - 7), kind = s.rng.chance(s.look.swap?.truck ? 0 : 0.18) ? 'truck' : 'aircar', [w, l] = ASSETS[kind].size;
-    if (!clear(x) || !clear(x + l)) continue;
-    const top = right ? y + wide - w : y;
-    let free = true;
-    for (let v = 0; v < w && free; v++) for (let u = -1; u <= l && free; u++) free = s.has(x + u, top + v) && !s.busy[cellOf(s, x + u, top + v)];
-    if (!free) continue;
-    s.prop(kind, x + l / 2, top + w / 2, right ? Math.PI / 2 : -Math.PI / 2);
-    for (let v = 0; v < w; v++) for (let u = 0; u < l; u++) s.busy[cellOf(s, x + u, top + v)] = 1;
-    n--;
-  }
-};
-/** Traffic far below a deck, or on its way past. */
-const traffic = (s: Site, b: Box, down: boolean) => {
-  const at: [number, number][] = [], shut = (x: number, y: number) => s.roomAt(Math.floor(x), Math.floor(y)) > 0 || s.towers.some((t) => x > t.x - 0.3 && y > t.y - 0.3 && x < t.x + t.w + 0.3 && y < t.y + t.h + 0.3);
-  for (let i = 0, n = Math.max(1, Math.round((b.w * b.h) / 70)) + s.rng.int(0, 1), tries = 0; i < n && tries < 40; tries++) {
-    const x = b.x + b.w * s.rng.next(), y = b.y + b.h * s.rng.next(), [a, c] = down ? [0.8, 1.6] : [1.6, 0.8];
-    if (at.some(([u, v]) => Math.hypot(u - x, v - y) < 4) || [[0, 0], [a, c], [-a, c], [a, -c], [-a, -c]].some(([p, q]) => shut(x + p, y + q))) continue;
-    s.prop('aircar', x, y, (down ? 0 : Math.PI / 2) + (s.rng.chance(0.5) ? Math.PI : 0), { k: s.rng.range(0.5, 0.68) });
-    at.push([x, y]); i++;
-  }
-};
-
-export function cityMap(set: Setting, T: Town): Scene { return T.square ? plaza(set, T) : T.tone === 'poor' ? alleys(set, T) : T.level === 'city' ? blocks(set, T) : avenue(set, T); }
-
-/** What a gap between two parts of a city is, on the ground, at sea, in the clouds, and where there is only more city below. */
-const GAPS = { ground: ['Park', 'The one strip of ground nobody has built on'], sea: ['Canal bridge', 'Deep enough for a barge, and nobody swims in it'], sky: ['Cloud bridge', 'The street goes on over the gap. Below it there is only weather'], none: ['Bridge', 'The street goes on over the gap. The next level down is two hundred meters below'] } as const;
-/** Fills the gaps in a city with what belongs there. */
-function fill(set: Setting, s: Site, gaps: Box[], down: boolean) {
-  const { base, era } = set.land!;
-  if (base === 'ground') { nature(s, 1.5); for (const g of gaps) for (let i = 0; i < Math.round((g.w * g.h) / 45); i++) dropAt(s, 'bench', g, 20, undefined, 0.2); }
-  else if (base === 'sea') moor(s, gaps.length * 2 + 1, !!era);
-  else for (const g of gaps) traffic(s, g, down);
-}
 const signs = (set: Setting, s: Site, doors: [number, number, Side][], share = 0.85) => { if (!set.land!.era) for (const [x, y, side] of doors) if (s.rng.chance(share)) sign(s, x, y, side); };
-
-/** A street of a city that still has a sky: buildings wall to wall on both sides, yards behind them, and more roofs beyond. */
-function blocks(set: Setting, T: Town): Scene {
-  const w = 56, h = 42, s = cityGround(set, w, h), { rng } = s, ry = h / 2, queue = rng.shuffle([...T.shops]), doors: [number, number, Side][] = [], yards: Box[] = [], cross = T.crossing ? rng.int(22, 30) : -99;
-  street(s, ry - 2, 4);
-  if (T.crossing) for (let x = cross; x < cross + 3; x++) for (let y = 0; y < h; y++) if (s.roomAt(x, y) === s.deck!.id) s.keep[cellOf(s, x, y)] = 1;
-  for (const up of [true, false]) {
-    const deep = rng.int(7, 8), y = up ? ry - 4 - deep : ry + 4, back = up ? y - 5 : y + deep;
-    for (const [from, to] of T.crossing ? [[-3, cross], [cross + 3, w + 3]] : [[-3, w + 3]]) {
-      let gap = false;
-      for (const [x, n] of lots(s, from, to, 6, 9)) {
-        const alley: number = !gap && n > 7 && x > 2 && x + n < w - 2 && rng.chance(0.5) ? 2 : 0, b = { x: x + alley, y, w: n - alley, h: deep };
-        gap = gap || alley > 0;
-        if (b.x > 0 && b.x + b.w < w) doors.push(shop(s, b, queue.length && rng.chance(0.7) ? queue.pop()! : rng.pick(FLATS), up ? 2 : 0)); else tower(set, s, b, { z: rng.range(1.7, 1.95) });
-      }
-      // A yard to every few houses, reached from the alleys
-      const yard = { x: Math.max(0, from), y: up ? back : back + 2, w: Math.min(w, to) - Math.max(0, from), h: 3 };
-      yards.push(yard); shaft(s, yard);
-      for (const [x, n] of lots(s, from, to, 7, 13)) tower(set, s, up ? { x, y: -4, w: n, h: back + 4 } : { x, y: back + 5, w: n, h: h - back }, { z: rng.range(1.7, 2) });
-    }
-  }
-  s.connect(0); seal(s); panes(s, 0.5); furnish(s);
-  signs(set, s, doors, 0.6);
-  vehicles(s, ry - 2, rng.int(2, 3), (x) => Math.abs(x - cross) > 4, 4);
-  for (const y of [ry - 2.5, ry + 2.5]) for (let x = 4; x < w; x += 8) if (Math.abs(x - cross - 1) > 3) { s.prop('lamppost', x + 0.5, y, y < ry ? 0 : Math.PI); s.busy[cellOf(s, x, Math.floor(y))] = 1; }
-  for (let i = 0; i < T.stalls; i++) dropAt(s, 'stall', { x: 3, y: i % 2 ? ry - 4 : ry + 2, w: w - 6, h: 2 }, 40, i % 2 ? 2 : 0, 0.4);
-  for (const y of yards) for (let i = 0; i < 4; i++) if (set.land!.base === 'ground') dropAt(s, rng.pick(['tank', 'crate', 'barrels', 'bench']), y, 12, undefined, 0.3);
-  dress(s, T.tone, 0.8, (x, y) => Math.abs(y + 0.5 - ry) > 2 && (x < cross - 1 || x > cross + 3));
-  fill(set, s, yards, false);
-  if (T.crossing) s.mark('Crossing', 'Four ways out, and all of them watched', cross + 1.5, ry);
-  return done(set, s, T.tone);
-}
-
-/** A wide street across a chasm, shops wall to wall on both sides, and towers behind them. */
-function avenue(set: Setting, T: Town): Scene {
-  const w = 56, h = 42, s = cityGround(set, w, h), { rng } = s, ry = h / 2, gulf: Box = { x: rng.int(21, 28), y: 0, w: rng.int(5, 7), h }, deep = 9, queue = rng.shuffle([...T.shops]), doors: [number, number, Side][] = [];
-  street(s, ry - 3, 6);
-  // The chasm stops for the street, and for a footbridge at each end of the alleys
-  const bridge = rng.chance(0.5);
-  shaft(s, { ...gulf, h: ry - 6 }); shaft(s, { ...gulf, y: ry + 6, h: h - ry - 6 });
-  for (const up of [true, false]) {
-    const y = up ? ry - 6 - deep : ry + 6, back = up ? y - 2 : y + deep;
-    if (up === bridge) for (let x = gulf.x; x < gulf.x + gulf.w; x++) for (const v of [back, back + 1]) s.cells[cellOf(s, x, v)] = s.deck!.id;
-    for (const [from, to] of [[-4, gulf.x], [gulf.x + gulf.w, w + 4]]) {
-      let gap = false;
-      for (const [x, n] of lots(s, from, to, 7, 11)) {
-        const alley: number = !gap && n > 8 && rng.chance(0.4) && x > 2 && x + n < w - 2 ? 2 : 0, b = { x: x + alley, y, w: n - alley, h: deep };
-        gap = gap || alley > 0;
-        if (b.x > 0 && b.x + b.w < w && (queue.length > 6 || rng.chance(0.7))) {
-          const plan = queue.length && rng.chance(0.75) ? queue.pop()! : rng.pick(FLATS);
-          doors.push(shop(s, b, plan, up ? 2 : 0));
-          if (rng.chance(0.4)) s.door(s.roomAt(b.x + 1, up ? b.y : b.y + b.h - 1), s.deck!.id, 2, { x: b.x + b.w / 2, y: up ? b.y : b.y + b.h });
-        } else tower(set, s, b);
-      }
-      for (const [x, n] of lots(s, from, to, 8, 14)) tower(set, s, up ? { x, y: -5, w: n, h: back + 5 } : { x, y: back + 2, w: n, h: h - back + 3 });
-    }
-  }
-  s.connect(0); seal(s); panes(s, 0.5); furnish(s);
-  signs(set, s, doors);
-  const dry = (x: number) => x < gulf.x - 1 || x > gulf.x + gulf.w + 1;
-  vehicles(s, ry - 3, rng.int(4, 6), () => true);
-  for (const y of [ry - 3.5, ry + 3.5]) for (let x = 3; x < w; x += 7) { s.prop('lamppost', x + 0.5, y, y < ry ? 0 : Math.PI); s.busy[cellOf(s, x, Math.floor(y))] = 1; }
-  for (let i = 0; i < T.stalls; i++) dropAt(s, 'stall', { x: 3, y: i % 2 ? ry - 6 : ry + 4, w: w - 6, h: 2 }, 40, i % 2 ? 2 : 0, 0.4);
-  dress(s, T.tone, 1, (x, y) => Math.abs(y + 0.5 - ry) > 3 && (dry(x) || Math.abs(y - ry) < 5));
-  fill(set, s, [{ ...gulf, y: 1, h: ry - 9 }, { ...gulf, y: ry + 8, h: ry - 9 }], true);
-  const [gap, about] = GAPS[set.land!.base ?? 'none'];
-  s.mark(gap, about, gulf.x + gulf.w / 2, ry);
-  if (T.crossing) s.mark(set.land!.base === 'ground' ? 'Park path' : 'Footbridge', 'Narrow, and open to the wind', gulf.x + gulf.w / 2, bridge ? ry - 16 : ry + 16);
-  return done(set, s, T.tone);
-}
-
-/** A square around an opening in the deck, with light coming up from the levels below. */
-function plaza(set: Setting, T: Town): Scene {
-  const w = 56, h = 44, s = cityGround(set, w, h), { rng } = s, ry = h / 2, queue = rng.shuffle([...T.shops]), doors: [number, number, Side][] = [], open = rng.chance(0.65), garden = !T.stalls, sq = { x: 10, y: 12, w: w - 20, h: h - 24 };
-  street(s, ry - 3, 6);
-  const square = s.add(sq, { name: garden ? 'Gardens' : 'Market square', note: garden ? 'Real soil, real leaves, and somebody paid to sweep them up' : 'Everything passes through here', kind: 'yard', floor: T.tone === 'poor' ? 'concrete' : T.tone === 'rich' ? 'marble' : 'stone', open: 'none' });
-  s.props.splice(0, s.props.length, ...s.props.filter((p) => p.x < sq.x || p.x > sq.x + sq.w));
-  // The opening has its corners cut, so that people can walk around it
-  const well = { x: w / 2 - 6, y: ry - 4, w: 12, h: 8 };
-  if (open) for (let y = 0; y < well.h; y++) { const cut = Math.max(0, 2 - Math.min(y, well.h - 1 - y)); shaft(s, { x: well.x + cut, y: well.y + y, w: well.w - cut * 2, h: 1 }); }
-  for (const up of [true, false]) {
-    const y = up ? 2 : h - 11;
-    for (const [x, n] of lots(s, -4, w + 4, 7, 11)) {
-      const b = { x, y, w: n, h: 9 };
-      // Those behind the corner towers would have no way out
-      if (x >= 9 && x + n <= w - 9 && (queue.length > 5 || rng.chance(0.75))) doors.push(shop(s, b, queue.length ? queue.pop()! : rng.pick(FLATS), up ? 2 : 0)); else tower(set, s, b);
-    }
-    for (const [x, n] of lots(s, -4, w + 4, 9, 15)) tower(set, s, up ? { x, y: -7, w: n, h: 9 } : { x, y: h - 2, w: n, h: 9 });
-    for (const x of [-5, w - 9]) tower(set, s, up ? { x, y: 11, w: 14, h: ry - 6 - 11 } : { x, y: ry + 6, w: 14, h: h - 11 - ry - 6 });
-  }
-  s.connect(0); seal(s); panes(s, 0.5);
-  furnish(s);
-  signs(set, s, doors);
-  if (open) { fill(set, s, [well], false); const [name, note] = ({ ground: ['Lawn', 'Left as it was when the first ship landed'], sea: ['Harbor basin', 'Boats come right into the square'], sky: ['Cloud well', 'A railing, and nothing under it but weather'], none: ['Light well', 'A railing, and forty levels of city under it'] } as const)[set.land!.base ?? 'none']; s.mark(name, note, w / 2, ry); }
-  else { s.stand(square, 'fountain', w / 2 - 2, ry - 1); for (const x of [w / 2 - 8, w / 2 + 6]) s.stand(square, 'holo', x, ry - 1, 0, { tint: rng.pick(NEON), k: 1.1 }); }
-  for (const y of [sq.y + 2, sq.y + sq.h - 4]) for (let x = sq.x + 3; x < sq.x + sq.w - 4; x += 5) if (garden) s.stand(square, x % 2 ? 'citytree' : 'planter', x, y); else if (rng.chance(0.82)) s.stand(square, 'stall', x, y, y < ry ? 2 : 0, { tint: rng.pick([rgb('#b5473c'), rgb('#3f76a8'), rgb('#c79a3c'), rgb('#4f8a52')]) });
-  for (const x of [sq.x + 1, sq.x + sq.w - 2]) for (const y of [ry - 5, ry + 4]) s.stand(square, 'lamppost', x, y);
-  s.strew(square, T.tone === 'rich' ? ['citytree', 'planter', 'bench', 'planter', 'holo', 'bench'] : ['planter', 'bench', 'crate', 'kiosk', 'barrel', 'citytree', 'bench'], garden ? 40 : 12);
-  vehicles(s, ry - 3, 3, (x) => x < sq.x - 1 || x > sq.x + sq.w + 1);
-  dress(s, T.tone, 0.6, (_x, y) => Math.abs(y + 0.5 - ry) > 3);
-  s.mark(square.name, square.note, sq.x + 5, ry);
-  return done(set, s, T.tone);
-}
 
 /** Alleys far below the avenues, where it is always night. */
 function alleys(set0: Setting, T: Town): Scene {

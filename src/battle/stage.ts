@@ -1,7 +1,7 @@
 import { PRNG } from '../sim/prng';
 import { ASSETS } from './assets';
 import { lieAt } from './ground';
-import { EDGE, cellOf, northOf, towerAt, type Prop, type Scene } from './scene';
+import { EDGE, cellOf, northOf, towerAt, type Prop, type Room, type Scene } from './scene';
 
 /** How a place is found: at peace, held against someone, or after the shooting has stopped. */
 export type State = 'quiet' | 'held' | 'fought';
@@ -141,4 +141,19 @@ export function stage(s: Scene, state: State, others?: { name: string; note: str
     } else out.spots.unshift({ name: 'Party starts here', note: 'Off the edge of the map', x: 2, y: s.h - 2 }, { name: others.name, note: others.note, x: s.w - 2, y: 2 });
   }
   return out;
+}
+
+/** Whether people can get everywhere: rooms nobody can reach, and how much of the open ground hangs together. */
+export function reach(s: Scene): { lost: Room[]; whole: number } {
+  const free = passable(s), near = new Int32Array(free.length), sizes = [0];
+  for (let i = 0; i < free.length; i++) {
+    if (!free[i] || near[i]) continue;
+    const id = sizes.length;
+    let n = 0;
+    walk(s, free, i % s.w, Math.floor(i / s.w)).forEach((v, j) => { if (v >= 0) { near[j] = id; n++; } });
+    sizes.push(n);
+  }
+  const all = sizes.reduce((a, b) => a + b, 0), most = sizes.indexOf(Math.max(...sizes)), rooms = s.rooms.map(() => [0, 0]);
+  for (let i = 0; i < free.length; i++) if (s.cells[i] && free[i]) rooms[s.cells[i] - 1][near[i] === most ? 0 : 1]++;
+  return { lost: s.rooms.filter((_, i) => rooms[i][1] > 0 && !rooms[i][0]), whole: all ? sizes[most] / all : 1 };
 }
