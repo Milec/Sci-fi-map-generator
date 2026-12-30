@@ -1,4 +1,5 @@
 import { tierNames } from '../../sim/focus';
+import { BattleButton } from '../BattleButton';
 import React from 'react';
 import { count, formatPeople, holdingText, nationOption, pressable } from '../format';
 import { ExternalLink, Globe2, Orbit } from 'lucide-react';
@@ -60,6 +61,7 @@ export const SystemInspector: React.FC<InspectorOf<'system'>> = ({ edit, onAddMa
           </button>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button className="btn btn-sm" onClick={() => onPrint(sys.id)}>Printable sheet</button>
+            <BattleButton maps={(b) => b.starMaps(galaxy, sys)}>Battle maps</BattleButton>
             <button className="btn btn-sm" onClick={() => onReadCodex(`system:${sys.id}`)}>Codex page</button>
           </div>
 

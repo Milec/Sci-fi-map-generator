@@ -1,4 +1,5 @@
 import React from 'react';
+import { BattleButton } from './BattleButton';
 import { Compass } from 'lucide-react';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { GalaxyData, WildRegion } from '../types/galaxy';
@@ -17,6 +18,7 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
   const kind = WILD_KINDS[w.kind];
   const size = [...at.values()].filter((x) => x === w).length;
   const lair = galaxy.systems.find((s) => s.id === w.lairSystemId);
+  const here = galaxy.systems.find((s) => s.id === systemId);
   return (
     <div className="section-card">
       <div className="section-title">
@@ -45,8 +47,8 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
           {w.lostExpeditions > 0 && <tr><td>Expeditions lost</td><td>{w.lostExpeditions}</td></tr>}
         </tbody>
       </table>
-      {(lair && lair.id !== systemId && at.get(lair.id) === w || !galaxy.playerCopy) && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <BattleButton maps={(b) => b.wildMaps(galaxy, w, here)}>Battle maps</BattleButton>
           {lair && lair.id !== systemId && at.get(lair.id) === w && (
             <button className="btn btn-sm" onClick={() => onSelect(lair.id)}>Jump to center ({lair.name})</button>
           )}
@@ -63,8 +65,7 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
               Open to settlers
             </button>
           )}
-        </div>
-      )}
+      </div>
     </div>
   );
 };

@@ -73,7 +73,7 @@ describe('factions', () => {
     expect(events.some((e) => /had planned it for years/.test(e.description))).toBe(true);
     expect(galaxies.flatMap((g) => g.empires.flatMap((e) => e.rulers ?? [])).some((r) => r.faction)).toBe(true);
     for (const e of events) {
-      expect(`${e.title} ${e.description}`).not.toMatch(/undefined|null|NaN|the the /);
+      expect(`${e.title} ${e.description}`).not.toMatch(/undefined|null|NaN|\bthe the /);
       expect(e.description, e.title).not.toMatch(/[.!?] [a-z]/);
     }
   });

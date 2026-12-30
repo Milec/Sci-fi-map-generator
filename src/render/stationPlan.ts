@@ -11,11 +11,16 @@ const MID = SIZE / 2;
 
 type Room = [name: string, note: string];
 
-/** What every crewed place has, and what each kind has besides. The first room of a kind is its heart. */
+/** What people need to live anywhere without air, each with the rooms that serve as well. A place always has all of them. */
+const NEEDS: [Room, RegExp][] = [
+  [['Crew quarters', 'Hot-bunked berths across three watch shifts'], /quarters|barracks|bunk|dormitory/i], [['Washrooms', 'Showers, basins, and metered recycled water'], /washroom/i], [['Mess hall', 'Cafeteria and ration dispenser deck'], /mess/i],
+  [['Galley', 'Protein vats, ovens, and a guarded spice locker'], /galley|kitchen/i], [['Infirmary', 'Two trauma bays and a surgical autodoc'], /infirmary/i], [['Life support', 'Primary air scrubbers and water recyclers'], /life support/i],
+  [['Reactor', 'Shielded fusion core under restricted access'], /reactor|power room/i], [['Stores', 'Six-month consumable reserves and dry cargo'], /\bstores\b/i],
+];
+/** What most places have, and what each kind has besides. The first room of a kind is its heart. */
 const COMMON: Room[] = [
-  ['Crew quarters', 'Hot-bunked berths across three watch shifts'], ['Mess hall', 'Cafeteria and ration dispenser deck'], ['Infirmary', 'Two trauma bays and a surgical autodoc'],
-  ['Life support', 'Primary air scrubbers and water recyclers'], ['Reactor', 'Shielded fusion core under restricted access'], ['Stores', 'Six-month consumable reserves and dry cargo'],
   ['Security post', 'Armory locker and four holding cells'], ['Hydroponics', 'Algae vats and pressurized crop bays'], ['Workshop', 'Machine shop and hull repair fabrication bay'],
+  ['Escape pods', 'Lifeboat hatches checked every watch'], ['Laundry', 'Steam presses and a permanent queue'],
 ];
 
 interface Kind {
@@ -46,6 +51,9 @@ const BASES: Record<MoonUse, Room[]> = {
   hidden: [['Command bunker', 'Unlisted operations center shielded against orbital scans'], ['Listening post', 'Signals-intelligence array tapping nearby jump relays'], ['Weapons vault', 'Stockpile of heavy munitions and boarding gear'], ['Holding room', 'Soundproofed interrogation cell with stripped furnishings'], ['Scuttling rig', 'Wired demolition charges set to collapse the base'], ['Escape shuttle', 'Fueled courier boat kept on standby in a concealed bay']],
 };
 
+/** What sort of place a station is, and how its decks are joined. */
+export const stationKind = (type: SpaceStationType): Pick<Kind, 'label' | 'layout'> => STATIONS[type] ?? STATIONS.Starport;
+
 export function stationPlan(g: GalaxyData, system: StarSystem, station: SpaceStation): Plan {
   const kind = STATIONS[station.type] ?? STATIONS.Starport;
   const owner = g.empires.find((e) => e.id === station.empireId);
@@ -74,9 +82,11 @@ function draw(
   const style = buildStyle(species, nation);
   const tint = hex(nation?.color, '#94a3b8');
   const big = type === 'base' ? 0 : Math.min(1, (nation?.techLevel ?? 6) / 30);
-  const total = Math.min(special.length + COMMON.length, 9 + Math.round(big * 6));
-  const rooms: Room[] = [special[0], ...rng.shuffle([...special.slice(1), ...rng.shuffle([...COMMON]).slice(0, Math.max(3, total - special.length))])].slice(0, total);
-  if (nation && rooms.length > 8) rooms[rooms.length - 1] = [`${generateSyllableName(rng)} Memorial`, `Commemorates ${shortNationName(nation.name)} war dead`];
+  // What the place is for, what its people cannot do without, and as much else as there is space for
+  const vital = NEEDS.filter(([, as]) => !special.some(([name]) => as.test(name))).map(([room]) => room);
+  const own = [...rng.shuffle(special.slice(1)), ...rng.shuffle([...COMMON])].slice(0, Math.max(4, 11 + Math.round(big * 4) - vital.length));
+  if (nation && own.length > 3) own[own.length - 1] = [`${generateSyllableName(rng)} Memorial`, `Commemorates ${shortNationName(nation.name)} war dead`];
+  const rooms: Room[] = [special[0], ...rng.shuffle([...vital, ...own])];
 
   const hull = '#38445c', wall = '#0c1220', floor = '#55657f';
   const lines = `stroke="${wall}" stroke-width="3" stroke-linejoin="round"`;

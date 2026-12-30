@@ -227,7 +227,7 @@ function bear(ctx: HistoryContext, emp: Empire, house: House, p: Person, spouse:
 /** Children born to a couple within (from, to]. */
 function births(ctx: HistoryContext, emp: Empire, house: House, p: Person, spouse: Person, from: number, to: number, alive: boolean) {
   const life = lifeOf(ctx, house), rng = ctx.houseRng;
-  const lo = Math.max(from, spouse.wedYear ?? from, p.born + Math.round(life * 0.2)), hi = Math.min(to, p.until - 1, spouse.until - 1, p.born + Math.round(life * 0.52), spouse.born + Math.round(life * 0.52));
+  const lo = Math.max(from, spouse.wedYear ?? from, p.born + Math.round(life * 0.2)), hi = Math.min(to, p.until - 1, spouse.until - 1, (p.returned === undefined && p.lost) || to, (spouse.returned === undefined && spouse.lost) || to, p.born + Math.round(life * 0.52), spouse.born + Math.round(life * 0.52));
   if (hi <= lo) return;
   const expected = ((hi - lo) / (life * 0.3)) * (childrenOf(house, p.id).length ? 2.8 : 4.2);
   const n = Math.floor(expected + rng.next());
@@ -237,15 +237,32 @@ function births(ctx: HistoryContext, emp: Empire, house: House, p: Person, spous
   }
 }
 
+/**
+ * Births are written down for a whole epoch at once, so a death or disappearance dated within it takes back
+ * the children that would have followed. One already on a throne or in another family is born by then instead.
+ */
+export function takeBack(house: House, p: Person, year: number) {
+  const later = childrenOf(house, p.id).filter((c) => c.born > year);
+  if (!later.length) return;
+  const kept = later.filter((c) => c.rulerId || c.moved || c.kin || c.spouseIds);
+  for (const c of kept) c.born = year;
+  house.people = house.people.filter((c) => !later.includes(c) || kept.includes(c));
+}
+
 /** Sets a death and, for people recorded in two families, sets it in both. */
 export function die(ctx: HistoryContext, house: House, p: Person, year: number, fate?: string) {
   if (p.died !== null) return;
   p.died = Math.max(p.born, year);
   p.until = p.died;
   if (fate) p.fate = fate;
-  const link = p.moved ?? p.kin;
-  const twin = personIn(houseOf(ctx, link?.houseId), link?.personId);
-  if (twin && twin.died === null) { twin.died = p.died; twin.until = p.died; twin.fate = p.fate; }
+  takeBack(house, p, p.died);
+  const link = p.moved ?? p.kin, home = houseOf(ctx, link?.houseId), twin = personIn(home, link?.personId);
+  if (home && twin && twin.died === null) {
+    twin.died = p.died;
+    twin.until = p.died;
+    twin.fate = p.fate;
+    takeBack(home, twin, p.died);
+  }
 }
 
 interface Founder { nameIn?: NameSource; familyIn?: NameSource; name: string; house: string; trait: RulerTrait; until: number; born?: number }
@@ -351,6 +368,7 @@ const HIDING = ['a contract pilot', 'a clinic technician', 'a dock worker', 'a f
 function vanish(ctx: HistoryContext, house: House, p: Person, year: number) {
   const { houseRng: rng } = ctx;
   p.lost = year;
+  takeBack(house, p, year);
   const lives = rng.chance(0.55);
   const refuge = rng.pick(ctx.systems).name;
   p.secret = lives
@@ -396,7 +414,7 @@ export function stepDynasties(ctx: HistoryContext, year: number) {
       if (!ofBlood(p) || !presentAt(p, from) || p.until <= from) continue;
       const age = year - p.born;
       const spouse = p.spouseIds?.map((id) => personIn(house, id)).find((s) => s && presentAt(s, from) && s.until > from);
-      if (!spouse && age >= life * 0.21 && age < life * (childrenOf(house, p.id).length ? 0.38 : 0.55) && p.until > year && rng.chance(p === lead || p.parents?.includes(lead!.id) ? 0.8 : 0.4)) {
+      if (!spouse && age >= life * 0.21 && age < life * (childrenOf(house, p.id).length ? 0.38 : 0.55) && p.until > year && presentAt(p, year) && rng.chance(p === lead || p.parents?.includes(lead!.id) ? 0.8 : 0.4)) {
         const wed = Math.max(from + 1, p.born + Math.round(life * rng.range(0.2, 0.26)));
         const s = findMatch(ctx, emp, house, p, Math.min(wed, year), p === lead || lineOf(house, lead!, year)[0] === p);
         births(ctx, emp, house, p, s, from, year, false);

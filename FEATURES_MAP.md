@@ -468,6 +468,13 @@ flowchart LR
     PW --> GM
     SHIP -->|"Supplies encounter vessels"| GM
     GM --> PAR["Party Tracker: Route, Days & Discovered Systems"]
+    CITY --> BM["Battle Maps: Layout, Furniture, Terrain & Light"]
+    SHIP --> BM
+    SU --> BM
+    WF["World Features, Phenomena, Scars & Wildlife"] -->|"Own maps, and the look of the rest"| BM
+    GM -->|"Encounters & adventures"| BM
+    CH -->|"Battles of named wars"| BM
+    BM --> VTT["Images, Print, Foundry VTT & Universal VTT"]
     PAR -->|"Applies fog of war"| PV["Player View & Player Export"]
 ```
 
@@ -551,7 +558,8 @@ flowchart LR
 | **Story Mode & Codex** | [`src/sim/story.ts`](src/sim/story.ts), [`src/sim/codex.ts`](src/sim/codex.ts) | History records, rulers, species, faiths, wild regions | Guided scene beats & captions, cross-linked Codex pages → `StoryPlayer.tsx`, `Codex.tsx`, camera flights in `GalaxyCanvas.tsx` |
 | **Region Focus** | [`src/sim/focus.ts`](src/sim/focus.ts) | Any region at tier 1–4 | Filtered galaxy view for map, drawers, tables, Story, and exports → `App.tsx`, `FocusBar.tsx` (edits still apply to full galaxy) |
 | **Alternate History** | [`src/sim/interventions.ts`](src/sim/interventions.ts), [`src/sim/compare.ts`](src/sim/compare.ts) | Target year, nation, and intervention type | Applied at target epoch in `history.ts` and resimulated forward → `ChangeHistoryDialog.tsx`, `CompareDialog.tsx`, share links |
-| **Cities, Stations & Ships** | [`src/render/cityPlan.ts`](src/render/cityPlan.ts), [`src/render/stationPlan.ts`](src/render/stationPlan.ts), [`src/render/shipDesign.ts`](src/render/shipDesign.ts) | Planet surface, species, government, faith, local powers, technologies, fleets | Numbered floor/street plans and species ship schematics → `PlanDialog.tsx`, `ShipsPanel.tsx`, `encounters.ts` |
+| **Cities, Stations & Ships** | [`src/render/cityPlan.ts`](src/render/cityPlan.ts), [`src/render/stationPlan.ts`](src/render/stationPlan.ts), [`src/render/shipDesign.ts`](src/render/shipDesign.ts), [`src/render/shipForm.ts`](src/render/shipForm.ts) | Planet surface, species, government, faith, local powers, technologies, fleets | Numbered floor/street plans and species ship schematics → `PlanDialog.tsx`, `ShipsPanel.tsx`, `encounters.ts` |
+| **Battle Maps** | [`src/battle/subjects.ts`](src/battle/subjects.ts), [`src/battle/maps.ts`](src/battle/maps.ts), [`src/battle/settlement.ts`](src/battle/settlement.ts), [`src/battle/plans.ts`](src/battle/plans.ts), [`src/battle/decks.ts`](src/battle/decks.ts), [`src/battle/furnish.ts`](src/battle/furnish.ts), [`src/battle/fitted.ts`](src/battle/fitted.ts), [`src/battle/roads.ts`](src/battle/roads.ts), [`src/battle/world.ts`](src/battle/world.ts), [`src/battle/wonders.ts`](src/battle/wonders.ts), [`src/battle/render.ts`](src/battle/render.ts), [`src/battle/tabletop.ts`](src/battle/tabletop.ts) | Biome, atmosphere, planetary features, phenomena, scars, mysteries, wildlife, city population, native technological age, flora, prosperity, faith, local powers, building style, ship classes, stations, wild regions, encounters, adventures, battle events | Gridded maps painted by `battle.worker.ts`; PNG, JPEG, print, Foundry VTT scenes with walls, doors, and lights, Universal VTT → `BattleDialog.tsx`, `BattleButton.tsx` |
 | **Game Master Tools** | [`src/gm/hooks.ts`](src/gm/hooks.ts), [`src/gm/encounters.ts`](src/gm/encounters.ts), [`src/gm/cast.ts`](src/gm/cast.ts), [`src/gm/party.ts`](src/gm/party.ts) | Wars, officials, factions, local powers, mysteries, wild regions, trade, `routing.ts` | Adventure hooks, d20 encounter tables, NPC profiles, party tracker → `GameMasterDialog.tsx`, route trail in `GalaxyCanvas.tsx`, fog of war in `playerView.ts` |
 | **Planet Surfaces** | [`src/sim/surface.ts`](src/sim/surface.ts), [`src/render/settlements.ts`](src/render/settlements.ts), [`src/render/surfacePaint.ts`](src/render/surfacePaint.ts) | Biome, water, temperature, deposits, population, prosperity, jobs, `placeNames` | Terrain, rivers, climate, cities, sites, and PNG maps → `SurfaceView.tsx`, `planetLook.ts` |
 | **Orbital Planet Globes** | [`src/render/planetLook.ts`](src/render/planetLook.ts), [`src/state/planetLooks.ts`](src/state/planetLooks.ts) | Planet surfaces, atmosphere, rings, moons, star position | Lit rotating globes rendered asynchronously in `planet.worker.ts` → `SystemCanvas3D.tsx` |

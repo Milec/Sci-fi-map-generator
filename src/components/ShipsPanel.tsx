@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download } from 'lucide-react';
 import { fleetNote, shipDesign, shipSVG, SHIP_H, SHIP_ROLES, SHIP_W, type ShipDesign } from '../render/shipDesign';
 import type { Empire, GalaxyData } from '../types/galaxy';
+import { BattleButton } from './BattleButton';
 import { count } from './format';
 import { Dialog } from './Dialog';
 import { fileName, savePicture } from './PlanDialog';
@@ -41,6 +42,7 @@ export const ShipsPanel: React.FC<{ galaxy: GalaxyData; empire: Empire }> = ({ g
                 <span>{d.lengthM.toLocaleString('en-US')} m long, crew of {d.crew.toLocaleString('en-US')}</span>
                 <span>{d.role === 'freighter' ? 'Unarmed' : `Carries ${d.armament.join(', ')}`}</span>
                 <span className="life-dim">{d.inService ? `${count(d.inService, d.role === 'freighter' ? 'convoy' : 'ship')} in service` : 'None in service now'}</span>
+                <BattleButton maps={(b) => b.shipMaps(galaxy, empire, d.role)} label={`Deck maps of the ${d.label.toLowerCase()}`}>Deck maps</BattleButton>
               </section>
             ))}
           </div>

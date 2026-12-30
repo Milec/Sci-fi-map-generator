@@ -16,7 +16,14 @@ export type EncounterPlace =
   | { kind: 'star' | 'nation' | 'wild'; id: string }
   | { kind: 'lane'; from: string; to: string };
 
-export interface Encounter { from: number; to: number; text: string; danger: number }
+export interface Encounter {
+  from: number;
+  to: number;
+  text: string;
+  danger: number;
+  /** What it is about, such as `patrol-` and the id of a nation */
+  topic: string;
+}
 export interface EncounterTable { title: string; about: string; rows: Encounter[] }
 
 const DICE = 20;
@@ -185,7 +192,7 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     else if (share[i] > 1) share[i]--, off--;
   }
   let at = 1;
-  return { title, about, rows: chosen.map((d, i) => ({ from: at, to: (at += share[i]) - 1, text: d.text, danger: d.danger })) };
+  return { title, about, rows: chosen.map((d, i) => ({ from: at, to: (at += share[i]) - 1, text: d.text, danger: d.danger, topic: d.topic })) };
 }
 
 export const DANGER_WORDS = ['', 'Harmless', 'Tricky', 'Risky', 'Dangerous', 'Deadly'];

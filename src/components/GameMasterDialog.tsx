@@ -1,10 +1,11 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Dices, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Dices, MapPin, RefreshCw, Swords, Trash2 } from 'lucide-react';
 import { addMarker, newId } from '../edit/operations';
 import { figurePortrait, officialPortrait, rulerPortrait } from '../render/likeness';
+import { BattleButton, BattleWindow } from './BattleButton';
 import { Portrait } from './Portrait';
 import { nationOf, peopleOf, personaOf, type Person } from '../gm/cast';
-import { DANGER_WORDS, encounterTable, type EncounterPlace } from '../gm/encounters';
+import { DANGER_WORDS, encounterTable, type Encounter, type EncounterPlace } from '../gm/encounters';
 import { HOOK_KINDS, hooksOf, nearestHooks, type Hook, type HookKind } from '../gm/hooks';
 import { chartedStars, jumpsFrom, moveParty, patchParty, startParty, tripTo, writeLog } from '../gm/party';
 import { formatDays, SHIP_CLASSES } from '../sim/routing';
@@ -15,8 +16,8 @@ import { Dialog } from './Dialog';
 import type { Edit } from './EditorPanels';
 import { count } from './format';
 
-export type GameMasterTab = 'adventures' | 'party' | 'encounters' | 'people';
-const TABS: [GameMasterTab, string][] = [['adventures', 'Adventures'], ['party', 'Party'], ['encounters', 'Encounters'], ['people', 'People']];
+export type GameMasterTab = 'adventures' | 'party' | 'encounters' | 'maps' | 'people';
+const TABS: [GameMasterTab, string][] = [['adventures', 'Adventures'], ['party', 'Party'], ['encounters', 'Encounters'], ['maps', 'Battle Maps'], ['people', 'People']];
 
 interface Props {
   galaxy: GalaxyData;
@@ -51,6 +52,7 @@ export const GameMasterDialog: React.FC<Props> = (props) => {
         {tab === 'adventures' && <Adventures {...props} edit={own} onMark={props.edit} />}
         {tab === 'party' && <PartyTab {...props} edit={own} />}
         {tab === 'encounters' && <Encounters {...props} />}
+        {tab === 'maps' && <BattleMaps {...props} />}
         {tab === 'people' && <People {...props} edit={own} />}
       </div>
     </Dialog>
@@ -77,6 +79,7 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
     const s = stars.get(h.systemId);
     if (s) onMark('Mark adventure', (g) => addMarker(g, { id: newId('mark'), x: s.x, y: s.y, systemId: s.id, icon: 'quest', name: h.title, notes: h.text, color: MARKER_ICONS.quest.color, secret: true }));
   };
+  const battle = (h: Hook | SavedHook) => stars.has(h.systemId) && <BattleButton maps={(b) => { const m = b.hookMap(galaxy, h); return m ? [{ title: h.title, maps: [m] }] : []; }} label={`Battle map for ${h.title}`} />;
   const place = (id: string) => (
     <button className="btn btn-sm" disabled={!stars.has(id)} onClick={() => onGoTo(id)}>
       <MapPin size={11} /> {stars.get(id)?.name ?? 'Star removed'}{from && far.has(id) ? `, ${far.get(id) === 0 ? 'here' : count(far.get(id)!, 'jump')}` : ''}
@@ -95,6 +98,7 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
               <label className="hook-line">Reward <input className="input" value={h.reward} onChange={(e) => change(h.id, { reward: e.target.value })} /></label>
               <div className="hook-tools">
                 {place(h.systemId)}
+                {battle(h)}
                 <button className="btn btn-sm" onClick={() => pin(h)}>Add Map Marker</button>
                 <button className="btn btn-sm" aria-pressed={h.state === 'done'} onClick={() => change(h.id, { state: h.state === 'done' ? 'open' : 'done' })}><Check size={11} /> {h.state === 'done' ? 'Reopen' : 'Done'}</button>
                 <button className="btn btn-sm btn-icon" aria-label={`Remove ${h.title}`} onClick={() => edit('Remove adventure', (g) => ({ ...g, hooks: g.hooks?.filter((x) => x.id !== h.id) }))}><Trash2 size={11} /></button>
@@ -121,6 +125,7 @@ const Adventures: React.FC<Props & { onMark: Edit }> = ({ galaxy, start, edit, o
             <p className="life-dim">Reward: {h.reward}</p>
             <div className="hook-tools">
               {place(h.systemId)}
+              {battle(h)}
               <button className="btn btn-sm btn-primary" onClick={() => keep(h)}>Save</button>
             </div>
           </article>
@@ -252,6 +257,7 @@ const Encounters: React.FC<Props> = ({ galaxy, start }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, star, next, chosen, ends, wilds, galaxy.empires]);
   const table = useMemo(() => (place ? encounterTable(galaxy, place, seed) : null), [galaxy, place, seed]);
+  const [met, setMet] = useState<Encounter | null>(null);
   useEffect(() => { setRolled(null); setCopied(false); }, [table]);
   const range = (r: { from: number; to: number }) => (r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`);
   return (
@@ -293,12 +299,38 @@ const Encounters: React.FC<Props> = ({ galaxy, start }) => {
           <table className="encounters">
             <tbody>
               {table.rows.map((r) => (
-                <tr key={r.from} className={rolled !== null && rolled >= r.from && rolled <= r.to ? 'on' : ''}><th scope="row">{range(r)}</th><td>{r.text}.</td><td><Danger level={r.danger} /></td></tr>
+                <tr key={r.from} className={rolled !== null && rolled >= r.from && rolled <= r.to ? 'on' : ''}><th scope="row">{range(r)}</th><td>{r.text}.</td><td><Danger level={r.danger} /></td><td><button className="btn btn-sm btn-icon" aria-label={`Battle map for ${range(r)}`} title="Battle map" onClick={() => setMet(r)}><Swords size={12} /></button></td></tr>
               ))}
             </tbody>
           </table>
         </section>
       )}
+      {met && place && <BattleWindow key={met.from} maps={(b) => { const m = b.encounterMap(galaxy, place, met); return m ? [{ title: table!.title, maps: [m] }] : []; }} onClose={() => setMet(null)} />}
+    </>
+  );
+};
+
+/** Every battle map around one star, for when the players go somewhere nobody planned for. */
+const BattleMaps: React.FC<Props> = ({ galaxy, start }) => {
+  const [star, setStar] = useState(start.systemId ?? galaxy.party?.systemId ?? galaxy.systems[0].id), [open, setOpen] = useState<string | null>(null);
+  const system = galaxy.systems.find((s) => s.id === star), [subjects, setSubjects] = useState<typeof import('../battle/subjects') | null>(null);
+  useEffect(() => { let here = true; import('../battle/subjects').then((m) => here && setSubjects(m)); return () => { here = false; }; }, []);
+  const groups = useMemo(() => (subjects && system ? subjects.starMaps(galaxy, system) : []), [subjects, galaxy, system]);
+  return (
+    <>
+      <section className="section-card">
+        <StarField galaxy={galaxy} label="Star" value={star} onChange={setStar} />
+        <p className="life-dim">Maps on a square grid, drawn from what is known of each place. Every map can be redrawn, darkened, barricaded, printed, or saved for a virtual tabletop.</p>
+      </section>
+      <div className="hook-grid">
+        {groups.map((g) => (
+          <section key={g.title} className="section-card">
+            <div className="section-title"><span>{g.title}</span></div>
+            <div className="hook-tools">{g.maps.map((m) => <button key={m.id} className="btn btn-sm" onClick={() => setOpen(m.id)}>{m.label}</button>)}</div>
+          </section>
+        ))}
+      </div>
+      {open && <BattleWindow key={open} maps={() => groups} start={open} onClose={() => setOpen(null)} />}
     </>
   );
 };
