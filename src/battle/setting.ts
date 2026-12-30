@@ -2,6 +2,7 @@ import type { BuildStyle } from '../render/plan';
 import type { PlanetBiome } from '../types/galaxy';
 import { PRNG } from '../sim/prng';
 import { LANDS, type Lay, type Terrain } from './ground';
+import { FITTED, GROWN } from './fitted';
 import { homeOf, swapsOf, type Era, type Home } from './home';
 import type { Air } from './light';
 import type { Look, Scene } from './scene';
@@ -78,7 +79,9 @@ export function lookOf(s: Setting): Look {
     leaf: flora ? blend(rgb(a), flora, 0.75) : rgb(a), leaf2: flora ? scale(blend(rgb(b), flora, 0.7), 1.25) : rgb(b), bark: rgb('#5f4a37'),
     stone: land ? blend(land.rock, rgb('#8d877c'), 0.25) : rgb('#837d76'), flesh: rgb('#a9566c'), light: rgb(era ? '#ffb469' : light[s.style]), wear: s.wear,
     slab: s.land?.base ? localOf(s)?.[1] : undefined,
-    swap: home || era ? { ...swapsOf(home ?? 'open', era), ...(s.land?.airless ? { fire: 'steam' } : {}) } : undefined, old: !!era, dim: era === 'stone' || era === 'early',
+    swap: home || era ? { ...swapsOf(home ?? 'open', era), ...(s.land?.airless ? { fire: 'steam' } : {}) } : { bench: 'metalbench', woodcrate: 'crate', woodpile: 'pipes', haystack: 'barrels', log: 'metalbench' }, old: !!era, dim: era === 'stone' || era === 'early',
+    // Aboard, behind pressure doors, and in cities that cover their world, nobody has wood to spare; some peoples never used any
+    within: era ? undefined : s.style === 'grown' ? GROWN : !s.land || composite || urban(s) ? FITTED : undefined,
   };
 }
 

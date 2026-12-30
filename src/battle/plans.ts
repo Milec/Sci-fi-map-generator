@@ -13,11 +13,14 @@ const HALL: RoomSpec = { name: '', kind: 'hall', floor: 'metal', hall: true };
 /** How much space a room asks for along the passage and away from it, by what it is used for. */
 const SIZES: Record<string, [number, number]> = {
   hangar: [10, 8], assembly: [9, 7], cargo: [8, 6], concourse: [9, 7], casino: [7, 6], smelter: [7, 7], crusher: [7, 6], power: [7, 6], reactor: [7, 7], engine: [7, 6], barracks: [7, 5], bunks: [6, 5], mess: [7, 6], hydro: [7, 5], lab: [6, 6], servers: [6, 5], archive: [6, 5],
+  washroom: [4, 4], messgalley: [7, 6], hearth: [6, 5], pods: [5, 4], suits: [4, 4], lobby: [4, 4], tanks: [5, 5], life: [6, 5], laundry: [4, 4], coldstore: [4, 4], wardroom: [6, 5], council: [7, 6], gym: [7, 6],
   medbay: [6, 5], chapel: [6, 7], class: [7, 6], guns: [6, 5], collectors: [6, 5], throne: [7, 8], hallgrand: [7, 7], cell: [4, 4], cabin: [5, 4], office: [5, 4], vault: [4, 4], interrogation: [4, 4], airlock: [3, 3], dock: [4, 4], galley: [5, 4], brig: [5, 4],
 };
+/** The least that some of them can do their work in, both ways */
+const LEAST: Record<string, number> = { reactor: 7, hangar: 7, garage: 6, smelter: 6, crusher: 5, power: 5, guns: 5, life: 5, tanks: 4, mess: 5, messgalley: 5, medbay: 4, bunks: 4, cell: 4, brig: 4, engine: 7 };
 export function sizeFor(s: Site, kind: string, scale = 1): [number, number] {
-  const [w, d] = SIZES[kind] ?? [5, 5];
-  return [Math.max(3, Math.round(w * scale) + s.rng.int(-1, 1)), Math.max(3, Math.round(d * scale) + s.rng.int(-1, 1))];
+  const [w, d] = SIZES[kind] ?? [5, 5], least = LEAST[kind] ?? 3;
+  return [Math.max(least, Math.round(w * scale) + s.rng.int(-1, 1)), Math.max(least, Math.round(d * scale) + s.rng.int(-1, 1))];
 }
 
 const base = (s: Site) => s.deck?.id ?? 0;
@@ -58,7 +61,7 @@ export function hang(s: Site, spec: RoomSpec, [w, d]: [number, number], o: Hang)
 }
 /** The same, giving up space until it fits somewhere, and going through other rooms if it has to. */
 export function squeeze(s: Site, spec: RoomSpec, size: [number, number], o: Hang, rest: Room[] = []): Room | null {
-  for (const along of [o.along, rest]) if (along.length) for (const [w, d] of [size, [size[0] - 1, size[1] - 1], [4, 4], [3, 4], [4, 3], [3, 3]] as [number, number][]) { const r = hang(s, spec, [Math.max(3, w), Math.max(3, d)], { ...o, along }); if (r) return r; }
+  for (const along of [o.along, rest]) if (along.length) for (const [w, d] of [size, [size[0] - 1, size[1] - 1], [LEAST[spec.kind] ?? 4, LEAST[spec.kind] ?? 4], [4, 4], [3, 4], [4, 3], [3, 3]] as [number, number][]) { const r = hang(s, spec, [Math.max(3, w), Math.max(3, d)], { ...o, along }); if (r) return r; }
   return null;
 }
 
@@ -171,7 +174,7 @@ export function extent(rooms: Room[]): Box { const x = Math.min(...rooms.map((r)
 export function soften(s: Site, rooms: Room[], by: number, chance = 1) {
   const out = base(s);
   for (const r of rooms) {
-    if (r.cut || Math.min(r.w, r.h) < by * 2 + 2) continue;
+    if (r.cut || Math.min(r.w, r.h) < by * 2 + 3) continue;
     const free = (x: number, y: number) => s.roomAt(x, y) === out;
     const lone = (k: number) => { const right = k === 1 || k === 2, low = k > 1, x = right ? r.x + r.w - 1 : r.x, y = low ? r.y + r.h - 1 : r.y, a = right ? 1 : -1, b = low ? 1 : -1; for (let i = 0; i <= by; i++) if (!free(x - a * i, y + b) || !free(x + a, y - b * i)) return false; return free(x + a, y + b); };
     const cut = [0, 1, 2, 3].map((k) => (lone(k) && s.rng.chance(chance) ? by : 0)) as Corners;
@@ -181,7 +184,7 @@ export function soften(s: Site, rooms: Room[], by: number, chance = 1) {
 
 /** Rooms that stand apart, each joined to the next by a tube, with a few more tubes where two of them face each other. */
 export function modules(s: Site, area: Box, heart: RoomSpec, rooms: RoomSpec[], o: { scale?: number; reach?: [number, number]; corner?: number } = {}): Plan {
-  const { rng } = s, [lo, hi] = o.reach ?? [2, 5], halls: Room[] = [], out: Room[] = [], corner = (w: number, h: number) => { const c = o.corner ?? rng.int(0, 2); const n = c && Math.max(1, Math.round(Math.min(w, h) * (c > 1 ? 0.3 : 0.18))); return n ? ([n, n, n, n] as Corners) : undefined; };
+  const { rng } = s, [lo, hi] = o.reach ?? [2, 5], halls: Room[] = [], out: Room[] = [], corner = (w: number, h: number) => { const c = o.corner ?? rng.int(0, 2); const n = c && Math.max(0, Math.min(Math.floor((Math.min(w, h) - 3) / 2), Math.max(1, Math.round(Math.min(w, h) * (c > 1 ? 0.3 : 0.18))))); return n ? ([n, n, n, n] as Corners) : undefined; };
   const [hw, hh] = sizeFor(s, heart.kind, 1.3), cx = area.x + Math.round((area.w - hw) * rng.range(0.32, 0.68)), cy = area.y + Math.round((area.h - hh) * rng.range(0.35, 0.65));
   const core = s.add({ x: cx, y: cy, w: hw, h: hh }, { ...heart, cut: corner(hw, hh) }), all = [core], ends = new Map<number, number>();
   for (const spec of rooms) {

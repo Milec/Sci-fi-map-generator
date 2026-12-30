@@ -15,16 +15,16 @@ export interface Asset {
   draw: (b: Brush, p: Prop, l: Look, q: (i: number) => number) => void;
 }
 
-const WARM = rgb('#ffd9a0'), BLACK = rgb('#16181c'), DARK = rgb('#2b2f36'), STEEL = rgb('#98a1aa'), WHITE = rgb('#dfe3e4'), YELLOW = rgb('#d9a520'), RED = rgb('#a93a2e'), RUST = rgb('#7a4528'), BRASS = rgb('#b98d47'), PAPER = rgb('#ddd5bd'), BONE = rgb('#d8ccae'), GLASS = rgb('#7fb4c4'), CREAM = rgb('#cfc7b4');
-const CYAN = rgb('#5fd8ff'), AMBER = rgb('#ffb443'), GREEN = rgb('#69f08a'), HOT = rgb('#ff7a22'), VIOLET = rgb('#b68aff'), RUNE = rgb('#58ffd8');
-const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+export const WARM = rgb('#ffd9a0'), BLACK = rgb('#16181c'), DARK = rgb('#2b2f36'), STEEL = rgb('#98a1aa'), WHITE = rgb('#dfe3e4'), YELLOW = rgb('#d9a520'), RED = rgb('#a93a2e'), RUST = rgb('#7a4528'), BRASS = rgb('#b98d47'), PAPER = rgb('#ddd5bd'), BONE = rgb('#d8ccae'), GLASS = rgb('#7fb4c4'), CREAM = rgb('#cfc7b4');
+export const CYAN = rgb('#5fd8ff'), AMBER = rgb('#ffb443'), GREEN = rgb('#69f08a'), HOT = rgb('#ff7a22'), VIOLET = rgb('#b68aff'), RUNE = rgb('#58ffd8');
+export const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
-const metal = (c: RGB, z: number, more: Partial<Fill> = {}): Fill => ({ color: c, z, edge: 0.05, mat: painted, second: STEEL, shine: 0.1, ...more });
-const box = (b: Brush, w: number, h: number, c: RGB, z: number, more: Partial<Fill> = {}, r = 0.05) => b.fill(rect(0, 0, w, h, r), metal(c, z, more));
+export const metal = (c: RGB, z: number, more: Partial<Fill> = {}): Fill => ({ color: c, z, edge: 0.05, mat: painted, second: STEEL, shine: 0.1, ...more });
+export const box = (b: Brush, w: number, h: number, c: RGB, z: number, more: Partial<Fill> = {}, r = 0.05) => b.fill(rect(0, 0, w, h, r), metal(c, z, more));
 const glow = (b: Brush, s: Shape, c: RGB, z: number, k = 1) => b.fill(s, { color: scale(c, 0.9), z, edge: 0.01, glow: dim(c, k) });
-const lampDot = (b: Brush, x: number, y: number, c: RGB, z: number, r = 0.03) => glow(b, disc(x, y, r), c, z);
-const bolts = (b: Brush, pts: [number, number][], z: number, r = 0.028) => { for (const [x, y] of pts) b.fill(disc(x, y, r), { color: STEEL, z, edge: r, round: true, shine: 0.7 }); };
-const corners = (w: number, h: number): [number, number][] => [[-w, -h], [w, -h], [-w, h], [w, h]];
+export const lampDot = (b: Brush, x: number, y: number, c: RGB, z: number, r = 0.03) => glow(b, disc(x, y, r), c, z);
+export const bolts = (b: Brush, pts: [number, number][], z: number, r = 0.028) => { for (const [x, y] of pts) b.fill(disc(x, y, r), { color: STEEL, z, edge: r, round: true, shine: 0.7 }); };
+export const corners = (w: number, h: number): [number, number][] => [[-w, -h], [w, -h], [-w, h], [w, h]];
 const star = (n: number, r1: number, r2: number, q: (i: number) => number, wob = 0.15, off = 0): [number, number][] =>
   Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2 + off, r = (i % 2 ? r2 : r1) * (1 - wob + q(i + 60) * wob * 2); return [Math.cos(a) * r, Math.sin(a) * r]; });
 const blob = (n: number, r: number, q: (i: number) => number, wob = 0.2): [number, number][] =>
@@ -34,7 +34,7 @@ const blob = (n: number, r: number, q: (i: number) => number, wob = 0.2): [numbe
 const spots = (u: number, v: number, n: number, s: number) => { const c = cells(u * n, v * n, s, 1); return c.id > 0.55 ? step(0.12 + c.id * 0.2, c.id * 0.2, c.f1) : 0; };
 
 const A: Record<string, Asset> = {};
-const add = (name: string, r: number, size: [number, number], cover: number, draw: Asset['draw'], lamp?: Asset['lamp']) => { A[name] = { r, size, cover, draw, lamp }; };
+export const add = (name: string, r: number, size: [number, number], cover: number, draw: Asset['draw'], lamp?: Asset['lamp']) => { A[name] = { r, size, cover, draw, lamp }; };
 
 /* ---------------------------------------------------------------- Plants */
 
@@ -213,7 +213,7 @@ add('barrel', 0.45, [1, 1], 0.8, (b, p, l, q) => {
 });
 add('barrels', 0.95, [2, 2], 0.8, (b, p, l, q) => { const { x, y, base, k } = b, c = Math.cos(p.turn), s = Math.sin(p.turn); [[-0.38, -0.36], [0.4, -0.32], [-0.02, 0.36]].forEach(([u, v], i) => { b.at(x + (u * c - v * s) * k, y + (u * s + v * c) * k, p.turn + i, k, base, p.seed + i); A.barrel.draw(b, p, l, (j) => q(j + i * 7)); }); });
 add('table', 1, [2, 1], 0.5, (b, _p, l, q) => {
-  const wooden = l.style === 'built' && q(9) > 0.4;
+  const wooden = l.old || (l.style === 'built' && q(9) > 0.4);
   if (wooden) b.fill(rect(0, 0, 1.7, 0.82, 0.05), { color: l.wood, second: scale(l.wood, 0.6), z: 0.5, edge: 0.03, mat: (u, v, d, s, o) => planks(0.2)(v, u, d, s, o) });
   else { box(b, 1.7, 0.82, scale(l.metal, 0.8), 0.5, {}, 0.12); b.fill(rect(0, 0, 1.56, 0.68, 0.08), { color: scale(l.metal, 1.05), z: 0.505, mat: steel, second: WHITE, shine: 0.3 }); }
   for (let i = 0; i < 5; i++) { const x = (q(i) - 0.5) * 1.4, y = (q(i + 9) - 0.5) * 0.5; if (q(i + 18) > 0.6) { b.fill(disc(x, y, 0.09), { color: CREAM, z: 0.54, edge: 0.03, round: true }); b.fill(disc(x, y, 0.055), { color: scale(l.flesh, 0.6), z: 0.535, cut: true }); } else if (q(i + 18) > 0.35) b.fill(disc(x, y, 0.035), { color: l.tint, z: 0.62, edge: 0.012, shine: 0.6 }); else b.fill(rect(x, y, 0.14, 0.19), { color: PAPER, z: 0.515 }); }
@@ -249,7 +249,7 @@ add('desk', 0.95, [2, 1], 0.5, (b, _p, l, q) => {
   b.fill(disc(-0.68, 0.1, 0.05), { color: l.tint, z: 0.62, edge: 0.015, shine: 0.6 });
 });
 add('shelf', 1.05, [2, 1], 1.1, (b, _p, l, q) => {
-  box(b, 1.92, 0.5, scale(l.metal, 0.6), 1.05, { edge: 0.02 }, 0.02);
+  if (l.old) b.fill(rect(0, 0, 1.92, 0.5, 0.02), { color: scale(l.wood, 0.7), second: scale(l.wood, 0.4), z: 1.05, edge: 0.02, mat: wood }); else box(b, 1.92, 0.5, scale(l.metal, 0.6), 1.05, { edge: 0.02 }, 0.02);
   for (let i = 0; i < 9; i++) { const w = 0.1 + q(i) * 0.09, x = -0.84 + i * 0.21, h = 0.2 + q(i + 10) * 0.18, c = [l.tint, RUST, CREAM, rgb('#4d6a78'), DARK, BRASS][Math.floor(q(i + 20) * 6)]; b.fill(rect(x, (q(i + 30) - 0.5) * 0.08, w, h, 0.02), metal(scale(c, 0.9), 1.1 + q(i + 40) * 0.18, { edge: 0.025 })); }
 });
 add('books', 1.05, [2, 1], 1.1, (b, _p, l, q) => {

@@ -2,7 +2,7 @@ import { cells, clamp, fbm, hash, noise, step } from './noise';
 import { rgb, type RGB } from './tile';
 
 /** What rooms are floored with, worked out for one point of the map in squares. */
-export const FLOORS = ['none', 'deck', 'grate', 'tile', 'carpet', 'wood', 'concrete', 'stone', 'organic', 'marble', 'hazard', 'soil', 'padded', 'glasspanel', 'metal', 'brick', 'ancient', 'ice', 'paving', 'roadway'] as const;
+export const FLOORS = ['none', 'deck', 'grate', 'tile', 'carpet', 'wood', 'concrete', 'stone', 'organic', 'marble', 'hazard', 'soil', 'padded', 'glasspanel', 'metal', 'brick', 'ancient', 'ice', 'paving', 'roadway', 'composite'] as const;
 export type FloorKind = (typeof FLOORS)[number];
 export const floorId = (k: FloorKind) => FLOORS.indexOf(k);
 
@@ -13,7 +13,7 @@ const seam = (v: number, w: number) => { const f = v - Math.floor(v), e = Math.m
 const put = (o: Dab, c: RGB, m: number) => { o.r = c[0] * m; o.g = c[1] * m; o.b = c[2] * m; };
 const mixIn = (o: Dab, c: RGB, m: number, t: number) => { o.r += (c[0] * m - o.r) * t; o.g += (c[1] * m - o.g) * t; o.b += (c[2] * m - o.b) * t; };
 
-const WOOD = rgb('#8a5f3c'), WOOD2 = rgb('#5e3d25'), TILE = rgb('#c3ccd2'), CONC = rgb('#8f8f8a'), STONE = rgb('#8a8378'), MARBLE = rgb('#d8d4ca'), VEIN = rgb('#7d7a76');
+const WOOD = rgb('#8a5f3c'), WOOD2 = rgb('#5e3d25'), TILE = rgb('#c3ccd2'), PANEL = rgb('#a9a59d'), CONC = rgb('#8f8f8a'), STONE = rgb('#8a8378'), MARBLE = rgb('#d8d4ca'), VEIN = rgb('#7d7a76');
 const SLAB = rgb('#7b838f'), STRIP = rgb('#3a414b'), ROAD = rgb('#3c4048');
 const DARK = rgb('#15181d'), YELLOW = rgb('#d6a21f'), BRICK = rgb('#8b5644'), ANCIENT = rgb('#4b5a5a'), RUNE = rgb('#58ffd8'), ICE = rgb('#b9d8e6'), BIO = rgb('#6d5560'), BIO2 = rgb('#a77f86'), PAD = rgb('#b9b3a4'), GRIME = rgb('#2b2620');
 
@@ -54,6 +54,14 @@ export function floorAt(kind: FloorKind, x: number, y: number, s: number, l: Flo
         o.z = -0.14;
       }
       o.shine = bar ? 0.45 : 0;
+      break;
+    }
+    case 'composite': {
+      // Smooth panels in a warm gray, with a strip in the owner's color now and then
+      const a = x / 1.5, b = y / 3 + (Math.floor(a) & 1) * 0.5, j = Math.max(seam(a, 0.012), seam(b, 0.006)), id = hash(Math.floor(a), Math.floor(b), s);
+      put(o, PANEL, (0.66 + id * 0.08 + cloud * 0.06 + noise(x * 70, y * 70, s) * 0.035) * (1 - j * 0.45));
+      if (id > 0.8) mixIn(o, l.tint, 0.5, 0.16);
+      o.z = -j * 0.012; o.shine = 0.5;
       break;
     }
     case 'tile': {

@@ -30,11 +30,11 @@ const PLACES: Partial<Record<Home, Swap>> = {
   cold: { well: 'tank' },
 };
 const TIMES: Record<Era, Swap> = {
-  steam: { aircar: 'cart', rover: 'cart', holo: 'statue', kiosk: 'barrel', terminal: 'barrel', console: 'desk', server: 'locker', shelter: 'tent', heater: 'brazier', robotarm: 'press', holotable: 'furnace', shuttle: 'cart', truck: 'cart', solar: 'skylight', dish: 'barrels', turbine: 'barrels', container: 'cart' },
+  steam: { aircar: 'cart', rover: 'cart', holo: 'statue', kiosk: 'barrel', terminal: 'barrel', console: 'desk', server: 'locker', shelter: 'tent', heater: 'brazier', robotarm: 'press', holotable: 'furnace', shuttle: 'cart', truck: 'cart', helm: 'desk', workdesk: 'desk', toilet: 'stool', basin: 'barrel', shower: 'barrel', fridge: 'locker', foodunit: 'stove', washer: 'barrel', suitrack: 'locker', podhatch: 'pipes', scrubber: 'pipes', monitor: 'barrel', cabinet: 'locker', labbench: 'workbench', solar: 'skylight', dish: 'barrels', turbine: 'barrels', container: 'cart' },
   early: {},
   stone: {},
 };
-TIMES.early = { ...TIMES.steam, lamppost: 'brazier', floodlight: 'brazier', crate: 'woodcrate', barrel: 'jar', barrels: 'woodpile', kiosk: 'jar', terminal: 'jar', locker: 'woodcrate', server: 'woodcrate', capacitor: 'jar', desk: 'table', console: 'table', pipes: 'woodpile', generator: 'haystack', tank: 'haystack', robotarm: 'jar', press: 'jar', dish: 'haystack', turbine: 'haystack', bunk: 'bed', medbed: 'bed', sofa: 'bench', hydro: 'planter', holotable: 'tent', furnace: 'tent', plant: 'jar' };
+TIMES.early = { ...TIMES.steam, lamppost: 'brazier', floodlight: 'brazier', crate: 'woodcrate', barrel: 'jar', barrels: 'woodpile', kiosk: 'jar', terminal: 'jar', locker: 'woodcrate', server: 'woodcrate', capacitor: 'jar', desk: 'table', console: 'table', pipes: 'woodpile', generator: 'haystack', tank: 'haystack', robotarm: 'jar', press: 'jar', dish: 'haystack', turbine: 'haystack', bunk: 'bed', medbed: 'bed', sofa: 'bench', hydro: 'planter', counter: 'woodtop', sinkunit: 'woodtop', stove: 'clayoven', foodunit: 'woodcrate', holotable: 'tent', furnace: 'tent', plant: 'jar' };
 TIMES.stone = { ...TIMES.early, stove: 'campfire', counter: 'woodpile', bottles: 'woodpile', barcounter: 'log', shelf: 'netrack', books: 'netrack', bed: 'bed', table: 'log', chair: 'stool', workbench: 'log' };
 
 export const swapsOf = (home: Home, era?: Era): Swap => {

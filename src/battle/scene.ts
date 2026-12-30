@@ -36,6 +36,8 @@ export interface Look {
   wear: number;
   /** What stands here in place of something that would be out of place */
   swap?: Record<string, string>;
+  /** What stands inside, in place of household furniture, where everything is built in or grown */
+  within?: Record<string, string>;
   /** What streets are paved with */
   slab?: RGB;
   /** Built before there were engines on the roads */
@@ -69,6 +71,8 @@ export interface Room {
   open?: 'rail' | 'none';
   /** Squares cut off each corner, clockwise from the top left */
   cut?: [number, number, number, number];
+  /** The side that people in it face, where that is not simply the one across from the door: 0 top, 1 right, 2 bottom, 3 left */
+  front?: 0 | 1 | 2 | 3;
 }
 
 /** The solid body of a ship, with its rooms cut out of it. */

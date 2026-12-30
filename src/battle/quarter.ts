@@ -25,7 +25,7 @@ interface Kind { road: number; walk: number; side: number; sideWalk: number; dee
 const CITY: Kind = { road: 4, walk: 2, side: 3, sideWalk: 2, deep: [7, 8], lot: [6, 10], gulf: 0.35 }, GREAT: Kind = { road: 6, walk: 3, side: 4, sideWalk: 2, deep: [8, 10], lot: [7, 11], gulf: 0.75 };
 const OVER = 6;
 
-export const FLATS: Named[][] = [...HOMES.slice(1), [['Apartment lounge'], ['Private bedroom'], ['Kitchen']], [['Workshop'], ['Bunk room']]];
+export const FLATS: Named[][] = [...HOMES.slice(1), [['Apartment lounge'], ['Private bedroom'], ['Washroom'], ['Kitchen']], [['Workshop'], ['Bunk room'], ['Washroom']]];
 /** What a gap between two parts of a city is, on the ground, at sea, in the clouds, and where there is only more city below. */
 const GAPS = { ground: ['Park', 'The one strip of ground nobody has built on'], sea: ['Canal', 'Deep enough for a barge, and nobody swims in it'], sky: ['Cloud gap', 'Below it there is only weather'], none: ['Chasm', 'The next level down is two hundred meters below'] } as const;
 const WELLS = { ground: ['Lawn', 'Left as it was when the first ship landed'], sea: ['Harbor basin', 'Boats come right into the square'], sky: ['Cloud well', 'A railing, and nothing under it but weather'], none: ['Light well', 'A railing, and forty levels of city under it'] } as const;

@@ -10,6 +10,7 @@ import { cellOf, EDGE, type Hull, type Room, type Scene } from './scene';
 import { airOf, homeHere, lookOf, spaceOf, terrainOf, urban, wallsOf, type Setting } from './setting';
 import { Site, type Side } from './site';
 import { extent, hang, plan, roomSpec, sizeFor, vacant, type Named, type Scheme } from './plans';
+import { needs } from './rooms';
 import { beneath, cloudsOf, deckOver, dress, panes, runOff, shaft, sign, surround, type Box } from './urban';
 import { baked, blend, join, minus, rect, rgb, rough, scale, type Shape } from './tile';
 
@@ -68,8 +69,10 @@ export function end(set: Setting, s: Site, more: Ends): Scene {
 
 /** Splits a box into rooms, largest share first, each cut along its longer side. */
 export function split(s: Site, b: Box, names: Named[], out: Room[] = []): Room[] {
+  // Long before pipes, washing was done at the well
+  if (s.look.old && names.length > 1) names = names.filter(([n]) => n !== 'Washroom');
   if (names.length === 1 || (Math.max(b.w, b.h) < 6)) { out.push(s.add(b, roomSpec(names[0][0], names[0][1]))); return out; }
-  const half = Math.ceil(names.length / 2), share = (half / names.length) * s.rng.range(0.9, 1.12), flat = b.w >= b.h, len = flat ? b.w : b.h, cut = Math.max(3, Math.min(len - 3, Math.round(len * share)));
+  const half = Math.ceil(names.length / 2), all = (list: Named[]) => list.reduce((n, [name]) => n + needs(name), 0), share = (all(names.slice(0, half)) / all(names)) * s.rng.range(0.9, 1.1), flat = b.w >= b.h, len = flat ? b.w : b.h, cut = Math.max(3, Math.min(len - 3, Math.round(len * share)));
   split(s, flat ? { ...b, w: cut } : { ...b, h: cut }, names.slice(0, half), out);
   return split(s, flat ? { ...b, x: b.x + cut, w: b.w - cut } : { ...b, y: b.y + cut, h: b.h - cut }, names.slice(half), out);
 }
@@ -405,6 +408,7 @@ export function worksMap(set: Setting, W: Works): Scene {
   const first = new PRNG(hashString(`${set.seed}|size`)), [aw, ah] = W.size ?? [26, 14], form = W.rooms.length < 4 ? 'block' : first.pick(['block', 'block', 'bent', 'cross', 'fork', 'ring', 'spine', ...(homeHere(set) === 'sealed' ? [] : ['court'])] as Body[]), deep = form !== 'block' && form !== 'spine', bw = aw + first.int(-1, 4), bh = (deep ? Math.max(18, ah + 3) : ah) + first.int(0, 2), lm = first.int(9, 13), w = bw + lm + first.int(9, 13), h = bh + 18, s = begin(set, w, h), { rng } = s, bx = lm, by = 6, home = homeHere(set), gx = bx + Math.floor(bw / 2) + rng.int(-5, 5);
   const roadY = h - 3, city = urban(set);
   s.sealed = home === 'sealed';
+  s.fitted = W.tone === 'plain' && !/bar|hall$/i.test(W.heart[0]);
   if (s.terrain) { s.terrain.flats.push([w / 2, h / 2 - 1, w / 2 - (W.around === 'none' ? 6 : 3), h / 2 - (W.around === 'none' ? 5 : 3)]); s.terrain.tracks.push({ kind: 'road', width: 4, points: [[-3, roadY], [w + 3, roadY]] }); }
   platform(set, s, 1);
   if (city) street(s, roadY - 2);
@@ -461,7 +465,7 @@ export function street(s: Site, y: number, wide = 4) {
   for (const e of [y + 0.12, y + wide - 0.12]) for (let x = -16; x < s.w + 8; x += 8) s.prop('lane', x + 4, e, 0, { w: 8.1, tint: scale(s.look.tint, 0.5) });
 }
 
-export const HOMES: Named[][] = [[['Family house']], [['House kitchen'], ['Bunk room']], [['House kitchen'], ['Bunk room'], ['Stores']], [['Living room lounge'], ['Private bedroom'], ['Galley']]];
+export const HOMES: Named[][] = [[['Family house']], [['House kitchen'], ['Bunk room'], ['Washroom']], [['House kitchen'], ['Bunk room'], ['Washroom'], ['Stores']], [['Living room lounge'], ['Private bedroom'], ['Washroom'], ['Galley']]];
 
 export interface Town { /** How large the place is; a town if not said */ level?: Level; /** Behind a wall, with a gate */ walled?: boolean; shops: Named[][]; crossing: boolean; square?: boolean; tone: Works['tone']; stalls: number }
 

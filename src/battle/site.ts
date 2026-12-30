@@ -1,4 +1,6 @@
+import { FITTED, GROWN } from './fitted';
 import { oldFloor } from './home';
+import { fittedFloor, partners, PRIVATE, TECHNICAL } from './rooms';
 import { hashString, PRNG } from '../sim/prng';
 import { ASSETS, lampColor } from './assets';
 import type { FloorKind } from './floors';
@@ -13,7 +15,7 @@ export type Side = 0 | 1 | 2 | 3; // top, right, bottom, left
 export const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
 /** How much is cut off each corner of a room, clockwise from the top left */
 export type Corners = [number, number, number, number];
-export interface RoomSpec { cut?: Corners; name: string; note?: string; kind: string; floor?: FloorKind; hall?: boolean; open?: Room['open'] }
+export interface RoomSpec { cut?: Corners; front?: Side; name: string; note?: string; kind: string; floor?: FloorKind; hall?: boolean; open?: Room['open'] }
 interface Box { x: number; y: number; w: number; h: number }
 
 /** Furniture that is used from its far side, so that its back goes to the wall the other way around */
@@ -40,6 +42,8 @@ export class Site {
   inside: Uint8Array | null = null;
   /** Built to hold air in, with nothing but airlocks for doors */
   sealed = false;
+  /** Equipped by the crate, like a factory or a barracks, whatever houses around it look like */
+  fitted = false;
 
   constructor(readonly w: number, readonly h: number, readonly seed: string, readonly look: Look) {
     this.rng = new PRNG(hashString(seed));
@@ -58,7 +62,7 @@ export class Site {
     for (let y = 0; y <= b.h; y++) for (let x = 0; x <= b.w; x++) { const u = x + b.x, v = y + b.y; if (u >= 0 && v >= 0 && u <= this.w && v <= this.h) for (const vertical of [true, false]) n.setEdge(x, y, vertical, this.edge(u, v, vertical)); }
     for (const r of this.rooms) n.rooms.push({ ...r, x: r.x - b.x, y: r.y - b.y });
     for (const d of this.doors) n.doors.push({ ...d, x: d.x - b.x, y: d.y - b.y });
-    n.sealed = this.sealed;
+    n.sealed = this.sealed; n.fitted = this.fitted;
     for (let i = this.rng.int(3, 40); i > 0; i--) n.rng.next();
     return n;
   }
@@ -69,7 +73,7 @@ export class Site {
 
   /** Adds a room, on whole squares. */
   add(b: Box, s: RoomSpec): Room {
-    const r: Room = { id: this.rooms.length + 1, name: s.name, note: s.note ?? '', kind: s.kind, floor: s.floor ?? 'deck', x: b.x, y: b.y, w: b.w, h: b.h, hall: s.hall, open: s.open };
+    const r: Room = { id: this.rooms.length + 1, name: s.name, note: s.note ?? '', kind: s.kind, floor: s.floor ?? 'deck', x: b.x, y: b.y, w: b.w, h: b.h, hall: s.hall, open: s.open, front: s.front };
     this.rooms.push(r);
     for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (this.has(x, y)) this.cells[cellOf(this, x, y)] = r.id;
     if (s.cut) this.cut(r, s.cut);
@@ -143,7 +147,10 @@ export class Site {
 
   linked(a: number, b: number) { return this.doors.some((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a)) || (this.room(a)?.hall && this.room(b)?.hall && this.shared(a, b).length > 0) || (!!this.room(a)?.open && !!this.room(b)?.open && this.shared(a, b).length > 0); }
 
-  /** Gives every room a way in, through a hall where there is one, and adds a few ways around. */
+  /**
+   * Gives every room a way in, through a hall where there is one. Rooms that work together share a door as well, and a few others do,
+   * but nobody has to go through a cabin or a cell to get anywhere if it can be helped.
+   */
   connect(extra = 0.18) {
     const n = this.rooms.length, touch = new Map<string, number>();
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
@@ -151,10 +158,10 @@ export class Site {
       for (const [o, v] of [[this.roomAt(x - 1, y), true], [this.roomAt(x, y - 1), false]] as const) if (c && o && c !== o && !slanted(this, x, y, v).some(Boolean)) { const k = `${Math.min(c, o)}-${Math.max(c, o)}`; touch.set(k, (touch.get(k) ?? 0) + 1); }
     }
     const group = Array.from({ length: n + 1 }, (_, i) => i), find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
-    const pairs = [...touch].map(([k, len]) => { const [a, b] = k.split('-').map(Number), halls = (this.room(a).hall ? 1 : 0) + (this.room(b).hall ? 1 : 0); return { a, b, len, halls }; });
+    const pairs = [...touch].map(([k, len]) => { const [a, b] = k.split('-').map(Number), halls = (this.room(a).hall ? 1 : 0) + (this.room(b).hall ? 1 : 0); const [p, q] = [this.room(a).kind, this.room(b).kind]; return { a, b, len, halls, own: PRIVATE.has(p) || PRIVATE.has(q), kin: !halls && partners(p, q) }; });
     for (const p of pairs) if (this.linked(p.a, p.b)) group[find(p.a)] = find(p.b);
-    for (const p of pairs.sort((p, q) => q.halls - p.halls || q.len - p.len)) {
-      if (find(p.a) === find(p.b)) { if (p.halls === 0 && p.len > 2 && !this.linked(p.a, p.b) && this.rng.chance(extra)) this.door(p.a, p.b); continue; }
+    for (const p of pairs.sort((p, q) => q.halls - p.halls || Number(q.kin) - Number(p.kin) || Number(p.own) - Number(q.own) || q.len - p.len)) {
+      if (find(p.a) === find(p.b)) { if (p.halls === 0 && p.len > 1 && !this.linked(p.a, p.b) && (p.kin ? extra > 0 : !p.own && p.len > 2 && this.rng.chance(extra))) this.door(p.a, p.b); continue; }
       if (this.door(p.a, p.b)) group[find(p.a)] = find(p.b);
     }
   }
@@ -184,10 +191,19 @@ export class Site {
     return used / Math.max(1, all);
   }
 
+  /** What was asked for, whatever stands there in the end */
+  readonly stood = new WeakMap<Prop, string>();
+
+  /** What stands in place of household furniture in a room: what is built in, or grown, or nothing out of the ordinary. */
+  private within(r: Room): Record<string, string> | undefined {
+    if (this.look.within || this.look.old) return this.look.within;
+    return this.fitted || TECHNICAL.has(r.kind) ? (this.look.style === 'grown' ? GROWN : FITTED) : undefined;
+  }
+
   prop(what: string, x: number, y: number, turn = 0, more: Partial<Prop> = {}): Prop {
-    const kind = this.look.swap?.[what] ?? what;
+    const r = this.room(this.roomAt(Math.floor(x), Math.floor(y))), inside = r && !r.open ? this.within(r) : undefined, kind = inside?.[what] ?? this.look.swap?.[what] ?? what;
     const p: Prop = { kind, x, y, turn, k: 1, seed: this.rng.int(1, 1e6), ...more };
-    this.props.push(p);
+    this.props.push(p); this.stood.set(p, what);
     const l = ASSETS[kind]?.lamp;
     if (l) this.lamps.push({ x, y, r: l.r * p.k, color: l.color === 'own' ? p.tint ?? this.look.light : lampColor(l.color, this.look), power: l.power, kind });
     return p;
@@ -285,10 +301,10 @@ export class Site {
   mark(name: string, note: string, x: number, y: number) { this.spots.push({ name, note, x, y }); }
 
   /** Names every room worth a name. */
-  nameRooms(halls = false) { for (const r of this.rooms) if (r.name && (halls || !r.hall)) this.mark(r.name, r.note, r.x + r.w / 2, r.y + r.h / 2); }
+  nameRooms(halls = false) { for (const r of this.rooms) if (r.name && (halls || !r.hall || r.kind === 'lobby')) this.mark(r.name, r.note, r.x + r.w / 2, r.y + r.h / 2); }
 
   finish(more: Pick<Scene, 'title' | 'about' | 'walls' | 'air'> & Partial<Scene>): Scene {
-    if (this.look.dim) for (const r of this.rooms) r.floor = oldFloor(r.floor);
+    for (const r of this.rooms) if (this.look.dim) r.floor = oldFloor(r.floor); else if (!r.open && this.within(r)) r.floor = fittedFloor(r.floor, this.look.style === 'grown');
     return {
       w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], towers: this.towers, cells: this.cells, rooms: this.rooms, north: this.north, west: this.west, slants: this.slants,
       props: this.props, lamps: this.lamps, look: this.look, spots: this.spots, facts: [], ...more,
