@@ -16,6 +16,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Branch history** at any year with custom interventions and compare the resulting timeline side by side with the original.
 - Run tabletop campaigns with built-in **Game Master** tools: adventure hooks, d20 encounter tables, NPC profiles, fog of war, and a party tracker.
 - Open a **Battle Map** for nearly any place in the galaxy (ship decks, stations, towns, factories, crash sites, caves, wilderness) and save it as an image, a print, or a **Foundry VTT** scene with walls, doors, and lighting.
+- Upload the battle map of your party's own **ship** and crash it on any world.
 - Edit any system, nation, hyperlane, or map style live, then export to PNG, SVG, CSV, or JSON.
 
 ---
@@ -161,7 +162,11 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Rooms (`src/battle/layout.ts`, `src/battle/furnish.ts`, `src/battle/rooms.ts`)**: every ship has a bridge at the bow, engines at the stern, and berths, washrooms, a galley, a mess, a sick bay, life support, an airlock, and escape pods, and every station and base has its own list. Rooms that work together share a door, such as a galley and its mess. Inside, seats face their consoles, beds stand against walls, and a room too small for everything keeps what it is for.
   - **Furniture (`src/battle/assets.ts`, `src/battle/fitted.ts`, `src/battle/home.ts`)** suits the place: built-in metal and padding aboard ships, stations, and sealed shelters, grown furniture on living ships, wood in houses and taverns, and clay ovens and plank counters before industry.
   - **Open Country (`src/battle/country.ts`)**: camps, ambushes, landing sites, battlefields, digs, burial grounds, and nests are fitted to the land around them. The land comes first (a valley, shore, pass, chasm, hollow, or clearing), then the way through and its bridge or ford, then whatever happened there. Camps stand on level ground and differ by who made them, from patrols and traders to raiders and surveyors who never came back. Ambushers have cover and a clear view of the road, trenches face each other across broken ground, and nests differ by kind of creature.
-  - **The Party's Ship (`src/battle/own.ts`, `src/battle/ownPlan.ts`, `src/battle/ownCrash.ts`, `src/state/shipPicture.ts`)**: upload the battle map of the party's ship under *Game Master → Party*, as a PNG, JPEG, or WebP picture or a Universal VTT file. Its outline is told apart from planets, terrain, and hangar floors by color, detail, and edges (`src/battle/cutout.ts`), engine flames are taken off, a brush corrects what is left, and the ship then lies at crash sites with its own rooms, square to the grid: mostly whole, torn open, or broken in two. Walls, doors, and lights from a Universal VTT file are kept in exports. The picture stays in the browser and in saved galaxy files, and is left out of player copies.
+  - **The Party's Ship (`src/battle/own.ts`, `src/battle/ownCrash.ts`, `src/components/ShipDialog.tsx`)**: upload the battle map of the party's own ship under *Game Master → Party*, and crash sites show that ship, with its own rooms, lying in the terrain.
+    - **Files (`src/battle/ownPlan.ts`, `src/state/shipPicture.ts`)**: PNG, JPEG, or WebP pictures, or a Universal VTT file (`.dd2vtt`, `.uvtt`, `.df2vtt`). A Universal VTT file keeps its walls, doors, and lights in exports; a picture has no walls, so only the hull blocks movement. A ship can be up to 80 squares long and 56 wide.
+    - **Outline (`src/battle/cutout.ts`)**: the ship is told apart from planets, nebulae, terrain, and hangar floors by color, surface detail, and edges, and engine flames are taken off. A slider and a brush correct the rest, which is most often needed for very dark ships and for pictures cropped right at the hull.
+    - **Crash**: mostly whole, torn open, or broken in two, always square to the grid. Crash sites in the system the party is in show the party's ship by default; most others offer it under **Ship**.
+    - **Privacy**: the map never leaves the browser except in galaxy files you save, and it is left out of player copies.
   - **World Features (`src/battle/world.ts`, `src/battle/wonders.ts`)**: every planetary feature, phenomenon, and scar has battle maps of its own, as do several mysteries and kinds of wildlife, from bottomless pits and floating islands to buried machines and drowned towns, with a camp, shrine, works, or guard post where people have reached them. The same details carry over to a world's other maps: sea and plant colors, haze, permanent dusk, auroras, ash, snow, cracks, crystals, and bones.
   - **Settlements (`src/battle/settlement.ts`, `src/battle/metropolis.ts`, `src/battle/home.ts`)**: population sets the size: outpost, village, town, city, or metropolis. The world sets how it is built: mud-brick walls and shade cloths in deserts, insulated houses and greenhouses in the cold, boardwalks in jungles, linked floats at sea, decks in the clouds of giants, and pressurized modules with airlocks and garden domes where the air is thin or deadly.
   - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
@@ -206,13 +211,14 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 
 ### Game Master & Campaign Tools
 - **Adventures (`src/gm/hooks.ts`)**: procedural plot hooks derived from active wars, factions, laws, debts, faiths, ruined cities, notable people, mysteries, and wild regions, sorted by proximity to the party. Save, edit, or pin them as secret map markers.
-- **Party Tracker (`src/gm/party.ts`)**: moves the party along hyperlanes, tracks travel days and session notes, and supports fog-of-war discovery filtering in Player View.
+- **Party Tracker (`src/gm/party.ts`)**: moves the party along hyperlanes, tracks travel days and session notes, and supports fog-of-war discovery filtering in Player View. It also holds the battle map of the party's ship, with **Crash Here** for the current system.
+- **Battle Maps (`src/battle/subjects.ts`)**: every battle map of a star system in one list, from its towns and stations to its wilderness and world features.
 - **Encounters (`src/gm/encounters.ts`)**: d20 encounter tables for any star system, hyperlane, nation, or wild region based on local actors and danger levels.
 - **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, local leaders, and notable people.
 - **Travel Times**: calculates jump routes and durations by ship class with configurable galaxy scale, FTL speed, and hazard avoidance (`src/sim/routing.ts`).
 - **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, houses, technologies, routes, wild space, and markers, with CSV export.
 - **Printable System Sheets**: print-ready reference sheets per star system, with its cities, languages, faiths, and notable people.
-- **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, and party journals on screen or in exported player JSON copies (`src/edit/playerView.ts`).
+- **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, party journals, and the party's ship map on screen or in exported player JSON copies (`src/edit/playerView.ts`).
 - **Share Links**: URL hash links reproduce unedited galaxies deterministically (`src/export/share.ts`); edited maps share via `.json` export.
 
 ---
@@ -246,6 +252,10 @@ flowchart LR
     MIL --> READ
     AST --> SURF["Orbital Globes & Surface Maps"]
     CIV -->|"Cities & Industry"| SURF
+    SURF --> BATTLE["Battle Maps & Foundry VTT Export"]
+    MIL -->|"Ships, Battles & Wreckage"| BATTLE
+    GM["Game Master Tools & the Party's Ship"] --> BATTLE
+    READ --> GM
     MAP -->|"Live Edits Recompute All"| ECO
 ```
 
@@ -327,7 +337,7 @@ src/
 │   ├── sim.worker.ts     # Background simulation worker (with simClient.ts & simJobs.ts)
 │   ├── battle.worker.ts  # Paints battle maps in tiles (with battlePainter.ts)
 │   ├── shipPicture.ts    # Opens uploaded ship maps & hands their pictures to the painters
-│   ├── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
+│   └── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, animated fleets/convoys & skybox
 │   ├── empireBorders.ts  # Marching-squares borders, cross-hatching & mode-aware hit testing
@@ -373,6 +383,7 @@ src/
 │   ├── land.ts           # Works, ports, forts, caves, mines, ruins & asteroid fields
 │   ├── country.ts        # Open country: camps, ambushes, landings, battlefields, digs & nests
 │   ├── cutout.ts         # Separates an uploaded ship from its background & engine flames
+│   ├── scene.ts          # What a finished map consists of
 │   ├── own.ts, ownPlan.ts, ownCrash.ts # The party's uploaded ship: import, outline & crash
 │   ├── settlement.ts     # Outposts, villages, floating towns & sealed habitats
 │   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
@@ -386,7 +397,7 @@ src/
 │   ├── assets.ts         # Drawn objects, from bunks to reactors
 │   ├── ground.ts, floors.ts, materials.ts, noise.ts # Terrain, floors & surface textures
 │   ├── render.ts, tile.ts, light.ts # Tile painter, shapes, shadows & lamplight
-│   ├── barriers.ts       # Walls, windows, doors & rock as straight lines
+│   ├── barriers.ts, outline.ts # Walls, windows, doors & rock as straight lines
 │   └── tabletop.ts       # Foundry VTT & Universal VTT files
 ├── gm/
 │   ├── hooks.ts          # Procedural adventure hooks derived from current galaxy state
@@ -402,6 +413,7 @@ src/
 │   ├── ResourceLedger.tsx# Resource production/consumption tables, state upkeep & shipments
 │   ├── FinancePanel.tsx  # National finance/trade panel & planetary economy view
 │   ├── PopulationPanel.tsx# Age distribution, workforce, prosperity & population history
+│   ├── FactionsPanel.tsx, SpecialtiesPanel.tsx # Domestic factions & specialized worlds of a nation
 │   ├── AdministrationPanel.tsx# Divisions, officeholders & chain of command
 │   ├── SkyPanel.tsx      # Planetary rotation, seasons, tides & local calendar panel
 │   ├── EcologyPanel.tsx  # Planetary ecology, food web, staple crop & disease panel
@@ -415,6 +427,7 @@ src/
 │   ├── FocusBar.tsx      # Region focus breadcrumb navigation
 │   ├── ShapePainter.tsx  # Freehand galaxy shape canvas
 │   ├── Codex.tsx         # Searchable cross-linked Codex browser
+│   ├── Portrait.tsx      # Portrait drawn when it comes into view
 │   ├── FamilyTree.tsx    # Interactive ruling house family tree viewer
 │   ├── SpeciesDesigner.tsx # Custom species editor
 │   ├── SurfaceView.tsx   # Interactive planet globe/flat map & landmark sidebar
@@ -428,6 +441,7 @@ src/
 │   ├── PlanDialog.tsx    # Interactive city, station & moon base plan viewer
 │   ├── ShipsPanel.tsx    # Nation ship class showcase & export dialog
 │   ├── GameMasterDialog.tsx # Adventures, party tracker, encounter tables & NPCs
+│   ├── BattleDialog.tsx, BattleButton.tsx # Battle map viewer, options & export
 │   ├── ShipDialog.tsx    # Upload of the party's ship: grid, outline & bow
 │   ├── useModal.ts       # Shared modal Escape, Tab & focus management
 │   ├── CrashScreen.tsx   # Error boundary with session reload & fresh-start fallback
