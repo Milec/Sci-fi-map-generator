@@ -11,7 +11,8 @@ import type { Deck } from './decks';
 import { boardingMap, crashMap, shipMap } from './vessels';
 import { vaultMap } from './vaults';
 import { wonderMap, type Wonder } from './wonders';
-import { asteroidMap, caveMap, portMap, ruinMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
+import { countryMap, type Hints, type Wild } from './country';
+import { asteroidMap, caveMap, portMap, ruinMap, worksMap, type Named, type Town, type Works } from './land';
 
 /** One battle map: where it is, and what to build there. Plain data, so that a worker can draw it. */
 export type Make =
@@ -19,7 +20,7 @@ export type Make =
   | { kind: 'boarding'; role: ShipRole; theirs: ShipRole; other: Setting }
   | { kind: 'crash'; role: ShipRole }
   | { kind: 'station'; station: Station }
-  | { kind: 'wild'; what: Wild }
+  | ({ kind: 'wild'; what: Wild } & Hints)
   | { kind: 'cave'; what: 'cave' | 'nest' | 'mine' | 'hideout' }
   | { kind: 'vault'; heart: Named; guard: Named; wings: Named[] }
   | { kind: 'ruin'; rooms: Named[]; old: boolean }
@@ -55,7 +56,7 @@ function build(set: Setting, m: Make): Scene {
     case 'boarding': return boardingMap(set, m.other, m.role, m.theirs);
     case 'crash': return crashMap(set, m.role);
     case 'station': return stationMap(set, m.station);
-    case 'wild': return wildMap(set, m.what);
+    case 'wild': return countryMap(set, m.what, m);
     case 'cave': return caveMap(set, m.what);
     case 'vault': return vaultMap(set, m);
     case 'ruin': return ruinMap(set, m.rooms, m.old);

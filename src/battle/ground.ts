@@ -84,6 +84,8 @@ export interface Terrain {
   wisps?: RGB;
   /** Where a point of the map lies in the land as it was laid out, once the map has been turned: x = a x + b y + c, and y = d x + e y + f */
   from?: [number, number, number, number, number, number];
+  /** Where a river can be waded */
+  fords?: { x: number; y: number; r: number }[];
   /** Pieces of land with nothing around them */
   isles?: { x: number; y: number; w: number; h: number }[];
 }
@@ -133,7 +135,7 @@ export function along(t: Track, x: number, y: number, s: number): number {
 }
 
 /** Depth of liquid (negative on land), height of the ground, and how rocky it is there. */
-export const lie = { deep: 0, h: 0, crag: 0, road: 0, path: 0, trench: 0, flat: 0, drop: 0, sink: 0, away: 0, heap: -1 };
+export const lie = { deep: 0, h: 0, crag: 0, road: 0, path: 0, trench: 0, flat: 0, drop: 0, sink: 0, away: 0, heap: -1, ford: 0 };
 /** Distance to a line that bends the way rivers do. */
 const bent = (points: [number, number][], width: number, x: number, y: number, s: number) => along({ points, width, kind: 'river' }, x, y, s);
 export function lieAt(t: Terrain, x: number, y: number): typeof lie {
@@ -162,6 +164,8 @@ function lieIn(t: Terrain, x: number, y: number): typeof lie {
   const level = 0.29 + l.wet * 0.42 * t.wet;
   const deep = l.wet * t.wet > 0 ? (level - e - detail * 0.05) * 7 : -1;
   lie.deep = Math.max(deep * (1 - flat) - flat * 0.5, river > 0.5 ? (river - 0.5) * 1.6 : -9, -2);
+  lie.ford = 0;
+  if (t.fords && lie.deep > 0) for (const k of t.fords) { const k2 = step(k.r, k.r * 0.5, span(x - k.x, y - k.y)); if (k2 > 0) { lie.ford = Math.max(lie.ford, k2); lie.deep = lerp(lie.deep, Math.min(lie.deep, 0.07), k2); } }
   if (road > 0.3) lie.deep = Math.min(lie.deep, -0.3);
   if (trench > 0) lie.deep = lerp(lie.deep, -0.6, step(0, 0.35, trench));
   // Outcrops stand where the ridges meet, away from water and anything built

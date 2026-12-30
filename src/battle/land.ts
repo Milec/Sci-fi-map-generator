@@ -26,7 +26,7 @@ export function begin(set: Setting, w: number, h: number, wear = set.wear): Site
   return s;
 }
 /** Lays the deck of a platform that hangs in the clouds. */
-function platform(set: Setting, s: Site, inset = 2, floor?: FloorKind) {
+export function platform(set: Setting, s: Site, inset = 2, floor?: FloorKind) {
   if (s.terrain) return;
   if (urban(set)) { s.deck = deckOver(s, floor); return; }
   s.deck = s.add({ x: inset, y: inset, w: s.w - inset * 2, h: s.h - inset * 2 }, { name: '', kind: 'yard', floor: 'metal', open: 'rail' });
@@ -38,7 +38,7 @@ export function plating(s: Site, shapes: Shape[]): Hull {
 }
 type Ends = Partial<Scene> & Pick<Scene, 'walls'>;
 /** Closes a site in a city, between the towers around it. */
-function endCity(set: Setting, s: Site, more: Ends, ...around: Parameters<typeof surround> extends [unknown, unknown, ...infer A] ? A : never): Scene {
+export function endCity(set: Setting, s: Site, more: Ends, ...around: Parameters<typeof surround> extends [unknown, unknown, ...infer A] ? A : never): Scene {
   s.wallUp();
   runOff(s);
   return surround(set, s.finish({ title: set.title, about: set.about, air: airOf(set), facts: set.facts, ...beneath(set), ...more }), ...around);
@@ -147,82 +147,8 @@ export const dropAt = (s: Site, kind: string, box: Box, tries = 40, turn?: numbe
 
 // ---------------------------------------------------------------- open country
 
-export type Wild = 'wilds' | 'camp' | 'ambush' | 'nest' | 'landing' | 'battle' | 'dig' | 'graves';
-
-export function wildMap(set: Setting, kind: Wild): Scene {
-  const city = urban(set), under = city && kind !== 'battle' && kind !== 'graves';
-  if (under) set = { ...set, land: { ...set.land!, deep: true } };
-  const w = 42, h = 30, s = begin(set, w, h), { rng } = s, t = s.terrain, L = LANDS[set.land!.biome], cx = rng.int(17, 25), cy = rng.int(12, 18);
-  const marks: (() => void)[] = [];
-  if (t) {
-    if (L.liquid === 'water' && L.wet > 0.05 && rng.chance(kind === 'ambush' ? 0.25 : 0.5)) { const v = rng.chance(0.5), a = rng.range(0.15, 0.4) * (rng.chance(0.5) ? 1 : -1) + 0.5; t.tracks.push({ kind: 'river', width: rng.range(2.6, 4.6), points: v ? [[w * a, -3], [w * (a + 0.05), h * 0.5], [w * (a - 0.06), h + 3]] : [[-3, h * a], [w * 0.5, h * (a + 0.05)], [w + 3, h * (a - 0.06)]] }); }
-    if (kind === 'ambush') { const a = rng.range(-3, 3); t.tracks.push({ kind: 'road', width: 4, points: [[-3, cy + a], [cx, cy], [w + 3, cy - a]] }); }
-    else if (kind === 'camp' || kind === 'landing' || kind === 'dig' || kind === 'graves') { t.flats.push([cx, cy, kind === 'landing' ? 7 : kind === 'graves' ? 11 : 5, kind === 'landing' ? 6 : kind === 'graves' ? 8 : 4]); t.tracks.push({ kind: 'path', width: 1.7, points: [[cx, cy + 1], [cx + rng.range(-6, 6), cy + 9], [rng.range(6, w - 6), h + 3]] }); }
-    else if (rng.chance(0.55)) t.tracks.push({ kind: 'path', width: 1.6, points: [[-3, rng.range(6, h - 6)], [w * 0.35, rng.range(9, h - 9)], [w * 0.7, rng.range(9, h - 9)], [w + 3, rng.range(6, h - 6)]] });
-    if (['Barren', 'BarrenCold', 'Tomb', 'Molten', 'Shattered'].includes(t.biome) || kind === 'battle') for (let i = 0; i < (kind === 'battle' ? 13 : 6); i++) t.craters.push({ x: rng.range(0, w), y: rng.range(0, h), r: rng.range(0.8, kind === 'battle' ? 2.2 : 3), burnt: kind === 'battle' && rng.chance(0.6) });
-  }
-  platform(set, s, 2, under ? 'concrete' : 'paving');
-  const put = (k: string, x: number, y: number, turn = 0, more = {}) => { s.prop(k, x, y, turn, more); const r = k === 'shuttle' ? 4 : k === 'truck' || k === 'rover' ? 2 : 1; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (s.has(Math.floor(x + a), Math.floor(y + b)) && Math.hypot(a, b) <= r) s.busy[cellOf(s, Math.floor(x + a), Math.floor(y + b))] = 1; };
-  if (kind === 'camp') {
-    put('campfire', cx, cy);
-    const n = rng.int(3, 5);
-    for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + rng.range(-0.2, 0.2) + 0.5; put('tent', cx + Math.cos(a) * 5, cy + Math.sin(a) * 4.2, a + Math.PI / 2 + Math.PI / 2); }
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.2; s.prop('log', cx + Math.cos(a) * 1.9, cy + Math.sin(a) * 1.7, a + Math.PI / 2, { k: 0.8 }); }
-    put('rover', cx + (rng.chance(0.5) ? 9.5 : -9.5), cy + rng.range(-3, 3), rng.range(-0.5, 0.5));
-    for (const k of ['crate', 'crate', 'barrel', 'woodcrate', 'weaponrack']) dropAt(s, k, { x: cx - 5, y: cy - 4, w: 10, h: 8 }, 30, undefined, 0.5);
-    marks.push(() => s.mark('Campfire', 'Seats for a dozen, and the only light for miles', cx, cy));
-  } else if (kind === 'ambush') {
-    put('truck', cx - 2, cy + 0.2, Math.PI / 2 + 0.12); put('rover', cx - 11, cy + 0.4, Math.PI / 2 - 0.1);
-    put('barricade', cx + 6, cy - 1.2, Math.PI / 2 + 0.2); put('barricade', cx + 6.4, cy + 1.2, Math.PI / 2 - 0.15); put('log', cx + 8, cy, 1.4, { k: 1.3 });
-    t?.scorch.push({ x: cx + 1, y: cy, r: 2.6 });
-    s.prop('fire', cx + 0.8, cy - 0.6); for (let i = 0; i < 6; i++) s.prop(rng.pick(['crate', 'scrap', 'barrel', 'hullplate']), cx + rng.range(-5, 4), cy + rng.range(-3.4, 3.4), rng.range(0, 6), { k: 0.8 });
-    for (const [x, y, a] of [[cx + 3, cy - 6, 2.9], [cx + 1, cy + 6.4, 0.2], [cx - 6, cy - 6.4, 3.3]] as const) if (s.clear(x, y, 0.4)) put('sandbags', x, y, a);
-    marks.push(() => s.mark('Stopped convoy', 'The lead truck is not going anywhere', cx - 2, cy), () => s.mark('Roadblock', 'Dragged into place in a hurry', cx + 6.6, cy), () => s.mark('Firing position', 'Good cover, and a clear view of the road', cx + 3, cy - 6));
-  } else if (kind === 'nest') {
-    s.prop('ribs', cx - 6, cy + 1, 0.5); put('web', cx, cy); put('eggs', cx, cy, 0, { k: 1.4 });
-    for (let i = 0; i < 9; i++) { const a = rng.range(0, 6.28), d = rng.range(1.6, 5); if (s.clear(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.3)) s.prop(rng.pick(['eggs', 'eggs', 'bones', 'polyp', 'tendril', 'bones']), cx + Math.cos(a) * d, cy + Math.sin(a) * d, a, { k: rng.range(0.7, 1.15) }); }
-    marks.push(() => s.mark('Brood', 'Still warm. The parent is not far', cx, cy), () => s.mark('Remains', 'Something large was dragged here to be eaten', cx - 6, cy + 1));
-  } else if (kind === 'landing') {
-    s.add({ x: cx - 5, y: cy - 5, w: 10, h: 10 }, { name: '', kind: 'yard', floor: 'concrete', open: 'none' });
-    s.prop('pad', cx, cy); put('shuttle', cx, cy, rng.pick([0, 0.4, -0.4, Math.PI]));
-    for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) put('floodlight', cx + a * 1.12, cy + b * 1.12, Math.atan2(-a, b) + Math.PI);
-    for (const k of ['crate', 'crate', 'barrels', 'container', 'terminal']) dropAt(s, k, { x: cx - 9, y: cy - 8, w: 19, h: 17 });
-    marks.push(() => s.mark('Landed shuttle', 'Engines ticking as they cool', cx, cy));
-  } else if (kind === 'battle') {
-    for (const side of [-1, 1]) { const x = w / 2 + side * 9; for (let i = 0; i < 9; i++) { const y = 3 + i * 3 + rng.range(-0.5, 0.5); if (rng.chance(0.78) && s.clear(x, y, 0.4)) put(rng.pick(['sandbags', 'sandbags', 'barricade']), x + rng.range(-0.6, 0.6), y, Math.PI / 2 + rng.range(-0.25, 0.25)); } }
-    put('rover', w / 2 + 2, cy, 0.8); s.prop('fire', w / 2 + 2, cy); t?.scorch.push({ x: w / 2 + 2, y: cy, r: 3 });
-    for (let i = 0; i < 16; i++) s.prop(rng.pick(['scrap', 'hullplate', 'scorch', 'blood', 'crate']), rng.range(2, w - 2), rng.range(2, h - 2), rng.range(0, 6), { k: rng.range(0.6, 1.1) });
-    marks.push(() => s.mark('West line', 'Held to the last charge pack', w / 2 - 9, h / 2), () => s.mark('East line', 'Dug in and ranged', w / 2 + 9, h / 2), () => s.mark('Burning wreck', 'Cover, until it goes up', w / 2 + 2, cy));
-  } else if (kind === 'dig') {
-    s.add({ x: cx - 4, y: cy - 3, w: 8, h: 6 }, { name: '', kind: 'yard', floor: 'ancient', open: 'none' });
-    s.prop('obelisk', cx, cy, 0, { k: 1.3 }); for (const [a, b] of [[-3, -2], [3, -2], [-3, 2], [3, 2]]) s.prop(rng.chance(0.6) ? 'pillar' : 'brokenpillar', cx + a, cy + b);
-    for (const [a, b, r] of [[-6, -4, 1], [6, 4, 2]] as const) put('floodlight', cx + a, cy + b, r * 1.5 + 0.7);
-    for (const k of ['tent', 'tent', 'crate', 'crate', 'workbench', 'generator', 'orepile', 'barrel', 'rover']) dropAt(s, k, { x: cx - 11, y: cy - 8, w: 22, h: 17 });
-    marks.push(() => s.mark('The find', 'Older than anyone who has come to dig it up', cx, cy));
-  } else if (kind === 'graves') {
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) if (rng.chance(0.85)) { const x = cx - 7.5 + i * 3, y = cy - 6 + j * 3.2; if (Math.hypot(x - cx, y - cy) > 2 && s.clear(x, y, 0.6)) { s.prop('grave', x, y, rng.range(-0.08, 0.08)); s.keep[cellOf(s, Math.floor(x), Math.floor(y))] = 1; } }
-    put('statue', cx, cy);
-    for (let i = 0; i < 12; i++) s.prop(city ? 'planter' : 'fence', cx - 11 + i * 2, cy - 8.4, 0);
-    marks.push(() => s.mark('Memorial', 'Names worn almost smooth', cx, cy));
-  }
-  nature(s, 1);
-  if (t) places(s);
-  if (city) {
-    // An empty level held up by columns, or a square with streets leading off
-    if (kind === 'graves') { const lawn = s.add({ x: cx - 10, y: cy - 8, w: 20, h: 14 }, { name: '', kind: 'yard', floor: 'soil', open: 'none' }); s.strew(lawn, ['grass', 'flowers', 'grass', 'grass'], 70); }
-    if (kind === 'battle') { for (let i = 0; i < 26; i++) s.prop(rng.pick(['rubble', 'scorch', 'hullplate', 'scorch', 'scrap', 'rubble']), rng.range(3, w - 3), rng.range(3, h - 3), rng.range(0, 6), { k: rng.range(0.7, 1.5) }); for (const [x, y] of [[w * 0.3, 6], [w * 0.62, h - 7], [w * 0.72, 9]]) { put('aircar', x, y, rng.range(0, 6)); if (rng.chance(0.6)) s.prop('fire', x + 0.4, y); } }
-    if (under) for (let y = 4; y < h - 2; y += 7) for (let x = 4; x < w - 2; x += 7) if (s.clear(x + 0.5, y + 0.5, 0.6)) s.stand(s.deck, 'pillar', x, y, 0, { k: 1.25 });
-    dress(s, under ? 'poor' : 'plain', kind === 'graves' ? 0.5 : 0.75, (x, y) => Math.abs(y - cy) > 2 && Math.hypot(x - cx, y - cy) > 5);
-    if (under) for (const x of [7, 21, 35]) s.prop('duct', x, h / 2, 0, { h });
-  }
-  for (const m of marks) m();
-  if (city) for (const p of s.props) p.kind = INDOORS[p.kind] ?? p.kind;
-  if (city) return endCity(set, s, { walls: wallsOf(set, 'plain') }, { left: 4, right: 4, top: 4, bottom: 4 }, { rows: [[cy - 2, cy + 2]] });
-  return end(set, s, { walls: wallsOf(set, 'plain') });
-}
-
 /** Names what the land itself offers: high ground, a ford, dense cover. */
-function places(s: Site) {
+export function places(s: Site) {
   const t = s.terrain!, best = (f: (l: ReturnType<typeof lieAt>, x: number, y: number) => number): [number, number, number] => { let m = -9, a = 0, b = 0; for (let y = 3; y < s.h - 3; y += 1.5) for (let x = 3; x < s.w - 3; x += 1.5) { const v = f(lieAt(t, x, y), x, y); if (v > m) { m = v; a = x; b = y; } } return [m, a, b]; };
   const [c, x, y] = best((l) => l.crag);
   if (c > 0.6) s.mark('High ground', 'Bare rock, hard to climb and easy to hold', x, y);
@@ -456,7 +382,7 @@ export function worksMap(set: Setting, W: Works): Scene {
 }
 
 /** What takes the place of things that need open ground. */
-const INDOORS: Record<string, string> = { haystack: 'crate', well: 'holo', crop: 'planter', campfire: 'brazier', log: 'bench', orepile: 'container', silo: 'tank', minecart: 'crate', plant: 'citytree', rover: 'aircar', fountain: 'fountain' };
+export const INDOORS: Record<string, string> = { haystack: 'crate', well: 'holo', crop: 'planter', campfire: 'brazier', log: 'bench', orepile: 'container', silo: 'tank', minecart: 'crate', plant: 'citytree', rover: 'aircar', fountain: 'fountain' };
 /** A roadway from one edge of the map to the other, with its lanes marked in light. */
 export function street(s: Site, y: number, wide = 4) {
   s.add({ x: 0, y, w: s.w, h: wide }, { name: '', kind: 'yard', floor: s.look.old ? 'stone' : 'roadway', open: 'none' });

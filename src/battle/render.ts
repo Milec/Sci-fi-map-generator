@@ -1,10 +1,10 @@
 import { ASSETS, drawProp } from './assets';
 import { floorAt, FLOORS, type Dab } from './floors';
-import { groundAt, heightAt, lieAt } from './ground';
+import { groundAt, heightAt, lieAt, type Terrain } from './ground';
 import { shine, type Lamp } from './light';
 import { cells, clamp, fbm, hash, lerp, noise, span, step } from './noise';
 import { concrete, flesh, glass, painted, planks, plated, ribbed, rock, steel, tiled } from './materials';
-import { behind, cellOf, EDGE, northOf, roomOn, slantLine, towerAt, type Hull, type Scene, type Tower } from './scene';
+import { behind, cellOf, EDGE, northOf, roomOn, slantLine, towerAt, type Hull, type Prop, type Scene, type Tower } from './scene';
 import { blend, Brush, rect, rgb, scale, Tile, type Material, type RGB, type Shape } from './tile';
 
 /** Paints any part of a battle map at any size. Neighbouring parts always meet without a seam. */
@@ -293,9 +293,18 @@ const layer = (kind: string) => { const a = ASSETS[kind]; return !a ? 0 : kind =
 
 export interface Painter { paint: (x: number, y: number, w: number, h: number, px: number) => { width: number; height: number; data: Uint8ClampedArray } }
 
+/** Height that something stands at. On rough rock it rests on the highest points beneath it. */
+function footing(t: Terrain, p: Prop) {
+  const l = lieAt(t, p.x, p.y), low = Math.max(-0.1, l.h);
+  if (l.crag < 0.5) return low;
+  let top = low;
+  for (const [u, v] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.35], [0, -0.35], [0.9, 0], [-0.9, 0]]) { const x = p.x + (u * Math.cos(p.turn) - v * Math.sin(p.turn)) * p.k, y = p.y + (u * Math.sin(p.turn) + v * Math.cos(p.turn)) * p.k; if (lieAt(t, x, y).crag > 0.5) top = Math.max(top, heightAt(t, x, y)); }
+  return top;
+}
+
 /** Prepares a scene once, to paint its parts one after another. */
 export function painter(s: Scene): Painter {
-  const props = s.props.map((p, i) => ({ p, i, l: layer(p.kind) })).sort((a, b) => a.l - b.l || a.i - b.i).map(({ p }) => ({ p, base: s.terrain && !s.cells[cellOf(s, clamp(Math.floor(p.x), 0, s.w - 1), clamp(Math.floor(p.y), 0, s.h - 1))] ? Math.max(-0.1, lieAt(s.terrain, p.x, p.y).h) : 0 }));
+  const props = s.props.map((p, i) => ({ p, i, l: layer(p.kind) })).sort((a, b) => a.l - b.l || a.i - b.i).map(({ p }) => ({ p, base: s.terrain && !s.cells[cellOf(s, clamp(Math.floor(p.x), 0, s.w - 1), clamp(Math.floor(p.y), 0, s.h - 1))] ? footing(s.terrain, p) : 0 }));
   // What is bolted to a hull stands on its plating
   for (const q of props) { const { x, y } = q.p, on = towerAt(s, x, y); if (on) { q.base = on.z - 0.1; continue; } if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) { if (h.shape.d(x, y) < 0.05) q.base = h.z ?? 1.62; else for (const p of h.parts ?? []) if (p.shape.d(x, y) < 0.2) q.base = p.z; } }
   const clear = clearance(s), roomFloor = new Map(s.rooms.map((r) => [r.id, r.floor]));

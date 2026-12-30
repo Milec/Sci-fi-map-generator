@@ -15,6 +15,7 @@ import { shipDesign, yardOf, type ShipRole } from '../render/shipDesign';
 import { moonBasePlan, stationKind, stationPlan } from '../render/stationPlan';
 import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, WildRegion } from '../types/galaxy';
 import { cityLand, homeOf, levelOf, type Era, type Level } from './home';
+import type { Camper } from './country';
 import type { BattleMap, Make } from './maps';
 import type { Named, Works } from './land';
 import type { Setting } from './setting';
@@ -187,12 +188,18 @@ function crashOn(g: GalaxyData, planet: Planet, biome?: PlanetBiome, key = 'cras
   return map(key, 'Crash site', { ...onWorld(g, key, planet, { title: `Crash site on ${planet.name}`, about: `${name} ${what === 'freighter' ? 'freighter' : 'corvette'}${e ? ` of ${shortNationName(e.name)}` : ''}, down hard and still burning`, empire: e, wear: 0.9 }, biome) }, { kind: 'crash', role: what });
 }
 
+/** Who has pitched their tents there. */
+const CAMPS: Record<Camper, [label: string, about: string]> = {
+  survey: ['Survey camp', 'Instruments, samples, and tents in good order'], patrol: ['Patrol camp', 'Tents in rows, and sentries on the way in'], traders: ['Traders’ camp', 'Wagons drawn up around a fire'], squatters: ['Squatters’ camp', 'People who are on nobody’s list'],
+  raiders: ['Raiders’ camp', 'Well away from the road, and close enough to watch it'], hunters: ['Hunting camp', 'Hides on racks, and a fire kept in'], lost: ['Abandoned camp', 'Surveyors who should have reported in long ago'],
+};
 /** Open country and everything that can happen there, on any world. */
 function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', where = planet.name): BattleMap[] {
   const e = ownerOf(g, planet), rng = pickOf(`${planet.id}|${at}|country`), sky = planet.biome === 'GasGiant' || planet.biome === 'IceGiant';
   const on = (key: string, title: string, about: string, more: Partial<Look> = {}) => onWorld(g, `${at}${key}`, planet, { title, about, empire: e, ...more }, biome);
   const life = planet.character?.life;
-  const [label, note] = SMALL[homeOf(landOf(planet, biome))].outpost, post = map(`${at}outpost`, label, on('outpost', `${label} on ${where}`, note, { wear: 0.45 }), { kind: 'town', town: { level: 'outpost', shops: SHOPS, crossing: false, tone: 'plain', stalls: 0 } });
+  const land = landOf(planet, biome), who = rng.pick<Camper>(land.era ? ['hunters', 'hunters', 'traders', 'patrol'] : homeOf(land) === 'sealed' ? ['survey', 'survey', 'patrol', 'raiders', 'lost'] : ['survey', 'patrol', 'traders', 'squatters', 'raiders', 'hunters', 'lost']);
+  const [label, note] = SMALL[homeOf(land)].outpost, post = map(`${at}outpost`, label, on('outpost', `${label} on ${where}`, note, { wear: 0.45 }), { kind: 'town', town: { level: 'outpost', shops: SHOPS, crossing: false, tone: 'plain', stalls: 0 } });
   if (sky) return [
     ...(planet.populationBillions > 0 ? [] : [post]),
     map(`${at}landing`, 'Sky platform', on('landing', `Platform over ${where}`, 'A landing deck in the upper clouds'), { kind: 'wild', what: 'landing' }),
@@ -211,13 +218,13 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
   ];
   return [
     map(`${at}wilds`, 'Open country', on('wilds', `Open country on ${where}`, 'Nobody for a day’s walk in any direction'), { kind: 'wild', what: 'wilds' }),
-    map(`${at}camp`, 'Camp', on('camp', `Camp on ${where}`, rng.pick(['Surveyors who should have reported in yesterday', 'Tents, a fire, and one watch awake'])), { kind: 'wild', what: 'camp' }),
+    map(`${at}camp`, ...((c) => [c[0], on('camp', `${c[0]} on ${where}`, c[1])] as const)(CAMPS[who]), { kind: 'wild', what: 'camp', who }),
     map(`${at}ambush`, 'Ambush on the road', on('ambush', `Road across ${where}`, 'The one road, and cover on both sides of it'), { kind: 'wild', what: 'ambush' }),
-    map(`${at}landing`, 'Landing site', on('landing', `Landing site on ${where}`, 'A pad, a shuttle, and lights on stands'), { kind: 'wild', what: 'landing' }),
+    map(`${at}landing`, 'Landing site', on('landing', `Landing site on ${where}`, 'Level ground, and nobody close enough to hear it'), { kind: 'wild', what: 'landing' }),
     crashOn(g, planet, biome, `${at}crash`),
     map(`${at}cave`, 'Cave', on('cave', `Cave under ${where}`, 'Dry in places'), { kind: 'cave', what: 'cave' }),
     ...(planet.populationBillions > 0 && !at ? [] : [post]),
-    ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, LIFE[life.kind].what), life.kind === 'burrowers' || life.kind === 'swarms' ? { kind: 'cave', what: 'nest' } : { kind: 'wild', what: 'nest' })] : []),
+    ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, LIFE[life.kind].what), life.kind === 'burrowers' || life.kind === 'swarms' ? { kind: 'cave', what: 'nest' } : { kind: 'wild', what: 'nest', life: life.kind })] : []),
   ];
 }
 
@@ -352,7 +359,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   if (place.kind === 'ruin') here.push(ruinOf(g, planet, `${key}ruin`, /precursor|ancient|old/i.test(about) || !planet.cities?.some((c) => c.until !== undefined), biome, title, about), map(`${key}dig`, 'Excavation', on('dig'), { kind: 'wild', what: 'dig' }));
   if (place.kind === 'mystery') { const m = mysteryOf(g, planet, biome); if (m) here.push(m); here.push(map(`${key}dig`, 'Expedition camp', on('dig', { title: `Camp at ${title}` }), { kind: 'wild', what: 'dig' })); }
   if (place.kind === 'stronghold') { const w = planet.character?.powers?.find((x) => `power-${x.kind}` === place.id || x.name === place.name); if (w) here.push(strongholdOf(g, planet, w, biome)); }
-  if (place.kind === 'life') here.push(...siteMap(g, planet, lifeSite(planet, !!e), key, biome), map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest' }));
+  if (place.kind === 'life') here.push(...siteMap(g, planet, lifeSite(planet, !!e), key, biome), map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest', life: planet.character?.life?.kind }));
   const scar = place.kind === 'scar' && planet.character?.scars?.find((s) => place.id.includes(`scar-${s.kind}`));
   if (scar) here.push(...siteMap(g, planet, scarSite(planet, scar.kind, !!e), key, biome));
   const now = planet.character?.phenomenon;
@@ -440,7 +447,7 @@ export function wildMaps(g: GalaxyData, w: WildRegion, at?: StarSystem): Group[]
   if (w.kind === 'Creatures') { add('lair', 'Lair', ground('lair', { title: `Lair of the ${w.dweller}`, style: 'grown' }), { kind: 'cave', what: 'nest' }, [them, 'Awake']); add('nest', 'Nesting ground', ground('nest'), { kind: 'wild', what: 'nest' }, [them, 'Feeding']); }
   if (w.kind === 'Guardians') { add('vault', 'Guarded vault', ground('vault', { style: 'carved', wear: 0.4 }), { kind: 'vault', heart: ['Vault of the makers', 'Still sealed, and still lit'], guard: ['Guardian hall', them], wings: WILD_ROOMS }, [them, 'They wake when the door does']); add('ruin', 'Ruin', ground('ruin', { style: 'carved' }), { kind: 'ruin', old: true, rooms: [['Great hall'], ['Archive'], ['Chapel'], ['Quarters'], ['Store']] }, [them, 'Patrolling']); }
   if (w.kind === 'Pirates') { add('den', 'Hideout', ground('den', { title: `Hideout in ${w.name}`, wear: 0.7 }), { kind: 'cave', what: 'hideout' }, [them, 'Counting the last haul'], 'held'); add('ambush', 'Ambush among rocks', space('ambush', { tint: '#9a4a3a' }), { kind: 'rocks', what: 'pirates' }); add('ship', 'Raider', space('ship', { title: `Raider out of ${w.name}`, tint: '#9a4a3a', wear: 0.75, style: e ? styleOf(g, e) : 'built' }), { kind: 'ship', role: 'corvettes', deck: 'whole' }, [them, 'At battle stations']); }
-  if (w.kind === 'Nebula' || w.kind === 'Dead Zone') { add('hulk', 'Drifting hulk', space('hulk', { title: `Hulk in ${w.name}`, about: 'No beacon, no answer', empire: e, wear: 0.95 }), { kind: 'ship', role: 'freighter', deck: 'whole' }, w.kind === 'Dead Zone' ? ['Something aboard', 'The motion sensor says two'] : ['Survivors', 'They have stopped trusting rescuers']); add('camp', 'Lost survey', ground('camp', { title: `Lost survey camp, ${w.name}` }), { kind: 'wild', what: 'camp' }); }
+  if (w.kind === 'Nebula' || w.kind === 'Dead Zone') { add('hulk', 'Drifting hulk', space('hulk', { title: `Hulk in ${w.name}`, about: 'No beacon, no answer', empire: e, wear: 0.95 }), { kind: 'ship', role: 'freighter', deck: 'whole' }, w.kind === 'Dead Zone' ? ['Something aboard', 'The motion sensor says two'] : ['Survivors', 'They have stopped trusting rescuers']); add('camp', 'Lost survey', ground('camp', { title: `Lost survey camp, ${w.name}` }), { kind: 'wild', what: 'camp', who: 'lost' }); }
   add('wreck', 'Wreckage', space('wreck', { title: `Wreckage in ${w.name}`, empire: e }), { kind: 'rocks', what: 'wreck' });
   if (planet) out.push(crashOn(g, planet, undefined, `${w.id}|crash`));
   return [{ title: w.name, maps: out }];

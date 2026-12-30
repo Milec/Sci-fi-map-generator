@@ -11,7 +11,11 @@ const covers = (s: Scene, p: Prop, each: (i: number) => void) => {
   const a = ASSETS[p.kind];
   if (!a || a.cover === 0) return;
   const c = Math.abs(Math.cos(p.turn)), q = Math.abs(Math.sin(p.turn)), w = (p.w ?? a.size[0]) * p.k, h = (p.h ?? a.size[1]) * p.k, hx = (w * c + h * q) / 2 - 0.25, hy = (w * q + h * c) / 2 - 0.25;
-  for (let y = Math.max(0, Math.floor(p.y - hy)); y <= Math.min(s.h - 1, Math.floor(p.y + hy)); y++) for (let x = Math.max(0, Math.floor(p.x - hx)); x <= Math.min(s.w - 1, Math.floor(p.x + hx)); x++) each(cellOf(s, x, y));
+  for (let y = Math.max(0, Math.floor(p.y - hy)); y <= Math.min(s.h - 1, Math.floor(p.y + hy)); y++) for (let x = Math.max(0, Math.floor(p.x - hx)); x <= Math.min(s.w - 1, Math.floor(p.x + hx)); x++) {
+    // Something standing at an angle leaves the corners free
+    if (c > 0.2 && q > 0.2) { const u = x + 0.5 - p.x, v = y + 0.5 - p.y, cos = Math.cos(p.turn), sin = Math.sin(p.turn); if (Math.abs(u * cos + v * sin) > w / 2 + 0.25 || Math.abs(v * cos - u * sin) > h / 2 + 0.25) continue; }
+    each(cellOf(s, x, y));
+  }
 };
 
 /** Squares with floor or firm ground: 1 where someone can stand, 2 where something is in the way, 3 where they have to climb. */
@@ -20,7 +24,7 @@ function ground(s: Scene): Uint8Array {
   for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
     const i = cellOf(s, x, y);
     if (s.cells[i]) free[i] = 1;
-    else if (s.terrain && (!s.cave || s.cave.inside[i])) { const l = lieAt(s.terrain, x + 0.5, y + 0.5); free[i] = l.deep >= 0 || s.hulls.some((h) => h.shape.d(x + 0.5, y + 0.5) < 0.3) || towerAt(s, x + 0.5, y + 0.5) ? 0 : l.crag < 0.5 ? 1 : 3; }
+    else if (s.terrain && (!s.cave || s.cave.inside[i])) { const l = lieAt(s.terrain, x + 0.5, y + 0.5); free[i] = (l.deep >= 0 && l.ford < 0.6) || s.hulls.some((h) => h.shape.d(x + 0.5, y + 0.5) < 0.3) || towerAt(s, x + 0.5, y + 0.5) ? 0 : l.crag < 0.5 ? 1 : 3; }
   }
   for (const p of s.props) covers(s, p, (i) => { if (free[i] === 1) free[i] = 2; });
   return free;
