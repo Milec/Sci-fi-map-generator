@@ -74,6 +74,23 @@ describe('battle maps', () => {
     }
   });
 
+  it('builds a city-world from decks and towers, with nothing on it that needs open ground', () => {
+    const at = { biome: 'Ecumenopolis', wet: 1 } as const, wild = first('wild:wilds'), town = first('town'), RUSTIC = ['haystack', 'well', 'crop', 'campfire', 'log', 'orepile', 'rock', 'tree', 'bush'];
+    const shops = town.make.kind === 'town' ? town.make.town.shops : [], makes: BattleMap['make'][] = [
+      ...(['wilds', 'camp', 'ambush', 'nest', 'landing', 'battle', 'dig', 'graves'] as const).map((what) => ({ kind: 'wild', what }) as const), ...(['cave', 'nest', 'hideout'] as const).map((what) => ({ kind: 'cave', what }) as const),
+      { kind: 'farm', crop: 'grain' }, { kind: 'port' }, { kind: 'crash', role: 'corvettes' }, first('works').make, { kind: 'ruin', old: false, rooms: [['Great hall'], ['Archive'], ['Kitchen'], ['Store']] },
+      ...(['plain', 'rich', 'poor'] as const).flatMap((tone) => [true, false].map((square) => ({ kind: 'town', town: { shops, crossing: !square, square, tone, stalls: square ? 2 : 0 } }) as const)),
+    ];
+    for (const make of makes) for (const [seed, state] of [['a', 'quiet'], ['b', 'held'], ['c', 'fought'], ['d', 'quiet']] as const) {
+      const key = `${JSON.stringify(make).slice(0, 60)} ${seed}`, s = sceneOf({ ...wild, make, others: { name: 'Opposition', note: '' }, set: { ...wild.set, seed: `city ${seed}`, land: { ...at } } }, state), free = passable(s);
+      expect(cutOff(s), key).toEqual([]);
+      expect(s.towers!.length > 1 || !!s.depths, key).toBe(true);
+      expect(s.props.filter((p) => RUSTIC.includes(p.kind)).map((p) => p.kind), key).toEqual([]);
+      for (const p of s.spots.slice(0, 2)) expect(free[cellOf(s, Math.floor(p.x), Math.floor(p.y))], `${key} ${p.name}`).toBeTruthy();
+      expect(JSON.parse(foundryScene(s, 'x', 70, true, { distance: 5, units: 'ft' })).walls.length, key).toBeGreaterThan(8);
+    }
+  });
+
   it('draws the same place the same way, until a new layout is asked for', () => {
     const m = first('station'), again = sceneOf(m), other = sceneOf({ ...m, set: { ...m.set, seed: `${m.set.seed}+1` } });
     expect(JSON.stringify(sceneOf(m))).toBe(JSON.stringify(again));

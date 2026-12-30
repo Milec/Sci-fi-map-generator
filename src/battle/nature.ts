@@ -22,7 +22,7 @@ export const GROWTH: Record<PlanetBiome, Growth> = {
   Gaia: G('tree tree tree palm', 'bush flowers fern', 'flowers flowers grass fern', 'boulder rocks', 1, 'reeds flowers'),
   Tomb: G('deadtree deadtree', 'rocks rubble', 'bones bones pebbles', 'boulder rubble rocks', 0.35),
   Relic: G('deadtree tree brokenpillar', 'bush rubble', 'grass grass pebbles', 'rubble brokenpillar boulder', 0.45, 'reeds'),
-  Ecumenopolis: G('lamppost', 'crate barrel', 'scrap pebbles', 'crate barrels scrap', 0.3),
+  Ecumenopolis: G('', 'crate hatchvent', 'pebbles', 'rubble pebbles', 0.05),
   Molten: G('', 'vent rocks', 'pebbles', 'boulder boulder rocks vent', 0),
   Toxic: G('fungus fungus deadtree', 'polyp fungus', 'vines pebbles', 'boulder rocks', 0.75, 'polyp eggs'),
   Barren: G('', 'rocks', 'pebbles', 'boulder boulder rocks pebbles', 0),

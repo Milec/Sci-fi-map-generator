@@ -1,7 +1,7 @@
 import { ASSETS } from './assets';
 import { lieAt } from './ground';
 import { rockAt } from './render';
-import { EDGE, cellOf, northOf, type Scene } from './scene';
+import { EDGE, cellOf, northOf, towerAt, type Scene } from './scene';
 
 /** Everything on a map that stops people, eyes, or light, as straight lines in squares: what a virtual tabletop needs to know. */
 
@@ -79,7 +79,7 @@ function outline(w: number, h: number, field: (x: number, y: number) => number, 
 export function things(s: Scene): [x: number, y: number][][] {
   return s.props.flatMap((p) => {
     const a = ASSETS[p.kind];
-    if (!a || a.cover < 1.2 || p.kind.endsWith('nozzle') || Math.min(...a.size) < 2) return [];
+    if (!a || a.cover < 1.2 || p.kind.endsWith('nozzle') || Math.min(...a.size) < 2 || towerAt(s, p.x, p.y)) return [];
     const w = (((p.w ?? a.size[0]) * p.k) / 2) * 0.84, h = (((p.h ?? a.size[1]) * p.k) / 2) * 0.84, c = Math.cos(p.turn), q = Math.sin(p.turn);
     return [([[-w, -h], [w, -h], [w, h], [-w, h]] as const).map(([u, v]) => [p.x + u * c - v * q, p.y + u * q + v * c] as [number, number])];
   });

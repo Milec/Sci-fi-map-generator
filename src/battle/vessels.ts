@@ -3,7 +3,8 @@ import type { ShipRole } from '../render/shipDesign';
 import { hullWidth, shipForm, type ShipForm } from '../render/shipForm';
 import { floorOf, furnish, useOf } from './furnish';
 import { EDGE, type Hull, type Room, type Scene } from './scene';
-import { airOf, lookOf, spaceOf, terrainOf, wallsOf, type Setting } from './setting';
+import { airOf, lookOf, spaceOf, terrainOf, wallsOf, urban, type Setting } from './setting';
+import { lots, tower } from './urban';
 import { nature } from './nature';
 import { Site, type RoomSpec } from './site';
 import { baked, bar, blend, both, curved, join, poly, rect, rgb, rough, scale, type Shape } from './tile';
@@ -193,12 +194,12 @@ export function boardingMap(set: Setting, other: Setting, role: ShipRole, theirs
 
 /** A ship down on a planet, at the end of the furrow it plowed. */
 export function crashMap(set: Setting, role: ShipRole): Scene {
-  const look = lookOf({ ...set, wear: 0.95 }), small = role !== 'freighter', w = 48, h = 34, s = new Site(w, h, set.seed, look), { rng } = s, mid = Math.floor(h / 2) + rng.int(-2, 2), x0 = 4;
+  const look = lookOf({ ...set, wear: 0.95 }), small = role !== 'freighter', city = urban(set), w = 48, h = city ? 46 : 34, s = new Site(w, h, set.seed, look), { rng } = s, mid = Math.floor(h / 2) + rng.int(-2, 2), x0 = 4;
   const t = terrainOf({ ...set, land: { ...set.land!, wet: (set.land!.wet ?? 1) * 0.7 } }, hashString(set.seed));
   t.tracks.push({ points: [[x0 + 14, mid], [34, mid + rng.range(-1, 1)], [w + 4, mid + rng.range(-5, 5)]], width: 9, kind: 'trench' });
   t.flats.push([17, mid, 16, 13]);
   t.scorch.push({ x: 28, y: mid, r: 8 }, { x: 40, y: mid + 2, r: 4 }, { x: x0 + 3, y: mid - 3, r: 5 });
-  const cx = rng.int(33, 40), cy = mid > h / 2 ? rng.int(4, 6) : rng.int(h - 7, h - 5);
+  const cx = rng.int(33, 40), cy = city ? mid + (mid > h / 2 ? -11 : 11) : mid > h / 2 ? rng.int(4, 6) : rng.int(h - 7, h - 5);
   t.flats.push([cx, cy, 4, 2.5]);
   s.terrain = t;
   const l = layShip(s, x0, mid, 34, 8, formOf(set, role), { ...FITS[small ? 'corvettes' : 'freighter'], length: 34 }, { keep: 0.72, down: true });
@@ -222,11 +223,22 @@ export function crashMap(set: Setting, role: ShipRole): Scene {
   for (let i = 0; i < 30; i++) { const x = rng.range(27, w - 1), y = mid + (rng.next() - 0.5) * (6 + (x - 27) * 0.55); s.prop(rng.pick(['hullplate', 'hullplate', 'scrap', 'scrap', 'crate', 'fire']), x, y, rng.range(0, 6.28), { k: rng.range(0.6, 1.4) }); }
   for (let i = 0; i < 4; i++) s.prop('fire', rng.range(24, 31), mid + rng.range(-4, 4), 0, { k: rng.range(0.8, 1.3) });
   // Survivors, or whoever got here first
-  s.prop('campfire', cx, cy); s.prop('tent', cx + 3, cy + 0.5, rng.range(-0.4, 0.4)); s.prop('lifepod', cx - 3.4, cy + rng.range(-0.8, 0.8), rng.range(0, 6)); s.prop('crate', cx + 0.6, cy + 1.7, 0.4); s.prop('log', cx - 0.3, cy - 1.6, 0.15);
+  s.prop(city ? 'brazier' : 'campfire', cx, cy); s.prop('tent', cx + 3, cy + 0.5, rng.range(-0.4, 0.4)); s.prop('lifepod', cx - 3.4, cy + rng.range(-0.8, 0.8), rng.range(0, 6)); s.prop('crate', cx + 0.6, cy + 1.7, 0.4); s.prop(city ? 'bench' : 'log', cx - 0.3, cy - 1.6, 0.15);
   s.mark('Survivors\' camp', 'A fire, a tent, and one life pod', cx, cy);
   s.mark('Torn hull', 'The stern came off here; the way in is open', x0 + 34 * 0.72 + 0.6, mid);
   s.mark('Main engine', 'Still hot, and leaking', 37, mid);
-  nature(s, 1, (x, y) => l.hull.shape.d(x, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(x, y) > 0.5) && Math.hypot(x - cx, y - cy) > 4.6);
+  // In a city it came down between the towers, along a deck
+  if (city) for (const top of [true, false]) for (const [x, n] of lots(s, -4, w + 4, 6, 11)) for (const deep of [9, 8, 7, 6, 5, 4, 3]) {
+    const y0 = top ? 0 : h - deep;
+    let clear = Math.hypot(Math.max(x - cx, 0, cx - x - n), Math.max(y0 - cy, 0, cy - y0 - deep)) > 4;
+    for (let y = y0; y < y0 + deep && clear; y++) for (let u = Math.max(0, x); u < Math.min(w, x + n) && clear; u++) clear = l.hull.shape.d(u, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(u, y) > 1.2) && (u < 26 || Math.abs(y - mid) > 6 + (u - 26) * 0.12);
+    if (!clear) continue;
+    tower(set, s, { x, y: top ? -5 : y0, w: n, h: deep + 5 });
+    for (let u = Math.max(0, x); u < Math.min(w, x + n); u++) s.setEdge(u, top ? deep : y0, false, EDGE.wall);
+    for (let y = y0; y < y0 + deep; y++) for (const u of [x, x + n]) if (u > 0 && u < w) s.setEdge(u, y, true, EDGE.wall);
+    break;
+  }
+  nature(s, 1, (x, y) => !s.towers.some((q) => x > q.x - 0.5 && y > q.y - 0.5 && x < q.x + q.w + 0.5 && y < q.y + q.h + 0.5) && l.hull.shape.d(x, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(x, y) > 0.5) && Math.hypot(x - cx, y - cy) > 4.6);
   s.nameRooms();
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set), hulls: [l.hull], facts: set.facts });
 }

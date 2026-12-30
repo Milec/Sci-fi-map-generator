@@ -40,6 +40,9 @@ export interface Look {
 export const EDGE = { open: 0, wall: 1, door: 2, window: 3, gap: 4, hull: 5, low: 6 } as const;
 export type Edge = (typeof EDGE)[keyof typeof EDGE];
 
+/** A building nobody enters on this map, seen from above. It may run off the edge. */
+export interface Tower { x: number; y: number; w: number; h: number; z: number; color: RGB; /** Light along the edge of the roof */ lit?: RGB; /** A smaller part that stands higher, under a roof of its own or under glass */ tier?: { x: number; y: number; w: number; h: number; glass: boolean }; /** Solid structure below ground, without a roof of its own */ plain?: boolean; seed: number }
+
 export interface Spot { name: string; note: string; x: number; y: number }
 
 export interface Room {
@@ -85,6 +88,9 @@ export interface Scene {
   space?: { seed: number; a: RGB; b: RGB; planet?: { x: number; y: number; r: number; color: RGB } };
   /** Clouds far below, on worlds without ground */
   clouds?: { a: RGB; b: RGB };
+  /** The lower levels of a city that has no ground left, far below and full of light */
+  depths?: { seed: number; haze: RGB; glow: RGB };
+  towers?: Tower[];
   hulls: Hull[];
   /** Room of every square, 0 for none */
   cells: Uint8Array;
@@ -104,4 +110,5 @@ export interface Scene {
 }
 
 export const northOf = (s: { w: number }, x: number, y: number) => y * (s.w + 1) + x;
+export const towerAt = (s: Pick<Scene, 'towers'>, x: number, y: number): Tower | undefined => s.towers?.find((t) => x >= t.x && y >= t.y && x < t.x + t.w && y < t.y + t.h);
 export const cellOf = (s: { w: number }, x: number, y: number) => y * s.w + x;

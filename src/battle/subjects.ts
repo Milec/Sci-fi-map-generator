@@ -170,6 +170,16 @@ function country(g: GalaxyData, planet: Planet, biome?: PlanetBiome, at = '', wh
     map(`${at}works`, 'Gas works', on('works', `Gas works above ${where}`, 'Collectors, tanks, and a long way down'), { kind: 'works', works: { ...BUILDINGS.power, around: 'none' } }),
     crashOn(g, planet, biome, `${at}crash`),
   ];
+  // A world that is one city has no country: what happens outside a building happens above the streets or below them
+  if ((biome ?? planet.biome) === 'Ecumenopolis') return [
+    map(`${at}wilds`, 'Rooftops', on('wilds', `Rooftops of ${where}`, 'Planks, footbridges, and a very long way down'), { kind: 'wild', what: 'wilds' }),
+    map(`${at}ambush`, 'Ambush on the skyway', on('ambush', `Skyway across ${where}`, 'An elevated road, with nothing beside it but air'), { kind: 'wild', what: 'ambush' }),
+    map(`${at}landing`, 'Landing platform', on('landing', `Landing platform on ${where}`, 'A pad between towers, and one way off it'), { kind: 'wild', what: 'landing' }),
+    crashOn(g, planet, biome, `${at}crash`),
+    map(`${at}camp`, 'Squatters’ camp', on('camp', `Camp in the lower levels of ${where}`, rng.pick(['Tents between the columns, and one watch awake', 'People who are on nobody’s list'])), { kind: 'wild', what: 'camp' }),
+    map(`${at}cave`, 'Service levels', on('cave', `Service levels under ${where}`, 'Pumps, pipes, and a platform where no tram stops'), { kind: 'cave', what: 'cave' }),
+    ...(life && life.state !== 'extinct' ? [map(`${at}nest`, `Nest of the ${LIFE[life.kind].noun}`, on('nest', `Nest of the ${life.name}`, 'They came up through the drains, and stayed'), { kind: 'cave', what: 'nest' })] : []),
+  ];
   return [
     map(`${at}wilds`, 'Open country', on('wilds', `Open country on ${where}`, 'Nobody for a day’s walk in any direction'), { kind: 'wild', what: 'wilds' }),
     map(`${at}camp`, 'Camp', on('camp', `Camp on ${where}`, rng.pick(['Surveyors who should have reported in yesterday', 'Tents, a fire, and one watch awake'])), { kind: 'wild', what: 'camp' }),
@@ -204,9 +214,10 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   if (task) sites.push(buildingOn(g, planet, 'task', task, {}));
   if (planet.specialty?.kind === 'brood' || planet.specialty?.kind === 'hive') sites.push(map('brood', 'Brood chambers', onWorld(g, 'brood', planet, { title: `Brood chambers on ${planet.name}`, about: 'Warm, wet, and never quite dark', empire: e, style: 'grown' }), { kind: 'cave', what: 'nest' }));
   if (lives) {
-    if (task !== 'granary') sites.push(map('farm', 'Farm', onWorld(g, 'farm', planet, { title: `${signs.word()} farm, ${planet.name}`, about: 'Fields, a barn, and one road in', empire: e, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
+    if (task !== 'granary' && planet.biome === 'Ecumenopolis') sites.push(map('farm', 'Vertical farm', onWorld(g, 'farm', planet, { title: `${signs.word()} vertical farm, ${planet.name}`, about: 'One growing hall of many, stacked to the roof of the city', empire: e, tone }), { kind: 'farm', crop: cropOf(g, planet) }));
+    else if (task !== 'granary') sites.push(map('farm', 'Farm', onWorld(g, 'farm', planet, { title: `${signs.word()} farm, ${planet.name}`, about: 'Fields, a barn, and one road in', empire: e, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
     if (task !== 'plant') sites.push(buildingOn(g, planet, 'plant', 'plant', { tone }));
-    if (task !== 'minehead' && planet.minerals >= 5) sites.push(buildingOn(g, planet, 'minehead', 'minehead', { tone }));
+    if (task !== 'minehead' && planet.minerals >= 5 && planet.biome !== 'Ecumenopolis') sites.push(buildingOn(g, planet, 'minehead', 'minehead', { tone }));
     sites.push(map('port', 'Spaceport', onWorld(g, 'port', planet, { title: `Spaceport of ${town}`, about: 'Three pads and a terminal', empire: e, tone }), { kind: 'port' }));
     if (e && task !== 'base') sites.push(buildingOn(g, planet, 'base', 'base', { title: `Garrison on ${planet.name}`, about: `Held by soldiers of ${shortNationName(e.name)}` }));
     if (planet.holy) sites.push(buildingOn(g, planet, 'holy', 'temple', { title: `${planet.holy.name} on ${planet.name}`, about: 'A place of pilgrimage' }));
@@ -221,7 +232,7 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   if (planet.cities?.some((x) => x.until !== undefined) || (planet.ruin ?? 0) > 0) odd.push(ruinOf(g, planet, 'fallen', false));
   if (c?.phenomenon) odd.push(map('phenomenon', PHENOMENA[c.phenomenon.kind].name, onWorld(g, 'phenomenon', planet, { title: `${PHENOMENA[c.phenomenon.kind].name} on ${planet.name}`, about: PHENOMENA[c.phenomenon.kind].what, empire: e, wear: 0.9 }), lives ? { kind: 'ruin', rooms: [['Relief ward', 'Set up in the only roof still whole'], ['Kitchen'], ['Store'], ['Bunk room'], ['Office']], old: false } : { kind: 'wild', what: 'camp' }));
   if (odd.length) out.push({ title: 'Trouble and secrets', maps: odd });
-  out.push({ title: 'Open country', maps: country(g, planet) });
+  out.push({ title: planet.biome === 'Ecumenopolis' ? 'Above and below the streets' : 'Open country', maps: country(g, planet) });
   return out;
 }
 
@@ -238,6 +249,8 @@ function strongholdOf(g: GalaxyData, planet: Planet, w: NonNullable<NonNullable<
   return { ...buildingOn(g, planet, `power-${w.kind}`, kind, { title: `Seat of ${w.name}`, about: `${POWERS[w.kind].label} led by ${w.chief}`, tint }, biome), label: w.name };
 }
 
+/** The cities of a hive world leave no open ground between them. */
+const crowd = (planet: Planet, m: BattleMap): BattleMap => (planet.specialty?.kind === 'hive' && m.set.land ? { ...m, set: { ...m.set, land: { ...m.set.land, city: true } } } : m);
 /** Streets, squares, and rooms of one city. */
 function townMaps(g: GalaxyData, planet: Planet, name: string, biome?: PlanetBiome, wear?: number, capital = false, key = ''): BattleMap[] {
   const e = ownerOf(g, planet), tone = toneOf(planet), signs = named(planet, name), rng = signs.rng, inn = signs.inn(), facts: [string, string][] = planet.occupied ? [['Occupied by', nationOf(g, planet.colonyEmpireId)?.name ?? 'an enemy army']] : [];
@@ -253,7 +266,7 @@ function townMaps(g: GalaxyData, planet: Planet, name: string, biome?: PlanetBio
     { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse in ${name}`, about: 'Cargo that arrived without papers', tone, wear }, biome) },
     ...(tone === 'rich' ? [buildingOn(g, planet, `${key}villa`, 'villa', { title: `${signs.word()} villa, ${name}`, about: 'High walls and very good locks', wear }, biome)] : []),
     ...(capital && e ? [buildingOn(g, planet, `${key}hall`, 'hall', { title: `Seat of ${shortNationName(e.name)}, ${name}`, about: 'Where the nation is governed from', wear }, biome)] : []),
-  ];
+  ].map((m) => crowd(planet, m));
 }
 
 // ---------------------------------------------------------------- one place on a planet map
@@ -272,7 +285,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   }
   if (kind) here.push({ ...buildingOn(g, planet, `${key}site`, kind, { title, about }, biome) });
   if (place.kind === 'mine') here.push(map(`${key}galleries`, 'Galleries', on('galleries', { title: `${title}, below ground`, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
-  if (place.kind === 'silo') here.push(map(`${key}farm`, 'Farm', on('farm', { title: `Farm near ${title}`, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
+  if (place.kind === 'silo') here.push(map(`${key}farm`, biome === 'Ecumenopolis' ? 'Vertical farm' : 'Farm', on('farm', { title: `Farm near ${title}`, tone: 'poor' }), { kind: 'farm', crop: cropOf(g, planet) }));
   if (place.kind === 'spaceport') here.push(map(`${key}port`, 'Spaceport', on('port'), { kind: 'port' }));
   if (place.kind === 'market') here.push(map(`${key}market`, 'Trading square', on('market'), { kind: 'town', town: { shops: SHOPS, crossing: false, square: true, tone: toneOf(planet), stalls: 5 } }), { ...buildingOn(g, planet, `${key}warehouse`, 'warehouse', { title: `Warehouse of ${title}`, about }, biome) });
   if (place.kind === 'graves' || (place.kind === 'wonder' && place.look === 'bones')) here.push(map(`${key}graves`, 'Graves', on('graves'), { kind: 'wild', what: 'graves' }));
@@ -291,12 +304,17 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
 const QUARTERS: Record<string, Building | 'market' | 'street' | 'back' | 'port' | 'ruin' | 'park'> = {
   seat: 'hall', market: 'market', old: 'street', ruin: 'ruin', new: 'street', port: 'warehouse', temple: 'temple', space: 'port', academy: 'school', garrison: 'base', aliens: 'back', works: 'plant', park: 'park', poor: 'back', monument: 'market', inn: 'tavern',
 };
-export function quarterMap(g: GalaxyData, planet: Planet, surface: Surface | null, city: Place, spot: { id: string; name: string; note: string }): BattleMap | null {
+export function quarterMap(...of: Parameters<typeof quarterOf>): BattleMap | null {
+  const m = quarterOf(...of);
+  return m && crowd(of[1], m);
+}
+function quarterOf(g: GalaxyData, planet: Planet, surface: Surface | null, city: Place, spot: { id: string; name: string; note: string }): BattleMap | null {
   const id = spot.id.split('/').at(-1)!, biome = groundAt(planet, surface, city), what = QUARTERS[id], look = { title: `${spot.name}, ${city.name}`, about: spot.note, empire: ownerOf(g, planet), tone: toneOf(planet) }, on = () => onWorld(g, spot.id, planet, look, biome);
   const power = /^power(\d)$/.exec(id), w = power && planet.character?.powers?.[Number(power[1])];
   if (w) return { ...strongholdOf(g, planet, w, biome) };
   if (!what) return null;
   if (what === 'port') return map(spot.id, 'Spaceport', on(), { kind: 'port' });
+  if (what === 'park' && (biome ?? planet.biome) === 'Ecumenopolis') return map(spot.id, 'Gardens', { ...on(), wear: 0.1 }, { kind: 'town', town: { shops: SHOPS.slice(0, 6), crossing: false, square: true, tone: 'rich', stalls: 0 } });
   if (what === 'park') return map(spot.id, 'Gardens', on(), { kind: 'wild', what: 'wilds' });
   if (what === 'ruin') return ruinOf(g, planet, spot.id, false, biome, look.title, look.about);
   if (what === 'market' || what === 'street' || what === 'back') return map(spot.id, spot.name, { ...on(), wear: tones[what === 'back' ? 'poor' : look.tone] }, { kind: 'town', town: { shops: pickOf(spot.id).shuffle([...SHOPS]), crossing: what !== 'market', square: what === 'market', tone: what === 'back' ? 'poor' : look.tone, stalls: what === 'back' ? 4 : 2 } });

@@ -2,7 +2,7 @@ import { cells, clamp, fbm, hash, noise, step } from './noise';
 import { rgb, type RGB } from './tile';
 
 /** What rooms are floored with, worked out for one point of the map in squares. */
-export const FLOORS = ['none', 'deck', 'grate', 'tile', 'carpet', 'wood', 'concrete', 'stone', 'organic', 'marble', 'hazard', 'soil', 'padded', 'glasspanel', 'metal', 'brick', 'ancient', 'ice'] as const;
+export const FLOORS = ['none', 'deck', 'grate', 'tile', 'carpet', 'wood', 'concrete', 'stone', 'organic', 'marble', 'hazard', 'soil', 'padded', 'glasspanel', 'metal', 'brick', 'ancient', 'ice', 'paving', 'roadway'] as const;
 export type FloorKind = (typeof FLOORS)[number];
 export const floorId = (k: FloorKind) => FLOORS.indexOf(k);
 
@@ -14,6 +14,7 @@ const put = (o: Dab, c: RGB, m: number) => { o.r = c[0] * m; o.g = c[1] * m; o.b
 const mixIn = (o: Dab, c: RGB, m: number, t: number) => { o.r += (c[0] * m - o.r) * t; o.g += (c[1] * m - o.g) * t; o.b += (c[2] * m - o.b) * t; };
 
 const WOOD = rgb('#8a5f3c'), WOOD2 = rgb('#5e3d25'), TILE = rgb('#c3ccd2'), CONC = rgb('#8f8f8a'), STONE = rgb('#8a8378'), MARBLE = rgb('#d8d4ca'), VEIN = rgb('#7d7a76');
+const SLAB = rgb('#7b838f'), STRIP = rgb('#3a414b'), ROAD = rgb('#3c4048');
 const DARK = rgb('#15181d'), YELLOW = rgb('#d6a21f'), BRICK = rgb('#8b5644'), ANCIENT = rgb('#4b5a5a'), RUNE = rgb('#58ffd8'), ICE = rgb('#b9d8e6'), BIO = rgb('#6d5560'), BIO2 = rgb('#a77f86'), PAD = rgb('#b9b3a4'), GRIME = rgb('#2b2620');
 
 export function floorAt(kind: FloorKind, x: number, y: number, s: number, l: FloorLook, o: Dab): void {
@@ -140,6 +141,21 @@ export function floorAt(kind: FloorKind, x: number, y: number, s: number, l: Flo
       const run = hash(Math.floor(a), Math.floor(b), s + 8) > 0.72 && (hash(q, Math.floor(b), s) > 0.72 ? seam(a * 6, 0.1) : hash(w, Math.floor(a), s) > 0.8 ? seam(b * 6, 0.1) : 0);
       if (run) { o.er = RUNE[0] * 0.4; o.eg = RUNE[1] * 0.4; o.eb = RUNE[2] * 0.4; o.z = -0.02; }
       o.z -= j * 0.03; o.shine = 0.45;
+      break;
+    }
+    case 'paving': {
+      // Long slabs in courses, crossed by dark strips with a light where they meet
+      const r = Math.floor(y / 1.25), a = x / 2.5 + (r & 1) * 0.5, j = Math.max(seam(a, 0.008), seam(y / 1.25, 0.014)), fx = Math.abs(x / 8 - Math.round(x / 8)) * 8, fy = Math.abs(y / 8 - Math.round(y / 8)) * 8, band = Math.min(fx, fy);
+      put(o, SLAB, (0.72 + hash(Math.floor(a), r, s) * 0.16 + cloud * 0.16 + fine * 0.05) * (1 - j * 0.5));
+      o.z = -j * 0.02; o.shine = 0.3;
+      if (band < 0.17) { put(o, STRIP, 0.8 + fine * 0.12 + (band > 0.145 ? -0.3 : 0)); o.z = -0.012; }
+      if (fx < 0.09 && fy < 0.09) { o.er = 0.55; o.eg = 0.75; o.eb = 0.9; }
+      break;
+    }
+    case 'roadway': {
+      const wet = step(0.5, 0.66, fbm(x * 0.35, y * 0.7, s + 12, 4)), j = seam(x / 6, 0.004), worn = step(0.35, 0.7, noise(x * 0.25, y * 1.3, s + 6));
+      put(o, ROAD, (0.8 + worn * 0.16 + fine * 0.1 + noise(x * 2, y * 50, s) * 0.05) * (1 - j * 0.5) * (1 - wet * 0.3));
+      o.z = -0.03 - j * 0.015; o.shine = 0.25 + wet * 0.65; grime *= 0.5;
       break;
     }
     case 'ice': {

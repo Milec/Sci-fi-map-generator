@@ -1,7 +1,7 @@
 import { PRNG } from '../sim/prng';
 import { ASSETS } from './assets';
 import { lieAt } from './ground';
-import { EDGE, cellOf, northOf, type Prop, type Scene } from './scene';
+import { EDGE, cellOf, northOf, towerAt, type Prop, type Scene } from './scene';
 
 /** How a place is found: at peace, held against someone, or after the shooting has stopped. */
 export type State = 'quiet' | 'held' | 'fought';
@@ -20,7 +20,7 @@ function ground(s: Scene): Uint8Array {
   for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
     const i = cellOf(s, x, y);
     if (s.cells[i]) free[i] = 1;
-    else if (s.terrain && (!s.cave || s.cave.inside[i])) { const l = lieAt(s.terrain, x + 0.5, y + 0.5); free[i] = l.deep >= 0 || s.hulls.some((h) => h.shape.d(x + 0.5, y + 0.5) < 0.3) ? 0 : l.crag < 0.5 ? 1 : 3; }
+    else if (s.terrain && (!s.cave || s.cave.inside[i])) { const l = lieAt(s.terrain, x + 0.5, y + 0.5); free[i] = l.deep >= 0 || s.hulls.some((h) => h.shape.d(x + 0.5, y + 0.5) < 0.3) || towerAt(s, x + 0.5, y + 0.5) ? 0 : l.crag < 0.5 ? 1 : 3; }
   }
   for (const p of s.props) covers(s, p, (i) => { if (free[i] === 1) free[i] = 2; });
   return free;

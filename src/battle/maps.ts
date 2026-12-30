@@ -1,7 +1,8 @@
 import type { ShipRole } from '../render/shipDesign';
 import type { Scene } from './scene';
 import { stage, type State } from './stage';
-import type { Setting } from './setting';
+import { cityMap, cityWild, underCity, verticalFarm } from './metropolis';
+import { urban, type Setting } from './setting';
 import { boardingMap, crashMap, shipMap, stationMap, type Deck, type Works as Station } from './vessels';
 import { asteroidMap, caveMap, farmMap, portMap, ruinMap, townMap, vaultMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
 
@@ -37,7 +38,11 @@ export interface BattleMap {
 const evenly = (s: Scene): Scene => ({ ...s, lamps: [], air: { sun: { x: -0.707, y: -0.707, slope: s.air.open ? 1.02 : 1.6, color: [1, 0.98, 0.94], power: s.air.open ? 0.9 : 0.55 }, sky: s.air.open ? [0.4, 0.43, 0.48] : [0.56, 0.58, 0.62], exposure: 1.13, dark: 0 } });
 
 export function sceneOf({ set, make: m, others }: Pick<BattleMap, 'set' | 'make' | 'others'>, state: State = 'quiet'): Scene {
-  const scene = (() => {
+  const scene = ((): Scene => {
+    if (urban(set)) {
+      const city = m.kind === 'town' ? cityMap(set, m.town) : m.kind === 'farm' ? verticalFarm(set, m.crop) : m.kind === 'cave' && m.what !== 'mine' ? underCity(set, m.what) : m.kind === 'wild' ? cityWild(set, m.what) : null;
+      if (city) return city;
+    }
     switch (m.kind) {
       case 'ship': return shipMap(set, m.role, m.deck);
       case 'boarding': return boardingMap(set, m.other, m.role, m.theirs);

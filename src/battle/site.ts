@@ -3,7 +3,7 @@ import { ASSETS, lampColor } from './assets';
 import type { FloorKind } from './floors';
 import { lieAt, type Terrain } from './ground';
 import type { Lamp } from './light';
-import { cellOf, EDGE, northOf, type Look, type Prop, type Room, type Scene, type Spot } from './scene';
+import { cellOf, EDGE, northOf, type Look, type Prop, type Room, type Scene, type Spot, type Tower } from './scene';
 import type { RGB } from './tile';
 
 /** A map while it is being laid out: rooms, the doors between them, and what stands where. */
@@ -24,6 +24,7 @@ export class Site {
   readonly rooms: Room[] = [];
   readonly props: Prop[] = [];
   readonly lamps: Lamp[] = [];
+  readonly towers: Tower[] = [];
   readonly spots: Spot[] = [];
   /** Squares something tall stands on, and squares that must stay clear */
   readonly busy: Uint8Array;
@@ -147,7 +148,7 @@ export class Site {
     const p: Prop = { kind, x, y, turn, k: 1, seed: this.rng.int(1, 1e6), ...more };
     this.props.push(p);
     const l = ASSETS[kind]?.lamp;
-    if (l) this.lamps.push({ x, y, r: l.r * p.k, color: lampColor(l.color, this.look), power: l.power, kind });
+    if (l) this.lamps.push({ x, y, r: l.r * p.k, color: l.color === 'own' ? p.tint ?? this.look.light : lampColor(l.color, this.look), power: l.power, kind });
     return p;
   }
 
@@ -244,7 +245,7 @@ export class Site {
 
   finish(more: Pick<Scene, 'title' | 'about' | 'walls' | 'air'> & Partial<Scene>): Scene {
     return {
-      w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], cells: this.cells, rooms: this.rooms, north: this.north, west: this.west,
+      w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], towers: this.towers, cells: this.cells, rooms: this.rooms, north: this.north, west: this.west,
       props: this.props, lamps: this.lamps, look: this.look, spots: this.spots, facts: [], ...more,
     };
   }

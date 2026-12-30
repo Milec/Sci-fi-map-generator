@@ -5,7 +5,7 @@ import { blend, rgb, type RGB } from './tile';
 
 /** The lie of the land: worked out the same way for whoever paints it and whoever builds on it. */
 
-export type Liquid = 'water' | 'lava' | 'acid' | 'ice' | 'murk' | 'void' | 'cloud';
+export type Liquid = 'water' | 'lava' | 'acid' | 'ice' | 'void' | 'cloud';
 type Lay = 'grass' | 'sand' | 'snow' | 'rock' | 'ash' | 'mud' | 'dust' | 'moss' | 'cracked' | 'paved';
 
 export interface Land { base: Lay; second: Lay; low: RGB; mid: RGB; high: RGB; rock: RGB; liquid: Liquid; /** Share of the map that liquid tends to cover */ wet: number; rough: number; snow?: number }
@@ -28,7 +28,7 @@ export const LANDS: Record<PlanetBiome, Land> = {
   Gaia: land('grass', 'moss', '#42703f #588c4a #83ab58 #8b8f88', 'water', 0.16, 0.3),
   Tomb: land('ash', 'cracked', '#54514a #6f6a60 #8a8478 #57524b', 'acid', 0.05, 0.6),
   Relic: land('dust', 'paved', '#6b655a #857d6e #a0977f #6a675f', 'water', 0.05, 0.4),
-  Ecumenopolis: land('paved', 'dust', '#5a5f68 #6b717b #7f8590 #565a62', 'murk', 0.04, 0.1),
+  Ecumenopolis: land('paved', 'dust', '#666d78 #747c88 #868e9a #565a62', 'void', 0, 0.1),
   Molten: land('ash', 'cracked', '#2b2422 #3f3431 #5a4a44 #372d2b', 'lava', 0.2, 0.9),
   Toxic: land('mud', 'moss', '#4e4a25 #6e6a30 #8d8a3f #565238', 'acid', 0.18, 0.6),
   Barren: land('dust', 'rock', '#6e6660 #8b8179 #a59a90 #6c645f', 'void', 0, 0.9),
@@ -198,7 +198,7 @@ const edge = (v: number, w: number) => { const f = v - Math.floor(v), e = Math.m
 const SNOW = rgb('#eef4f8'), BURNT = rgb('#17120f'), ROAD = rgb('#55565a'), PAINT = rgb('#d8cfae'), FOAM = rgb('#e9f2f2');
 const LIQUIDS: Record<Liquid, [RGB, RGB]> = {
   water: [rgb('#3f8f96'), rgb('#123f58')], lava: [rgb('#ff8a1f'), rgb('#ffdb6b')], acid: [rgb('#9fb52e'), rgb('#50680f')], ice: [rgb('#b5d9e8'), rgb('#5c93b5')],
-  murk: [rgb('#4a5a4c'), rgb('#1d2824')], void: [rgb('#000000'), rgb('#000000')], cloud: [rgb('#000000'), rgb('#000000')],
+  void: [rgb('#000000'), rgb('#000000')], cloud: [rgb('#000000'), rgb('#000000')],
 };
 
 /** Height of the ground without its finer grain, for places that are only there to cast shadows. */

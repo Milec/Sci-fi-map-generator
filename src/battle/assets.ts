@@ -1,4 +1,4 @@
-import { cells, hash, noise, step } from './noise';
+import { cells, fbm, hash, noise, step } from './noise';
 import { cloth, concrete, crystal, earth, flesh, glass, hazard, leaves, painted, planks, plated, ribbed, rock, rubber, rust, screen, steel, tiled, wood } from './materials';
 import type { Look, Prop } from './scene';
 import { bar, blend, both, disc, join, minus, oval, poly, rect, rgb, ring, rough, scale, type Brush, type Fill, type Material, type RGB, type Shape } from './tile';
@@ -11,11 +11,11 @@ export interface Asset {
   size: readonly [number, number];
   /** Height people take cover behind; 0 can be walked over */
   cover: number;
-  lamp?: { color: RGB | 'light' | 'tint'; r: number; power: number };
+  lamp?: { color: RGB | 'light' | 'tint' | /** The color the thing itself was given */ 'own'; r: number; power: number };
   draw: (b: Brush, p: Prop, l: Look, q: (i: number) => number) => void;
 }
 
-const BLACK = rgb('#16181c'), DARK = rgb('#2b2f36'), STEEL = rgb('#98a1aa'), WHITE = rgb('#dfe3e4'), YELLOW = rgb('#d9a520'), RED = rgb('#a93a2e'), RUST = rgb('#7a4528'), BRASS = rgb('#b98d47'), PAPER = rgb('#ddd5bd'), BONE = rgb('#d8ccae'), GLASS = rgb('#7fb4c4'), CREAM = rgb('#cfc7b4');
+const WARM = rgb('#ffd9a0'), BLACK = rgb('#16181c'), DARK = rgb('#2b2f36'), STEEL = rgb('#98a1aa'), WHITE = rgb('#dfe3e4'), YELLOW = rgb('#d9a520'), RED = rgb('#a93a2e'), RUST = rgb('#7a4528'), BRASS = rgb('#b98d47'), PAPER = rgb('#ddd5bd'), BONE = rgb('#d8ccae'), GLASS = rgb('#7fb4c4'), CREAM = rgb('#cfc7b4');
 const CYAN = rgb('#5fd8ff'), AMBER = rgb('#ffb443'), GREEN = rgb('#69f08a'), HOT = rgb('#ff7a22'), VIOLET = rgb('#b68aff'), RUNE = rgb('#58ffd8');
 const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
@@ -453,6 +453,56 @@ add('mast', 1.2, [1, 1], 0.3, (b, _p, l) => { b.fill(disc(0, 0, 0.3), metal(scal
 add('silo', 1.7, [3, 3], 1.8, (b, p, l) => { b.fill(disc(0, 0, 1.42), metal(p.tint ?? CREAM, 2.4, { edge: 1.4, drop: 0.8, mat: (u, v, d, s, o) => { painted(u, v, d, s, o); const a = (Math.atan2(v, u) * 12) / Math.PI, k = Math.abs(a - Math.round(a)) * Math.hypot(u, v); if (k < 0.12) { o.m *= 0.72 + k * 2; o.bump += 0.03; } } })); b.fill(ring(0, 0, 1.4, 0.05), metal(scale(l.tint, 0.9), 1.65)); b.fill(disc(0, 0, 0.3), metal(DARK, 2.55, { edge: 0.1, round: true })); });
 add('gate', 1.2, [1, 2], 0, (b, _p, l) => { for (const y of [-0.9, 0.9]) { b.fill(rect(0, y, 0.5, 0.4, 0.05), metal(scale(l.metal, 0.7), 1.5)); lampDot(b, 0, y, l.light, 1.56, 0.08); } });
 
+// A city without an end
+const cap = (l: Look) => scale(l.metal, 0.6);
+add('neon', 1.4, [1, 1], 0, (b, p, l, q) => {
+  const w = p.w ?? 1.8, c = p.tint ?? l.light, c2 = q(1) > 0.5 ? c : blend(c, WHITE, 0.55);
+  b.fill(rect(0, 0, w, 0.2, 0.03), metal(BLACK, 1.62));
+  for (let i = 0, x = -w / 2 + 0.12; x < w / 2 - 0.12; i++) { const n = 0.1 + q(i + 9) * 0.2; if (q(i + 30) > 0.12) b.fill(rect(x + n / 2, -0.02, n * 0.86, 0.075, 0.03), { color: scale(c, 0.9), z: 1.68, edge: 0.02, glow: dim(i % 5 === 2 ? c2 : c, 1.15) }); x += n + 0.05; }
+  // A second board stands out over the street
+  if (q(2) > 0.35) { const x = (q(3) > 0.5 ? 1 : -1) * w * 0.36; b.fill(rect(x, 0.42, 0.13, 0.66, 0.02), metal(BLACK, 1.72)); b.fill(rect(x, 0.42, 0.06, 0.56, 0.02), { color: scale(c2, 0.9), z: 1.76, glow: dim(c2, 1.1) }); }
+}, { color: 'own', r: 5.4, power: 1.35 });
+add('holo', 1.4, [2, 2], 0.3, (b, p, l) => {
+  const c = p.tint ?? l.light;
+  b.fill(disc(0, 0, 0.92), metal(cap(l), 0.22, { edge: 0.12, mat: plated(0.4) }));
+  b.fill(ring(0, 0, 0.74, 0.04), { color: scale(c, 0.9), z: 0.26, glow: dim(c, 0.9) });
+  b.fill(disc(0, 0, 0.62), { color: BLACK, z: 0.24, shine: 0.7 });
+  // A turning planet, drawn in lines of light
+  b.fill(disc(0, 0, 1.18), { color: c, glow: dim(c, 0.62), fades: true, mat: (u, v, _d, s, o) => { const r = Math.hypot(u, v) / 1.18, z = Math.sqrt(Math.max(0, 1 - r * r)), lat = Math.abs(((Math.asin(Math.max(-1, Math.min(1, v / 1.18))) * 3.2 + 9) % 1) - 0.5) * 2, lon = Math.abs(((Math.atan2(u, z + 0.01) * 2.6 + 20 + (s % 7)) % 1) - 0.5) * 2; o.m = 0.16 + step(0.82, 1, r) * 0.9 + (lat > 0.84 || lon > 0.86 ? 0.75 : 0) + (noise(u * 3.4 + 40, v * 3.4 + 40, s) > 0.56 ? 0.34 : 0); } });
+}, { color: 'own', r: 6, power: 1.05 });
+add('aircar', 2.1, [2, 4], 1.1, (b, p, l, q) => {
+  const c = p.tint ?? [l.tint, rgb('#c9ced4'), rgb('#31363f'), rgb('#a8432f'), rgb('#3f6f8f'), rgb('#c2a04a')][Math.floor(q(1) * 6)], long = 1.62 + q(2) * 0.2;
+  for (const s of [-0.74, 0.74]) { b.fill(bar(s, -0.85, s, 1.05, 0.2, 0.25), metal(cap(l), 0.5, { edge: 0.16, round: true })); b.fill(oval(s, -0.92, 0.11, 0.16), { color: BLACK, z: 0.5 }); b.fill(rect(s, 1.25, 0.3, 0.09, 0.03), { color: rgb('#6fd4ff'), z: 0.5, glow: [0.3, 0.75, 1.1] }); }
+  b.fill(poly([[-0.34, -long], [0.34, -long], [0.68, -0.9], [0.74, 0.9], [0.52, long], [-0.52, long], [-0.74, 0.9], [-0.68, -0.9]], 0.06), metal(c, 0.85, { edge: 0.3, round: true, shine: 0.45 }));
+  b.fill(poly([[-0.3, -0.95], [0.3, -0.95], [0.47, -0.35], [0.45, 0.62], [0.3, 0.95], [-0.3, 0.95], [-0.45, 0.62], [-0.47, -0.35]], 0.05), { color: rgb('#1d2c38'), second: STEEL, z: 1.12, edge: 0.24, round: true, mat: glass, shine: 0.9 });
+  b.fill(rect(0, 0.1, 0.94, 0.08), metal(c, 1.16, { edge: 0.04 }));
+  for (const s of [-0.34, 0.34]) { b.fill(rect(s, -long + 0.05, 0.22, 0.07, 0.02), { color: WHITE, z: 0.75, glow: [1.2, 1.15, 1] }); b.fill(rect(s, long - 0.02, 0.26, 0.06, 0.02), { color: RED, z: 0.75, glow: [1, 0.12, 0.08] }); }
+}, { color: rgb('#bfe6ff'), r: 3.4, power: 0.5 });
+add('planter', 1.15, [2, 1], 0.6, (b, p, l, q) => {
+  b.fill(rect(0, 0, 1.92, 0.86, 0.1), { color: rgb('#8c929b'), z: 0.5, edge: 0.06, mat: concrete });
+  b.fill(rect(0, 0, 1.7, 0.64, 0.06), { color: rgb('#33281d'), z: 0.42, cut: true, mat: earth });
+  for (let i = 0; i < 9; i++) { const x = -0.7 + (i % 5) * 0.35 + q(i) * 0.12, y = (i < 5 ? -0.14 : 0.16) + q(i + 9) * 0.06; b.fill(rough(disc(x, y, 0.2 + q(i + 18) * 0.08), 0.05, 0.12, p.seed + i), { color: scale(blend(l.leaf, l.leaf2, q(i + 27)), 0.85 + q(i + 36) * 0.4), second: l.leaf2, z: 0.75 + q(i + 45) * 0.25, edge: 0.2, round: true, drop: 0.2, mat: leaves(13) }); }
+  if (q(60) > 0.45) for (let i = 0; i < 7; i++) b.fill(disc(-0.75 + q(i + 61) * 1.5, -0.25 + q(i + 71) * 0.5, 0.05), { color: [rgb('#e08a9c'), YELLOW, WHITE][i % 3], z: 1.02, edge: 0.04, round: true });
+});
+add('citytree', 1.5, [2, 2], 1, (b, p, l, q) => {
+  b.fill(rect(0, 0, 1.7, 1.7, 0.12), { color: rgb('#8c929b'), z: 0.42, edge: 0.07, mat: concrete });
+  b.fill(rect(0, 0, 1.4, 1.4, 0.06), { color: rgb('#33281d'), z: 0.34, cut: true, mat: earth });
+  const k = b.k; b.k = k * 0.68; A.tree.draw(b, p, l, q); b.k = k;
+});
+add('dumpster', 1.15, [2, 1], 1, (b, p, _l, q) => { const c = p.tint ?? [rgb('#3f5f4c'), rgb('#4b5566'), RUST][Math.floor(q(1) * 3)]; b.fill(rect(0, 0, 1.86, 0.88, 0.05), metal(scale(c, 0.8), 0.95, { mat: ribbed(0.24) })); for (const s of [-0.46, 0.46]) b.fill(rect(s, 0.02, 0.84, 0.76, 0.04), metal(scale(c, 0.55), s > 0 && q(2) > 0.5 ? 0.75 : 1.02, { cut: true, mat: s > 0 && q(2) > 0.5 ? rust : painted, second: RUST })); if (q(3) > 0.4) b.fill(rough(oval(1.05, 0.15, 0.24, 0.2), 0.05, 0.15, p.seed), { color: BLACK, z: 0.3, edge: 0.18, round: true, shine: 0.5 }); });
+add('kiosk', 0.75, [1, 1], 1.1, (b, p, l) => { const c = p.tint ?? l.light; b.fill(rect(0, -0.08, 0.86, 0.7, 0.05), metal(cap(l), 1.6)); b.fill(rect(0, -0.08, 0.62, 0.42, 0.03), metal(scale(c, 0.5), 1.66)); b.fill(rect(0, 0.32, 0.72, 0.09, 0.02), { color: scale(c, 0.9), z: 1.5, glow: dim(c, 1.1) }); }, { color: 'own', r: 3.2, power: 0.7 });
+add('puddle', 1.4, [1, 1], 0, (b, p) => b.fill(rough(oval(0, 0, 1, 0.62), 0.3, 0.8, p.seed), { color: rgb('#232a36'), a: 0.62, mat: (u, v, _d, s, o) => { o.m = 0.8 + fbm(u * 2 + 30, v * 2 + 30, s, 3) * 0.5; }, shine: 1.2 }));
+add('duct', 2, [1, 4], 0, (b, p, l) => { const h = p.h ?? 4, c = scale(l.metal, 0.62); b.fill(rect(-0.16, 0, 0.34, h, 0.05), metal(c, 1.95, { edge: 0.12, round: true, mat: ribbed(0.5, true) })); b.fill(rect(0.17, 0, 0.13, h, 0.04), metal(scale(RUST, 1.1), 1.86, { edge: 0.06, round: true, mat: rust, second: STEEL })); });
+add('lane', 2, [2, 1], 0, (b, p, l) => { const w = p.w ?? 2, c = p.tint ?? l.light; b.fill(rect(0, 0, w, 0.11, 0.04), { color: scale(c, 0.85), glow: dim(c, 0.5) }); });
+add('skylight', 1.3, [2, 2], 0.5, (b, _p, l, q) => { b.fill(rect(0, 0, 1.9, 1.9, 0.05), metal(cap(l), 0.3)); const c = q(1) > 0.4 ? WARM : l.light; for (const x of [-0.45, 0.45]) for (const y of [-0.45, 0.45]) b.fill(rect(x, y, 0.78, 0.78, 0.02), { color: scale(c, 0.6), z: 0.36, edge: 0.05, mat: glass, shine: 0.7, glow: q(x * 3 + y * 7 + 20) > 0.25 ? dim(c, 0.5) : undefined }); });
+add('steam', 1.6, [1, 1], 0, (b) => { b.fill(rect(0, 0, 0.9, 0.9, 0.04), { color: DARK, second: STEEL, mat: (u, _v, _d, _s, o) => { o.m = Math.sin(u * 44) > 0 ? 1.9 : 0.4; } }); b.fill(disc(0.3, 0.3, 1.25), { color: WHITE, fades: true, glow: [0.075, 0.08, 0.09], mat: (u, v, _d, s, o) => { const r = Math.hypot(u - 0.3, v - 0.3) / 1.25; o.m = Math.max(0, 1 - r) * (0.2 + fbm(u * 1.6 + 30, v * 1.6 + 30, s, 4) * 2.2); } }); });
+add('tram', 5.1, [3, 9], 1.7, (b, p, l) => {
+  b.fill(rect(0, 0, 2.5, 8.9, 0.3), metal(p.tint ?? scale(blend(l.tint, CREAM, 0.35), 0.8), 1.9, { edge: 0.3, round: true, mat: plated(1.5) }));
+  b.fill(rect(0, 0, 1.5, 8.2, 0.1), metal(cap(l), 2, { edge: 0.06, mat: ribbed(0.4, true) }));
+  for (const y of [-2.9, 0, 2.9]) b.fill(rect(0, y, 1, 1.1, 0.05), metal(scale(l.metal, 0.85), 2.12, { mat: (_u, v, _d, _s, o) => { o.m = Math.sin(v * 40) > 0 ? 1 : 0.55; } }));
+  for (const y of [-4.36, 4.36]) b.fill(rect(0, y, 1.5, 0.13, 0.04), { color: rgb('#24333f'), z: 1.75, shine: 1, cut: true });
+});
+
 export const ASSETS: Readonly<Record<string, Asset>> = A;
 
 export function drawProp(b: Brush, p: Prop, look: Look, base: number) {
@@ -461,4 +511,4 @@ export function drawProp(b: Brush, p: Prop, look: Look, base: number) {
   b.at(p.x, p.y, p.turn, p.k, base, p.seed);
   if (b.near(Math.max(a.r, Math.hypot(p.w ?? 0, p.h ?? 0) / 2) * p.k + 0.1)) a.draw(b, p, look, (i) => hash(i, 77, p.seed));
 }
-export const lampColor = (c: RGB | 'light' | 'tint', l: Look): RGB => (c === 'light' ? l.light : c === 'tint' ? l.tint : c);
+export const lampColor = (c: RGB | 'light' | 'tint' | 'own', l: Look): RGB => (c === 'light' || c === 'own' ? l.light : c === 'tint' ? l.tint : c);

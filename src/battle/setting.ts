@@ -21,7 +21,7 @@ export interface Setting {
   wear: number;
   time: Time;
   /** The ground, where there is any */
-  land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean };
+  land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean; /** Built over from end to end, whatever the ground once was */ city?: boolean; /** Far below the upper levels, where no daylight comes */ deep?: boolean };
   /** The nation's shipyards: ships of one yard look alike, here and in their pictures */
   yard?: string;
   /** Color of the star */
@@ -35,6 +35,9 @@ const LEAF: Partial<Record<PlanetBiome, [string, string]>> = {
   Desert: ['#7b8250', '#a79f5a'], Arid: ['#77773f', '#a8944f'], Savanna: ['#73793a', '#b09d48'], Ocean: ['#3f7d46', '#8cb35a'], Continental: ['#48732f', '#8ea34a'], Tropical: ['#2e6b36', '#7fae3f'],
   Arctic: ['#4b6a5c', '#8fa893'], Alpine: ['#3f6240', '#7d955a'], Tundra: ['#6a6b3f', '#a07c4a'], Gaia: ['#3d8a45', '#a6cc58'], Toxic: ['#6f7a2a', '#b3a83c'], Tomb: ['#6d6a4c', '#8f8660'], Relic: ['#5f7048', '#93915c'],
 };
+
+/** Whether there is any ground left to see. */
+export const urban = (s: Setting): boolean => !!s.land && (s.land.biome === 'Ecumenopolis' || !!s.land.city);
 
 export function lookOf(s: Setting): Look {
   const tint = rgb(s.tint), land = s.land ? LANDS[s.land.biome] : null, [a, b] = (s.land && LEAF[s.land.biome]) || ['#4d7a3a', '#93ab4e'], flora = s.land?.flora;
@@ -51,7 +54,10 @@ export function airOf(s: Setting, where: 'open' | 'space' | 'under' = s.land ? '
   const star = blend(rgb(s.sun ?? '#fff3dc'), [1, 0.97, 0.9], 0.55), sun = { x: -0.707, y: -0.707 };
   if (where === 'under') return { sun: { ...sun, slope: 1.6, color: [0.8, 0.86, 1], power: 0.1 }, sky: [0.115, 0.12, 0.14], exposure: 1.35, dark: 0.9 };
   if (where === 'space') return { sun: { ...sun, slope: 1.9, color: [0.86, 0.92, 1], power: 0.3 }, sky: [0.2, 0.225, 0.275], exposure: 1.25, dark: 0.6 };
+  if (s.land!.deep) return { sun: { ...sun, slope: 1.4, color: [0.62, 0.72, 1], power: 0.16 }, sky: [0.105, 0.115, 0.165], exposure: 1.4, haze: { color: [0.1, 0.12, 0.2], a: 0.05 }, dark: 0.7 };
   const biome = s.land!.biome, haze: Air['haze'] = biome === 'Toxic' ? { color: [0.32, 0.33, 0.1], a: 0.13 } : biome === 'Molten' ? { color: [0.3, 0.1, 0.03], a: 0.08 } : biome === 'Tomb' ? { color: [0.3, 0.28, 0.24], a: 0.1 } : biome === 'Arctic' || biome === 'Frozen' ? { color: [0.6, 0.72, 0.85], a: 0.06 } : undefined;
+  // Between towers daylight comes from straight above, and there is less of it
+  if (urban(s) && s.time === 'day') return { sun: { ...sun, slope: 1, color: star, power: 0.86 }, sky: [0.25, 0.285, 0.365], exposure: 1.2, haze: { color: [0.34, 0.42, 0.56], a: 0.05 }, dark: 0, open: true };
   const bright = biome === 'Arctic' || biome === 'Frozen' ? 0.8 : biome === 'Molten' || biome === 'Toxic' ? 0.85 : 1;
   if (s.time === 'night') return { sun: { x: 0.6, y: -0.8, slope: 1.1, color: [0.55, 0.68, 1], power: 0.17 }, sky: s.land!.airless ? [0.05, 0.055, 0.08] : [0.075, 0.09, 0.15], exposure: 1.3, haze, dark: 0.8, open: true };
   if (s.time === 'dusk') return { sun: { x: -0.95, y: -0.31, slope: 0.62, color: [star[0], star[1] * 0.72, star[2] * 0.5], power: 0.8 * bright }, sky: [0.26, 0.24, 0.34], exposure: 1.15, haze, dark: 0.35, open: true };
@@ -77,6 +83,7 @@ const WALLS: Record<BuildStyle, Scene['walls']> = {
 export function wallsOf(s: Setting, ground: 'aboard' | 'rich' | 'plain' | 'poor' | 'ancient' = 'aboard'): Scene['walls'] {
   if (ground === 'ancient') return { color: rgb('#46534f'), cap: rgb('#7f908b'), kind: 'ancient', thick: 0.42, tall: 1.7 };
   if (ground === 'aboard' || s.style === 'grown' || s.style === 'carved') return WALLS[s.style];
+  if (ground === 'poor' && urban(s)) return { color: rgb('#45474d'), cap: rgb('#8b8078'), kind: 'metal', thick: 0.28, tall: 1.5 };
   if (ground === 'poor') return { color: rgb('#6b4c33'), cap: rgb('#9a7350'), kind: 'wood', thick: 0.24, tall: 1.4 };
   if (ground === 'rich') return { color: rgb('#8b857a'), cap: rgb('#cfc8b8'), kind: 'stone', thick: 0.34, tall: 1.6 };
   return s.style === 'built' ? { color: rgb('#77756f'), cap: rgb('#b7b4aa'), kind: 'concrete', thick: 0.3, tall: 1.5 } : WALLS[s.style];

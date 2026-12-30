@@ -4,8 +4,8 @@ import { groundAt, heightAt, lieAt } from './ground';
 import { shine, type Lamp } from './light';
 import { cells, clamp, fbm, hash, lerp, noise, span, step } from './noise';
 import { concrete, flesh, glass, painted, planks, plated, ribbed, rock, steel, tiled } from './materials';
-import { cellOf, EDGE, northOf, type Hull, type Scene } from './scene';
-import { blend, Brush, rgb, scale, Tile, type Material, type RGB, type Shape } from './tile';
+import { cellOf, EDGE, northOf, towerAt, type Hull, type Scene, type Tower } from './scene';
+import { blend, Brush, rect, rgb, scale, Tile, type Material, type RGB, type Shape } from './tile';
 
 /** Paints any part of a battle map at any size. Neighbouring parts always meet without a seam. */
 
@@ -107,6 +107,35 @@ function paintHull(s: Scene, hull: Hull, b: Brush) {
 }
 const WARM = rgb('#ffe2a0'), GLASS = rgb('#2f5d78');
 
+/** The lower city: roofs in several depths, streets of light between them, and haze over it all. */
+function below(p: NonNullable<Scene['depths']>, x: number, y: number) {
+  let r = 0, g = 0, b = 0, far = 1;
+  const { seed, haze, glow } = p, add = (c: RGB, k: number) => { r += c[0] * c[0] * k; g += c[1] * c[1] * k; b += c[2] * c[2] * k; };
+  // Each level is seen smaller than the one above it, and through more haze
+  for (const [w, h, rare, street, near] of [[5.4, 4.6, 0.36, 0.7, 1], [3.1, 2.7, 0.7, 0.5, 0.62], [1.9, 1.6, 1, 0.42, 0.36]] as const) {
+    const n = seed + Math.round(w * 100), u = x + near * 13, v = y + near * 7, i = Math.floor(u / w), j = Math.floor(v / h), id = hash(i, j, n), a = u - i * w, c = v - j * h;
+    const inset = street * 0.5 + hash(i, j, n + 1) * w * 0.1, d = Math.max(inset - a, a - w + inset, inset - c, c - h + inset);
+    if (id < rare && d < 0) {
+      const lit = hash(i, j, n + 2), soft = 0.05 + (1 - near) * 0.05, step2 = hash(i, j, n + 5) > 0.45 ? step(-w * 0.17, -w * 0.17 - soft, d) : 0;
+      add([0.55, 0.66, 0.86], (0.014 + lit * 0.02 + step2 * 0.02 + (fbm(u * 1.4, v * 1.4, n, 2) - 0.5) * 0.02) * near * (1 + step(-soft * 2.2, -soft, d) * 1.4));
+      // A few roofs are lined with light, and here and there a skylight
+      if (lit > 0.55) add(lit > 0.8 ? glow : [0.45, 0.75, 1], step(0.07, 0, Math.abs(d + 0.14)) * 0.42 * near);
+      const m = Math.floor(u * 1.7), q = Math.floor(v * 1.7), e = Math.max(Math.abs(u * 1.7 - m - 0.5), Math.abs(v * 1.7 - q - 0.5));
+      if (hash(m, q, n + 3) > 0.88 && d < -0.35) add(glow, step(0.3, 0.2, e) * 0.3 * near);
+      far = 1 - near;
+      break;
+    }
+    if (near < 0.5) {
+      // Streets at the very bottom, and what moves along them
+      const across = Math.min(a, w - a), down = Math.min(c, h - c), e = Math.min(across, down), run = across < down ? v : u, lane = across < down ? Math.round(u / w) : Math.round(v / h) + 500, k = run * 1.9, car = hash(Math.floor(k), lane, n + 6);
+      add(glow, (0.05 + noise(u * 0.4, v * 0.4, n + 7) * 0.17) * (0.35 + step(0.3, 0, e)));
+      if (car > 0.55) add(car > 0.78 ? [1, 0.95, 0.85] : [1, 0.3, 0.18], step(0.26, 0.1, Math.abs(k - Math.floor(k) - 0.5)) * step(0.14, 0.04, Math.abs(e - 0.07)) * 0.5);
+    }
+  }
+  const fog = fbm(x * 0.09, y * 0.09, seed + 50, 4), k = 0.035 + step(0.35, 0.75, fog) * 0.09 * (0.45 + far * 0.8);
+  dab.er = r * (1 - k * 3) + haze[0] * haze[0] * k * 2.4; dab.eg = g * (1 - k * 3) + haze[1] * haze[1] * k * 2.4; dab.eb = b * (1 - k * 3) + haze[2] * haze[2] * k * 2.4;
+}
+
 /** Open space, or a sky full of cloud. */
 function beyond(s: Scene, x: number, y: number) {
   dab.r = dab.g = dab.b = dab.z = dab.shine = 0;
@@ -116,6 +145,7 @@ function beyond(s: Scene, x: number, y: number) {
     dab.er = c[0] * c[0] * m; dab.eg = c[1] * c[1] * m; dab.eb = c[2] * c[2] * m;
     return;
   }
+  if (s.depths) { below(s.depths, x, y); return; }
   const sp = s.space;
   if (!sp) return;
   const n = fbm(x * 0.045 + 4, y * 0.045, sp.seed, 5), d = fbm(x * 0.1, y * 0.1, sp.seed + 9, 4), k = step(0.42, 0.8, n) * (0.35 + d * 0.65), c = blend(sp.a, sp.b, d);
@@ -196,6 +226,33 @@ function paintWalls(s: Scene, t: Tile) {
   }
 }
 
+const FOOTING = armor(3.4), ROOF = plated(1.4), FACADE = plated(0.7);
+/** Towers from above: windows along the facade, a parapet, and a roof set into it, sometimes in two steps. */
+function paintTower(s: Scene, t: Tower, b: Brush) {
+  const cx = t.x + t.w / 2, cy = t.y + t.h / 2, inset = (d: number, r = 0.05) => rect(cx, cy, t.w - d * 2, t.h - d * 2, r), organic = s.look.style === 'grown', stone = s.look.style === 'carved';
+  b.at(0, 0, 0, 1, 0, t.seed);
+  if (t.plain) { b.at(0, 0, 0, 1, 0, 77); b.fill(inset(0, 0), { color: t.color, second: scale(t.color, 0.6), z: t.z, mat: FOOTING, shine: 0.1 }); return; }
+  const roof: Material = organic ? flesh : stone ? tiled(1.6, 0.8) : ROOF, warm = s.look.wear < 0.85;
+  b.fill(inset(-0.12, organic ? 0.5 : 0.08), { color: scale(t.color, 0.8), second: STEEL, z: t.z, edge: 0.2, drop: 0.5, cut: true, mat: organic ? flesh : stone ? tiled(0.8, 0.4) : FACADE, shine: 0.15 });
+  /** Windows seen edge on, some of them dark */
+  const windows = (f: Shape, x: number, y: number, w: number, h: number) => { if (warm) b.fill({ box: f.box, d: (u, v) => { const d = f.d(u, v); if (d < -0.17 || d > -0.05) return 1; const q = Math.abs(u - x) / w > Math.abs(v - y) / h ? v : u, n = Math.floor(q * 3.2); return hash(n, (u > x ? 7 : 0) + (v > y ? 1 : 0), t.seed) > 0.42 ? Math.max(Math.abs(d + 0.11) - 0.035, Math.abs(q * 3.2 - n - 0.5) / 3.2 - 0.1) : 1; } }, { color: WARM, glow: [0.95, 0.72, 0.42] }); };
+  windows(inset(-0.12, 0.08), cx, cy, t.w, t.h);
+  b.fill(inset(0.16), { color: scale(t.color, 1.35), second: STEEL, z: t.z + 0.05, edge: 0.05, mat: organic ? flesh : steel, shine: 0.2 });
+  b.fill(inset(0.34), { color: t.color, second: scale(t.color, 0.6), z: t.z - 0.1, cut: true, mat: roof, shine: 0.1 });
+  if (t.lit && warm) { const f = inset(0.25); b.fill({ box: f.box, d: (u, v) => Math.abs(f.d(u, v)) - 0.028 }, { color: t.lit, glow: [t.lit[0] ** 2 * 1.1, t.lit[1] ** 2 * 1.1, t.lit[2] ** 2 * 1.1] }); }
+  const q = t.tier;
+  if (!q) return;
+  const x = q.x + q.w / 2, y = q.y + q.h / 2, part = (d: number) => rect(x, y, q.w - d * 2, q.h - d * 2, 0.06), top = t.z + 0.42;
+  b.fill(part(0), { color: scale(t.color, 0.95), second: STEEL, z: top, edge: 0.18, drop: 0.35, mat: organic ? flesh : stone ? tiled(0.8, 0.4) : FACADE, shine: 0.2 });
+  windows(part(0), x, y, q.w, q.h);
+  if (q.glass) {
+    // A roof of glass over a lit hall
+    const f = part(0.32), cell = 0.8;
+    b.fill(part(0.24), { color: scale(t.color, 0.55), z: top + 0.04, edge: 0.04, mat: steel, shine: 0.3 });
+    b.fill({ box: f.box, d: (u, v) => { const k = Math.abs(((u - x) / cell + 90.5) % 1 - 0.5) * cell, l = Math.abs(((v - y) / cell + 90.5) % 1 - 0.5) * cell; return Math.max(f.d(u, v), 0.045 - k, 0.045 - l); } }, { color: scale(GLASS, 1.2), second: STEEL, z: top + 0.07, edge: 0.05, mat: glass, shine: 0.9, glow: warm ? [0.34, 0.26, 0.15] : undefined });
+  } else { b.fill(part(0.2), { color: scale(t.color, 1.35), second: STEEL, z: top + 0.04, edge: 0.05, mat: organic ? flesh : steel, shine: 0.2 }); b.fill(part(0.34), { color: scale(t.color, 1.12), second: scale(t.color, 0.6), z: top - 0.08, cut: true, mat: roof, shine: 0.1 }); }
+}
+
 /** Share of a lamp's light that walls let through to a place. */
 export function clearance(s: Scene) {
   const row = s.w + 1;
@@ -232,7 +289,7 @@ export interface Painter { paint: (x: number, y: number, w: number, h: number, p
 export function painter(s: Scene): Painter {
   const props = s.props.map((p, i) => ({ p, i, l: layer(p.kind) })).sort((a, b) => a.l - b.l || a.i - b.i).map(({ p }) => ({ p, base: s.terrain && !s.cells[cellOf(s, clamp(Math.floor(p.x), 0, s.w - 1), clamp(Math.floor(p.y), 0, s.h - 1))] ? Math.max(-0.1, lieAt(s.terrain, p.x, p.y).h) : 0 }));
   // What is bolted to a hull stands on its plating
-  for (const q of props) { const { x, y } = q.p; if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) { if (h.shape.d(x, y) < 0.05) q.base = h.z ?? 1.62; else for (const p of h.parts ?? []) if (p.shape.d(x, y) < 0.2) q.base = p.z; } }
+  for (const q of props) { const { x, y } = q.p, on = towerAt(s, x, y); if (on) { q.base = on.z - 0.1; continue; } if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) { if (h.shape.d(x, y) < 0.05) q.base = h.z ?? 1.62; else for (const p of h.parts ?? []) if (p.shape.d(x, y) < 0.2) q.base = p.z; } }
   const clear = clearance(s), roomFloor = new Map(s.rooms.map((r) => [r.id, r.floor]));
   const floorLook = { metal: s.look.metal, tint: s.look.tint, soil: rgb('#5a452f'), wear: s.look.wear };
   return {
@@ -267,6 +324,7 @@ export function painter(s: Scene): Painter {
       }
       for (const hull of s.hulls) paintHull(s, hull, b);
       paintWalls(s, t);
+      for (const w of s.towers ?? []) if (w.x - 1 < t.x0 + W / px && w.y - 1 < t.y0 + H / px && w.x + w.w + 1 > t.x0 && w.y + w.h + 1 > t.y0) paintTower(s, w, b);
       for (const { p, base } of props) drawProp(b, p, s.look, base);
       return { width: W - pad * 2, height: H - pad * 2, data: shine(t, pad, s.air, s.lamps, clear) };
     },
