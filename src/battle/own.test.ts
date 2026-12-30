@@ -54,6 +54,27 @@ describe('ships from uploaded maps', () => {
     expect([guessColumns('Rocinante 24x12', 2400, 1200), guessColumns('ship', 2800, 1400), guessColumns('map 99x3', 3000, 1000)]).toEqual([24, 20, 30]);
   });
 
+  it('tells a ship from planets, plants, and tiles behind it, and takes the fire off its engines', () => {
+    const w = W * PX, h = H * PX, wave = (x: number, y: number) => Math.sin(x * 0.31 + Math.sin(y * 0.23) * 2) * Math.cos(y * 0.27);
+    const seam = (x: number, y: number) => (x % 24 < 2 || y % 18 < 2 ? 0.6 : 1);
+    const behind: Record<string, (x: number, y: number) => number[]> = {
+      planet: (x, y) => (Math.hypot(x - w * 0.85, y - h * 1.05) < h * 0.5 ? [190 + 30 * wave(x, y), 130, 80] : [8, 10, 24]),
+      plants: (x, y) => [60 + 25 * wave(x, y), 100 + 40 * wave(y, x), 45],
+      tiles: (x, y) => (x % 36 < 2 || y % 36 < 2 ? [50, 52, 56] : [96, 102, 110]),
+    };
+    for (const [name, back] of Object.entries(behind)) for (const dark of [false, true]) for (const clear of [false, true]) {
+      const data = new Uint8ClampedArray(w * h * 4), fire = (x: number, y: number) => { const u = (3 - x) / 2.4, v = Math.abs(y - 7) / (0.9 * (1 - u * 0.7)); return u > 0 && u < 1 ? Math.max(0, 1 - v * v) * (1 - u * u) : 0; };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const at: [number, number] = [(x + 0.5) / PX, (y + 0.5) / PX], hull = shipHere(...at), k = Math.min(1, fire(...at) * 1.6), b = back(x, y), c = hull ? (dark ? [52, 40, 62] : [170, 60, 50]).map((v) => v * seam(x, y)) : b.map((v, i) => v * (1 - k) + [160, 225, 255][i] * k);
+        data.set([...c, clear && !hull && k < 0.2 ? 0 : 255], (y * w + x) * 4);
+      }
+      const bits = traceShip({ w, h, data }, W, H, 'picture', clear ? 0 : 0.07, []);
+      let both = 0, any = 0, lit = 0;
+      for (let y = 0; y < H * FINE; y++) for (let x = 0; x < W * FINE; x++) { const at: [number, number] = [(x + 0.5) / FINE, (y + 0.5) / FINE], a = shipHere(...at), b = !!bits[y * W * FINE + x]; if (a && b) both++; if (a || b) any++; if (b && fire(...at) > 0.5) lit++; }
+      expect([name, dark, clear, both / any > 0.94, lit]).toEqual([name, dark, clear, true, 0]);
+    }
+  });
+
   it('reads walls, doors, and lights from a Universal VTT file and turns away what is not one', () => {
     const v = readVtt(text());
     expect([v.w, v.h, v.walls.filter((q) => q.kind === 'wall').length, v.walls.filter((q) => q.kind === 'door').length]).toEqual([30, 14, 6, 1]);

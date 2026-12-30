@@ -47,7 +47,10 @@ export const ShipDialog: React.FC<Props> = ({ draft, name: known, onSave, onClos
   const [brush, setBrush] = useState<'add' | 'cut' | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState('');
-  const settled = useDeferredValue(grid), near = useDeferredValue(match);
+  const settled = useDeferredValue(grid);
+  // Finding the outline takes a moment, so it waits until the slider rests
+  const [near, setNear] = useState(match);
+  useEffect(() => { const t = setTimeout(() => setNear(match), 180); return () => clearTimeout(t); }, [match]);
   const laid = useMemo(() => onGrid(draft, settled), [draft, settled]);
   const traced = useMemo(() => {
     // The walls of a file were measured from its own corner, before the grid was moved
@@ -141,20 +144,20 @@ export const ShipDialog: React.FC<Props> = ({ draft, name: known, onSave, onClos
                 <option value="all">Everything</option>
               </select>
             </label>
-            {by === 'picture' && !clear && <label><span>Background</span><input type="range" min={1} max={40} value={match} aria-valuetext={`${match}% color match`} onChange={(e) => setMatch(Number(e.target.value))} /></label>}
+            {by === 'picture' && !clear && <label><span>Background</span><input type="range" min={1} max={40} value={match} aria-valuetext={`${match} of 40`} onChange={(e) => setMatch(Number(e.target.value))} /></label>}
           </div>
-          <p className="life-dim">{by === 'picture' && !clear ? 'If background is left around the ship, move Background right. If parts of the ship are dimmed, move it left.' : 'Dimmed parts are left out.'}</p>
+          <p className="life-dim">{by === 'picture' && !clear ? 'Dimmed parts are left out, engine flames included. If background is left around the ship, move Background right. If parts of the ship are dimmed, move it left.' : by === 'picture' ? 'Dimmed parts are left out, engine flames included.' : 'Dimmed parts are left out.'}</p>
           <div className="hook-tools">
             <button className={`btn btn-sm ${brush === 'cut' ? 'btn-active' : ''}`} aria-pressed={brush === 'cut'} onClick={() => setBrush(brush === 'cut' ? null : 'cut')}><Eraser size={12} /> Paint Out</button>
             <button className={`btn btn-sm ${brush === 'add' ? 'btn-active' : ''}`} aria-pressed={brush === 'add'} onClick={() => setBrush(brush === 'add' ? null : 'add')}><Brush size={12} /> Paint In</button>
             {strokes.length > 0 && <button className="btn btn-sm" onClick={() => setStrokes(strokes.slice(0, -1))}><Undo2 size={12} /> Undo</button>}
           </div>
-          <p className="life-dim">{brush ? `Draw on the picture to ${brush === 'cut' ? 'leave parts out' : 'add parts to the ship'}.` : 'Use these for planets, docks, and other things beside the ship.'}</p>
+          <p className="life-dim">{brush ? `Draw on the picture to ${brush === 'cut' ? 'leave parts out' : 'add parts to the ship'}.` : 'Use these to correct the outline by hand.'}</p>
           {!part && <p className="text-warn" role="alert">No ship was found at these settings. It can be up to {MOST.long} squares long and {MOST.wide} wide.</p>}
           {part && <p role="status">{part.w} × {part.h} squares{vtt ? `, with ${count(vtt.walls.filter((w) => w.kind !== 'door').length, 'wall')}, ${count(vtt.walls.filter((w) => w.kind === 'door').length, 'door')}, and ${count(vtt.lights.length, 'light')}` : ''}.</p>}
           {!vtt && part && <p className="life-dim">A picture has no walls in it, so only the hull will block movement in Foundry. A Universal VTT file keeps the walls, doors, and lights inside.</p>}
           {failed && <p className="text-warn" role="alert">{failed}</p>}
-          <button className="btn btn-primary" disabled={!part || saving || grid !== settled} onClick={save}><Check size={13} /> {saving ? 'Saving' : 'Save Ship'}</button>
+          <button className="btn btn-primary" disabled={!part || saving || grid !== settled || match !== near} onClick={save}><Check size={13} /> {saving ? 'Saving' : 'Save Ship'}</button>
         </div>
       </div>
     </Dialog>,

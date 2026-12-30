@@ -1,5 +1,6 @@
 import type { PartyShip } from '../types/galaxy';
 import { hashString } from '../sim/prng';
+import { cutOut, flames, sample } from './cutout';
 import { FINE, MOST, packBits, unpackBits, type Picture } from './own';
 
 /** Reads a battle map that somebody made elsewhere: its grid, its walls, and where the ship ends and the background begins. */
@@ -60,27 +61,17 @@ export function traceShip(pic: Picture, w: number, h: number, by: By, tolerance:
     const thin = bits.slice();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wall[y * W + x]) { let solid = false; for (let b = -2; b <= 2 && !solid; b++) for (let a = -2; a <= 2; a++) { const u = x + a, v = y + b; if (u >= 0 && v >= 0 && u < W && v < H && bits[v * W + u] && !wall[v * W + u]) { solid = true; break; } } if (!solid) thin[y * W + x] = 0; }
     bits.set(thin);
+  } else if (by === 'picture' && tolerance > 0) {
+    bits.set(cutOut(pic, W, H, (tolerance - 0.08) * 40, walls.length ? traceShip(pic, w, h, 'walls', 0, walls) : undefined));
   } else {
-    const { w: n, h: m, data } = pic, count = n * m, clear = (i: number) => data[i * 4 + 3] < 40;
-    let empty = 0;
-    for (let i = 0; i < count; i++) if (clear(i)) empty++;
-    let back: (i: number) => boolean = clear;
-    if (by === 'picture' && tolerance > 0) {
-      // The colors along the edge of the picture are the background; whatever is like them and joined to the edge is background too
-      const bins = new Map<number, [n: number, r: number, g: number, b: number]>();
-      let all = 0;
-      const edge = (i: number) => { if (clear(i)) return; const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5), v = bins.get(k) ?? [0, 0, 0, 0]; bins.set(k, [v[0] + 1, v[1] + r, v[2] + g, v[3] + b]); all++; };
-      for (let i = 0; i < count; i++) { const x = i % n, y = (i - x) / n; if (x === 0 || y === 0 || x === n - 1 || y === m - 1 || (empty && (clear(i - 1) || clear(i + 1) || clear(i - n) || clear(i + n)))) edge(i); }
-      const colors = [...bins.values()].filter(([k]) => k > all * 0.02).map(([k, r, g, b]) => [r / k, g / k, b / k]), most = (tolerance * 441) ** 2;
-      const like = (i: number) => clear(i) || colors.some(([r, g, b]) => (data[i * 4] - r) ** 2 + (data[i * 4 + 1] - g) ** 2 + (data[i * 4 + 2] - b) ** 2 < most), air = flood(n, m, like);
-      back = (i) => !!air[i];
-    }
+    const { w: n, h: m, data } = pic;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const x0 = Math.floor((x * n) / W), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * n) / W)), y0 = Math.floor((y * m) / H), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * m) / H));
       let on = 0, of = 0;
-      for (let b = y0; b < y1; b++) for (let a = x0; a < x1; a++) { of++; if (!back(b * n + a)) on++; }
+      for (let b = y0; b < y1; b++) for (let a = x0; a < x1; a++) { of++; if (data[(b * n + a) * 4 + 3] >= 40) on++; }
       bits[y * W + x] = on > of * 0.55 ? 1 : 0;
     }
+    if (by === 'picture') for (const i of flames(sample(pic, W, H).rgb, bits, W, H, walls.length ? traceShip(pic, w, h, 'walls', 0, walls) : undefined)) bits[i] = 0;
   }
   if (by === 'all') return bits;
   // Whatever its walls surround is aboard, however much the floor looks like the background
