@@ -13,7 +13,7 @@ import { sceneFor, sceneOf, type BattleMap } from './maps';
 import { painter } from './render';
 import { cellOf, type Scene } from './scene';
 import { passable, walk } from './stage';
-import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, starMaps, wildMaps } from './subjects';
+import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, shipMaps, starMaps, wildMaps } from './subjects';
 import { foundryScene, universalVTT } from './tabletop';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'BATTLEMAPS', systemsPerSubSector: 3, historyYears: 1500 });
@@ -60,6 +60,17 @@ describe('battle maps', () => {
       expect(s.spots.slice(0, 2).map((p) => p.name)).toEqual(['Party starts here', 'Opposition']);
       for (const p of s.spots) expect(p.x >= 0 && p.y >= 0 && p.x <= s.w && p.y <= s.h && !/undefined|NaN/.test(p.name + p.note), `${key} ${p.name}`).toBe(true);
       expect(cutOff(s), key).toEqual([]);
+    }
+  });
+
+  it('keeps wings, engines, and claws on the map, and out of the rooms', () => {
+    const e = g.empires.find((x) => x.status === 'Active')!, props = (s: Scene) => s.props.filter((p) => !s.cells[cellOf(s, Math.floor(p.x), Math.floor(p.y))]);
+    for (const style of ['built', 'winged', 'machined', 'carved', 'plated', 'grown'] as const) for (const role of ['corvettes', 'freighter', 'flagship'] as const) {
+      const m = shipMaps(g, e, role)[0].maps[0], s = sceneOf({ ...m, set: { ...m.set, style } }), hull = s.hulls[0];
+      expect(hull.parts!.length).toBeGreaterThan(3);
+      for (const { shape: { box } } of hull.parts!) { expect(box[0]).toBeGreaterThan(-0.5); expect(box[1]).toBeGreaterThan(-0.5); expect(box[2]).toBeLessThan(s.w + 0.5); expect(box[3]).toBeLessThan(s.h + 0.5); }
+      expect(props(s).filter((p) => p.kind === 'nozzle').length).toBeGreaterThan(0);
+      if (role !== 'freighter') expect(props(s).filter((p) => p.kind === 'shipgun').length).toBeGreaterThan(1);
     }
   });
 

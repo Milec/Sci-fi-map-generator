@@ -10,7 +10,7 @@ import { WILD_KINDS } from '../sim/wilds';
 import type { Encounter, EncounterPlace } from '../gm/encounters';
 import type { Hook } from '../gm/hooks';
 import { buildStyle, hex, type BuildStyle } from '../render/plan';
-import { shipDesign, type ShipRole } from '../render/shipDesign';
+import { shipDesign, yardOf, type ShipRole } from '../render/shipDesign';
 import { moonBasePlan, stationKind, stationPlan } from '../render/stationPlan';
 import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, WildRegion } from '../types/galaxy';
 import type { BattleMap, Make } from './maps';
@@ -73,7 +73,7 @@ function setting(g: GalaxyData, seed: string, system: StarSystem | undefined, l:
   const e = l.empire ?? null;
   return {
     seed: `${g.config.seed}|${seed}`, title: l.title, about: l.about, facts: [...(e ? [['Held by', e.name] as [string, string]] : []), ...(l.facts ?? [])],
-    style: l.style ?? styleOf(g, e), tint: hex(l.tint ?? e?.color, NOBODY), wear: l.wear ?? tones[l.tone ?? 'plain'], time: 'day', sun: system ? SPECTRAL_META[system.spectralClass].color : undefined,
+    yard: e ? yardOf(e) : undefined, style: l.style ?? styleOf(g, e), tint: hex(l.tint ?? e?.color, NOBODY), wear: l.wear ?? tones[l.tone ?? 'plain'], time: 'day', sun: system ? SPECTRAL_META[system.spectralClass].color : undefined,
   };
 }
 const onWorld = (g: GalaxyData, seed: string, planet: Planet, l: Look, biome?: PlanetBiome): Setting => ({ ...setting(g, `${planet.id}|${seed}`, starOf(g, planet.systemId), l), land: landOf(planet, biome) });

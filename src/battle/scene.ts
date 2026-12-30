@@ -59,7 +59,20 @@ export interface Room {
 }
 
 /** The solid body of a ship, with its rooms cut out of it. */
-export interface Hull { shape: Shape; colors: { plate: RGB; trim: RGB }; style: BuildStyle; organic?: boolean; /** Height of the plating; low for platforms */ z?: number }
+export interface Hull {
+  shape: Shape;
+  colors: { plate: RGB; trim: RGB };
+  style: BuildStyle;
+  organic?: boolean;
+  /** Height of the plating; low for platforms */
+  z?: number;
+  /** Wings, pods, claws, and whatever else has no rooms in it, lowest first */
+  parts?: { shape: Shape; color: RGB; z: number; cargo?: boolean }[];
+  /** Painted bands, strips of light, and the glass over the bridge */
+  livery?: Shape[];
+  glows?: Shape[];
+  canopy?: Shape;
+}
 
 export interface Scene {
   title: string;

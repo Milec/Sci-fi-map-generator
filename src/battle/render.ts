@@ -2,10 +2,10 @@ import { ASSETS, drawProp } from './assets';
 import { floorAt, FLOORS, type Dab } from './floors';
 import { groundAt, heightAt, lieAt } from './ground';
 import { shine, type Lamp } from './light';
-import { cells, clamp, fbm, lerp, noise, span, step } from './noise';
-import { concrete, flesh, planks, plated, rock, tiled } from './materials';
+import { cells, clamp, fbm, hash, lerp, noise, span, step } from './noise';
+import { concrete, flesh, glass, painted, planks, plated, ribbed, rock, steel, tiled } from './materials';
 import { cellOf, EDGE, northOf, type Hull, type Scene } from './scene';
-import { blend, Brush, rgb, scale, Tile, type Fill, type Material, type RGB } from './tile';
+import { blend, Brush, rgb, scale, Tile, type Material, type RGB, type Shape } from './tile';
 
 /** Paints any part of a battle map at any size. Neighbouring parts always meet without a seam. */
 
@@ -33,7 +33,79 @@ export function rockAt(s: Scene, x: number, y: number): number {
   return 0.42 - lerp(a, b, step(0, 1, fy));
 }
 
-const hullPlate = (h: Hull): Material => (h.organic ? flesh : h.style === 'carved' ? rock : plated(h.style === 'machined' ? 0.75 : 1.1));
+/** Scales, each lying over the one behind it. */
+const scales = (size: number): Material => (u, v, d, seed, o) => {
+  painted(u, v, d - 0.3, seed, o);
+  let best = Infinity, rim = 0, id = 0;
+  for (let k = 0; k < 2; k++) { const r = Math.floor(u / size) + k, y = v / size + (r & 1) * 0.5, c = Math.floor(y), a = (u / size - r + 0.15) * 1.0, b = (y - c - 0.5) * 1.05, q = Math.sqrt(a * a + b * b); if (q < 0.62 && r < best) { best = r; rim = q; id = hash(r, c, seed); } }
+  o.m *= (0.84 + id * 0.28) * (1 - step(0.5, 0.62, rim) * 0.5);
+  o.bump += (0.62 - rim) * 0.12;
+  o.shine += 0.2;
+};
+/** Plating of large ships: panels of many sizes, trenches full of pipes, and the odd vent. */
+const armor = (size: number): Material => (u, v, d, seed, o) => {
+  let a = Math.floor(u / size), b = Math.floor(v / (size * 0.62)), w = size, h = size * 0.62, x = u - a * w, y = v - b * h;
+  // Some panels are cut into smaller ones, once or twice
+  for (let k = 0; k < 2; k++) if (hash(a, b, seed + k * 7) > 0.42) { if (w > h) { w /= 2; const s = x >= w ? 1 : 0; x -= s * w; a = a * 2 + s + 500; } else { h /= 2; const s = y >= h ? 1 : 0; y -= s * h; b = b * 2 + s + 500; } }
+  painted(u, v, d - 0.25, seed, o);
+  const id = hash(a, b, seed + 40), kind = hash(a, b, seed + 41), edge = Math.min(x, w - x, y, h - y);
+  o.m *= 0.76 + id * 0.38;
+  o.bump += (id - 0.5) * 0.09 - step(0.045, 0.01, edge) * 0.05;
+  o.m *= 1 - step(0.045, 0.012, edge) * 0.55;
+  if (edge > 0.05) {
+    if (kind > 0.88) { const g = Math.sin((w > h ? u : v) * 44); o.m *= g > 0 ? 0.42 : 0.95; o.bump -= g > 0 ? 0.05 : 0; }
+    else if (kind > 0.74) { const c = cells(u * 6.5, v * 6.5, seed, 1); o.m *= 0.55 + c.id * 0.6; o.bump += (c.id - 0.6) * 0.1; }
+    else if (edge < 0.1 && Math.hypot((x * 3.2) % 1 - 0.5, (y * 3.2) % 1 - 0.5) < 0.14) { o.m *= 1.25; o.bump += 0.012; }
+  }
+};
+/** Shell in long ridges. */
+const shell: Material = (u, v, d, seed, o) => {
+  flesh(u, v, d, seed, o);
+  const f = u * 1.15 + Math.sin(v * 0.9 + seed) * 0.22, k = f - Math.floor(f);
+  o.m *= 0.72 + k * 0.42; o.bump += k * 0.16;
+};
+/** Smooth plates laid like feathers. */
+const vanes: Material = (u, v, d, seed, o) => {
+  const f = (u * 0.62 - Math.abs(v - 14) * 0.5) * 1.1, k = f - Math.floor(f), id = hash(Math.floor(f), 1, seed);
+  painted(u, v, d - 0.25, seed, o);
+  o.m *= (0.88 + id * 0.18) * (1 - step(0.06, 0.01, Math.min(k, 1 - k)) * 0.45); o.bump += k * 0.05; o.shine += 0.35;
+};
+const PLATE: Record<Hull['style'], Material> = { built: armor(2.6), machined: armor(1.9), winged: vanes, carved: rock, plated: scales(0.9), grown: shell };
+const hullPlate = (h: Hull): Material => (h.z === undefined ? PLATE[h.style] : h.organic ? flesh : h.style === 'carved' ? rock : plated(h.style === 'machined' ? 0.75 : 1.1));
+
+/** The outside of a ship: wings and pods, then the main hull in two steps of armor, then paint and lights. */
+function paintHull(s: Scene, hull: Hull, b: Brush) {
+  const { plate, trim } = hull.colors, mat = hullPlate(hull), top = hull.z ?? 1.62, { shape } = hull;
+  const inRoom = (u: number, v: number) => { const a = Math.floor(u), c = Math.floor(v); return a >= 0 && c >= 0 && a < s.w && c < s.h && s.cells[c * s.w + a] > 0; };
+  const out = (d: (u: number, v: number) => number, box = shape.box) => ({ box, d: (u: number, v: number) => { const k = d(u, v); return k < 0.1 && inRoom(u, v) ? 9 : k; } });
+  b.at(0, 0, 0, 1, 0, s.seed);
+  for (const p of hull.parts ?? []) {
+    const q = p.shape;
+    b.fill(out(q.d, q.box), { color: p.color, second: scale(p.color, 1.4), z: p.z, edge: 0.3, drop: Math.min(0.3, p.z * 0.5), mat: p.cargo ? ribbed(0.22) : mat, shine: 0.25 });
+    if (p.cargo) continue;
+    for (const l of hull.livery ?? []) { const both: Shape = { box: l.box, d: (u, v) => { const d = q.d(u, v); return d > 0.1 ? d : Math.max(l.d(u, v), d + 0.12); } }; b.fill(out(both.d, l.box), { color: trim, second: STEEL, a: 0.82, mat: painted }); }
+  }
+  if (hull.z !== undefined || hull.organic) {
+    b.fill(out(shape.d), { color: plate, second: scale(plate, 1.35), z: top, edge: hull.organic ? 0.7 : 0, drop: hull.organic ? 0.5 : 0, round: hull.organic, cut: true, mat, shine: 0.3 });
+  } else {
+    // A skirt of darker armor, and thicker plates laid over it
+    b.fill(out(shape.d), { color: scale(plate, 0.62), second: scale(plate, 1), z: top - 0.3, edge: 0.22, drop: 0.35, cut: true, mat, shine: 0.3 });
+    b.fill(out((u, v) => shape.d(u, v) + 0.52), { color: plate, second: scale(plate, 1.4), z: top, edge: 0.14, drop: 0.24, mat, shine: 0.3 });
+  }
+  for (const l of hull.livery ?? []) b.fill(out((u, v) => { const d = shape.d(u, v); return d > 0.1 ? d : Math.max(l.d(u, v), d + 0.6); }, l.box), { color: trim, second: STEEL, a: 0.85, mat: painted });
+  // A line in the owner's color around it all
+  b.fill(out((u, v) => Math.abs(shape.d(u, v) + (hull.z === undefined ? 0.4 : 0.3)) - 0.06), { color: trim, second: STEEL, a: hull.organic ? 0.5 : 1, mat: painted, shine: 0.3 });
+  if (hull.z !== undefined) { b.fill(out((u, v) => { const d = shape.d(u, v); return Math.max(d, -d - 0.12); }), { color: scale(plate, 0.7), z: top - 0.17, edge: 0.12, cut: true, mat, shine: 0.3 }); return; }
+  const lit = s.look.wear < 0.75, light = s.look.light, bright: RGB = [light[0] ** 2.4 * 1.5, light[1] ** 2.4 * 1.5, light[2] ** 2.4 * 1.5];
+  // Portholes, in runs
+  if (lit) b.fill(out((u, v) => { const d = shape.d(u, v); if (d < -0.4 || d > -0.1) return 1; const [x, y] = [u * 1.9, v * 1.9], i = Math.floor(x), j = Math.floor(y); return hash(i, j, s.seed + 5) > 0.72 || hash(Math.floor(u / 5), Math.floor(v / 9), s.seed + 6) > 0.62 ? 1 : Math.max(Math.abs(d + 0.24) - 0.045, Math.max(Math.abs(x - i - 0.5), Math.abs(y - j - 0.5)) / 1.9 - 0.13); }), { color: WARM, glow: [1.1, 0.85, 0.5] });
+  for (const g of hull.glows ?? []) {
+    b.fill(out((u, v) => g.d(u, v) - 0.09, [g.box[0] - 0.2, g.box[1] - 0.2, g.box[2] + 0.2, g.box[3] + 0.2]), { color: scale(plate, 0.4), z: 0.02, a: 0.9 });
+    b.fill(out(g.d, g.box), lit ? { color: light, glow: bright } : { color: scale(light, 0.25) });
+  }
+  if (hull.canopy) { const c = hull.canopy; b.fill(out((u, v) => c.d(u, v) - 0.12, [c.box[0] - 0.2, c.box[1] - 0.2, c.box[2] + 0.2, c.box[3] + 0.2]), { color: scale(plate, 0.45), z: top + 0.05, edge: 0.08, cut: true, mat: steel }); b.fill(out(c.d, c.box), { color: GLASS, second: STEEL, z: top + 0.14, edge: 0.3, drop: 0.18, round: true, cut: true, mat: glass, shine: 0.8, glow: lit ? [light[0] * 0.16, light[1] * 0.16, light[2] * 0.16] : undefined }); }
+}
+const WARM = rgb('#ffe2a0'), GLASS = rgb('#2f5d78');
 
 /** Open space, or a sky full of cloud. */
 function beyond(s: Scene, x: number, y: number) {
@@ -160,7 +232,7 @@ export interface Painter { paint: (x: number, y: number, w: number, h: number, p
 export function painter(s: Scene): Painter {
   const props = s.props.map((p, i) => ({ p, i, l: layer(p.kind) })).sort((a, b) => a.l - b.l || a.i - b.i).map(({ p }) => ({ p, base: s.terrain && !s.cells[cellOf(s, clamp(Math.floor(p.x), 0, s.w - 1), clamp(Math.floor(p.y), 0, s.h - 1))] ? Math.max(-0.1, lieAt(s.terrain, p.x, p.y).h) : 0 }));
   // What is bolted to a hull stands on its plating
-  for (const q of props) { const { x, y } = q.p; if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) if (h.shape.d(x, y) < -0.3) q.base = h.z ?? 1.62; }
+  for (const q of props) { const { x, y } = q.p; if (!s.cells[cellOf(s, clamp(Math.floor(x), 0, s.w - 1), clamp(Math.floor(y), 0, s.h - 1))]) for (const h of s.hulls) { if (h.shape.d(x, y) < 0.05) q.base = h.z ?? 1.62; else for (const p of h.parts ?? []) if (p.shape.d(x, y) < 0.2) q.base = p.z; } }
   const clear = clearance(s), roomFloor = new Map(s.rooms.map((r) => [r.id, r.floor]));
   const floorLook = { metal: s.look.metal, tint: s.look.tint, soil: rgb('#5a452f'), wear: s.look.wear };
   return {
@@ -193,17 +265,7 @@ export function painter(s: Scene): Painter {
           }
         }
       }
-      for (const hull of s.hulls) {
-        const { plate, trim } = hull.colors, mat = hullPlate(hull);
-        const inRoom = (u: number, v: number) => { const a = Math.floor(u), c = Math.floor(v); return a >= 0 && c >= 0 && a < s.w && c < s.h && s.cells[c * s.w + a] > 0; };
-        const body = { box: hull.shape.box, d: (u: number, v: number) => (inRoom(u, v) ? 9 : hull.shape.d(u, v)) };
-        b.at(0, 0, 0, 1, 0, s.seed);
-        b.fill(body, { color: plate, second: scale(plate, 1.35), z: hull.z ?? 1.62, edge: 0, cut: true, mat, shine: 0.3 });
-        // The rim slopes away, with a stripe in the owner's color
-        const rim: Fill = { color: trim, second: STEEL, z: (hull.z ?? 1.62) + 0.04, mat, shine: 0.3 };
-        b.fill({ box: hull.shape.box, d: (u, v) => { const d = hull.shape.d(u, v); return inRoom(u, v) ? 9 : Math.abs(d + 0.3) - 0.07; } }, rim);
-        b.fill({ box: hull.shape.box, d: (u, v) => { const d = hull.shape.d(u, v); return inRoom(u, v) ? 9 : Math.max(d, -d - 0.12); } }, { color: scale(plate, 0.7), z: (hull.z ?? 1.62) - 0.17, edge: 0.12, cut: true, mat, shine: 0.3 });
-      }
+      for (const hull of s.hulls) paintHull(s, hull, b);
       paintWalls(s, t);
       for (const { p, base } of props) drawProp(b, p, s.look, base);
       return { width: W - pad * 2, height: H - pad * 2, data: shine(t, pad, s.air, s.lamps, clear) };

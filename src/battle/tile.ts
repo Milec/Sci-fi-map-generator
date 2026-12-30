@@ -108,6 +108,8 @@ export interface Fill {
   second?: RGB;
   shine?: number;
   glow?: RGB;
+  /** Only light, added to whatever is there and as strong as the material says, as flames are */
+  fades?: boolean;
   /** How strongly it covers what is below */
   a?: number;
   /** May be lower than what is there */
@@ -177,6 +179,7 @@ export class Brush {
         grain.m = 1; grain.t = 0; grain.bump = 0; grain.shine = shine;
         if (mat) mat(u, v, d, seed, grain);
         const to = grain.t, m = grain.m;
+        if (f.fades) { if (glow && m > 0) { const c = cover * m; t.er[q] += glow[0] * c; t.eg[q] += glow[1] * c; t.eb[q] += glow[2] * c; } continue; }
         if (z !== undefined) {
           let rise = 1;
           if (edge > 0 && d > -edge) {

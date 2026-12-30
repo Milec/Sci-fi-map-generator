@@ -22,6 +22,8 @@ export interface Setting {
   time: Time;
   /** The ground, where there is any */
   land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean };
+  /** The nation's shipyards: ships of one yard look alike, here and in their pictures */
+  yard?: string;
   /** Color of the star */
   sun?: string;
   /** The world seen from a window */

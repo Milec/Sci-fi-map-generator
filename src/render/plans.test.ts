@@ -5,6 +5,7 @@ import { DEFAULT_GALAXY_CONFIG, type SpaceStationType } from '../types/galaxy';
 import { cityPlan } from './cityPlan';
 import { area, clip, inset, planSVG, type Plan, type Point } from './plan';
 import { shipDesign, SHIP_ROLES } from './shipDesign';
+import { shipForm } from './shipForm';
 import { moonBasePlan, stationPlan } from './stationPlan';
 
 const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'PLANS', systemsPerSubSector: 3, historyYears: 1500 });
@@ -59,6 +60,24 @@ describe('plans of places', () => {
       const d = shipDesign(g, a, role);
       expect(d.art).not.toMatch(/NaN|undefined/);
       expect(d.art).not.toBe(shipDesign(g, b, role).art);
+    }
+  });
+
+  it('shapes every kind of ship evenly, and each class differently', () => {
+    for (const style of ['built', 'winged', 'machined', 'carved', 'plated', 'grown'] as const) for (const yard of ['a', 'b', 'c']) {
+      const forms = SHIP_ROLES.map((r) => shipForm(style, r, yard));
+      expect(new Set(forms.map((f) => JSON.stringify([f.hull, f.parts, f.guns]))).size).toBe(SHIP_ROLES.length);
+      for (const f of forms) {
+        for (let i = 1; i < f.hull.length; i++) expect(f.hull[i][0]).toBeGreaterThanOrEqual(f.hull[i - 1][0]);
+        // Port and starboard weigh the same, but for boxes of cargo
+        const lean = f.parts.filter((p) => p.cargo === undefined).reduce((n, p) => n + p.points.reduce((a, q) => a + q[1], 0), 0);
+        expect(Math.abs(lean)).toBeLessThan(1e-6);
+        expect(f.engines.length).toBeGreaterThan(0);
+        expect(f.reach.bow).toBeGreaterThan(-0.3);
+        expect(f.reach.stern).toBeLessThan(1.35);
+        expect(f.reach.side).toBeLessThan(2.3);
+      }
+      expect(shipForm(style, 'cruisers', yard)).toEqual(forms[SHIP_ROLES.indexOf('cruisers')]);
     }
   });
 

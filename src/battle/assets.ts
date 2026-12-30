@@ -1,7 +1,7 @@
-import { cells, hash, step } from './noise';
+import { cells, hash, noise, step } from './noise';
 import { cloth, concrete, crystal, earth, flesh, glass, hazard, leaves, painted, planks, plated, ribbed, rock, rubber, rust, screen, steel, tiled, wood } from './materials';
 import type { Look, Prop } from './scene';
-import { bar, blend, both, disc, join, minus, oval, poly, rect, rgb, ring, rough, scale, type Brush, type Fill, type RGB, type Shape } from './tile';
+import { bar, blend, both, disc, join, minus, oval, poly, rect, rgb, ring, rough, scale, type Brush, type Fill, type Material, type RGB, type Shape } from './tile';
 
 /** Everything that can stand on a map, seen from above. Each faces the top of the map until it is turned. */
 
@@ -408,7 +408,44 @@ add('fire', 0.9, [1, 1], 0, (b, p, _l, q) => { b.fill(rough(disc(0, 0, 0.6), 0.2
 add('asteroid', 3.2, [4, 4], 1.5, (b, p, l, q) => { const r = 1.9; b.fill(rough(poly(blob(11, r, q, 0.22), 0.2), 0.12, 0.6, p.seed), { color: p.tint ?? scale(l.stone, 0.95), second: scale(l.stone, 0.6), z: 1.9, edge: r * 0.95, round: true, drop: 1.7, mat: rock }); for (let i = 0; i < 6; i++) { const a = q(i + 70) * 6.28, d = q(i + 80) * 1.1, x = Math.cos(a) * d, y = Math.sin(a) * d, k = 0.16 + q(i + 90) * 0.26; b.fill(disc(x, y, k), { color: scale(l.stone, 0.62), z: 1.62 - d * 0.35, cut: true, a: 0.75, edge: k, drop: -0.16, mat: earth, second: l.stone }); } });
 add('collector', 1.2, [2, 2], 1.2, (b, _p, l) => { b.fill(disc(0, 0, 0.5), metal(DARK, 0.5, { mat: plated(0.3) })); for (let i = 0; i < 6; i++) { const a = i * 1.047; b.at2(Math.cos(a) * 0.72, Math.sin(a) * 0.72, () => b.fill(disc(0, 0, 0.36), { color: rgb('#5f7c96'), z: 1.1, edge: 0.03, shine: 1, mat: glass })); } b.fill(disc(0, 0, 0.22), { color: l.light, z: 1.35, glow: dim(l.light, 0.6) }); }, { color: 'light', r: 3, power: 0.22 });
 
-add('nozzle', 1.6, [2, 2], 1.2, (b, _p, l) => { b.fill(poly([[-0.6, -1.1], [0.6, -1.1], [0.95, 0.7], [-0.95, 0.7]], 0.04), metal(DARK, 1.35, { edge: 0.25, round: true, mat: ribbed(0.16, true) })); b.fill(rect(0, 0.75, 1.75, 0.22, 0.05), metal(scale(l.metal, 0.8), 1.4, { edge: 0.08, round: true })); b.fill(poly([[-0.75, 0.85], [0.75, 0.85], [0.3, 2.1], [0, 2.5], [-0.3, 2.1]], 0.1), { color: l.light, z: 0.2, a: 0.55, glow: dim(l.light, 0.8) }); }, { color: 'light', r: 5, power: 1 });
+add('nozzle', 4.6, [2, 2], 1.2, (b, p, l) => {
+  // The flame first: a wide halo, a tongue, and a hot core with knots along it
+  const far = 4.4, area: Shape = { box: [-1.9, 0.5, 1.9, far], d: (_u, v) => (v > 0.7 ? -1 : 1) };
+  const flame = (w: number, long: number, k: number, knots: number): Material => (u, v, _d, seed, o) => {
+    const t = (v - 0.75) / (long - 0.75);
+    if (t < 0 || t > 1) { o.m = 0; return; }
+    const wide = Math.min(w, 0.78 + t * 6) * (1 - t * 0.72) * (1 + (noise(v * 2.6, u * 1.5, seed) - 0.5) * 0.22), a = Math.abs(u) / wide;
+    o.m = a > 1 ? 0 : (1 - a * a) * (1 - a * a) * Math.pow(1 - t, 1.5) * k * (1 + knots * Math.cos((v - 0.75) * 8.4));
+  };
+  const c: RGB = [l.light[0] ** 2.2, l.light[1] ** 2.2, l.light[2] ** 2.2], hot = blend(c, [1, 1, 1], 0.55);
+  b.fill(area, { color: c, glow: c, fades: true, mat: flame(1.75, 4.4, 0.42, 0) });
+  b.fill(area, { color: c, glow: c, fades: true, mat: flame(1, 4.3, 1.5, 0.12) });
+  b.fill(area, { color: c, glow: hot, fades: true, mat: flame(0.5, 3.3, 2.4, 0.4) });
+  b.fill(poly([[-0.62, -1.1], [0.62, -1.1], [0.72, -0.2], [0.98, 0.72], [-0.98, 0.72], [-0.72, -0.2]], 0.04), metal(DARK, 1.35, { edge: 0.3, round: true, mat: ribbed(0.16, true) }));
+  b.fill(rect(0, -0.95, 1.5, 0.3, 0.06), metal(scale(l.metal, 0.6), 1.42, { edge: 0.1, round: true }));
+  for (const x of [-0.5, 0, 0.5]) b.fill(bar(x * 0.9, -0.8, x * 1.35, 0.5, 0.05), metal(STEEL, 1.46, { edge: 0.05, round: true, mat: steel }));
+  b.fill(rect(0, 0.72, 1.94, 0.24, 0.08), metal(scale(l.metal, 0.85), 1.44, { edge: 0.09, round: true }));
+  b.fill(rect(0, 0.87, 1.66, 0.12, 0.05), { color: WHITE, z: 1.3, glow: dim(blend(l.light, WHITE, 0.5), 1.4) });
+}, { color: 'light', r: 6, power: 1 });
+// What the outside of a ship is made of
+add('shipgun', 1.9, [2, 2], 1.2, (b, p, l) => {
+  const c = p.tint ?? scale(l.metal, 0.82);
+  b.fill(disc(0, 0, 0.86), metal(scale(c, 0.45), 0.12, { edge: 0.08, mat: plated(0.3) }));
+  b.fill(ring(0, 0, 0.72, 0.045), metal(scale(l.tint, 0.9), 0.2, { edge: 0.03 }));
+  for (const s of [-0.2, 0.2]) { b.fill(bar(s, 0, s, -1.6, 0.095), metal(DARK, 0.62, { edge: 0.09, round: true, mat: steel })); b.fill(rect(s, -0.75, 0.25, 0.34, 0.04), metal(scale(c, 0.6), 0.7, { edge: 0.05 })); b.fill(rect(s, -1.6, 0.24, 0.26, 0.04), metal(BLACK, 0.68, { edge: 0.04 })); }
+  b.fill(poly([[-0.36, -0.62], [0.36, -0.62], [0.62, -0.1], [0.5, 0.52], [0.26, 0.7], [-0.26, 0.7], [-0.5, 0.52], [-0.62, -0.1]], 0.03), metal(c, 0.86, { edge: 0.16, mat: plated(0.36) }));
+  b.fill(poly([[-0.2, -0.4], [0.2, -0.4], [0.32, 0.1], [0.2, 0.42], [-0.2, 0.42], [-0.32, 0.1]], 0.02), metal(scale(l.tint, 0.85), 0.96, { edge: 0.06 }));
+  b.fill(rect(0, -0.02, 0.2, 0.3, 0.03), metal(scale(c, 0.6), 1.04)); lampDot(b, 0, -0.46, RED, 0.94, 0.04);
+});
+const tipLamp = (c: RGB): Asset['draw'] => (b, _p, l) => { b.fill(disc(0, 0, 0.17), metal(scale(l.metal, 0.5), 0.14, { edge: 0.05 })); glow(b, disc(0, 0, 0.09), c, 0.24, 1.6); };
+add('portlamp', 0.3, [1, 1], 0, tipLamp(rgb('#ff4038')), { color: rgb('#ff4038'), r: 2.6, power: 0.55 });
+add('starlamp', 0.3, [1, 1], 0, tipLamp(rgb('#3dff86')), { color: rgb('#3dff86'), r: 2.6, power: 0.55 });
+add('biolamp', 0.5, [1, 1], 0, (b, _p, l) => { b.fill(disc(0, 0, 0.26), { color: scale(l.metal, 0.6), z: 0.2, edge: 0.24, round: true, mat: flesh }); glow(b, disc(0, 0, 0.13), l.light, 0.3, 1.4); }, { color: 'light', r: 2.6, power: 0.45 });
+add('heatsink', 0.8, [1, 1], 0.3, (b, _p, l) => { b.fill(rect(0, 0, 1.05, 0.72, 0.05), metal(scale(l.metal, 0.42), 0.1, { edge: 0.05 })); for (let i = 0; i < 6; i++) b.fill(rect(-0.4 + i * 0.16, 0, 0.07, 0.6, 0.02), metal(scale(l.metal, 0.75), 0.26, { edge: 0.03 })); });
+add('hatchring', 0.6, [1, 1], 0.2, (b, _p, l) => { b.fill(disc(0, 0, 0.42), metal(scale(l.metal, 0.55), 0.1, { edge: 0.06 })); b.fill(ring(0, 0, 0.3, 0.035), { color: YELLOW, a: 0.85 }); b.fill(disc(0, 0, 0.22), metal(scale(l.metal, 0.85), 0.16, { edge: 0.05 })); b.fill(bar(-0.14, 0, 0.14, 0, 0.03), metal(DARK, 0.22, { edge: 0.02, round: true })); });
+add('dome', 0.7, [1, 1], 0.4, (b, _p, l) => { b.fill(disc(0, 0, 0.5), metal(scale(l.metal, 0.5), 0.12, { edge: 0.06 })); b.fill(disc(0, 0, 0.36), metal(WHITE, 0.5, { edge: 0.36, round: true, drop: 0.36, mat: plated(0.24) })); });
+add('spiracle', 0.7, [1, 1], 0.2, (b, _p, l) => { b.fill(oval(0, 0, 0.52, 0.34), { color: scale(blend(l.metal, l.tint, 0.35), 0.95), z: 0.2, edge: 0.26, round: true, mat: flesh, shine: 0.3 }); b.fill(oval(0, 0, 0.26, 0.12), { color: BLACK, z: 0.02, cut: true, edge: 0.08 }); });
+add('spine', 0.8, [1, 1], 0.4, (b, _p, l) => { b.fill(disc(0, 0, 0.3), { color: scale(blend(l.metal, l.tint, 0.3), 0.8), z: 0.2, edge: 0.26, round: true, mat: flesh }); b.fill(bar(0, 0, 0.62, 0.1, 0.14, 0.02), { color: BONE, z: 0.75, edge: 0.13, round: true, shine: 0.4 }); });
 add('coldnozzle', 1.2, [2, 2], 1.2, (b, _p, l) => { b.fill(poly([[-0.6, -1.1], [0.6, -1.1], [0.95, 0.7], [-0.95, 0.7]], 0.04), metal(DARK, 1.35, { edge: 0.25, round: true, mat: ribbed(0.16, true), second: RUST })); b.fill(rect(0, 0.75, 1.75, 0.22, 0.05), metal(scale(l.metal, 0.6), 1.4, { edge: 0.08, round: true, mat: rust, second: RUST })); });
 add('strut', 2, [1, 4], 0, (b, p, l) => { const h = p.h ?? 4, c = scale(l.metal, 0.75), n = Math.max(1, Math.round(h)); for (const s of [-0.28, 0.28]) b.fill(rect(s, 0, 0.1, h), metal(c, 0.9, { edge: 0.05, round: true })); for (let i = 0; i < n; i++) { const y = -h / 2 + ((i + 0.5) * h) / n, d = h / n / 2; b.fill(bar(-0.28, y - d, 0.28, y + d, 0.035), metal(c, 0.8, { edge: 0.03, round: true })); b.fill(bar(0.28, y - d, -0.28, y + d, 0.035), metal(c, 0.82, { edge: 0.03, round: true })); } });
 add('hatchvent', 0.7, [1, 1], 0.3, (b, _p, l) => { b.fill(rect(0, 0, 1, 0.8, 0.06), metal(scale(l.metal, 0.6), 0.14, { edge: 0.05 })); b.fill(rect(0, 0, 0.84, 0.62, 0.03), { color: BLACK, z: 0.08, cut: true, mat: (_u, v, _d, _s, o) => { o.m = Math.sin(v * 50) > 0 ? 2.2 : 0.7; } }); });

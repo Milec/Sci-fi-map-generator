@@ -153,7 +153,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Specializations appear visually on surface maps and orbital globes (`src/render/workMarks.ts`).
 - **City Maps (`src/render/cityPlan.ts`)**: procedural street layouts, districts, and landmarks derived from coastline, climate, demographics, faith, local powers, and history.
 - **Stations & Moon Bases (`src/render/stationPlan.ts`)**: numbered deck plans by station and outpost type.
-- **Ship Classes (`src/render/shipDesign.ts`)**: six hull designs per nation styled by species archetype and outfitted with researched technologies. Plans and ship diagrams export to PNG/SVG.
+- **Ship Classes (`src/render/shipDesign.ts`, `src/render/shipForm.ts`, `src/render/shipArt.ts`)**: six hull designs per nation, shaped by its species: forked bows and engine pods, feathered wings, slabs of armor, floating shards, scutes and horns, or claws and membranes. Each nation has its own pattern, livery, and plating; technologies add weapons and shields. Pictures and deck maps are drawn from the same shape. Plans and ship diagrams export to PNG/SVG.
 - **Battle Maps (`src/battle/`, `src/components/BattleDialog.tsx`)**: top-down maps on a square grid, generated from the galaxy's own data and painted pixel by pixel with heights, shadows, and lamplight.
   - **Places**: ship decks by class and building style, boarding actions, orbital stations, moon bases, crash sites, streets and squares, farms, spaceports, factories and other works, forts, caves, mines, vaults, ruins, asteroid fields, and open country for every biome that has solid ground.
   - **Sources**: a world's biome, plants, water, air, prosperity, and local powers set the ground, furniture, and wear. Encounters and adventures add starting points for both sides, and battles from the Event Log can be fought on the spot.
@@ -343,7 +343,9 @@ src/
 │   ├── plan.ts           # Shared vector primitives, styles & export for floor/city plans
 │   ├── cityPlan.ts       # Procedural city street & district map generator
 │   ├── stationPlan.ts    # Orbital station & moon base deck plan generator
-│   └── shipDesign.ts     # Species-styled procedural ship class schematics
+│   ├── shipDesign.ts     # Ship classes of a nation: names, sizes & armament
+│   ├── shipForm.ts       # Shape of every ship, shared by its picture and its deck maps
+│   └── shipArt.ts        # Detailed ship pictures
 ├── battle/
 │   ├── subjects.ts       # Which battle maps each place, ship, encounter & battle has
 │   ├── maps.ts           # Map kinds and the scenes they become

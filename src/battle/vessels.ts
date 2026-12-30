@@ -1,11 +1,12 @@
 import { hashString } from '../sim/prng';
-import { hullOf, type ShipRole } from '../render/shipDesign';
+import type { ShipRole } from '../render/shipDesign';
+import { hullWidth, shipForm, type ShipForm } from '../render/shipForm';
 import { floorOf, furnish, useOf } from './furnish';
 import { EDGE, type Hull, type Room, type Scene } from './scene';
 import { airOf, lookOf, spaceOf, terrainOf, wallsOf, type Setting } from './setting';
 import { nature } from './nature';
 import { Site, type RoomSpec } from './site';
-import { baked, blend, both, curved, join, poly, rect, rough, scale, type Shape } from './tile';
+import { baked, bar, blend, both, curved, join, poly, rect, rgb, rough, scale, type Shape } from './tile';
 
 /** Ships, stations, and bases: hulls with rooms cut out of them. */
 
@@ -36,18 +37,26 @@ const FITS: Record<string, Fit> = {
 
 export const roomSpec = (name: string, note = ''): RoomSpec => { const kind = useOf(name); return { name, note, kind, floor: floorOf(kind) }; };
 
-interface Laid { hull: Hull; locks: Room[]; rooms: Room[]; long: number; half: number; widthAt: (x: number) => number }
+interface Laid { hull: Hull; locks: Room[]; rooms: Room[]; long: number; half: number; form: ShipForm; /** Where a point of the form lies on the map */ at: (t: number, w: number) => [number, number] }
+
+const formOf = (set: Setting, role: ShipRole) => shipForm(set.style, role, set.yard ?? set.seed);
+/** How far wings and pods stand out on a map: less than in the picture, where no one has to walk past them. */
+const SPREAD = 0.62;
+/** Room for a ship and all that sticks out of it. */
+function around(form: ShipForm, long: number, half: number) {
+  const fore = Math.ceil(-form.reach.bow * long) + 2, side = Math.ceil(half * (1 + (form.reach.side - 1) * SPREAD)) + 2;
+  return { x0: fore, w: fore + long + Math.ceil((form.reach.stern - 1) * long) + 7, h: side * 2 };
+}
 
 /** Lays out a ship lengthwise with its nose to the left. `keep` cuts it off after that share of its length. */
-function layShip(s: Site, x0: number, mid: number, long: number, half: number, role: ShipRole, fit: Fit, more: { keep?: number; lockSide?: 'port' | 'starboard' } = {}): Laid {
-  const { rng } = s, style = s.look.style, raw = hullOf(style, role, rng), wide = Math.max(...raw.map(([, w]) => w)), keep = more.keep ?? 1;
+function layShip(s: Site, x0: number, mid: number, long: number, half: number, form: ShipForm, fit: Fit, more: { keep?: number; /** Folds wings away on the side of another ship */ folded?: -1 | 1; down?: boolean } = {}): Laid {
+  const { rng } = s, style = s.look.style, raw = form.hull, wide = Math.max(...raw.map(([, w]) => w)), keep = more.keep ?? 1;
   // Fuller than on paper, so that the rooms inside are of use
   const line = raw.map(([t, w]) => [t, Math.max(w / wide, t > 0.1 && t < 0.97 ? 0.62 : t > 0.03 ? 0.42 : 0.2)] as [number, number]);
-  const widthAt = (x: number) => { const t = (x - x0) / long; if (t < 0 || t > 1) return 0; for (let i = 1; i < line.length; i++) { const [a, b] = [line[i - 1], line[i]]; if (t <= b[0]) return half * (b[0] === a[0] ? Math.min(a[1], b[1]) : a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0])); } return half * line[line.length - 1][1]; };
+  const widthAt = (x: number) => half * hullWidth(line, (x - x0) / long);
   const least = (a: number, b: number) => { let m = 99; for (let x = a; x <= b; x += 0.25) m = Math.min(m, widthAt(x)); return m; };
   const pts: [number, number][] = [...line.map(([t, w]) => [x0 + t * long, mid - w * half] as [number, number]), ...[...line].reverse().map(([t, w]) => [x0 + t * long, mid + w * half] as [number, number])];
-  let body: Shape = poly(style === 'grown' ? curved(pts, 2) : style === 'built' || style === 'winged' ? curved(pts, 1) : pts, style === 'machined' || style === 'plated' ? 0.15 : 0.4);
-  if (style === 'winged') for (const d of [-1, 1]) body = join(body, poly([[x0 + long * 0.45, mid + d * half * 0.5], [x0 + long * 0.88, mid + d * (half + 2.2)], [x0 + long * 0.99, mid + d * (half + 2.2)], [x0 + long * 0.94, mid + d * half * 0.4]], 0.2));
+  let body: Shape = poly(form.curve ? curved(pts, 2) : pts, style === 'machined' ? 0.12 : 0.22);
   const end = x0 + long * keep;
   if (keep < 1) body = both(body, rough(rect(end - 60, mid, 120, 80), 1.1, 1.4, rng.int(1, 999)));
   const passage = 1, rooms: Room[] = [], locks: Room[] = [];
@@ -70,6 +79,8 @@ function layShip(s: Site, x0: number, mid: number, long: number, half: number, r
   while (widthAt(x) < 3.2) x++;
   const nose = 6, nh = Math.max(2, Math.min(4, Math.floor(least(x, x + nose) - 0.9)));
   add(x, mid - nh, nose, nh * 2, fit.nose);
+  // Glass across the bow, ahead of the bridge
+  const front = x - 0.12, glassed = Math.min(1.7, x - x0 - 0.75), across = (at: number) => Math.min(nh * 0.86, widthAt(at) - 0.75);
   x += nose;
   const sternAt = Math.floor(x0 + long - 1.4) - 7;
   const hall = keep < 1 ? Math.min(sternAt, Math.floor(end - 0.5)) : sternAt;
@@ -98,32 +109,53 @@ function layShip(s: Site, x0: number, mid: number, long: number, half: number, r
     from = to;
   });
   if (sternAt < end - 3) { const d = Math.max(3, Math.min(6, Math.floor(least(sternAt, sternAt + 6) - 0.8))); add(sternAt, mid - d, 7, d * 2, fit.stern); }
-  const plate = style === 'grown' ? blend(s.look.metal, s.look.tint, 0.2) : s.look.metal;
-  return { hull: { shape: baked(body), colors: { plate: scale(plate, 0.78), trim: s.look.tint }, style, organic: style === 'grown' }, locks, rooms, long, half, widthAt };
+  const plate = scale(style === 'grown' ? blend(s.look.metal, s.look.tint, 0.3) : s.look.metal, 0.62 + form.shade * 0.2);
+  const at = (t: number, w: number): [number, number] => { const a = Math.abs(w), side = w < 0 ? -1 : 1, out = a <= 1 ? a : 1 + (a - 1) * (more.folded === side ? 0.16 : SPREAD); return [x0 + t * long, mid + side * out * half]; };
+  const drawn = (p: [number, number][], r = 0.06) => { const q = p.map(([t, w]) => at(t, w)); return poly(q, r); }, torn = (a: Shape) => (keep < 1 ? both(a, rough(rect(end - 60, mid, 120, 80), 1.1, 1.4, rng.int(1, 999))) : a);
+  const hull: Hull = {
+    shape: baked(body), colors: { plate, trim: s.look.tint }, style, organic: style === 'grown',
+    parts: form.parts.map((p) => {
+      const q = p.points.map(([t, w]) => at(t, w)), shape = p.curve ? baked(torn(poly(curved(q, 2), 0.05))) : torn(poly(q, 0.06));
+      const c = p.cargo === undefined ? blend(scale(plate, p.tone), s.look.tint, p.tint) : p.cargo ? CRATES[p.cargo - 1] : s.look.tint;
+      return { shape, color: c, z: (more.down ? 0.5 : 1.55) * Math.min(1.08, 0.35 + p.level * 0.65), cargo: p.cargo !== undefined };
+    }),
+    livery: form.livery.map((p) => torn(drawn(p))), canopy: glassed > 0.35 && across(front - glassed) > 0.3 ? poly([[front, mid - across(front)], [front - glassed, mid - across(front - glassed) * 0.8], [front - glassed, mid + across(front - glassed) * 0.8], [front, mid + across(front)]], 0.04) : undefined,
+    glows: more.down ? [] : form.glows.map((g) => join(...g.slice(1).map((b, i) => { const [u, v] = [at(...g[i]), at(...b)]; return bar(u[0], u[1], v[0], v[1], style === 'grown' ? 0.13 : 0.06); }))),
+  };
+  return { hull, locks, rooms, long, half, form, at };
 }
+const CRATES = ['#a4563c', '#4b7396', '#8c8a4a', '#5f7d62', '#9a9184'].map(rgb);
 
-/** Engines, guns, and masts on the outside. */
-function dressHull(s: Site, l: Laid, x0: number, mid: number, role: ShipRole, live: boolean, keep = 1) {
-  const n = { corvettes: 2, destroyers: 3, freighter: 4 }[role as 'corvettes'] ?? 4, stern = l.widthAt(x0 + l.long - 0.2);
-  if (keep === 1) for (let i = 0; i < n; i++) s.prop(live ? 'nozzle' : 'coldnozzle', x0 + l.long + 0.4, mid + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2 * Math.max(1.2, stern - 0.8)), -Math.PI / 2, { k: 0.95 });
-  const taken = (x: number, y: number, r: number) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (s.roomAt(Math.floor(x + i), Math.floor(y + j))) return true; return false; };
-  for (let i = 0; i < 90; i++) {
-    const x = x0 + s.rng.next() * l.long * keep, y = mid + (s.rng.next() - 0.5) * 2 * l.half, d = l.hull.shape.d(x, y);
-    if (d > -1 || taken(x, y, 1) || s.props.some((p) => Math.hypot(p.x - x, p.y - y) < 2.1)) continue;
-    s.prop(role !== 'freighter' && s.rng.chance(0.4) ? 'turret' : s.rng.pick(['hatchvent', 'mast', 'hatchvent']), x, y, role !== 'freighter' ? (y < mid ? -0.3 : Math.PI + 0.3) : 0, { k: 0.85 });
+/** Engines, guns, lamps, and masts on the outside. */
+function dressHull(s: Site, l: Laid, live: boolean, keep = 1) {
+  const { form, at, hull } = l, body = hull.shape, taken = (x: number, y: number, r: number) => { for (let j = -r; j <= r; j += 0.5) for (let i = -r; i <= r; i += 0.5) if (s.roomAt(Math.floor(x + i), Math.floor(y + j))) return true; return false; };
+  const on = (x: number, y: number) => Math.min(body.d(x, y), ...(hull.parts ?? []).map((p) => (p.cargo ? 9 : p.shape.d(x, y)))), free = (x: number, y: number, r: number) => !taken(x, y, r) && !s.props.some((p) => !s.roomAt(Math.floor(p.x), Math.floor(p.y)) && Math.hypot(p.x - x, p.y - y) < r + 0.9);
+  if (keep === 1) for (const e of form.engines) { const [x, y] = at(e.x, e.y), k = Math.min(1.5, (e.r * l.half) / 1.05); if (!taken(x, y, 0.5)) s.prop(live ? 'nozzle' : 'coldnozzle', x + 0.3 * k, y, -Math.PI / 2, { k }); }
+  // Guns stand where the plating is wide enough for them, as near as can be to where they were meant to
+  for (const g of form.guns) {
+    const [x, y] = at(g.x, g.y), k = 0.62 * g.k + 0.28, d = g.y < 0 ? -1 : 1;
+    if (g.x > keep - 0.06) continue;
+    for (let o = 0; o < 14; o++) { const v = y + d * o * 0.4; if (on(x, v) < -0.55 * k && free(x, v, k * 0.72)) { s.prop('shipgun', x, v, -Math.PI / 2 + d * -0.16, { k }); break; } if (on(x, v) > 0.4 && o > 2 && Math.abs(v - at(0, 0)[1]) > l.half) break; }
+  }
+  if (live) for (const p of form.lamps) { const [x, y] = at(p.x, p.y); if (!taken(x, y, 0.5)) s.prop(hull.organic ? 'biolamp' : p.side < 0 ? 'portlamp' : 'starlamp', x, y); }
+  const box = body.box;
+  for (let i = 0; i < 160; i++) {
+    const x = s.rng.range(box[0], box[0] + (box[2] - box[0]) * keep), y = s.rng.range(box[1], box[3]);
+    if (body.d(x, y) > -0.75 || !free(x, y, 0.75) || (hull.canopy && hull.canopy.d(x, y) < 0.7)) continue;
+    s.prop(s.rng.pick(hull.organic ? ['spiracle', 'spiracle', 'spine'] : ['hatchvent', 'mast', 'hatchvent', 'heatsink', 'heatsink', 'hatchring', 'dome']), x, y, s.rng.int(0, 3) * (Math.PI / 2), { k: s.rng.range(0.75, 1) });
   }
 }
 
 const crewed = (l: Laid): [string, string][] => [['Compartments', String(l.rooms.length)]];
 
 export function shipMap(set: Setting, role: ShipRole, deck: Deck = 'whole'): Scene {
-  const look = lookOf(set), fit = FITS[deck === 'whole' ? (role === 'freighter' ? 'freighter' : 'corvettes') : deck], w = fit.length + 8, h = fit.beam * 2 + 8;
-  const s = new Site(w, h, set.seed, look), mid = h / 2, x0 = 3;
-  const l = layShip(s, x0, mid, fit.length, fit.beam, role, fit);
+  const look = lookOf(set), fit = FITS[deck === 'whole' ? (role === 'freighter' ? 'freighter' : 'corvettes') : deck], form = formOf(set, role), { x0, w, h } = around(form, fit.length, fit.beam);
+  const s = new Site(w, h, set.seed, look), mid = h / 2;
+  const l = layShip(s, x0, mid, fit.length, fit.beam, form, fit);
   s.connect(0.1);
   s.wallUp();
   furnish(s);
-  dressHull(s, l, x0, mid, role, set.wear < 0.75);
+  dressHull(s, l, set.wear < 0.75);
   if (set.wear > 0.75) wreckage(s, 1);
   s.nameRooms();
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set, 'space'), hulls: [l.hull], space: spaceOf(set, hashString(set.seed), w, h), facts: [...set.facts, ...crewed(l)] });
@@ -137,23 +169,23 @@ function wreckage(s: Site, how: number) {
 
 /** Two ships made fast to one another, with a boarding tube between their locks. */
 export function boardingMap(set: Setting, other: Setting, role: ShipRole, theirs: ShipRole): Scene {
-  const look = lookOf(set), w = 46, h = 38, s = new Site(w, h, set.seed, look), up = 9, down = 28;
+  const look = lookOf(set), ours = formOf(set, role), enemy = formOf(other, theirs), left = Math.max(...[ours, enemy].map((f) => Math.ceil(-f.reach.bow * 34))) + 2, w = 47 + left, h = 47, s = new Site(w, h, set.seed, look), up = 13, down = 32;
   const fit = (r: ShipRole): Fit => ({ ...(r === 'freighter' ? FITS.freighter : FITS.corvettes), length: r === 'freighter' ? 40 : 34, beam: 7.5 });
   const swap = (f: Fit, side: 0 | 1): Fit => ({ ...f, bays: f.bays.map((b) => (typeof b !== 'string' && b.some((n) => /airlock/i.test(n)) ? (side ? [b.find((n) => !/airlock/i.test(n))!, 'Airlock'] : ['Airlock', b.find((n) => !/airlock/i.test(n))!]) : b)) as Bay[] });
-  const a = layShip(s, 3, up, fit(role).length, 7.5, role, swap(fit(role), 1));
+  const a = layShip(s, left, up, fit(role).length, 7.5, ours, swap(fit(role), 1), { folded: 1 });
   const from = a.locks[0], look2 = lookOf(other);
   // Bring the second ship alongside until the locks face each other
-  const probe = new Site(w, h, `${set.seed}|b`, look2), pb = layShip(probe, 3, down, fit(theirs).length, 7.5, theirs, swap(fit(theirs), 0)).locks[0];
-  const shift = Math.max(-2, Math.min(w - fit(theirs).length - 5, from && pb ? from.x - pb.x : 0));
-  const b = (() => { const was = s.look; Object.assign(s, { look: look2 }); const r = layShip(s, 3 + shift, down, fit(theirs).length, 7.5, theirs, swap(fit(theirs), 0)); Object.assign(s, { look: was }); return r; })();
+  const probe = new Site(w, h, `${set.seed}|b`, look2), pb = layShip(probe, left, down, fit(theirs).length, 7.5, enemy, swap(fit(theirs), 0)).locks[0];
+  const shift = Math.max(-2, Math.min(w - left - fit(theirs).length - 5, from && pb ? from.x - pb.x : 0));
+  const b = (() => { const was = s.look; Object.assign(s, { look: look2 }); const r = layShip(s, left + shift, down, fit(theirs).length, 7.5, enemy, swap(fit(theirs), 0), { folded: -1 }); Object.assign(s, { look: was }); return r; })();
   const to = b.locks[0];
   if (from && to) { const x = Math.max(from.x, to.x), wd = Math.max(2, Math.min(from.x + from.w, to.x + to.w) - x), y = from.y + from.h; s.add({ x, y, w: wd, h: to.y - y }, { name: 'Boarding tube', note: 'Pressurized, and the only way across', kind: 'airlock', floor: 'hazard' }); }
   s.connect(0.1);
   s.wallUp();
   furnish(s);
-  dressHull(s, a, 3, up, role, true);
+  dressHull(s, a, true);
   Object.assign(s, { look: look2 });
-  dressHull(s, b, 3 + shift, down, theirs, other.wear < 0.75);
+  dressHull(s, b, other.wear < 0.75);
   Object.assign(s, { look });
   s.nameRooms();
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set, 'space'), hulls: [a.hull, b.hull], space: spaceOf(set, hashString(set.seed), w, h), facts: set.facts });
@@ -164,12 +196,12 @@ export function crashMap(set: Setting, role: ShipRole): Scene {
   const look = lookOf({ ...set, wear: 0.95 }), small = role !== 'freighter', w = 48, h = 34, s = new Site(w, h, set.seed, look), { rng } = s, mid = Math.floor(h / 2) + rng.int(-2, 2), x0 = 4;
   const t = terrainOf({ ...set, land: { ...set.land!, wet: (set.land!.wet ?? 1) * 0.7 } }, hashString(set.seed));
   t.tracks.push({ points: [[x0 + 14, mid], [34, mid + rng.range(-1, 1)], [w + 4, mid + rng.range(-5, 5)]], width: 9, kind: 'trench' });
-  t.flats.push([18, mid, 15, 6]);
+  t.flats.push([17, mid, 16, 13]);
   t.scorch.push({ x: 28, y: mid, r: 8 }, { x: 40, y: mid + 2, r: 4 }, { x: x0 + 3, y: mid - 3, r: 5 });
   const cx = rng.int(33, 40), cy = mid > h / 2 ? rng.int(4, 6) : rng.int(h - 7, h - 5);
   t.flats.push([cx, cy, 4, 2.5]);
   s.terrain = t;
-  const l = layShip(s, x0, mid, 34, 8, role, { ...FITS[small ? 'corvettes' : 'freighter'], length: 34 }, { keep: 0.72 });
+  const l = layShip(s, x0, mid, 34, 8, formOf(set, role), { ...FITS[small ? 'corvettes' : 'freighter'], length: 34 }, { keep: 0.72, down: true });
   // The torn end lies open: a way leads out of the last compartment into the furrow
   let inner = w - 1, outer = x0;
   while (inner > x0 && !s.roomAt(inner, mid) && !s.roomAt(inner, mid - 1)) inner--;
@@ -183,7 +215,7 @@ export function crashMap(set: Setting, role: ShipRole): Scene {
   for (let y = mid - 1; y <= mid; y++) for (let x = x0 + 18; x < x0 + 28; x++) if (s.edge(x, y, true) === EDGE.hull) s.setEdge(x, y, true, 0);
   wreckage(s, 1);
   s.props.splice(0, s.props.length, ...s.props.filter((p) => s.roomAt(Math.floor(p.x), Math.floor(p.y)) || l.hull.shape.d(p.x, p.y) > 0.6));
-  dressHull(s, l, x0, mid, role, false, 0.72);
+  dressHull(s, l, false, 0.72);
   // What broke off lies along the furrow
   s.prop('wreckengine', 37, mid + rng.range(-1.5, 1.5), rng.range(1, 2), { k: 1.25 });
   s.prop('wreckengine', 42.5, mid + rng.range(-4, 4), rng.range(0, 6), { k: 1.05 });
@@ -194,7 +226,7 @@ export function crashMap(set: Setting, role: ShipRole): Scene {
   s.mark('Survivors\' camp', 'A fire, a tent, and one life pod', cx, cy);
   s.mark('Torn hull', 'The stern came off here; the way in is open', x0 + 34 * 0.72 + 0.6, mid);
   s.mark('Main engine', 'Still hot, and leaking', 37, mid);
-  nature(s, 1, (x, y) => l.hull.shape.d(x, y) > 1.4 && Math.hypot(x - cx, y - cy) > 4.6);
+  nature(s, 1, (x, y) => l.hull.shape.d(x, y) > 1.4 && l.hull.parts!.every((p) => p.shape.d(x, y) > 0.5) && Math.hypot(x - cx, y - cy) > 4.6);
   s.nameRooms();
   return s.finish({ title: set.title, about: set.about, walls: wallsOf(set), air: airOf(set), hulls: [l.hull], facts: set.facts });
 }
