@@ -25,11 +25,11 @@ function ground(s: Scene): Uint8Array {
   for (const p of s.props) covers(s, p, (i) => { if (free[i] === 1) free[i] = 2; });
   return free;
 }
-export const standing = (s: Scene): Uint8Array => ground(s).map((v) => (v === 1 ? 1 : 0));
+export const standing = (s: Scene): Uint8Array => ground(s).map((v, i) => (v === 1 && !s.slants[i] ? 1 : 0));
 /** Where people can get to, crags included. */
 export const passable = (s: Scene): Uint8Array => ground(s).map((v) => (v === 1 || v === 3 ? 1 : 0));
 
-const shut = (e: number) => e === EDGE.wall || e === EDGE.window || e === EDGE.hull || e === EDGE.low;
+const shut = (e: number) => e === EDGE.wall || e === EDGE.window || e === EDGE.hull || e === EDGE.low || e === EDGE.slant;
 const around = (s: Scene, i: number): [x: number, y: number, at: number, vertical: boolean][] => {
   const a = i % s.w, b = Math.floor(i / s.w);
   return ([[a, b - 1, northOf(s, a, b), false], [a, b + 1, northOf(s, a, b + 1), false], [a - 1, b, northOf(s, a, b), true], [a + 1, b, northOf(s, a + 1, b), true]] as [number, number, number, boolean][]).filter(([x, y]) => x >= 0 && y >= 0 && x < s.w && y < s.h);

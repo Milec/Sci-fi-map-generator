@@ -82,6 +82,8 @@ export interface Terrain {
   /** What lies about everywhere on this world, how many to a hundred squares, and what drifts in its air */
   scatter?: [kind: string, many: number, tint?: RGB, size?: number][];
   wisps?: RGB;
+  /** Where a point of the map lies in the land as it was laid out, once the map has been turned: x = a x + b y + c, and y = d x + e y + f */
+  from?: [number, number, number, number, number, number];
   /** Pieces of land with nothing around them */
   isles?: { x: number; y: number; w: number; h: number }[];
 }
@@ -135,6 +137,10 @@ export const lie = { deep: 0, h: 0, crag: 0, road: 0, path: 0, trench: 0, flat: 
 /** Distance to a line that bends the way rivers do. */
 const bent = (points: [number, number][], width: number, x: number, y: number, s: number) => along({ points, width, kind: 'river' }, x, y, s);
 export function lieAt(t: Terrain, x: number, y: number): typeof lie {
+  const f = t.from;
+  return f ? lieIn(t, x * f[0] + y * f[1] + f[2], x * f[3] + y * f[4] + f[5]) : lieIn(t, x, y);
+}
+function lieIn(t: Terrain, x: number, y: number): typeof lie {
   const l = landOf(t), s = t.seed;
   let flat = 0;
   for (const [cx, cy, w, h] of t.flats) {
@@ -302,7 +308,9 @@ function coverOf(t: Terrain, i: number, x: number, y: number): number {
 
 /** Height of the ground without its finer grain, for places that are only there to cast shadows. */
 export function heightAt(t: Terrain, x: number, y: number): number {
-  const at = lieAt(t, x, y);
+  const u = t.from;
+  if (u) [x, y] = [x * u[0] + y * u[1] + u[2], x * u[3] + y * u[4] + u[5]];
+  const at = lieIn(t, x, y);
   let height = at.drop > 0.12 ? -at.drop * 1.6 : at.away > -0.1 ? -0.4 : at.deep > 0 ? -0.15 : at.h;
   // Rock is as tall here as where it is painted, or the low sun would show the difference
   if (at.crag > 0 && height > -0.15) height += at.crag * ((0.75 + fbm(x * 0.8, y * 0.8, t.seed + 14, 3) * 0.7) * 1.25 + lay('rock', x, y, t.seed + 13).z * 1.4);
@@ -314,7 +322,9 @@ export function heightAt(t: Terrain, x: number, y: number): number {
 
 /** Paints one point of open ground. Returns false where there is nothing but space. */
 export function groundAt(t: Terrain, x: number, y: number, o: Dab): boolean {
-  const l = landOf(t), s = t.seed, at = lieAt(t, x, y), { deep, crag, road, path, trench } = at, h = at.h;
+  const u = t.from;
+  if (u) [x, y] = [x * u[0] + y * u[1] + u[2], x * u[3] + y * u[4] + u[5]];
+  const l = landOf(t), s = t.seed, at = lieIn(t, x, y), { deep, crag, road, path, trench } = at, h = at.h;
   o.er = o.eg = o.eb = 0; o.shine = 0.04;
   if (l.liquid === 'void' && deep > 0.12 && at.drop < 0.42 && at.away < -0.1 && !t.pools) return false;
   const { drop, away, heap } = at;

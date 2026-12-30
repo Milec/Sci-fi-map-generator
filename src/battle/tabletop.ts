@@ -17,7 +17,7 @@ export function universalVTT(s: Scene, picture: string, px: number, live: boolea
   return JSON.stringify({
     format: 0.3,
     resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: s.w, y: s.h }, pixels_per_grid: px },
-    line_of_sight: lines('wall', 'rock'),
+    line_of_sight: lines('wall', 'rock', 'secret'),
     objects_line_of_sight: things(s).map((t) => [...t, t[0]].map(([x, y]) => point(x, y))),
     portals: bars.filter((b) => b.kind === 'door' || b.kind === 'locked').map(({ line: [a, b, c, d] }) => ({ position: point((a + c) / 2, (b + d) / 2), bounds: [point(a, b), point(c, d)], rotation: a === c ? Math.PI / 2 : 0, closed: true, freestanding: false })),
     environment: { baked_lighting: !live, ambient_light: `ff${live ? channel(1 - s.air.dark * 0.85).repeat(3) : 'ffffff'}` },
@@ -33,6 +33,7 @@ const STOPS: Record<Barrier, { move: number; sight: number; light: number; sound
   rock: { move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
   door: { move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
   locked: { move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
+  secret: { move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
   window: { move: NORMAL, sight: NONE, light: NONE, sound: NORMAL },
   rail: { move: NORMAL, sight: NONE, light: NONE, sound: NONE },
   crag: { move: NONE, sight: LIMITED, light: LIMITED, sound: NONE },
@@ -69,7 +70,7 @@ export function foundryScene(s: Scene, picture: string, px: number, live: boolea
       // Daylight reaches everywhere until dusk is well under way; inside ships and caves only lamps do
       globalLight: { enabled: !live || !!s.air.open, bright: false, darkness: { min: 0, max: 0.5 } },
     },
-    walls: walls.map(({ kind, c }, i) => ({ _id: id('wall', i), c, ...STOPS[kind], dir: 0, door: kind === 'door' || kind === 'locked' ? 1 : 0, ds: kind === 'locked' ? 2 : 0, ...(kind === 'door' || kind === 'locked' ? { doorSound: DOOR_SOUNDS[s.walls.kind] } : {}) })),
+    walls: walls.map(({ kind, c }, i) => ({ _id: id('wall', i), c, ...STOPS[kind], dir: 0, door: kind === 'secret' ? 2 : kind === 'door' || kind === 'locked' ? 1 : 0, ds: kind === 'locked' ? 2 : 0, ...(kind === 'door' || kind === 'locked' || kind === 'secret' ? { doorSound: DOOR_SOUNDS[s.walls.kind] } : {}) })),
     lights: lampsOf(s).map((l, i) => ({
       _id: id('light', i), x: at(l.x), y: at(l.y), rotation: 0, walls: true, vision: false,
       // Painted light needs no second helping, but the lamps are there for whoever turns off the sun

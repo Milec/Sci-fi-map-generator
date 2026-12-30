@@ -131,6 +131,7 @@ export function surround(set: Setting, s: Scene, ring: { left?: number; right?: 
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const a = x - L, b = y - T, u = Math.max(0, Math.min(s.w - 1, a)), v = Math.max(0, Math.min(s.h - 1, b)), c = s.cells[cellOf(s, u, v)];
     const street = (open.rows ?? []).some(([p, q]) => b >= p && b < q) || (open.columns ?? []).some(([p, q]) => a >= p && a < q);
+    if (inside(x, y)) around.slants[cellOf(around, x, y)] = s.slants[cellOf(s, a, b)];
     around.cells[cellOf(around, x, y)] = inside(x, y) ? c : street ? (c && s.rooms[c - 1].open ? c : id) : 0;
   }
   const strips: { box: Box; flat: boolean }[] = [];
@@ -153,7 +154,7 @@ export function surround(set: Setting, s: Scene, ring: { left?: number; right?: 
   }
   const move = <P extends { x: number; y: number }>(p: P): P => ({ ...p, x: p.x + L, y: p.y + T });
   return {
-    ...s, w, h, cells: around.cells, north, west, towers: [...(s.towers ?? []).map(move), ...around.towers], props: [...s.props.map(move), ...around.props], lamps: [...s.lamps.map(move), ...around.lamps], spots: s.spots.map(move),
+    ...s, w, h, cells: around.cells, slants: around.slants, north, west, towers: [...(s.towers ?? []).map(move), ...around.towers], props: [...s.props.map(move), ...around.props], lamps: [...s.lamps.map(move), ...around.lamps], spots: s.spots.map(move),
     rooms: s.rooms.map((r) => (r.open && (r.x === 0 || r.x + r.w === s.w || r.y === 0 || r.y + r.h === s.h) ? { ...r, x: 0, y: 0, w, h } : move(r))),
   };
 }

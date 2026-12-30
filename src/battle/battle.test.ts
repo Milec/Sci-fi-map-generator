@@ -9,11 +9,12 @@ import { surfaceOf } from '../sim/surface';
 import { DEFAULT_GALAXY_CONFIG, type Planet, type WorldFeatureId } from '../types/galaxy';
 import { ASSETS } from './assets';
 import { barriers } from './barriers';
-import { LANDS } from './ground';
+import { LANDS, lieAt } from './ground';
 import { homeOf, swapsOf, type Level } from './home';
 import { sceneFor, sceneOf, type BattleMap } from './maps';
 import { painter } from './render';
 import { cellOf, EDGE, type Scene } from './scene';
+import { spin } from './spin';
 import { passable, walk } from './stage';
 import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, shipMaps, starMaps, wildMaps, worldMaps } from './subjects';
 import { foundryScene, universalVTT } from './tabletop';
@@ -127,14 +128,44 @@ describe('battle maps', () => {
   it('gives no two places of a kind the same layout', () => {
     const N = (a: string): [string, string] => [a, ''], shops = [[N('Tavern bar'), N('Kitchen')], [N('General shop'), N('Store')], [N('Repair workshop')], [N('Clinic')], [N('Town office'), N('Archive')]];
     const town = (level: Level, square = false): BattleMap['make'] => ({ kind: 'town', town: { shops, crossing: true, square, tone: 'plain', stalls: 2, level } });
-    const makes: BattleMap['make'][] = [...(['outpost', 'village', 'town', 'city', 'metropolis'] as const).map((l) => town(l)), town('town', true), town('city', true), { kind: 'farm', crop: 'grain' }, { kind: 'port' }, { kind: 'works', works: { heart: N('Assembly hall'), rooms: [N('Machine workshop'), N('Canteen')], yard: ['truck', 'tank'], around: 'fence', tone: 'plain' } }];
+    const makes: BattleMap['make'][] = [...(['outpost', 'village', 'town', 'city', 'metropolis'] as const).map((l) => town(l)), town('town', true), town('city', true), { kind: 'farm', crop: 'grain' }, { kind: 'vault', heart: N('Vault'), guard: N('Guardian hall'), wings: [N('Dry crypt'), N('Star archive')] }, { kind: 'ruin', old: true, rooms: ['Great hall', 'Archive', 'Chapel', 'Quarters', 'Store'].map(N) },
+      ...(['mine', 'wreck', 'pirates'] as const).map((what) => ({ kind: 'rocks', what }) as const), ...(['wheel', 'spine'] as const).map((layout) => ({ kind: 'station', station: { label: 'Station', layout, rooms: ['Command', 'Crew quarters', 'Mess hall', 'Reactor', 'Stores', 'Infirmary', 'Workshop'].map(N) } }) as const),
+      { kind: 'port' }, { kind: 'works', works: { heart: N('Assembly hall'), rooms: [N('Machine workshop'), N('Canteen')], yard: ['truck', 'tank'], around: 'fence', tone: 'plain' } }];
     for (const make of makes) {
       const plans = ['a', 'b', 'c', 'd', 'e', 'f'].map((seed) => {
         const s = sceneOf({ set: { seed, title: 't', about: '', facts: [], style: 'built', tint: '#3f7fd0', wear: 0.3, time: 'day', land: { biome: 'Continental', wet: 1 } }, make, others: { name: 'o', note: '' } });
-        return `${s.w}x${s.h}:${s.rooms.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(' ')}`;
+        expect(cutOff(s), `${JSON.stringify(make).slice(0, 80)} ${seed}`).toEqual([]);
+        return `${s.w}x${s.h}:${s.rooms.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(' ')}${s.rooms.length ? '' : s.props.map((q) => `${q.kind}${q.x.toFixed()}`).join(' ')}`;
       });
       expect(new Set(plans).size, JSON.stringify(make).slice(0, 160)).toBe(plans.length);
     }
+  });
+
+  it('plans ships by class: one plan for one class, wherever it is met', () => {
+    const plan = (yard: string, seed: string, deck: 'whole' | 'crew' | 'hangar', role: 'corvettes' | 'freighter' | 'cruisers') => sceneOf({ set: { seed, yard, title: 't', about: '', facts: [], style: 'built', tint: '#3f7fd0', wear: 0.3, time: 'day' }, make: { kind: 'ship', role, deck } }), names = (s: Scene) => s.rooms.filter((r) => !r.hall && r.name).map((r) => r.name).join();
+    for (const [role, deck] of [['corvettes', 'whole'], ['freighter', 'whole'], ['cruisers', 'crew'], ['cruisers', 'hangar']] as const) {
+      const all = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((y) => plan(y, y, deck, role));
+      for (const s of all) expect(cutOff(s), `${role} ${deck}`).toEqual([]);
+      expect(new Set(all.map((s) => s.rooms.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join())).size, `${role} ${deck}`).toBe(all.length);
+      expect(new Set(all.map(names)).size, `${role} ${deck}`).toBeGreaterThan(6);
+      expect(names(plan('a', 'elsewhere', deck, role)).replace(/,?(Smugglers’ hold|Hidden cabin)/, '')).toBe(names(all[0]).replace(/,?(Smugglers’ hold|Hidden cabin)/, ''));
+    }
+  });
+
+  it('turns a map without changing what is on it', () => {
+    const s = sceneOf(first('works')), t = spin(s, 1), back = spin(s, 4), lie = (q: Scene, x: number, y: number) => ({ ...lieAt(q.terrain!, x, y) });
+    expect([t.w, t.h]).toEqual([s.h, s.w]);
+    expect([...back.cells, ...back.north, ...back.west]).toEqual([...s.cells, ...s.north, ...s.west]);
+    expect(barriers(t).length).toBe(barriers(s).length);
+    if (s.terrain) for (const [x, y] of [[3.2, 4.1], [20.5, 11.3], [8.7, 19.9]]) { const a = lie(s, x, y), b = lie(t, s.h - y, x); expect(b.deep).toBeCloseTo(a.deep, 5); expect(b.crag).toBeCloseTo(a.crag, 5); }
+  });
+
+  it('gives tabletops slanted walls and hidden doors', () => {
+    const N = (a: string): [string, string] => [a, ''], set = (seed: string): BattleMap['set'] => ({ seed, title: 't', about: '', facts: [], style: 'built', tint: '#3f7fd0', wear: 0.3, time: 'day', land: { biome: 'Desert', wet: 1 } });
+    const all = [...'abcdefghijkl'].map((k) => sceneOf({ set: set(k), make: { kind: 'vault', heart: N('Vault'), guard: N('Guardian hall'), wings: [N('Dry crypt'), N('Star archive')] } }));
+    const walls = all.flatMap((s) => JSON.parse(foundryScene(s, 'x', 70, true, { distance: 5, units: 'ft' })).walls as { c: number[]; door: number }[]);
+    expect(walls.some((w) => w.door === 2)).toBe(true);
+    expect(walls.some((w) => !w.door && Math.abs(w.c[0] - w.c[2]) >= 70 && Math.abs(w.c[0] - w.c[2]) === Math.abs(w.c[1] - w.c[3]))).toBe(true);
   });
 
   it('builds a place for everything a world can be known for, different on every world', () => {
@@ -238,7 +269,7 @@ describe('virtual tabletops', () => {
       for (const id of ids) expect(id).toMatch(/^[a-zA-Z0-9]{16}$/);
       for (const l of f.lights) { expect(l.config.color).toMatch(/^#[0-9a-f]{6}$/); expect(l.config.bright).toBeLessThan(l.config.dim); }
       expect(f.notes).toHaveLength(s.spots.length);
-      expect(f.walls.filter((w: { door: number }) => w.door)).toHaveLength(barriers(s).filter((b) => b.kind === 'door' || b.kind === 'locked').length);
+      expect(f.walls.filter((w: { door: number }) => w.door)).toHaveLength(barriers(s).filter((b) => ['door', 'locked', 'secret'].includes(b.kind)).length);
       if (s.rooms.length > 1 && kind !== 'cave') { expect(f.walls.some((w: { door: number }) => w.door === 1)).toBe(true); expect(f.lights.length).toBeGreaterThan(0); }
     }
     expect(JSON.parse(foundryScene(sceneOf(first('town')), 'x', 70, true, { distance: 5, units: 'ft' })).walls.some((w: { move: number; sight: number }) => w.move === 20 && w.sight === 0)).toBe(true);

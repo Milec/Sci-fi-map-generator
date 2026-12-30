@@ -1,12 +1,17 @@
 import type { ShipRole } from '../render/shipDesign';
+import { hashString } from '../sim/prng';
 import type { Scene } from './scene';
+import { spin } from './spin';
 import { reach, stage, type State } from './stage';
 import { cityMap, cityWild, underCity, verticalFarm } from './metropolis';
 import { farm, settlement } from './settlement';
 import { urban, type Setting } from './setting';
-import { boardingMap, crashMap, shipMap, stationMap, type Deck, type Works as Station } from './vessels';
+import { stationMap, type Works as Station } from './stations';
+import type { Deck } from './decks';
+import { boardingMap, crashMap, shipMap } from './vessels';
+import { vaultMap } from './vaults';
 import { wonderMap, type Wonder } from './wonders';
-import { asteroidMap, caveMap, portMap, ruinMap, vaultMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
+import { asteroidMap, caveMap, portMap, ruinMap, wildMap, worksMap, type Named, type Town, type Wild, type Works } from './land';
 
 /** One battle map: where it is, and what to build there. Plain data, so that a worker can draw it. */
 export type Make =
@@ -64,18 +69,21 @@ function build(set: Setting, m: Make): Scene {
 }
 
 /** Layouts that chance puts together, and chance can also put a river through */
-const LOOSE = new Set<Make['kind']>(['town', 'farm', 'wonder', 'port', 'works', 'wild']);
+const LOOSE = new Set<Make['kind']>(['town', 'farm', 'wonder', 'port', 'works', 'wild', 'ruin', 'vault', 'cave', 'station']);
+/** Laid out with one side to the road, which may be any side once the map is done */
+const TURNED = new Set<Make['kind']>(['port', 'works', 'ruin', 'cave', 'crash', 'rocks']);
 export function sceneOf({ set, make, others }: Pick<BattleMap, 'set' | 'make' | 'others'>, state: State = 'quiet'): Scene {
   let best: Scene | null = null, least = Infinity;
+  const done = (s: Scene) => (TURNED.has(make.kind) ? spin(s, hashString(`${set.seed}|turn`) % 4) : s);
   // A place with a corner nobody can get to is laid out again
   for (let i = 0; i < (LOOSE.has(make.kind) ? 6 : 1); i++) {
     const s = stage(build(i ? { ...set, seed: `${set.seed}^${i}` } : set, make), state, others);
-    if (!LOOSE.has(make.kind)) return s;
+    if (!LOOSE.has(make.kind)) return done(s);
     const { lost, whole } = reach(s), bad = lost.length * 2 + (whole < 0.6 ? 1 - whole : 0);
     if (bad < least) [least, best] = [bad, s];
     if (!bad) break;
   }
-  return best!;
+  return done(best!);
 }
 
 /** A map with all of its choices made, ready to be painted. */

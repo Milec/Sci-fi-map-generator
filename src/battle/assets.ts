@@ -195,7 +195,7 @@ add('crate', 0.7, [1, 1], 0.8, (b, p, l, q) => {
   box(b, s, s, c, 0.72, { mat: painted, edge: 0.03 });
   b.fill(minus(rect(0, 0, s - 0.02, s - 0.02, 0.04), rect(0, 0, s - 0.22, s - 0.22, 0.03)), metal(scale(c, 1.12), 0.77, { edge: 0.025 }));
   if (q(2) > 0.5) b.fill(join(bar(-0.3, -0.3, 0.3, 0.3, 0.035), bar(0.3, -0.3, -0.3, 0.3, 0.035)), metal(scale(c, 1.05), 0.76, { edge: 0.02 }));
-  else { b.fill(rect(0, 0, 0.42, 0.2, 0.01), { color: PAPER, z: 0.735, mat: (u, v, _d, sd, o) => { o.m = Math.floor(v * 24) % 2 === 0 && hash(Math.floor(u * 30), Math.floor(v * 24), sd) > 0.4 ? 0.35 : 0.9; } }); }
+  else { b.fill(rect(0, 0, 0.42, 0.2, 0.01), { color: PAPER, z: 0.735, mat: (u, v, _d, sd, o) => { const row = Math.floor(v * 24 + 0.31); o.m = row % 2 === 0 && hash(Math.floor(u * 30 + 0.31), row, sd) > 0.4 ? 0.35 : 0.9; } }); }
   bolts(b, corners(0.36, 0.36), 0.79);
 });
 add('woodcrate', 0.7, [1, 1], 0.8, (b, _p, l) => {

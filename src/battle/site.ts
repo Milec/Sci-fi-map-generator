@@ -4,14 +4,16 @@ import { ASSETS, lampColor } from './assets';
 import type { FloorKind } from './floors';
 import { lieAt, type Terrain } from './ground';
 import type { Lamp } from './light';
-import { cellOf, EDGE, northOf, type Look, type Prop, type Room, type Scene, type Spot, type Tower } from './scene';
+import { cellOf, EDGE, northOf, slanted, type Look, type Prop, type Room, type Scene, type Spot, type Tower } from './scene';
 import type { RGB } from './tile';
 
 /** A map while it is being laid out: rooms, the doors between them, and what stands where. */
 
 export type Side = 0 | 1 | 2 | 3; // top, right, bottom, left
 export const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
-export interface RoomSpec { name: string; note?: string; kind: string; floor?: FloorKind; hall?: boolean; open?: Room['open'] }
+/** How much is cut off each corner of a room, clockwise from the top left */
+export type Corners = [number, number, number, number];
+export interface RoomSpec { cut?: Corners; name: string; note?: string; kind: string; floor?: FloorKind; hall?: boolean; open?: Room['open'] }
 interface Box { x: number; y: number; w: number; h: number }
 
 /** Furniture that is used from its far side, so that its back goes to the wall the other way around */
@@ -22,6 +24,7 @@ export class Site {
   readonly cells: Uint8Array;
   readonly north: Uint8Array;
   readonly west: Uint8Array;
+  readonly slants: Uint8Array;
   readonly rooms: Room[] = [];
   readonly props: Prop[] = [];
   readonly lamps: Lamp[] = [];
@@ -43,8 +46,21 @@ export class Site {
     this.cells = new Uint8Array(w * h);
     this.busy = new Uint8Array(w * h);
     this.keep = new Uint8Array(w * h);
+    this.slants = new Uint8Array(w * h);
     this.north = new Uint8Array((w + 1) * (h + 1));
     this.west = new Uint8Array((w + 1) * (h + 1));
+  }
+
+  /** The part of it that lies in a box, which may reach past the edge. */
+  crop(b: Box): Site {
+    const n = new Site(b.w, b.h, this.seed, this.look), at = (x: number, y: number) => this.has(x + b.x, y + b.y);
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (at(x, y)) for (const k of ['cells', 'slants', 'busy', 'keep'] as const) n[k][cellOf(n, x, y)] = this[k][cellOf(this, x + b.x, y + b.y)];
+    for (let y = 0; y <= b.h; y++) for (let x = 0; x <= b.w; x++) { const u = x + b.x, v = y + b.y; if (u >= 0 && v >= 0 && u <= this.w && v <= this.h) for (const vertical of [true, false]) n.setEdge(x, y, vertical, this.edge(u, v, vertical)); }
+    for (const r of this.rooms) n.rooms.push({ ...r, x: r.x - b.x, y: r.y - b.y });
+    for (const d of this.doors) n.doors.push({ ...d, x: d.x - b.x, y: d.y - b.y });
+    n.sealed = this.sealed;
+    for (let i = this.rng.int(3, 40); i > 0; i--) n.rng.next();
+    return n;
   }
 
   has(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
@@ -56,7 +72,22 @@ export class Site {
     const r: Room = { id: this.rooms.length + 1, name: s.name, note: s.note ?? '', kind: s.kind, floor: s.floor ?? 'deck', x: b.x, y: b.y, w: b.w, h: b.h, hall: s.hall, open: s.open };
     this.rooms.push(r);
     for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (this.has(x, y)) this.cells[cellOf(this, x, y)] = r.id;
+    if (s.cut) this.cut(r, s.cut);
     return r;
+  }
+
+  /** Cuts the corners off a room, along slanted walls. What is cut off goes back to whatever is outside. */
+  cut(r: Room, by: Corners) {
+    const most = Math.floor(Math.min(r.w, r.h) / 2);
+    by.forEach((n, k) => {
+      const c = Math.min(n, most), right = k === 1 || k === 2, low = k > 1;
+      for (let j = 0; j < c; j++) for (let i = 0; i + j < c; i++) {
+        const x = right ? r.x + r.w - 1 - i : r.x + i, y = low ? r.y + r.h - 1 - j : r.y + j, at = cellOf(this, x, y);
+        if (!this.has(x, y) || this.cells[at] !== r.id) continue;
+        if (i + j === c - 1) { this.slants[at] = k + 1; this.busy[at] = 1; } else this.cells[at] = this.deck?.id ?? 0;
+      }
+    });
+    r.cut = by.map((n) => Math.min(n, most)) as Corners;
   }
 
   edge(x: number, y: number, vertical: boolean): number { return (vertical ? this.west : this.north)[northOf(this, x, y)]; }
@@ -69,6 +100,9 @@ export class Site {
       if (this.edge(x, y, vertical)) continue;
       const a = this.roomAt(x, y), b = vertical ? this.roomAt(x - 1, y) : this.roomAt(x, y - 1);
       if (a === b) continue;
+      // A slanted wall stands in for the edges behind it, unless another room needs them
+      const [here, there] = slanted(this, x, y, vertical), none = (id: number) => !id || !!this.room(id).open;
+      if ((here && (there || none(b))) || (there && none(a))) { this.setEdge(x, y, vertical, EDGE.slant); continue; }
       const ra = a ? this.room(a) : null, rb = b ? this.room(b) : null;
       const open = ra?.open && (!rb || rb.open) ? ra.open : rb?.open && (!ra || ra.open) ? rb.open : null;
       if (ra?.hall && rb?.hall) continue;
@@ -81,8 +115,8 @@ export class Site {
     const out: { x: number; y: number; vertical: boolean }[] = [];
     for (let y = 0; y <= this.h; y++) for (let x = 0; x <= this.w; x++) {
       const c = this.roomAt(x, y), l = this.roomAt(x - 1, y), t = this.roomAt(x, y - 1);
-      if (y < this.h && ((c === a && l === b) || (c === b && l === a))) out.push({ x, y, vertical: true });
-      if (x < this.w && ((c === a && t === b) || (c === b && t === a))) out.push({ x, y, vertical: false });
+      if (y < this.h && ((c === a && l === b) || (c === b && l === a))) if (!slanted(this, x, y, true).some(Boolean)) out.push({ x, y, vertical: true });
+      if (x < this.w && ((c === a && t === b) || (c === b && t === a))) if (!slanted(this, x, y, false).some(Boolean)) out.push({ x, y, vertical: false });
     }
     return out;
   }
@@ -114,7 +148,7 @@ export class Site {
     const n = this.rooms.length, touch = new Map<string, number>();
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
       const c = this.roomAt(x, y);
-      for (const o of [this.roomAt(x - 1, y), this.roomAt(x, y - 1)]) if (c && o && c !== o) { const k = `${Math.min(c, o)}-${Math.max(c, o)}`; touch.set(k, (touch.get(k) ?? 0) + 1); }
+      for (const [o, v] of [[this.roomAt(x - 1, y), true], [this.roomAt(x, y - 1), false]] as const) if (c && o && c !== o && !slanted(this, x, y, v).some(Boolean)) { const k = `${Math.min(c, o)}-${Math.max(c, o)}`; touch.set(k, (touch.get(k) ?? 0) + 1); }
     }
     const group = Array.from({ length: n + 1 }, (_, i) => i), find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
     const pairs = [...touch].map(([k, len]) => { const [a, b] = k.split('-').map(Number), halls = (this.room(a).hall ? 1 : 0) + (this.room(b).hall ? 1 : 0); return { a, b, len, halls }; });
@@ -133,7 +167,7 @@ export class Site {
     const starts: number[] = [];
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
       if (this.roomAt(x, y) !== r.id) continue;
-      const way = [this.edge(x, y, true), this.edge(x + 1, y, true), this.edge(x, y, false), this.edge(x, y + 1, false)].some((e) => e === EDGE.door || e === EDGE.gap) || (r.hall && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const o = this.roomAt(x + a, y + b); return o && o !== r.id && this.room(o).hall; }));
+      const way = [this.edge(x, y, true), this.edge(x + 1, y, true), this.edge(x, y, false), this.edge(x, y + 1, false)].some((e) => e === EDGE.door || e === EDGE.gap || e === EDGE.secret) || (r.hall && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const o = this.roomAt(x + a, y + b); return o && o !== r.id && this.room(o).hall; }));
       if (way) { if (!free(x, y)) return false; starts.push(cellOf(this, x, y)); }
     }
     if (starts.length < 2) return true;
@@ -230,7 +264,9 @@ export class Site {
   light(r: Room, color: RGB, power = 0.75) {
     if (this.look.dim) { color = [1, 0.66, 0.36]; power *= 0.8; }
     const nx = Math.max(1, Math.round(r.w / 5)), ny = Math.max(1, Math.round(r.h / 5)), reach = Math.min(7.5, 2.6 + Math.max(r.w / nx, r.h / ny));
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) this.lamps.push({ x: r.x + ((i + 0.5) * r.w) / nx, y: r.y + ((j + 0.5) * r.h) / ny, r: reach, color, power });
+    const at = Array.from({ length: nx * ny }, (_, k) => [r.x + (((k % nx) + 0.5) * r.w) / nx, r.y + ((Math.floor(k / nx) + 0.5) * r.h) / ny]);
+    // None in the corners that are cut off
+    for (const [x, y] of at) if (!r.cut || this.roomAt(Math.floor(x), Math.floor(y)) === r.id) this.lamps.push({ x, y, r: reach, color, power });
   }
 
   /** Whether open ground here is dry, level, and free. */
@@ -254,7 +290,7 @@ export class Site {
   finish(more: Pick<Scene, 'title' | 'about' | 'walls' | 'air'> & Partial<Scene>): Scene {
     if (this.look.dim) for (const r of this.rooms) r.floor = oldFloor(r.floor);
     return {
-      w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], towers: this.towers, cells: this.cells, rooms: this.rooms, north: this.north, west: this.west,
+      w: this.w, h: this.h, seed: hashString(this.seed) % 100000, terrain: this.terrain, hulls: [], towers: this.towers, cells: this.cells, rooms: this.rooms, north: this.north, west: this.west, slants: this.slants,
       props: this.props, lamps: this.lamps, look: this.look, spots: this.spots, facts: [], ...more,
     };
   }

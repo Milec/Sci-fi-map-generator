@@ -19,7 +19,8 @@ import type { BattleMap, Make } from './maps';
 import type { Named, Works } from './land';
 import type { Setting } from './setting';
 import type { RGB } from './tile';
-import { DECKS, decksOf, type Works as Station } from './vessels';
+import type { Works as Station } from './stations';
+import { DECKS, decksOf } from './decks';
 
 /**
  * Which battle maps a place of the galaxy offers, and what is known about it that shows on them: who built it,

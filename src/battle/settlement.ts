@@ -15,7 +15,7 @@ import { airOf, lookOf, spaceOf, terrainOf, wallsOf, type Setting } from './sett
 import { Site, type Side } from './site';
 import { baked, join, rect, scale, type Shape } from './tile';
 import { cloudsOf, shaft, type Box } from './urban';
-import { roomSpec } from './vessels';
+import { roomSpec } from './plans';
 
 /**
  * Settlements of every size, built the way their world asks for: houses around a green, a compound behind a fence,

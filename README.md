@@ -157,6 +157,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Battle Maps (`src/battle/`, `src/components/BattleDialog.tsx`)**: top-down maps on a square grid, generated from the galaxy's own data and painted pixel by pixel with heights, shadows, and lamplight.
   - **Places**: ship decks by class and building style, boarding actions, orbital stations, moon bases, crash sites, streets and squares, farms, spaceports, factories and other works, forts, caves, mines, vaults, ruins, asteroid fields, and open country for every biome that has solid ground.
   - **Layouts (`src/battle/roads.ts`, `src/battle/town.ts`, `src/battle/quarter.ts`, `src/battle/farm.ts`)**: streets, rivers, bridges, plots, and squares are laid out for each place, so no two towns, city districts, outposts, or farms share a plan. A layout with a room nobody can reach is laid out again.
+  - **Floor Plans (`src/battle/plans.ts`, `src/battle/decks.ts`, `src/battle/stations.ts`, `src/battle/vaults.ts`)**: buildings, stations, and moon bases follow one of several plans (a straight or bent passage, a cross, a fork, a ring, a loop, a courtyard, or modules joined by tubes), with cut corners and slanted walls. Vaults are processions, crosses, spirals, cloisters, or warrens, and some hide a chamber. Each ship class has its own compartments, which every map of that class shares. Ruins may be one building, a temple, or several around a square; mines branch; and asteroid fields drift in bands, clouds, and arcs. Roads and entrances can be on any side.
   - **World Features (`src/battle/world.ts`, `src/battle/wonders.ts`)**: every planetary feature, phenomenon, and scar has battle maps of its own, as do several mysteries and kinds of wildlife, from bottomless pits and floating islands to buried machines and drowned towns, with a camp, shrine, works, or guard post where people have reached them. The same details carry over to a world's other maps: sea and plant colors, haze, permanent dusk, auroras, ash, snow, cracks, crystals, and bones.
   - **Settlements (`src/battle/settlement.ts`, `src/battle/metropolis.ts`, `src/battle/home.ts`)**: population sets the size: outpost, village, town, city, or metropolis. The world sets how it is built: mud-brick walls and shade cloths in deserts, insulated houses and greenhouses in the cold, boardwalks in jungles, linked floats at sea, decks in the clouds of giants, and pressurized modules with airlocks and garden domes where the air is thin or deadly.
   - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
@@ -167,7 +168,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Painting (`src/battle/render.ts`, `src/state/battlePainter.ts`)** runs in up to four background workers, in tiles that meet exactly.
   - **Formats**: PNG, JPEG, print at one inch per square, **Foundry VTT**, and **Universal VTT** (`.dd2vtt`).
 - **Foundry VTT Export (`src/battle/tabletop.ts`, `src/battle/barriers.ts`)**: a `.zip` with the picture, a `scene.json` for Foundry's *Import Data* (written for versions 12 to 14), and instructions.
-  - Walls, hulls, and cave rock block sight, light, and movement; windows and railings block movement only; crags and large objects are seen over but not past. Doors open, and cells, vaults, and armories start locked.
+  - Walls, hulls, and cave rock block sight, light, and movement; windows and railings block movement only; crags and large objects are seen over but not past. Doors open, and cells, vaults, and armories start locked. Hidden doors look like walls until the game master reveals them.
   - Lamps, reactors, and fires become colored lights, some of them animated. Darkness follows the time of day. By default the picture is evenly lit so that Foundry does the lighting; it can be painted in instead.
   - Numbered places become map notes. A square can stand for 5 ft, 1 m, 1.5 m, or 2 m.
 - **3D Orbital System Viewer (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
@@ -355,12 +356,16 @@ src/
 │   ├── subjects.ts       # Which battle maps each place, ship, encounter & battle has
 │   ├── maps.ts           # Map kinds and the scenes they become
 │   ├── setting.ts        # Colors, wear, light & terrain taken from the galaxy
-│   ├── vessels.ts        # Ships, boarding actions, stations & crash sites
+│   ├── vessels.ts, decks.ts # Ships, boarding actions & crash sites; compartments by class
+│   ├── stations.ts       # Orbital stations & moon bases
+│   ├── vaults.ts         # Ancient vaults & hidden chambers
+│   ├── plans.ts          # Floor plans: passages, rings, courtyards & modules
+│   ├── spin.ts           # Quarter turns of a finished map
 │   ├── world.ts          # What each world is known for, as places & as a mood
 │   ├── wonders.ts        # Feature maps: chasms, crystal fields, monoliths, storms & more
 │   ├── roads.ts          # Street networks, rivers & building plots
 │   ├── town.ts, quarter.ts, farm.ts # Towns & market squares, city districts, farmsteads
-│   ├── land.ts           # Works, ports, forts, caves, ruins & asteroid fields
+│   ├── land.ts           # Works, ports, forts, caves, mines, ruins & asteroid fields
 │   ├── settlement.ts     # Outposts, villages, floating towns & sealed habitats
 │   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
 │   ├── urban.ts, moor.ts # Towers, paving & signs; boats & kelp

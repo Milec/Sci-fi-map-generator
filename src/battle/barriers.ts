@@ -1,12 +1,12 @@
 import { ASSETS } from './assets';
 import { lieAt } from './ground';
 import { rockAt } from './render';
-import { EDGE, cellOf, northOf, towerAt, type Scene } from './scene';
+import { EDGE, cellOf, northOf, slantLine, towerAt, type Scene } from './scene';
 
 /** Everything on a map that stops people, eyes, or light, as straight lines in squares: what a virtual tabletop needs to know. */
 
 export type Line = [x0: number, y0: number, x1: number, y1: number];
-export type Barrier = 'wall' | 'window' | 'rail' | 'door' | 'locked' | 'rock' | 'crag' | 'thing';
+export type Barrier = 'wall' | 'window' | 'rail' | 'door' | 'locked' | 'secret' | 'rock' | 'crag' | 'thing';
 export interface Bar { kind: Barrier; line: Line }
 
 /** Rooms whose doors are kept locked */
@@ -16,7 +16,7 @@ function edges(s: Scene): Bar[] {
   const out: Bar[] = [], secure = new Set(s.rooms.filter((r) => SECURE.has(r.kind)).map((r) => r.id));
   const room = (x: number, y: number) => (x < 0 || y < 0 || x >= s.w || y >= s.h ? 0 : s.cells[cellOf(s, x, y)]);
   const kindOf = (e: number, a: number, b: number): Barrier | null =>
-    e === EDGE.wall || e === EDGE.hull ? 'wall' : e === EDGE.window ? 'window' : e === EDGE.low ? 'rail' : e === EDGE.door ? (s.look.wear < 0.7 && (secure.has(a) || secure.has(b)) ? 'locked' : 'door') : null;
+    e === EDGE.wall || e === EDGE.hull ? 'wall' : e === EDGE.window ? 'window' : e === EDGE.low ? 'rail' : e === EDGE.secret ? 'secret' : e === EDGE.door ? (s.look.wear < 0.7 && (secure.has(a) || secure.has(b)) ? 'locked' : 'door') : null;
   // Neighboring edges of one kind make one long line
   const runs = (n: number, at: (i: number) => Barrier | null, line: (from: number, to: number) => Line) => {
     let from = 0, was: Barrier | null = null;
@@ -24,6 +24,15 @@ function edges(s: Scene): Bar[] {
   };
   for (let y = 0; y <= s.h; y++) runs(s.w, (x) => kindOf(s.north[northOf(s, x, y)], room(x, y - 1), room(x, y)), (a, b) => [a, y, b, y]);
   for (let x = 0; x <= s.w; x++) runs(s.h, (y) => kindOf(s.west[northOf(s, x, y)], room(x - 1, y), room(x, y)), (a, b) => [x, a, x, b]);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    // Slanted walls, from their left end as far as they run
+    const k = s.slants[cellOf(s, x, y)], up = k % 2 ? -1 : 1, on = (a: number, b: number) => a >= 0 && b >= 0 && a < s.w && b < s.h && s.slants[cellOf(s, a, b)] === k;
+    if (!k || on(x - 1, y - up)) continue;
+    let n = 0;
+    while (on(x + n + 1, y + (n + 1) * up)) n++;
+    const [a, b] = slantLine(k, x, y), [, , c, d] = slantLine(k, x + n, y + n * up);
+    out.push({ kind: 'wall', line: [a, b, c, d] });
+  }
   return out;
 }
 

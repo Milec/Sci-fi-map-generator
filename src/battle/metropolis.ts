@@ -6,7 +6,7 @@ import { airOf, wallsOf, type Setting } from './setting';
 import type { Side, Site } from './site';
 import { rgb } from './tile';
 import { beneath, cityGround, dress, lots, panes, seal, shaft, sign, tower, type Box } from './urban';
-import { roomSpec } from './vessels';
+import { roomSpec } from './plans';
 
 /** Streets, squares, roofs, and lower levels of a world that is one city. */
 

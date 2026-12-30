@@ -4,7 +4,7 @@ import { groundAt, heightAt, lieAt } from './ground';
 import { shine, type Lamp } from './light';
 import { cells, clamp, fbm, hash, lerp, noise, span, step } from './noise';
 import { concrete, flesh, glass, painted, planks, plated, ribbed, rock, steel, tiled } from './materials';
-import { cellOf, EDGE, northOf, towerAt, type Hull, type Scene, type Tower } from './scene';
+import { behind, cellOf, EDGE, northOf, roomOn, slantLine, towerAt, type Hull, type Scene, type Tower } from './scene';
 import { blend, Brush, rect, rgb, scale, Tile, type Material, type RGB, type Shape } from './tile';
 
 /** Paints any part of a battle map at any size. Neighbouring parts always meet without a seam. */
@@ -23,9 +23,9 @@ function wallsNear(s: Scene): Uint8Array {
   return near;
 }
 
-/** How far into solid rock a point is: below 0 in the open. */
-/** Above 0 where there is solid rock around a cave. */
+/** Above 0 where there is solid rock around a cave. Around built chambers it is everything outside their walls. */
 export function rockAt(s: Scene, x: number, y: number): number {
+  if (s.rooms.length) return roomOn(s, x, y) ? -1 : 0.42;
   const c = s.cave!, wob = 0.9, u = x + (noise(x * 0.8, y * 0.8, c.seed) - 0.5) * wob + (noise(x * 2.4, y * 2.4, c.seed + 2) - 0.5) * 0.3 - 0.5, v = y + (noise(x * 0.8, y * 0.8, c.seed + 1) - 0.5) * wob + (noise(x * 2.4, y * 2.4, c.seed + 3) - 0.5) * 0.3 - 0.5;
   const i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
   const at = (a: number, b: number) => c.inside[clamp(b, 0, s.h - 1) * s.w + clamp(a, 0, s.w - 1)];
@@ -76,7 +76,7 @@ const hullPlate = (h: Hull): Material => (h.z === undefined ? PLATE[h.style] : h
 /** The outside of a ship: wings and pods, then the main hull in two steps of armor, then paint and lights. */
 function paintHull(s: Scene, hull: Hull, b: Brush) {
   const { plate, trim } = hull.colors, mat = hullPlate(hull), top = hull.z ?? 1.62, { shape } = hull;
-  const inRoom = (u: number, v: number) => { const a = Math.floor(u), c = Math.floor(v); return a >= 0 && c >= 0 && a < s.w && c < s.h && s.cells[c * s.w + a] > 0; };
+  const inRoom = (u: number, v: number) => roomOn(s, u, v) > 0;
   const out = (d: (u: number, v: number) => number, box = shape.box) => ({ box, d: (u: number, v: number) => { const k = d(u, v); return k < 0.1 && inRoom(u, v) ? 9 : k; } });
   b.at(0, 0, 0, 1, 0, s.seed);
   for (const p of hull.parts ?? []) {
@@ -173,6 +173,7 @@ function paintWalls(s: Scene, t: Tile) {
   const near = wallsNear(s), { px, W, H } = t, w = s.walls, mat = WALL_MATS[w.kind], g = { m: 1, t: 0, bump: 0, shine: 0 };
   // Walls follow the ground they stand on
   const lifts = !!s.terrain && !s.hulls.length && !s.cave;
+  const outer = s.hulls.some((h) => h.z === undefined), rim = (a: number, b: number) => outer && [[a - 1, b], [a + 1, b], [a, b - 1], [a, b + 1]].some(([p, q]) => p < 0 || q < 0 || p >= s.w || q >= s.h || !s.cells[q * s.w + p]);
   const row = s.w + 1, thick = w.thick / 2, second = scale(w.cap, 0.55), aa = 0.7 / px;
   for (let j = 0; j < H; j++) {
     const y = t.y0 + (j + 0.5) / px, iy = Math.floor(y);
@@ -180,20 +181,25 @@ function paintWalls(s: Scene, t: Tile) {
     for (let i = 0; i < W; i++) {
       const x = t.x0 + (i + 0.5) / px, ix = Math.floor(x), cx = clamp(ix, 0, s.w - 1), cy = clamp(iy, 0, s.h - 1);
       if (!near[cy * s.w + cx]) continue;
-      let wall = 9, hull = 9, door = 9, along = 0, glass = 9, low = 9, side = 0, frame = 9;
+      let wall = 9, seam = 9, hull = 9, door = 9, along = 0, glass = 9, low = 9, side = 0, frame = 9;
       for (let b = iy - 1; b <= iy + 2; b++) {
         if (b < 0 || b > s.h) continue;
         for (let a = ix - 1; a <= ix + 2; a++) {
           if (a < 0 || a > s.w) continue;
           const n = s.north[b * row + a], v = s.west[b * row + a];
+          const k = a < s.w && b < s.h ? s.slants[b * s.w + a] : 0;
+          if (k) {
+            const [x0, y0, x1, y1] = slantLine(k, a, b), f = clamp(((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / 2), d = span(x - x0 - f * (x1 - x0), y - y0 - f * (y1 - y0));
+            if (rim(a, b)) hull = Math.min(hull, d); else wall = Math.min(wall, d);
+          }
           if (n) {
             const u = x - a, dx = u < 0 ? -u : u > 1 ? u - 1 : 0, dy = Math.abs(y - b), d = Math.sqrt(dx * dx + dy * dy);
-            if (n === EDGE.wall) wall = Math.min(wall, d); else if (n === EDGE.hull) hull = Math.min(hull, d); else if (n === EDGE.low) low = Math.min(low, d);
+            if (n === EDGE.wall || n === EDGE.secret) { wall = Math.min(wall, d); if (n === EDGE.secret) seam = Math.min(seam, span(Math.min(Math.abs(u), Math.abs(u - 1)), dy * 0.3)); } else if (n === EDGE.hull) hull = Math.min(hull, d); else if (n === EDGE.low) low = Math.min(low, d);
             else if (n === EDGE.door) { if (d < door) { door = d; along = u; side = y - b; } frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dy)); } else if (n === EDGE.window) { glass = Math.min(glass, d); frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dy)); } else if (n === EDGE.gap) frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dy));
           }
           if (v) {
             const u = y - b, dy = u < 0 ? -u : u > 1 ? u - 1 : 0, dx = Math.abs(x - a), d = Math.sqrt(dx * dx + dy * dy);
-            if (v === EDGE.wall) wall = Math.min(wall, d); else if (v === EDGE.hull) hull = Math.min(hull, d); else if (v === EDGE.low) low = Math.min(low, d);
+            if (v === EDGE.wall || v === EDGE.secret) { wall = Math.min(wall, d); if (v === EDGE.secret) seam = Math.min(seam, span(Math.min(Math.abs(u), Math.abs(u - 1)), dx * 0.3)); } else if (v === EDGE.hull) hull = Math.min(hull, d); else if (v === EDGE.low) low = Math.min(low, d);
             else if (v === EDGE.door) { if (d < door) { door = d; along = u; side = x - a; } frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dx)); } else if (v === EDGE.window) { glass = Math.min(glass, d); frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dx)); } else if (v === EDGE.gap) frame = Math.min(frame, span(Math.min(Math.abs(u), Math.abs(u - 1)), dx));
           }
         }
@@ -219,7 +225,7 @@ function paintWalls(s: Scene, t: Tile) {
         if (!plain && Math.abs(mid - 0.09) < 0.03 && door < 0.05) paint(-1, 1.13, s.look.light, STEEL, null, 0, scale(s.look.light, 0.7));
         if (plain && span(along - 0.82, side) < 0.035) paint(-0.03, 1.2, rgb('#b98d47'), STEEL, null, 0.9, null);
       }
-      if (wall < 0.4) { paint(wall - thick + ragged, w.tall, w.color, second, mat, 0.12, null, 0.045); paint(wall - thick + 0.055 + ragged, w.tall + 0.03, w.cap, second, mat, 0.2, null, 0.02); }
+      if (wall < 0.4) { paint(wall - thick + ragged, w.tall, w.color, second, mat, 0.12, null, 0.045); paint(wall - thick + 0.055 + ragged, w.tall + 0.03, w.cap, second, mat, 0.2, null, 0.02); if (seam < 0.05) paint(Math.max(seam - 0.022, wall - thick + 0.03), w.tall + 0.035, scale(w.cap, 0.35), second, null, 0, null, 0.01); }
       if (hull < 0.4) { paint(hull - thick * 1.5 + ragged, w.tall + 0.1, scale(w.color, 0.85), second, mat, 0.2, null, 0.06); paint(hull - thick * 0.9 + ragged, w.tall + 0.14, w.cap, second, mat, 0.3, null, 0.02); }
       if (frame < 0.4) paint(frame - thick - 0.03, w.tall + 0.02, w.cap, second, mat, 0.3, null, 0.04);
     }
@@ -264,12 +270,14 @@ export function clearance(s: Scene) {
     for (let i = 0; i < 60 && (x !== ex || y !== ey); i++) {
       let e: number;
       if (mx < my) { e = inside(sx > 0 ? x + 1 : x, y) ? s.west[y * row + (sx > 0 ? x + 1 : x)] : 0; x += sx; mx += tx; } else { e = inside(x, sy > 0 ? y + 1 : y) ? s.north[(sy > 0 ? y + 1 : y) * row + x] : 0; y += sy; my += ty; }
-      if (e === EDGE.wall || e === EDGE.hull || e === EDGE.door) return 0;
+      if (e === EDGE.wall || e === EDGE.hull || e === EDGE.door || e === EDGE.slant || e === EDGE.secret) return 0;
       if (e === EDGE.window) through *= 0.8;
       if (s.cave && x >= 0 && y >= 0 && x < s.w && y < s.h && !s.cave.inside[y * s.w + x] && (x !== ex || y !== ey)) through *= 0.12;
       if (through < 0.05) return 0;
     }
-    return through;
+    // Behind a slanted wall it is as dark as in the next room
+    const k = ex >= 0 && ey >= 0 && ex < s.w && ey < s.h ? s.slants[ey * s.w + ex] : 0;
+    return k && behind(k, x1 - ex, y1 - ey) ? 0 : through;
   };
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x <= s.w && y <= s.h;
   return (x: number, y: number, lamp: Lamp): number => {
@@ -300,7 +308,7 @@ export function painter(s: Scene): Painter {
         const y = t.y0 + (j + 0.5) / px, iy = Math.floor(y);
         for (let i = 0; i < W; i++) {
           const x = t.x0 + (i + 0.5) / px, ix = Math.floor(x), q = j * W + i;
-          const room = ix >= 0 && iy >= 0 && ix < s.w && iy < s.h ? s.cells[iy * s.w + ix] : 0;
+          const room = ix >= 0 && iy >= 0 && ix < s.w && iy < s.h ? roomOn(s, x, y) : 0;
           let solid = 0;
           if (s.cave) solid = rockAt(s, x, y);
           // Past the first square of the margin, all that reaches the picture is a shadow
