@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { downloadDataUrl, downloadText } from '../export/exporters';
 import { planSVG, type Plan } from '../render/plan';
+import type { Group } from '../battle/subjects';
+import { BattleButton } from './BattleButton';
 import { Dialog } from './Dialog';
 
 /** Turns a drawing into a PNG and downloads it. */
@@ -29,11 +31,13 @@ interface PlanDialogProps {
   /** Colors worth explaining, if any */
   legend?: { label: string; color: string }[];
   onRename?: (spotId: string, name: string) => void;
+  /** Battle maps of the whole place, or of one spot in it */
+  battle?: (subjects: typeof import('../battle/subjects'), spotId?: string) => Group[];
   onClose: () => void;
 }
 
 /** A numbered plan of a city, station, or base, to slide and zoom, beside the names of its places. */
-export const PlanDialog: React.FC<PlanDialogProps> = ({ plan, legend, onRename, onClose }) => {
+export const PlanDialog: React.FC<PlanDialogProps> = ({ plan, legend, onRename, battle, onClose }) => {
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   const [picked, setPicked] = useState<string | null>(null);
@@ -134,6 +138,7 @@ export const PlanDialog: React.FC<PlanDialogProps> = ({ plan, legend, onRename, 
         </div>
         <div className="plan-key">
           <p className="life-dim">{plan.subtitle}</p>
+          {battle && <p><BattleButton maps={(b) => battle(b)}>Battle maps</BattleButton></p>}
           {failed && <p className="text-warn">This browser could not make a PNG. Try SVG instead.</p>}
           <ol>
             {plan.spots.map((s, i) => (
@@ -145,6 +150,7 @@ export const PlanDialog: React.FC<PlanDialogProps> = ({ plan, legend, onRename, 
                   <b className={s.main ? 'main' : ''}>{i + 1}</b>
                   <span><strong>{s.name}</strong><small>{s.note}</small></span>
                 </button>
+                {picked === s.id && onRename && battle && <BattleButton maps={(b) => battle(b, s.id)} label={`Battle map of ${s.name}`} />}
                 {picked === s.id && onRename && (
                   <input className="input" aria-label={`Rename ${s.name}`} defaultValue={s.name} onChange={(e) => onRename(s.id, e.target.value)} />
                 )}

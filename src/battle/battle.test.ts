@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { encounterTable, type EncounterPlace } from '../gm/encounters';
+import { hooksOf } from '../gm/hooks';
+import { zip } from '../export/zip';
+import { cityPlan } from '../render/cityPlan';
+import { generateGalaxy } from '../sim/generator';
+import { surfaceOf } from '../sim/surface';
+import { DEFAULT_GALAXY_CONFIG } from '../types/galaxy';
+import { ASSETS } from './assets';
+import { barriers } from './barriers';
+import { LANDS } from './ground';
+import { sceneFor, sceneOf, type BattleMap } from './maps';
+import { painter } from './render';
+import { cellOf, type Scene } from './scene';
+import { passable, walk } from './stage';
+import { clashMaps, encounterMap, hookMap, placeMaps, quarterMap, starMaps, wildMaps } from './subjects';
+import { foundryScene, universalVTT } from './tabletop';
+
+const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'BATTLEMAPS', systemsPerSubSector: 3, historyYears: 1500 });
+const kindOf = (m: BattleMap) => `${m.make.kind}${'what' in m.make ? `:${m.make.what}` : ''}`;
+const worlds = g.systems.flatMap((s) => s.planets);
+
+/** One map of every kind and every biome found among a galaxy's stars and wild places */
+const samples = new Map<string, BattleMap>();
+for (const m of [...g.systems.slice(0, 60).flatMap((s) => starMaps(g, s)), ...(g.wilds ?? []).flatMap((w) => wildMaps(g, w))].flatMap((x) => x.maps)) {
+  const key = `${kindOf(m)}|${m.set.land?.biome ?? 'space'}`;
+  if (!samples.has(key)) samples.set(key, m);
+}
+const first = (kind: string) => [...samples].find(([k]) => k.startsWith(kind))![1];
+
+/** Rooms that cannot be walked to from the largest connected part of a map */
+function cutOff(s: Scene): string[] {
+  const free = passable(s), seen = new Uint8Array(free.length);
+  let far: Int16Array | null = null, most = 0;
+  for (let i = 0; i < free.length; i++) {
+    if (!free[i] || seen[i]) continue;
+    const f = walk(s, free, i % s.w, Math.floor(i / s.w));
+    let n = 0;
+    f.forEach((v, j) => { if (v >= 0) { seen[j] = 1; n++; } });
+    if (n > most) [most, far] = [n, f];
+  }
+  return s.rooms.filter((r) => {
+    const mine: number[] = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (s.cells[cellOf(s, x, y)] === r.id && free[cellOf(s, x, y)]) mine.push(cellOf(s, x, y));
+    return mine.length > 0 && !mine.some((i) => far![i] >= 0);
+  }).map((r) => r.name || r.kind);
+}
+
+describe('battle maps', () => {
+  it('covers ships, stations, towns, works, wrecks, caves, and open country', () => {
+    const kinds = new Set([...samples.values()].map((m) => m.make.kind));
+    for (const k of ['ship', 'station', 'crash', 'town', 'works', 'port', 'farm', 'cave', 'wild', 'boarding', 'rocks']) expect(kinds, k).toContain(k);
+    expect(new Set([...samples.values()].map((m) => m.set.land?.biome)).size).toBeGreaterThan(8);
+  });
+
+  it('lays out every kind with known furniture, places inside the map, and no room cut off', () => {
+    for (const [key, m] of samples) for (const state of ['quiet', 'fought'] as const) {
+      const s = sceneOf({ ...m, others: { name: 'Opposition', note: '' } }, state);
+      for (const p of s.props) { expect(ASSETS[p.kind], `${key} ${p.kind}`).toBeDefined(); expect(Number.isFinite(p.x + p.y + p.turn + p.k), key).toBe(true); }
+      expect(s.spots.slice(0, 2).map((p) => p.name)).toEqual(['Party starts here', 'Opposition']);
+      for (const p of s.spots) expect(p.x >= 0 && p.y >= 0 && p.x <= s.w && p.y <= s.h && !/undefined|NaN/.test(p.name + p.note), `${key} ${p.name}`).toBe(true);
+      expect(cutOff(s), key).toEqual([]);
+    }
+  });
+
+  it('draws the same place the same way, until a new layout is asked for', () => {
+    const m = first('station'), again = sceneOf(m), other = sceneOf({ ...m, set: { ...m.set, seed: `${m.set.seed}+1` } });
+    expect(JSON.stringify(sceneOf(m))).toBe(JSON.stringify(again));
+    expect(JSON.stringify(other.cells)).not.toBe(JSON.stringify(again.cells));
+  });
+
+  it('paints open country for every kind of world', () => {
+    const wild = first('wild:wilds');
+    for (const biome of Object.keys(LANDS) as (keyof typeof LANDS)[]) {
+      if (biome === 'GasGiant' || biome === 'IceGiant') continue;
+      const { data } = painter(sceneOf({ ...wild, set: { ...wild.set, land: { ...wild.set.land!, biome } } })).paint(10, 10, 8, 8, 10);
+      const tones = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) tones.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+      expect(tones.size, biome).toBeGreaterThan(200);
+    }
+  });
+
+  it('paints in pieces that meet exactly', () => {
+    for (const kind of ['ship', 'town', 'crash', 'cave']) {
+      const p = painter(sceneOf(first(kind))), px = 16, whole = p.paint(10, 8, 12, 6, px), left = p.paint(10, 8, 5, 6, px), right = p.paint(15, 8, 7, 6, px);
+      let worst = 0;
+      for (let y = 0; y < whole.height; y++) for (let x = 0; x < whole.width; x++) for (let c = 0; c < 3; c++) {
+        const part = x < left.width ? left.data[(y * left.width + x) * 4 + c] : right.data[(y * right.width + x - left.width) * 4 + c];
+        worst = Math.max(worst, Math.abs(part - whole.data[(y * whole.width + x) * 4 + c]));
+      }
+      expect(worst, kind).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('has a map for every encounter, adventure, city block, and battle', () => {
+    const places: EncounterPlace[] = [...g.empires.slice(0, 6).map((e) => ({ kind: 'nation' as const, id: e.id })), ...(g.wilds ?? []).slice(0, 6).map((w) => ({ kind: 'wild' as const, id: w.id }))];
+    for (const place of places) for (const row of encounterTable(g, place).rows) { const m = encounterMap(g, place, row); expect(m, row.topic).not.toBeNull(); expect(m!.others).toBeDefined(); }
+    for (const h of hooksOf(g).slice(0, 60)) expect(hookMap(g, h), h.id).not.toBeNull();
+    const busy = [...worlds].sort((a, b) => b.populationBillions - a.populationBillions)[0], surface = surfaceOf(busy)!, city = surface.places.find((p) => p.kind === 'capital' || p.kind === 'city')!;
+    for (const p of surface.places) expect(placeMaps(g, busy, surface, p).flatMap((x) => x.maps).length > 0 || p.kind === 'storm', p.kind).toBe(true);
+    for (const spot of cityPlan(g, busy, surface, city).spots) expect(quarterMap(g, busy, surface, city, spot), spot.name).not.toBeNull();
+    expect(g.events.filter((e) => e.battle).some((e) => clashMaps(g, e).length > 0)).toBe(true);
+  });
+});
+
+describe('virtual tabletops', () => {
+  const inside = (s: Scene, px: number, c: number[]) => c.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i % 2 ? s.h : s.w) * px);
+
+  it('gives Foundry walls, doors, windows, lights, and notes where they are drawn', () => {
+    for (const kind of ['ship', 'town', 'station', 'crash', 'cave', 'works', 'wild:wilds']) {
+      const s = sceneOf(first(kind)), px = 70, f = JSON.parse(foundryScene(s, 'aether-maps/x.webp', px, true, { distance: 5, units: 'ft' }));
+      expect([f.width, f.height, f.padding, f.grid.size, f.background.src]).toEqual([s.w * px, s.h * px, 0, px, 'aether-maps/x.webp']);
+      for (const w of f.walls) { expect(inside(s, px, w.c), `${kind} ${w.c}`).toBe(true); expect(w.c[0] !== w.c[2] || w.c[1] !== w.c[3]).toBe(true); expect([0, 10, 20]).toEqual(expect.arrayContaining([w.sight, w.light])); }
+      const ids = [...f.walls, ...f.lights, ...f.notes].map((d) => d._id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) expect(id).toMatch(/^[a-zA-Z0-9]{16}$/);
+      for (const l of f.lights) { expect(l.config.color).toMatch(/^#[0-9a-f]{6}$/); expect(l.config.bright).toBeLessThan(l.config.dim); }
+      expect(f.notes).toHaveLength(s.spots.length);
+      expect(f.walls.filter((w: { door: number }) => w.door)).toHaveLength(barriers(s).filter((b) => b.kind === 'door' || b.kind === 'locked').length);
+      if (s.rooms.length > 1 && kind !== 'cave') { expect(f.walls.some((w: { door: number }) => w.door === 1)).toBe(true); expect(f.lights.length).toBeGreaterThan(0); }
+    }
+    expect(JSON.parse(foundryScene(sceneOf(first('town')), 'x', 70, true, { distance: 5, units: 'ft' })).walls.some((w: { move: number; sight: number }) => w.move === 20 && w.sight === 0)).toBe(true);
+  });
+
+  it('goes dark at night only when the tabletop does the lighting', () => {
+    const m = first('town'), measure = { distance: 1.5, units: 'm' }, at = (time: 'day' | 'night', live: boolean) => JSON.parse(foundryScene(sceneOf({ ...m, set: { ...m.set, time } }), 'x', 100, live, measure));
+    expect(at('day', true).environment.darknessLevel).toBe(0);
+    expect(at('night', true).environment.darknessLevel).toBeGreaterThan(0.5);
+    expect(at('night', false).environment.darknessLevel).toBe(0);
+    expect(at('night', false).lights.every((l: { hidden: boolean }) => l.hidden)).toBe(true);
+    expect(at('day', true).grid).toMatchObject(measure);
+    const land = first('wild:wilds'), night = { ...land, set: { ...land.set, time: 'night' as const }, state: 'quiet' as const }, mean = (even: boolean) => painter(sceneFor({ ...night, even })).paint(12, 12, 8, 8, 8).data.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0);
+    expect(mean(true)).toBeGreaterThan(mean(false) * 1.2);
+  });
+
+  it('closes every room: nobody sees through a wall', () => {
+    const s = sceneOf(first('ship')), bars = barriers(s);
+    for (const r of s.rooms) {
+      if (r.open) continue;
+      // Straight up from the middle of each room, something has to be in the way before the map ends
+      const x = r.x + r.w / 2 + 0.013, y = r.y + r.h / 2;
+      expect(bars.some(({ kind, line: [a, b, c, d] }) => kind !== 'thing' && b === d && b <= y && Math.min(a, c) <= x && Math.max(a, c) >= x), r.name).toBe(true);
+    }
+  });
+
+  it('writes Universal VTT files with a picture, doors, and light', () => {
+    const s = sceneOf(first('station')), v = JSON.parse(universalVTT(s, 'QUJD', 70, true));
+    expect(v.resolution).toEqual({ map_origin: { x: 0, y: 0 }, map_size: { x: s.w, y: s.h }, pixels_per_grid: 70 });
+    expect(v.image).toBe('QUJD');
+    expect(v.portals.length).toBeGreaterThan(0);
+    expect(v.line_of_sight.every((l: { x: number }[]) => l.length === 2)).toBe(true);
+    expect(v.environment.baked_lighting).toBe(false);
+  });
+
+  it('packs files into a zip that others can read', () => {
+    const z = zip([{ name: 'a.txt', data: 'hello' }, { name: 'ünï.bin', data: new Uint8Array([1, 2, 3]) }]), v = new DataView(z.buffer), end = z.length - 22;
+    expect(v.getUint32(0, true)).toBe(0x04034b50);
+    expect(v.getUint32(14, true)).toBe(0x3610a686);
+    expect([v.getUint32(end, true), v.getUint16(end + 10, true)]).toEqual([0x06054b50, 2]);
+    expect(v.getUint32(end + 12, true) + v.getUint32(end + 16, true)).toBe(end);
+    expect(new TextDecoder().decode(z.slice(35, 40))).toBe('hello');
+  });
+});

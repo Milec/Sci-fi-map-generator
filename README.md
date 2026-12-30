@@ -15,6 +15,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Export Book** for the full galaxy or a single nation—including maps, family trees, timelines, and lexicons—as printable HTML or text-only Markdown for notes apps like Obsidian.
 - **Branch history** at any year with custom interventions and compare the resulting timeline side by side with the original.
 - Run tabletop campaigns with built-in **Game Master** tools: adventure hooks, d20 encounter tables, NPC profiles, fog of war, and a party tracker.
+- Open a **Battle Map** for nearly any place in the galaxy (ship decks, stations, towns, factories, crash sites, caves, wilderness) and save it as an image, a print, or a **Foundry VTT** scene with walls, doors, and lighting.
 - Edit any system, nation, hyperlane, or map style live, then export to PNG, SVG, CSV, or JSON.
 
 ---
@@ -153,6 +154,17 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **City Maps (`src/render/cityPlan.ts`)**: procedural street layouts, districts, and landmarks derived from coastline, climate, demographics, faith, local powers, and history.
 - **Stations & Moon Bases (`src/render/stationPlan.ts`)**: numbered deck plans by station and outpost type.
 - **Ship Classes (`src/render/shipDesign.ts`)**: six hull designs per nation styled by species archetype and outfitted with researched technologies. Plans and ship diagrams export to PNG/SVG.
+- **Battle Maps (`src/battle/`, `src/components/BattleDialog.tsx`)**: top-down maps on a square grid, generated from the galaxy's own data and painted pixel by pixel with heights, shadows, and lamplight.
+  - **Places**: ship decks by class and building style, boarding actions, orbital stations, moon bases, crash sites, streets and squares, farms, spaceports, factories and other works, forts, caves, mines, vaults, ruins, asteroid fields, and open country for every biome that has solid ground.
+  - **Sources**: a world's biome, plants, water, air, prosperity, and local powers set the ground, furniture, and wear. Encounters and adventures add starting points for both sides, and battles from the Event Log can be fought on the spot.
+  - **Where to open them**: **Game Master → Battle Maps** for any star, plus buttons on star systems, worlds, planet maps, city and deck plans, ship classes, wild regions, wars, encounters, adventures, and codex pages.
+  - **Options**: day, dusk, or night; quiet, barricaded, or after a battle; and a new layout on request. The same place always gives the same map until then. Maps are derived on demand and are not saved with the galaxy.
+  - **Painting (`src/battle/render.ts`, `src/state/battlePainter.ts`)** runs in up to four background workers, in tiles that meet exactly.
+  - **Formats**: PNG, JPEG, print at one inch per square, **Foundry VTT**, and **Universal VTT** (`.dd2vtt`).
+- **Foundry VTT Export (`src/battle/tabletop.ts`, `src/battle/barriers.ts`)**: a `.zip` with the picture, a `scene.json` for Foundry's *Import Data* (written for versions 12 to 14), and instructions.
+  - Walls, hulls, and cave rock block sight, light, and movement; windows and railings block movement only; crags and large objects are seen over but not past. Doors open, and cells, vaults, and armories start locked.
+  - Lamps, reactors, and fires become colored lights, some of them animated. Darkness follows the time of day. By default the picture is evenly lit so that Foundry does the lighting; it can be painted in instead.
+  - Numbered places become map notes. A square can stand for 5 ft, 1 m, 1.5 m, or 2 m.
 - **3D Orbital System Viewer (`src/components/SystemModal.tsx`, `src/render/SystemCanvas3D.tsx`)**
   - Double-click any star system (or click *Open System Orbital View*) to inspect and edit planets, moons, stations, per-body ownership, and orbital harvesters in 3D.
 
@@ -303,6 +315,7 @@ src/
 ├── edit/                 # Map editing mutations, custom name lists, locked regeneration & Player View
 ├── state/                # Undo/redo history, autosave, IndexedDB map library & web workers
 │   ├── sim.worker.ts     # Background simulation worker (with simClient.ts & simJobs.ts)
+│   ├── battle.worker.ts  # Paints battle maps in tiles (with battlePainter.ts)
 │   ├── planet.worker.ts  # Background orbital globe texture worker (with planetLooks.ts)
 ├── render/
 │   ├── GalaxyCanvas.tsx  # 3D galaxy renderer, animated fleets/convoys & skybox
@@ -331,6 +344,21 @@ src/
 │   ├── cityPlan.ts       # Procedural city street & district map generator
 │   ├── stationPlan.ts    # Orbital station & moon base deck plan generator
 │   └── shipDesign.ts     # Species-styled procedural ship class schematics
+├── battle/
+│   ├── subjects.ts       # Which battle maps each place, ship, encounter & battle has
+│   ├── maps.ts           # Map kinds and the scenes they become
+│   ├── setting.ts        # Colors, wear, light & terrain taken from the galaxy
+│   ├── vessels.ts        # Ships, boarding actions, stations & crash sites
+│   ├── land.ts           # Towns, works, ports, farms, forts, caves, ruins & asteroid fields
+│   ├── nature.ts         # Plants, rocks & wreckage by biome
+│   ├── site.ts           # Rooms, walls, doors & free squares while a map is laid out
+│   ├── furnish.ts        # Furniture by a room's use
+│   ├── stage.ts          # Barricades, battle damage, starting points & reachable rooms
+│   ├── assets.ts         # Drawn objects, from bunks to reactors
+│   ├── ground.ts, floors.ts, materials.ts, noise.ts # Terrain, floors & surface textures
+│   ├── render.ts, tile.ts, light.ts # Tile painter, shapes, shadows & lamplight
+│   ├── barriers.ts       # Walls, windows, doors & rock as straight lines
+│   └── tabletop.ts       # Foundry VTT & Universal VTT files
 ├── gm/
 │   ├── hooks.ts          # Procedural adventure hooks derived from current galaxy state
 │   ├── encounters.ts     # Context-aware d20 encounter tables
@@ -381,6 +409,7 @@ src/
 ├── export/
 │   ├── book.ts           # Book export pipeline: chapters, printable HTML & Markdown
 │   ├── share.ts          # Seed-based URL hash sharing
+│   ├── zip.ts            # Minimal zip writer for Foundry VTT packages
 │   └── exporters.ts      # JSON save/load, PNG export & layered SVG export
 └── types/
     └── galaxy.ts         # Core data structures, configs, map modes & selection targets

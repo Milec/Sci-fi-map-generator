@@ -19,7 +19,7 @@ import { getSystemBorderShares, getSystemEmpires } from '../sim/ownership';
 import { SPECTRAL_META } from '../sim/systems';
 import { DEFAULT_GALAXY_CONFIG, type GalaxyData, type LayerVisibility, type MapMode, type Vec2 } from '../types/galaxy';
 
-function triggerDownload(blob: Blob, filename: string) {
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -32,7 +32,7 @@ function triggerDownload(blob: Blob, filename: string) {
 
 export function downloadText(text: string, filename: string, type: string) {
   // The mark at the front makes spreadsheets read accented names correctly
-  triggerDownload(new Blob(['\uFEFF', text], { type }), filename);
+  downloadBlob(new Blob(['\uFEFF', text], { type }), filename);
 }
 
 export function downloadDataUrl(dataUrl: string, filename: string) {
@@ -54,7 +54,7 @@ export function exportGalaxyJSON(galaxy: GalaxyData) {
     type: 'application/json',
   });
   const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  triggerDownload(blob, `${slug}-${galaxy.config.seed}.json`);
+  downloadBlob(blob, `${slug}-${galaxy.config.seed}.json`);
 }
 
 const isTier = (t: unknown) => t === 1 || t === 2 || t === 3 || t === 4;
@@ -568,5 +568,5 @@ export function exportGalaxySVG(
   const svg = buildGalaxySVG(galaxy, layers, displayYear, mapMode);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const slug = galaxy.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  triggerDownload(blob, `${slug}-yr${displayYear}.svg`);
+  downloadBlob(blob, `${slug}-yr${displayYear}.svg`);
 }

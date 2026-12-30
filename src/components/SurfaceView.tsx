@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Group } from '../battle/subjects';
+import { BattleButton } from './BattleButton';
 import { ArrowLeft, Download, Globe2, Map as MapIcon } from 'lucide-react';
 import { downloadDataUrl } from '../export/exporters';
 import {
@@ -255,7 +257,8 @@ export const SurfacePanel: React.FC<{
   /** Places with a closer map of their own */
   canEnter: (place: Place) => boolean;
   onEnter: (place: Place) => void;
-}> = ({ galaxy, planet, surface, picked, onPick, onRename, canEnter, onEnter }) => {
+  battle: (subjects: typeof import('../battle/subjects'), place: Place) => Group[];
+}> = ({ galaxy, planet, surface, picked, onPick, onRename, canEnter, onEnter, battle }) => {
   const tint = (t: Terrain) => `rgb(${terrainColor(surface, t).map(Math.round).join()})`;
   return (
   <>
@@ -287,6 +290,7 @@ export const SurfacePanel: React.FC<{
                   <NameNote note={p.city !== undefined && planet.cities?.[p.city]?.name === p.name ? cityNote(galaxy, planet.cities[p.city]) : nameOfPlace(galaxy, planet, p.name)} />
                   {p.city !== undefined && planet.cities?.[p.city] && <ul className="plain-list life-dim">{cityStory(galaxy, planet.cities[p.city]).slice(-7).map((l, i) => <li key={i}>{l.text}</li>)}</ul>}
                   {canEnter(p) && <button className="btn btn-sm btn-primary" onClick={() => onEnter(p)}>{p.kind === 'outpost' ? 'Floor plan' : 'City map'}</button>}
+                  {p.kind !== 'storm' && <BattleButton maps={(b) => battle(b, p)} label={`Battle maps of ${p.name}`} />}
                 </div>
               ) : (
                 <button key={p.id} className={`surface-place ${p.look || p.kind === 'wonder' ? 'surface-place-tall' : ''}`} onClick={() => onPick(p.id)}><strong>{p.name}</strong><span>{placeNote(p)}</span></button>

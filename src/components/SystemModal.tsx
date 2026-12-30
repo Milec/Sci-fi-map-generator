@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BattleButton } from './BattleButton';
 import { useModal } from './useModal';
 import { formatPeople, holdingText, nationOption } from './format';
 import { WorldEditCard, type Edit } from './EditorPanels';
@@ -241,7 +242,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
           {/* Right: Planet & Station Details */}
           <div className="system-details-pane">
             {landed && moon && <div className="section-title"><span>{moon.name}, moon of {body!.name}</span></div>}
-            {landed && surface && <SurfacePanel galaxy={galaxy} planet={world!} surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} onEnter={(p) => setInside(p.kind === 'outpost' ? { kind: 'base', id: moon!.id } : { kind: 'city', id: p.id })} canEnter={(p) => (moon ? p.kind === 'outpost' && !!moon.use : p.kind === 'city' || p.kind === 'capital')} />}
+            {landed && surface && <SurfacePanel galaxy={galaxy} planet={world!} surface={surface} picked={place} onPick={setPlace} onRename={renamePlace} battle={(b, p) => (moon ? (p.kind === 'outpost' ? b.baseMaps(galaxy, body!, moon) : b.placeMaps(galaxy, world!, surface, p)) : b.placeMaps(galaxy, body!, surface, p))} onEnter={(p) => setInside(p.kind === 'outpost' ? { kind: 'base', id: moon!.id } : { kind: 'city', id: p.id })} canEnter={(p) => (moon ? p.kind === 'outpost' && !!moon.use : p.kind === 'city' || p.kind === 'capital')} />}
             {selectedPlanet && (
               <>
                 <div className="section-card">
@@ -274,6 +275,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                     Orbit {selectedPlanet.orbitRadiusAU} AU · Size {selectedPlanet.size}
                     {selectedPlanet.isHomeworld ? ' · ★ Sapient Homeworld' : ''}
                   </div>
+                  <div><BattleButton key={selectedPlanet.id} maps={(b) => b.worldMaps(galaxy, selectedPlanet)} label={`Battle maps of ${selectedPlanet.name}`}>Battle maps</BattleButton></div>
 
                   {/* Per-Planet Ownership OR Uninhabitable Orbital Harvesting Controls */}
                   {isUninhabitablePlanet(selectedPlanet) ? (
@@ -609,6 +611,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           <span className="chip">{splitWords(st.type)}</span>
                           <button className="btn btn-sm" aria-label={`Plan of ${st.name}`} onClick={() => setInside({ kind: 'station', id: st.id })}>Plan</button>
+                          <BattleButton maps={(b) => b.stationMaps(galaxy, sys, st)} label={`Battle maps of ${st.name}`} />
                         </span>
                       </div>
                       {targetPl && (
@@ -654,6 +657,12 @@ export const SystemModal: React.FC<SystemModalProps> = ({
         plan={plan}
         legend={inside!.kind === 'city' ? QUARTER_KEY : undefined}
         onRename={inside!.kind === 'city' ? renamePlace : undefined}
+        battle={(b, spotId) => {
+          if (inside!.kind === 'station') return b.stationMaps(galaxy, sys, sys.stations.find((x) => x.id === inside!.id)!);
+          if (inside!.kind === 'base') { const p = sys.planets.find((x) => x.moons.some((m) => m.id === inside!.id))!; return b.baseMaps(galaxy, p, p.moons.find((m) => m.id === inside!.id)!); }
+          const city = surface!.places.find((p) => p.id === inside!.id)!, spot = plan.spots.find((s) => s.id === spotId), one = spot && b.quarterMap(galaxy, body!, surface, city, spot);
+          return one ? [{ title: city.name, maps: [one] }] : b.placeMaps(galaxy, body!, surface, city);
+        }}
         onClose={() => setInside(null)}
       />
     )}

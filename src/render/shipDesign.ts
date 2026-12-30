@@ -51,7 +51,7 @@ const CLASS_WORDS: Record<BuildStyle, string[]> = {
 };
 
 /** Half the outline of a hull, from nose to stern, as [position 0..1, half width 0..1]. */
-function hullOf(style: BuildStyle, role: ShipRole, rng: PRNG): [number, number][] {
+export function hullOf(style: BuildStyle, role: ShipRole, rng: PRNG): [number, number][] {
   const j = () => rng.range(-0.05, 0.05);
   if (role === 'freighter') return [[0, 0.24], [0.04, 0.4], [0.16, 0.4], [0.17, 0.22], [0.2, 0.22], [0.21, 0.62], [0.82, 0.62], [0.83, 0.3], [0.88, 0.5], [1, 0.42]];
   switch (style) {

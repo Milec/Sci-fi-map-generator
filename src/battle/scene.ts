@@ -1,0 +1,94 @@
+import type { BuildStyle } from '../render/plan';
+import type { FloorKind } from './floors';
+import type { Terrain } from './ground';
+import type { Air, Lamp } from './light';
+import type { RGB, Shape } from './tile';
+
+/** Everything a battle map holds, before any of it is painted. One unit is one square of the grid. */
+
+export interface Prop {
+  kind: string;
+  x: number;
+  y: number;
+  /** Radians, clockwise; 0 faces the top of the map */
+  turn: number;
+  k: number;
+  seed: number;
+  tint?: RGB;
+  /** For things that come in any size */
+  w?: number;
+  h?: number;
+}
+
+/** The colors and habits of whoever built the place, and of what grows there. */
+export interface Look {
+  style: BuildStyle;
+  metal: RGB;
+  tint: RGB;
+  wood: RGB;
+  leaf: RGB;
+  leaf2: RGB;
+  bark: RGB;
+  stone: RGB;
+  flesh: RGB;
+  light: RGB;
+  /** 0 new .. 1 falling apart */
+  wear: number;
+}
+
+/** What stands between two squares. */
+export const EDGE = { open: 0, wall: 1, door: 2, window: 3, gap: 4, hull: 5, low: 6 } as const;
+export type Edge = (typeof EDGE)[keyof typeof EDGE];
+
+export interface Spot { name: string; note: string; x: number; y: number }
+
+export interface Room {
+  id: number;
+  name: string;
+  note: string;
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  floor: FloorKind;
+  /** Rooms that are part of the way through */
+  hall?: boolean;
+  /** Open to the sky, with a railing or nothing at all instead of walls */
+  open?: 'rail' | 'none';
+}
+
+/** The solid body of a ship, with its rooms cut out of it. */
+export interface Hull { shape: Shape; colors: { plate: RGB; trim: RGB }; style: BuildStyle; organic?: boolean; /** Height of the plating; low for platforms */ z?: number }
+
+export interface Scene {
+  title: string;
+  about: string;
+  w: number;
+  h: number;
+  seed: number;
+  terrain: Terrain | null;
+  /** Stars, and a glow behind them, where there is neither ground nor floor */
+  space?: { seed: number; a: RGB; b: RGB; planet?: { x: number; y: number; r: number; color: RGB } };
+  /** Clouds far below, on worlds without ground */
+  clouds?: { a: RGB; b: RGB };
+  hulls: Hull[];
+  /** Room of every square, 0 for none */
+  cells: Uint8Array;
+  rooms: Room[];
+  /** Edges above (`north`) and left (`west`) of every square, one row and column more than the squares */
+  north: Uint8Array;
+  west: Uint8Array;
+  walls: { color: RGB; cap: RGB; kind: 'metal' | 'stone' | 'wood' | 'concrete' | 'flesh' | 'ancient'; thick: number; tall: number };
+  /** Solid rock all around, with the squares of rooms hollowed out of it */
+  cave?: { rock: RGB; seed: number; inside: Uint8Array };
+  props: Prop[];
+  lamps: Lamp[];
+  air: Air;
+  look: Look;
+  spots: Spot[];
+  facts: [string, string][];
+}
+
+export const northOf = (s: { w: number }, x: number, y: number) => y * (s.w + 1) + x;
+export const cellOf = (s: { w: number }, x: number, y: number) => y * s.w + x;

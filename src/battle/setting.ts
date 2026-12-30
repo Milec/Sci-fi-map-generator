@@ -1,0 +1,81 @@
+import type { BuildStyle } from '../render/plan';
+import type { PlanetBiome } from '../types/galaxy';
+import { LANDS, type Terrain } from './ground';
+import type { Air } from './light';
+import type { Look, Scene } from './scene';
+import { blend, rgb, scale, type RGB } from './tile';
+
+/** What a map is of and where, as handed over by the galaxy. Plain data, so that it can go to a background worker. */
+
+export type Time = 'day' | 'dusk' | 'night';
+
+export interface Setting {
+  seed: string;
+  title: string;
+  about: string;
+  facts: [string, string][];
+  style: BuildStyle;
+  /** Colors of the nation, or of nobody in particular */
+  tint: string;
+  /** 0 new and rich .. 1 ruined */
+  wear: number;
+  time: Time;
+  /** The ground, where there is any */
+  land?: { biome: PlanetBiome; flora?: RGB; wet?: number; airless?: boolean; snow?: boolean };
+  /** Color of the star */
+  sun?: string;
+  /** The world seen from a window */
+  planet?: string;
+}
+
+const PLATE: Record<BuildStyle, string> = { grown: '#7d6a72', machined: '#76808d', carved: '#77706a', winged: '#a9b4c4', plated: '#66715f', built: '#8792a0' };
+const LEAF: Partial<Record<PlanetBiome, [string, string]>> = {
+  Desert: ['#7b8250', '#a79f5a'], Arid: ['#77773f', '#a8944f'], Savanna: ['#73793a', '#b09d48'], Ocean: ['#3f7d46', '#8cb35a'], Continental: ['#48732f', '#8ea34a'], Tropical: ['#2e6b36', '#7fae3f'],
+  Arctic: ['#4b6a5c', '#8fa893'], Alpine: ['#3f6240', '#7d955a'], Tundra: ['#6a6b3f', '#a07c4a'], Gaia: ['#3d8a45', '#a6cc58'], Toxic: ['#6f7a2a', '#b3a83c'], Tomb: ['#6d6a4c', '#8f8660'], Relic: ['#5f7048', '#93915c'],
+};
+
+export function lookOf(s: Setting): Look {
+  const tint = rgb(s.tint), land = s.land ? LANDS[s.land.biome] : null, [a, b] = (s.land && LEAF[s.land.biome]) || ['#4d7a3a', '#93ab4e'], flora = s.land?.flora;
+  const light: Record<BuildStyle, string> = { grown: '#ffb27a', machined: '#7fe0ff', carved: '#ffd08a', winged: '#bfe4ff', plated: '#a8f08a', built: '#a9dcff' };
+  return {
+    style: s.style, metal: rgb(PLATE[s.style]), tint: blend(tint, rgb('#8a8a8a'), 0.12), wood: rgb('#8a5f3c'),
+    leaf: flora ? blend(rgb(a), flora, 0.75) : rgb(a), leaf2: flora ? scale(blend(rgb(b), flora, 0.7), 1.25) : rgb(b), bark: rgb('#5f4a37'),
+    stone: land ? blend(land.rock, rgb('#8d877c'), 0.25) : rgb('#837d76'), flesh: rgb('#a9566c'), light: rgb(light[s.style]), wear: s.wear,
+  };
+}
+
+/** Light of the open sky by the hour, or of a ship under way. */
+export function airOf(s: Setting, where: 'open' | 'space' | 'under' = s.land ? 'open' : 'space'): Air {
+  const star = blend(rgb(s.sun ?? '#fff3dc'), [1, 0.97, 0.9], 0.55), sun = { x: -0.707, y: -0.707 };
+  if (where === 'under') return { sun: { ...sun, slope: 1.6, color: [0.8, 0.86, 1], power: 0.1 }, sky: [0.115, 0.12, 0.14], exposure: 1.35, dark: 0.9 };
+  if (where === 'space') return { sun: { ...sun, slope: 1.9, color: [0.86, 0.92, 1], power: 0.3 }, sky: [0.2, 0.225, 0.275], exposure: 1.25, dark: 0.6 };
+  const biome = s.land!.biome, haze: Air['haze'] = biome === 'Toxic' ? { color: [0.32, 0.33, 0.1], a: 0.13 } : biome === 'Molten' ? { color: [0.3, 0.1, 0.03], a: 0.08 } : biome === 'Tomb' ? { color: [0.3, 0.28, 0.24], a: 0.1 } : biome === 'Arctic' || biome === 'Frozen' ? { color: [0.6, 0.72, 0.85], a: 0.06 } : undefined;
+  const bright = biome === 'Arctic' || biome === 'Frozen' ? 0.8 : biome === 'Molten' || biome === 'Toxic' ? 0.85 : 1;
+  if (s.time === 'night') return { sun: { x: 0.6, y: -0.8, slope: 1.1, color: [0.55, 0.68, 1], power: 0.17 }, sky: s.land!.airless ? [0.05, 0.055, 0.08] : [0.075, 0.09, 0.15], exposure: 1.3, haze, dark: 0.8, open: true };
+  if (s.time === 'dusk') return { sun: { x: -0.95, y: -0.31, slope: 0.62, color: [star[0], star[1] * 0.72, star[2] * 0.5], power: 0.8 * bright }, sky: [0.26, 0.24, 0.34], exposure: 1.15, haze, dark: 0.35, open: true };
+  return { sun: { ...sun, slope: 1.02, color: star, power: 0.98 * bright }, sky: s.land!.airless ? [0.16, 0.17, 0.2] : [0.33, 0.37, 0.44].map((v) => v * bright) as unknown as RGB, exposure: 1.13, haze, dark: 0, open: true };
+}
+
+export const terrainOf = (s: Setting, seed: number): Terrain => ({ biome: s.land!.biome, seed: seed % 9973, wet: s.land!.wet ?? 1, hills: 1, tracks: [], flats: [], craters: [], scorch: [], flora: s.land!.flora });
+
+export const spaceOf = (s: Setting, seed: number, w: number, h: number): NonNullable<Scene['space']> => {
+  const hues = ['#3b5bd0', '#7a3fc0', '#c04f7a', '#2f9a9a', '#b8763a'], a = seed % hues.length;
+  return { seed: seed % 9973, a: rgb(hues[a]), b: rgb(hues[(a + 1 + (seed % 3)) % hues.length]), planet: s.planet ? { x: seed % 2 ? w * 0.96 : w * 0.05, y: seed % 3 ? h * 1.02 : h * 0.02, r: h * 0.5, color: rgb(s.planet) } : undefined };
+};
+
+const WALLS: Record<BuildStyle, Scene['walls']> = {
+  built: { color: rgb('#59626d'), cap: rgb('#a3adb8'), kind: 'metal', thick: 0.26, tall: 1.5 },
+  machined: { color: rgb('#474e58'), cap: rgb('#8b96a3'), kind: 'metal', thick: 0.26, tall: 1.5 },
+  winged: { color: rgb('#7b8696'), cap: rgb('#cdd7e2'), kind: 'metal', thick: 0.22, tall: 1.5 },
+  plated: { color: rgb('#4a5346'), cap: rgb('#8a967f'), kind: 'metal', thick: 0.32, tall: 1.5 },
+  carved: { color: rgb('#5f5a54'), cap: rgb('#a59d92'), kind: 'stone', thick: 0.36, tall: 1.5 },
+  grown: { color: rgb('#6b4b58'), cap: rgb('#a8808c'), kind: 'flesh', thick: 0.36, tall: 1.5 },
+};
+/** Walls aboard, and walls on the ground, where cheaper things are at hand. */
+export function wallsOf(s: Setting, ground: 'aboard' | 'rich' | 'plain' | 'poor' | 'ancient' = 'aboard'): Scene['walls'] {
+  if (ground === 'ancient') return { color: rgb('#46534f'), cap: rgb('#7f908b'), kind: 'ancient', thick: 0.42, tall: 1.7 };
+  if (ground === 'aboard' || s.style === 'grown' || s.style === 'carved') return WALLS[s.style];
+  if (ground === 'poor') return { color: rgb('#6b4c33'), cap: rgb('#9a7350'), kind: 'wood', thick: 0.24, tall: 1.4 };
+  if (ground === 'rich') return { color: rgb('#8b857a'), cap: rgb('#cfc8b8'), kind: 'stone', thick: 0.34, tall: 1.6 };
+  return s.style === 'built' ? { color: rgb('#77756f'), cap: rgb('#b7b4aa'), kind: 'concrete', thick: 0.3, tall: 1.5 } : WALLS[s.style];
+}

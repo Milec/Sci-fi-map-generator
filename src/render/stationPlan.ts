@@ -46,6 +46,9 @@ const BASES: Record<MoonUse, Room[]> = {
   hidden: [['Command bunker', 'Unlisted operations center shielded against orbital scans'], ['Listening post', 'Signals-intelligence array tapping nearby jump relays'], ['Weapons vault', 'Stockpile of heavy munitions and boarding gear'], ['Holding room', 'Soundproofed interrogation cell with stripped furnishings'], ['Scuttling rig', 'Wired demolition charges set to collapse the base'], ['Escape shuttle', 'Fueled courier boat kept on standby in a concealed bay']],
 };
 
+/** What sort of place a station is, and how its decks are joined. */
+export const stationKind = (type: SpaceStationType): Pick<Kind, 'label' | 'layout'> => STATIONS[type] ?? STATIONS.Starport;
+
 export function stationPlan(g: GalaxyData, system: StarSystem, station: SpaceStation): Plan {
   const kind = STATIONS[station.type] ?? STATIONS.Starport;
   const owner = g.empires.find((e) => e.id === station.empireId);

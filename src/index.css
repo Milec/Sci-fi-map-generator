@@ -4332,3 +4332,70 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
 .book-chapters legend { float: left; width: 100%; }
 .book-chapters > div { clear: both; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 14px; }
 .book-chapters label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
+
+/* Battle maps */
+.dialog-battle {
+  width: min(1500px, 97vw);
+  height: min(1000px, 94vh);
+}
+
+.battle-view {
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.battle-view > canvas,
+.battle-view > svg,
+.battle-grid {
+  position: absolute;
+  display: block;
+}
+
+.battle-view > svg {
+  inset: 0;
+  pointer-events: none;
+}
+
+.battle-grid {
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgb(0 0 0 / 0.34) 1px, transparent 1px), linear-gradient(to bottom, rgb(0 0 0 / 0.34) 1px, transparent 1px);
+  border: solid rgb(0 0 0 / 0.34);
+  border-width: 0 1px 1px 0;
+}
+
+.battle-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: rgb(6 9 19 / 0.6);
+}
+
+.battle-progress i {
+  display: block;
+  height: 100%;
+  background: #4cc9f0;
+  transition: width 0.15s;
+}
+
+.battle-choice {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.battle-choice label {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
