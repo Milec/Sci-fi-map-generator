@@ -103,6 +103,8 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (small.inService + medium.inService + big.inService === 0) drafts.pop();
     const fleet = g.fleets.find((f) => f.empireId === e.id && f.route.some((id) => ids.has(id)));
     if (fleet) add(`fleet-${e.id}`, `${fleet.name} (${fleet.shipCount} warships) transiting the system under strict comms silence`, 3 * near, foes.length ? 4 : 2);
+    const posted = g.armies?.find((a) => a.empireId === e.id && a.planetId && ids.has(a.systemId));
+    if (posted) add(`army-${e.id}`, `Off-duty soldiers of the ${posted.name}, ${posted.status === 'Occupying' ? 'who hate this posting and carry their rifles everywhere' : posted.honors.length ? 'with old campaign badges and louder stories' : 'who have never seen a battle and talk of little else'}`, 4 * near, posted.status === 'Occupying' ? 3 : 1);
     if (foes[0]) {
       const theirs = shipDesign(g, foes[0], 'cruisers');
       add(`war-${e.id}`, `${an(theirs.className)} cruiser from ${shortNationName(foes[0].name)} conducting deep commerce raiding`, 5 * near, 5);

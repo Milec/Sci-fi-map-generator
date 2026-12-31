@@ -1,4 +1,5 @@
 import { wentInto } from './figures';
+import { bleed, honor, mournTroops } from './armies';
 import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
@@ -322,6 +323,16 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : `${w.name} Opened`;
   const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
   ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true);
+  // Asteroid forts and old machines have to be cleared deck by deck
+  if (w.kind === 'Pirates' || w.kind === 'Guardians') {
+    const storm = ctx.armies.filter((a) => a.empireId === emp.id && a.kind !== 'guard').sort((a, b) => Number(b.kind === 'assault') - Number(a.kind === 'assault') || b.skill - a.skill)[0];
+    if (storm) {
+      mournTroops(ctx, emp, bleed([storm], 0.12));
+      storm.skill = Math.min(1, storm.skill + 0.08);
+      honor(storm, year, `${done ? 'Stormed' : 'Broke into'} ${w.name.replace(/^The /, 'the ')}`, true, id);
+      ctx.events[ctx.events.length - 1].description += ` The ${storm.name} did the boarding.`;
+    }
+  }
 }
 
 function lossStory(ctx: HistoryContext, w: WildRegion, emp: Empire, name: string): string {

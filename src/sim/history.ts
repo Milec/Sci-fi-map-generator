@@ -9,7 +9,7 @@ import { blightOn, layEcologies, stepEcology } from './ecology';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import type { OnProgress } from './progress';
 import type {
-  Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
+  Army, Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
   Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
   WarRecord, WildRegion,
 } from '../types/galaxy';
@@ -42,6 +42,7 @@ import { seatFirstParties, stepFactions } from './factions';
 import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
 import { stepOccupations } from './campaigns';
+import { deployArmies, deploymentOf } from './armies';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
 import { buildHarvesters, research, settleFrontier, shareSystems, surveyFrontier } from './epoch/expansion';
@@ -58,6 +59,7 @@ export interface HistorySimResult {
   snapshots: HistorySnapshot[];
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
+  armies: Army[];
   tradeFleets: TradeFleet[];
   currentYear: number;
   deepTime: DeepTime;
@@ -215,6 +217,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   const totalClaimedInGalaxy = systems.filter((s) => s.empireId !== null).length;
 
   ctx.chart = chartOf(systems, ctx.lanes.values(), config, ctx.wild);
+  // Maps from before there were armies raise them when their history goes on
+  if (!ctx.armies.length) deployArmies(deploymentOf(ctx, year));
   applyInterventions(ctx, actions, year);
 
   for (const e of empires) {
@@ -292,12 +296,13 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleSystemIds,
     battleLossMult,
   });
+  deployArmies(deploymentOf(ctx, year));
 
   seatFounders(ctx, year);
   seatFirstParties(ctx, year);
   applyGovernance(ctx, year);
   stepFinance(ctx, actions, year);
-  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes);
+  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes, ctx.armies);
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
@@ -374,6 +379,7 @@ export function simulateHistory(
     prevTradeVolume: new Map(),
     latestTradeRoutes: [],
     fleets: [],
+    armies: [],
     latestTradeFleets: [],
     warGrievances: new Map(),
     trustMap: new Map(),
@@ -416,6 +422,7 @@ export function simulateHistory(
     snapshots: ctx.snapshots,
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
+    armies: ctx.armies,
     tradeFleets: ctx.latestTradeFleets,
     deepTime,
     wars: ctx.wars,
@@ -501,6 +508,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
           upkeep: e.economy.upkeep
             ? {
                 fleets: { ...e.economy.upkeep.fleets },
+                armies: e.economy.upkeep.armies && { ...e.economy.upkeep.armies },
                 trade: { ...e.economy.upkeep.trade },
                 stations: { ...e.economy.upkeep.stations },
                 administration: { ...e.economy.upkeep.administration },
@@ -629,6 +637,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     prevTradeVolume,
     latestTradeRoutes: galaxy.tradeRoutes,
     fleets,
+    armies: structuredClone(galaxy.armies ?? []),
     latestTradeFleets: galaxy.tradeFleets ?? [],
     warGrievances,
     trustMap,
@@ -675,6 +684,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     snapshots,
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
+    armies: ctx.armies,
     tradeFleets: ctx.latestTradeFleets,
     wars: ctx.wars,
     faiths: ctx.faiths,

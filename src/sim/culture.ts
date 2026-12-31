@@ -1,4 +1,5 @@
 import { because, given, latest } from './motives';
+import { holdOn } from './armies';
 import { reasons } from './causes';
 import { ruledBy } from './factions';
 import type { Empire, Faith, Planet, PlanetBiome, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
@@ -282,6 +283,8 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[], year: number) {
     const creed = ctx.faiths.find((f) => f.id === faith);
     p *= 1 + standOf(creed, 'converts') * 0.3;
     if ((creed?.zealUntil ?? 0) > year) p *= 1.7;
+    // Chaplains go wherever the soldiers go
+    if (faith === c.empire.stateFaithId) p *= 1 + Math.max(0, Math.min(0.4, (holdOn(ctx.armies, c.planet) - 1) * 0.2));
     if (c.planet.holy && !c.planet.holy.faithIds.includes(faith)) p *= 0.35;
     if (ruledBy(src.empire, 'Faithful')) p *= 1.3;
     // Pilgrims come home changed, and a holy world is the last to change its mind

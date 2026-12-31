@@ -1,4 +1,5 @@
 import type {
+  Army,
   Empire, EmpireUpkeepBreakdown, FiscalHealth, GalaxyData, Hyperlane, LaneTier, MilitaryFleet, Moon, Planet,
   PlanetBiome, PlanetEconomy, ResourceBundle, ResourceType, SpaceStation, SpaceStationType, Species, StarSystem,
   TradeFleet, TradeRoute,
@@ -10,6 +11,8 @@ import { specialtyOutput } from './specialties';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import { buildTradeFleetsFromRoutes, computeEmpireNavalCapacity, reconcileGalaxyMilitaryFleets } from './fleets';
 import { round2 } from './util';
+import { deployArmies } from './armies';
+import { KEEP, TROOPS } from './troops';
 
 export const ALL_RESOURCES: ResourceType[] = [
   'food',
@@ -372,7 +375,8 @@ export function simulateEconomyTick(
   /** Species of the galaxy when a generation should pass, or null to leave populations as they are */
   growAs: Species[] | null,
   fleets: MilitaryFleet[] = [],
-  roads: LaneIndex = new Map()
+  roads: LaneIndex = new Map(),
+  armies: Army[] = []
 ): EconomyTickResult {
   const ports = bestTiers(roads.values());
   const flows: EconomyTickResult['flows'] = [];
@@ -775,7 +779,8 @@ export function simulateEconomyTick(
     const { planet, system, empireId } = node;
     const eco = planet.economy;
     if (planet.populationBillions > 0) eco.prices = priceAt(node, staffing.has(planet.id));
-    const foodAvailable = round2(Math.max(0, eco.production.food + eco.tradeNet.food));
+    // However bad it gets, some people always find something to eat
+    const foodAvailable = round2(Math.max(Math.min(planet.populationBillions, 0.05), eco.production.food + eco.tradeNet.food));
     eco.foodSustainedPop = foodAvailable;
 
     if (planet.populationBillions > foodAvailable) {
@@ -1015,7 +1020,7 @@ export function simulateEconomyTick(
           (isGestalt ? totalPop * 0.32 : 0)
       );
       adminUpkeep.alloys = round2(
-        (ownedSystems.length * 0.48 + colonyCount * 0.72 + totalPop * 0.09) *
+        (ownedSystems.length * 0.48 + colonyCount * 0.72 + totalPop * 0.07) *
           sprawlMult *
           (0.85 + techTierMult * 0.15)
       );
@@ -1026,10 +1031,10 @@ export function simulateEconomyTick(
         ? 0
         : round2((colonyCount * 1.05 + totalPop * 0.16) * sprawlMult * (0.75 + techTierMult * 0.25));
       // Strategic food reserves, transit spoilage, and state rations
-      adminUpkeep.food = round2(colonyCount * 0.65 + totalPop * 0.12 * sprawlMult);
-      // Planetary defense grids, garrison armories & militia drills
+      adminUpkeep.food = round2(colonyCount * 0.65 + totalPop * 0.1 * sprawlMult);
+      // Planetary defense grids & militia drills
       adminUpkeep.munitions = round2(
-        (ownedSystems.length * 0.55 + colonyCount * 0.85 + totalPop * 0.04) *
+        (ownedSystems.length * 0.4 + colonyCount * 0.6 + totalPop * 0.012) *
           sprawlMult *
           (emp.ethics.includes('Militarist') ? 1.25 : 0.92)
       );
@@ -1038,7 +1043,10 @@ export function simulateEconomyTick(
       if (order !== 1) for (const r of ALL_RESOURCES) adminUpkeep[r] = round2(adminUpkeep[r] * order);
     }
 
-    // 6e. Vassal Tribute / Overlord Subsidies
+    // 6e. Field armies and garrisons, who eat, drill, and shoot whether or not there is a war
+    const armyUpkeep = keepOf(emp, armies);
+
+    // 6f. Vassal Tribute / Overlord Subsidies
     const tributeUpkeep = tributeByEmp.get(emp.id) ?? emptyBundle();
 
     const totalUpkeep = emptyBundle();
@@ -1048,6 +1056,7 @@ export function simulateEconomyTick(
     for (const r of ALL_RESOURCES) {
       totalUpkeep[r] = round2(
         fleetUpkeep[r] +
+          armyUpkeep[r] +
           tradeUpkeep[r] +
           stationUpkeep[r] +
           adminUpkeep[r] +
@@ -1059,6 +1068,7 @@ export function simulateEconomyTick(
 
     const upkeep: EmpireUpkeepBreakdown = {
       fleets: fleetUpkeep,
+      armies: armyUpkeep,
       trade: tradeUpkeep,
       stations: stationUpkeep,
       administration: adminUpkeep,
@@ -1141,6 +1151,19 @@ export function simulateEconomyTick(
   };
 }
 
+/** What the soldiers of a nation use up. A garrison costs half as much as an army that has to move. */
+function keepOf(emp: Empire, armies: Army[]): ResourceBundle {
+  const out = emptyBundle();
+  if (!emp.forces) return out;
+  let weight = emp.forces.garrisons * 0.5, mouths = emp.forces.garrisons;
+  for (const a of armies) if (a.empireId === emp.id) { weight += a.troops * TROOPS[a.kind].cost; mouths += a.kind === 'drones' ? 0 : a.troops; }
+  out.munitions = round2(weight * KEEP.munitions);
+  out.alloys = round2(weight * KEEP.alloys);
+  out.energy = round2(weight * KEEP.energy);
+  out.food = round2(mouths * KEEP.food);
+  return out;
+}
+
 /**
  * Reactively recomputes the entire galaxy's economy, physicalized trade convoys,
  * military fleet routes/upkeep, and hyperlane trade corridors after live Map Editor mutations.
@@ -1181,7 +1204,14 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
     existingFleets: clonedFleets,
     battleSystemIds: [],
   });
-  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, reconciledFleets, roads);
+  const armies: Army[] = (galaxy.armies ?? []).map((a) => ({ ...a, honors: [...a.honors] }));
+  if (galaxy.armies) {
+    deployArmies({
+      empires: clonedEmpires, systems: clonedSystems, species: galaxy.species, fleets: reconciledFleets, armies, adj, wars: galaxy.wars ?? [],
+      figures: galaxy.figures ?? [], languages: galaxy.languages ?? [], year: galaxy.currentYear, seed: galaxy.config.seed,
+    }, false);
+  }
+  const pass2 = simulateEconomyTick(clonedSystems, clonedEmpires, adj, null, reconciledFleets, roads, armies);
 
   return {
     ...galaxy,
@@ -1190,5 +1220,6 @@ export function recomputeLiveEconomy(galaxy: GalaxyData): GalaxyData {
     tradeRoutes: pass2.tradeRoutes,
     tradeFleets: pass2.tradeFleets,
     fleets: reconciledFleets,
+    ...(galaxy.armies && { armies }),
   };
 }

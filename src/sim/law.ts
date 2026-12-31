@@ -105,6 +105,9 @@ const LEANS: Record<LawKey, Lean> = {
 
 export const hasLaws = (e: Empire) => e.authority !== 'Gestalt' && !e.crisisId;
 
+/** What a nation owes its soldiers, from 0 to 0.3: how many it has lost, and how many serve. */
+const servedIn = (e: Empire) => (e.population ? Math.min(0.2, (e.population.warDead / Math.max(5, e.population.total)) * 0.8) + Math.min(0.1, (e.population.inService / Math.max(1, e.population.total)) * 4) : 0);
+
 function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
   const l = LEANS[key], faith = l.stand && ctx.faiths.find((f) => f.id === e.stateFaithId);
   let n = l.base + ((e.population?.education ?? 0.3) - 0.35) * l.schooled + Math.min(0.55, e.techLevel * 0.014);
@@ -113,6 +116,8 @@ function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
   if (faith) n += (faith.doctrine?.stands.persons ?? 0) * l.stand!;
   if (ruledBy(e, 'Populists')) n += 0.25;
   if (ruledBy(e, 'Traditionalists')) n -= 0.25;
+  // Those who were asked to die for a state expect to have a say in it
+  if (key !== 'schooling') n += servedIn(e) * (key === 'justice' ? 0.5 : 1);
   if (key === 'citizenship') n += wayOf(ctx.languages, e, 'strangers')?.open ?? 0;
   // Partners in a federation compare their laws, and the harsher ones have to explain themselves
   if (e.federationId) {
@@ -305,7 +310,8 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
   const name = shortNationName(e.name), law = LAWS[m.key], ruler = currentRuler(e);
   const give = 0.42 + (e.ethics.includes('Egalitarian') ? 0.2 : 0) + (e.authority === 'Democratic' ? 0.18 : 0) + (rulerHas(e, 'Reformer') ? 0.3 : 0) - (rulerHas(e, 'Tyrant') ? 0.3 : 0) -
     (e.ethics.includes('Authoritarian') ? 0.15 : 0) + (m.strength - 62) * 0.008 + (backer?.ruling ? 0.15 : foe?.ruling ? -0.12 : 0);
-  const causes = reasons({ text: `${year - m.since} years of agitation by ${m.name}`, ...(m.event && { event: m.event }) }, { text: law.complaint[level], ...(laws.event?.[m.key] && { event: laws.event[m.key] }) }, !!backer && { text: `The ${backer.name} took up the cause in the capital` }, ills(e, 2));
+  const veterans = servedIn(e) >= 0.11 && m.key !== 'schooling';
+  const causes = reasons({ text: `${year - m.since} years of agitation by ${m.name}`, ...(m.event && { event: m.event }) }, { text: law.complaint[level], ...(laws.event?.[m.key] && { event: laws.event[m.key] }) }, !!backer && { text: `The ${backer.name} took up the cause in the capital` }, veterans && { text: 'Veterans who thought they had earned it' }, ills(e, 2));
   if (rng.chance(give)) {
     const to = (level + 1) as LawLevel;
     const id = enact(ctx, e, laws, m.key, to, year, `${law.up[level]} ${name}`, ctx.phrases.pick(`law-won-${m.key}`, WON[m.key](m.name, e.name)), causes);

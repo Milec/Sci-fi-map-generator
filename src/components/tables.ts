@@ -1,5 +1,7 @@
 import { cultureOf } from '../sim/cultures';
 import { cityNote, peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
+import { armyRank, armyWorld, whereIs } from '../sim/armies';
+import { skillName, TROOPS } from '../sim/troops';
 import { campaignsOf } from '../sim/campaigns';
 import { buildWars } from '../sim/chronicle';
 import { habitsOf, HABIT_LABELS, settingOf, worksOf } from '../sim/daily';
@@ -135,6 +137,18 @@ export function buildTable(g: GalaxyData, id: string): Table {
             ],
           };
         }),
+      };
+    case 'armies':
+      return {
+        id, label: 'Armies',
+        columns: ['Name', 'Nation', 'Kind', 'Soldiers (M)', 'Full Strength (M)', 'Training', 'Status', 'Where', 'Raised', 'Raised On', 'Commander', 'Victories', 'Defeats', 'Last Action'],
+        rows: [...(g.armies ?? [])].sort(armyRank).map((a) => ({
+          key: a.id, target: { type: 'army' as const, id: a.id },
+          cells: [
+            a.name, owner(a.empireId), TROOPS[a.kind].label, round(a.troops * 1000, 0), round(a.full * 1000, 0), skillName(a.skill), a.status, whereIs(g, a), a.raised, armyWorld(g, a.homeId)?.name ?? '',
+            g.figures?.find((f) => f.id === a.leaderId)?.name ?? '', a.honors.filter((h) => h.won).length, a.honors.filter((h) => !h.won).length, a.honors.at(-1)?.text ?? '',
+          ],
+        })),
       };
     case 'works':
       return {
@@ -353,7 +367,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['armies', 'Armies'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

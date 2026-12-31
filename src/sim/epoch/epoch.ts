@@ -1,4 +1,5 @@
 import type { Empire, Ethic, OfficialTrait, Ruler, StarSystem, WarRecord } from '../../types/galaxy';
+import { chooseSides } from '../armies';
 import { bestTiers, laneBetween, tierOf } from '../roads';
 import { generateNationEmblem } from '../../render/emblem';
 import { addUnrest, pushEvent, type EpochActions, type HistoryContext } from '../context';
@@ -361,6 +362,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
     }
     const chief = rising ? enthrone(ctx, rebel, year, null, rebelLeader(lead!)) : null;
     battleSystemIds.push(seedId);
+    const over = chooseSides(ctx, emp, rebel, rebelSet, year);
     const days = Math.round(newsDays(ctx.chart!, emp, seedId));
     const causes = reasons(ills(emp, 2), days >= 20 && { text: `Orders from the capital took ${days} days to arrive` }, ills(emp, 3));
     addUnrest(emp, -10);
@@ -392,6 +394,8 @@ export function openEpoch(ctx: HistoryContext, year: number) {
         : `${cause} provinces of ${emp.name} broke away in armed rebellion, forming ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
       { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id, causes }
     );
+    if (over.length) ctx.events[ctx.events.length - 1].description += ` The ${over[0].name}${over.length > 1 ? ` and ${plural(over.length - 1, 'other army', 'other armies')}` : ''} went over to the rebels.`;
+    for (const a of over) a.honors[a.honors.length - 1].event = event;
     blame(emp, `The loss of ${rebelName}`, 5, event);
     return rebel;
   };

@@ -479,7 +479,12 @@ function dismissOne(ctx: HistoryContext, emp: Empire, provinces: Province[], yea
 /** The official most likely to break away, and how much more likely that makes it than usual. */
 export function likelyRebel(ctx: HistoryContext, emp: Empire): { lead: Province; pressure: number } | null {
   const [lead] = provincesOf(ctx, emp).sort((a, b) => a.loyalty! - b.loyalty!);
-  return lead ? { lead, pressure: clamp((62 - lead.loyalty!) / 22, 0.25, 2.2) } : null;
+  if (!lead) return null;
+  // Strangers in barracks keep a province in line. Its own sons with rifles do the opposite
+  const worlds = new Set(lead.division.systemIds.flatMap((id) => ctx.systemById.get(id)!.planets.map((p) => p.id)));
+  const [own, strangers] = ctx.armies.reduce((n, a) => { if (a.empireId === emp.id && a.planetId && worlds.has(a.planetId)) n[worlds.has(a.homeId) ? 0 : 1]++; return n; }, [0, 0]);
+  const arms = clamp(1 + own * 0.12 - strangers * 0.15, 0.55, 1.4) * ((emp.forces?.readiness ?? 1) < 0.6 ? 1.15 : 1);
+  return { lead, pressure: clamp(((62 - lead.loyalty!) / 22) * arms, 0.25, 2.2) };
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { Cause, Empire, Language, NameSource, Planet, Species, StarSystem, Tongue, WayKey } from '../types/galaxy';
 import { cultureOf } from './cultures';
+import { holdOn } from './armies';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { newsDays, selfRule } from './distance';
@@ -304,7 +305,9 @@ function press(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
       const old = ctx.languages.find((x) => x.id === s.id)!;
       const kin = old.root === l.root;
       const chance = 0.04 * (kin ? 1.7 : 1) * (dominantSpecies(w.planet) === emp.speciesId ? 1.5 : 0.6) * (has('Xenophobe') ? 1.6 : has('Xenophile') || has('Egalitarian') ? 0.5 : 1)
-        * (emp.speech!.ban?.id === old.id ? 2.2 : 1) * [0.75, 1, 1.35][emp.laws?.level.schooling ?? 1] * (1 - selfRule(w.days)) * (1 / (1 + w.planet.populationBillions / 25)) * (old.trade && !old.trade.until ? 0.4 : 1);
+        * (emp.speech!.ban?.id === old.id ? 2.2 : 1) * [0.75, 1, 1.35][emp.laws?.level.schooling ?? 1] * (1 - selfRule(w.days)) * (1 / (1 + w.planet.populationBillions / 25)) * (old.trade && !old.trade.until ? 0.4 : 1)
+        // Orders are given in one language, and soldiers marry where they are stationed
+        * (1 + clamp((holdOn(ctx.armies, w.planet) - 1) * 0.2, 0, 0.5));
       if (!rng.chance(chance)) continue;
       w.planet.speech = { ...s, id: l.id, since: year, apart: 0, before: old.id };
       note(w.planet, year, `Most children now grew up speaking ${l.name} rather than ${old.name}.`);

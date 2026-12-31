@@ -1,4 +1,7 @@
+import { hardest } from '../sim/landings';
+import { formatPeople } from '../sim/util';
 import { featureSite, lifeSite, moodOf, mysterySite, phenomenonSite, scarSite, type Site } from './world';
+import type { ScarKind } from '../sim/features';
 import { cultureOf } from '../sim/cultures';
 import { cityCount, cityShares, inRuins } from '../sim/cities';
 import { appearanceOf, LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
@@ -88,6 +91,12 @@ function siteMap(g: GalaxyData, planet: Planet, s: Site | null, at = '', biome?:
   // A mind of many bodies goes on no pilgrimages
   const of = s.of.who === 'shrine' && empire?.authority === 'Gestalt' ? { ...s.of, who: 'survey' as const } : s.of;
   return [map(id, s.label, { ...onWorld(g, id, planet, { title: s.title, about: s.about, empire, wear: 0.45, ...more }, biome), time: s.time }, { kind: 'wonder', of }, { state: of.who === 'guard' ? 'held' : 'quiet' })];
+}
+/** What a disaster or a war left behind. */
+function scarMaps(g: GalaxyData, planet: Planet, s: { kind: ScarKind; year: number }, at = '', biome?: PlanetBiome): BattleMap[] {
+  const empire = ownerOf(g, planet);
+  if (s.kind !== 'front') return siteMap(g, planet, scarSite(planet, s.kind, !!empire), at, biome);
+  return /Giant/.test(biome ?? planet.biome) ? [] : [map(`${at}scar-front`, 'Old front line', onWorld(g, `${at}scar-front`, planet, { title: `Old front line on ${planet.name}`, about: `Nobody has farmed here since the fighting of Year ${s.year}`, empire, wear: 0.95 }, biome), { kind: 'wild', what: 'battle' })];
 }
 const inOrbit = (s: Setting, system: StarSystem | undefined, planet?: Planet): Setting => {
   const p = planet ?? system?.planets.find((x) => x.populationBillions > 0) ?? system?.planets[0];
@@ -263,13 +272,13 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
     if (task !== 'plant') sites.push(buildingOn(g, planet, 'plant', 'plant', { tone }));
     if (task !== 'minehead' && planet.minerals >= 5 && planet.biome !== 'Ecumenopolis') sites.push(buildingOn(g, planet, 'minehead', 'minehead', { tone }));
     sites.push(map('port', 'Spaceport', onWorld(g, 'port', planet, { title: `Spaceport of ${town}`, about: 'Three pads and a terminal', empire: e, tone }), { kind: 'port' }));
-    if (e && task !== 'base') sites.push(buildingOn(g, planet, 'base', 'base', { title: `Garrison on ${planet.name}`, about: `Held by soldiers of ${shortNationName(e.name)}` }));
+    if (e && task !== 'base') sites.push(buildingOn(g, planet, 'base', 'base', { title: `Garrison on ${planet.name}`, about: postedOn(g, planet) ? `Quarters of the ${postedOn(g, planet)!.name}` : `Held by ${planet.garrison ? `part of the ${formatPeople(planet.garrison)} ` : ''}soldiers of ${shortNationName(e.name)}` }));
     if (planet.holy) sites.push(buildingOn(g, planet, 'holy', 'temple', { title: `${planet.holy.name} on ${planet.name}`, about: 'A place of pilgrimage' }));
   }
   if (planet.minerals >= 4 && !/Giant/.test(planet.biome)) sites.push(map('mine', 'Mine galleries', onWorld(g, 'mine', planet, { title: `Mine galleries under ${planet.name}`, about: 'Rails, props, and lamps that flicker', empire: e, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
   if (sites.length) out.push({ title: 'Works and buildings', maps: sites });
   // What the world is known for comes before what is wrong with it
-  const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => siteMap(g, planet, scarSite(planet, s.kind, !!e))), ...siteMap(g, planet, lifeSite(planet, !!e))];
+  const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => scarMaps(g, planet, s)), ...siteMap(g, planet, lifeSite(planet, !!e))];
   if (known.length) out.push({ title: `Known for`, maps: known.filter((m, i) => known.findIndex((x) => x.id === m.id) === i) });
   const odd: BattleMap[] = [];
   for (const w of c?.powers ?? []) odd.push(strongholdOf(g, planet, w));
@@ -366,7 +375,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   if (place.kind === 'stronghold') { const w = planet.character?.powers?.find((x) => `power-${x.kind}` === place.id || x.name === place.name); if (w) here.push(strongholdOf(g, planet, w, biome)); }
   if (place.kind === 'life') here.push(...siteMap(g, planet, lifeSite(planet, !!e), key, biome), map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest', life: planet.character?.life?.kind }));
   const scar = place.kind === 'scar' && planet.character?.scars?.find((s) => place.id.includes(`scar-${s.kind}`));
-  if (scar) here.push(...siteMap(g, planet, scarSite(planet, scar.kind, !!e), key, biome));
+  if (scar) here.push(...scarMaps(g, planet, scar, key, biome));
   const now = planet.character?.phenomenon;
   if (place.kind === 'event' && now) here.push(...siteMap(g, planet, phenomenonSite(planet, now.kind, !!e), key, biome, { wear: 0.8 }), ...(planet.populationBillions > 0 ? [map(`${key}event`, 'Relief station', on('event', { wear: 0.95 }), { kind: 'ruin', old: false, rooms: RELIEF })] : []));
   const feature = place.kind === 'wonder' && planet.character?.features.find((f) => place.id.includes(`wonder-${f}`));
@@ -544,13 +553,16 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
   }
 }
 
+const postedOn = (g: GalaxyData, p: Planet) => g.armies?.find((a) => a.planetId === p.id);
+
 /** Where a battle of the chronicle was fought: on the streets of the world that fell, or ship to ship above it. */
 export function clashMaps(g: GalaxyData, e: HistoryEvent): Group[] {
   const b = e.battle, system = starOf(g, e.systemId ?? '');
   if (!b || !system) return [];
   const winner = nationOf(g, e.empireId), loser = nationOf(g, e.secondaryEmpireId), attacker = winner?.id === b.attackerId ? winner : loser, holder = attacker === winner ? loser : winner;
-  const planet = system.planets.find((p) => p.name === b.place) ?? [...system.planets].sort((x, y) => y.populationBillions - x.populationBillions).find((p) => p.populationBillions > 0) ?? system.planets.find((p) => !/Giant/.test(p.biome));
-  const about = `${e.title}, Year ${e.year}${b.siegeDays ? `, after ${b.siegeDays} days of siege` : ''}`, facts: [string, string][] = [['Won by', winner?.name ?? 'Unknown'], ['Lost by', loser?.name ?? 'Unknown']], out: BattleMap[] = [];
+  const land = hardest((b.ground ?? []).filter((f) => f.days > 0));
+  const planet = system.planets.find((p) => p.id === land?.planetId || (!land && p.name === b.place)) ?? [...system.planets].sort((x, y) => y.populationBillions - x.populationBillions).find((p) => p.populationBillions > 0) ?? system.planets.find((p) => !/Giant/.test(p.biome));
+  const about = `${e.title}, Year ${e.year}${b.siegeDays ? `, after ${b.siegeDays} days of siege` : ''}`, facts: [string, string][] = [['Won by', winner?.name ?? 'Unknown'], ['Lost by', loser?.name ?? 'Unknown'], ...(land ? [['Landed', `${formatPeople(land.landed)}${land.attackers?.[0] ? `, led by the ${land.attackers[0]}` : ''}`], ['Defended by', `${formatPeople(land.defended)}${land.defenders?.[0] ? `, with the ${land.defenders[0]}` : ''}`]] as [string, string][] : [])], out: BattleMap[] = [];
   const fought = (m: BattleMap | undefined, id: string, label: string) => { if (m) out.push({ ...m, id, label, state: 'fought', set: { ...m.set, seed: `${m.set.seed}|${e.id}`, about, facts, wear: Math.max(0.6, m.set.wear) } }); };
   const ground = planet ? worldMaps(g, { ...planet, colonyEmpireId: holder?.id ?? planet.colonyEmpireId, occupied: undefined }).flatMap((x) => x.maps) : [];
   if (attacker && holder) out.push(map('boarding', 'Boarding action', { ...setting(g, `${e.id}|boarding`, system, { title: `${e.title}: boarding action`, about, empire: holder, wear: 0.6 }), facts }, { kind: 'boarding', role: 'corvettes', theirs: 'corvettes', other: setting(g, `${e.id}|other`, system, { title: '', about: '', empire: attacker, wear: 0.5 }) }, { state: 'fought' }));

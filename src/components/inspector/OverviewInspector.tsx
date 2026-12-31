@@ -60,6 +60,12 @@ export const OverviewInspector: React.FC<InspectorProps> = ({ edit, galaxy, onSe
               <div className="stat-label">Military Fleets</div>
               <div className="stat-value">{fleets.length}</div>
             </div>
+            {!!galaxy.armies?.length && (
+              <div className="stat-box">
+                <div className="stat-label">Field Armies</div>
+                <div className="stat-value">{galaxy.armies.length}</div>
+              </div>
+            )}
             <div className="stat-box">
               <div className="stat-label">Trade Convoys</div>
               <div className="stat-value">{tradeFleets.length}</div>

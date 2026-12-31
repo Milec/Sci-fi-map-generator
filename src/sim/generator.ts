@@ -88,6 +88,7 @@ export function generateGalaxy(config: GalaxyConfig, onProgress?: OnProgress): G
     hyperlanes,
     tradeRoutes: history.tradeRoutes,
     fleets: history.fleets,
+    armies: history.armies,
     tradeFleets: history.tradeFleets,
     nebulae,
     species: history.species,

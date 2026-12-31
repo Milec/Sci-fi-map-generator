@@ -3,7 +3,8 @@ import { campaignsOf } from '../sim/campaigns';
 import type { GalacticWar } from '../sim/chronicle';
 import { ATTACK, DEFEND, drawFront, frontOf, sideNames } from '../render/frontMap';
 import type { GalaxyData } from '../types/galaxy';
-import { count } from './format';
+import { landingsIn } from '../sim/landings';
+import { count, formatPeople } from './format';
 
 interface Props { galaxy: GalaxyData; war: GalacticWar; uptoYear?: number }
 
@@ -38,6 +39,7 @@ export const FrontMap: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.curre
 export const WarCourse: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.currentYear }) => {
   const campaigns = useMemo(() => campaignsOf(war.events, new Map((galaxy.figures ?? []).map((f) => [f.id, f])), new Map(galaxy.systems.map((s) => [s.id, s]))), [galaxy, war]);
   const record = galaxy.wars?.find((w) => w.id === war.id), treaty = record?.endYear != null && record.endYear <= uptoYear ? record.treaty : undefined;
+  const landings = useMemo(() => landingsIn(war.events.filter((e) => e.year <= uptoYear)), [war, uptoYear]);
   if (!campaigns.length && !treaty) return null;
   return (
     <div className="war-course">
@@ -49,6 +51,19 @@ export const WarCourse: React.FC<Props> = ({ galaxy, war, uptoYear = galaxy.curr
               <li key={i}>
                 <strong>{c.name}</strong> <span className="war-years">{c.from === c.to ? c.from : `${c.from}–${c.to}`}</span>
                 <span className="life-dim"> {galaxy.empires.find((e) => e.id === c.by)?.name}, {count(c.battles.length, 'battle')}, {c.taken ? `${count(c.taken, 'system')} taken` : 'no systems taken'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {landings.length > 0 && (
+        <section>
+          <h4>Hardest Landings</h4>
+          <ul className="plain-list">
+            {landings.slice(0, 5).map(({ e, f }) => (
+              <li key={`${e.id}-${f.planetId}`}>
+                <strong>{f.planet}</strong> <span className="war-years">{e.year}</span>
+                <span className="life-dim"> {f.result === 'held' ? 'Held' : 'Taken'} after {count(f.days, 'day')}. {formatPeople(f.landed)} landed against {formatPeople(f.defended)}, and {formatPeople(f.attackerDead + f.defenderDead)} died. {f.why}.</span>
               </li>
             ))}
           </ul>

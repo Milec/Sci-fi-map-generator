@@ -4,6 +4,9 @@ import { rootOf, tracerOf } from './causes';
 import { calendarOf, dayText, duration, motionOf, seasonText, skyOf, tideText, yearNote } from './astronomy';
 import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialties';
 import { tierNames } from './focus';
+import { armyRank, whereIs } from './armies';
+import { landingsIn } from './landings';
+import { skillName, TROOPS } from './troops';
 import { battleNote, campaignsOf } from './campaigns';
 import { festivalsOf, habitsOf, settingOf, worksOf } from './daily';
 import { citiesOf, cityStory } from './cities';
@@ -328,6 +331,11 @@ export function buildCodex(g: GalaxyData): Codex {
     if (e.rulers?.length) sections.push({ title: 'Rulers', entries: keysOf('ruler', e.rulers.map((r) => r.id).reverse()) });
     const fought = warsOf(e.id);
     if (fought.length) sections.push({ title: 'Wars', entries: keysOf('war', fought.map((w) => w.id).reverse()) });
+    const armies = gone ? [] : (g.armies ?? []).filter((a) => a.empireId === e.id).sort(armyRank);
+    if (e.forces && armies.length) {
+      facts.push(['Under arms', `${headcount(e.forces.field)} in field armies, ${headcount(e.forces.garrisons)} in garrisons`]);
+      sections.push({ title: 'Armies', facts: armies.slice(0, 12).map((a): Fact => [a.name, `${TROOPS[a.kind].label}, ${headcount(a.troops)} strong, ${skillName(a.skill).toLowerCase()}, ${whereIs(g, a)}. Raised in Year ${a.raised}.${a.honors.length ? ` ${[...a.honors].reverse().slice(0, 3).map((h) => `${h.text} (${h.year})`).join('. ')}.` : ''}`, a.leaderId && g.figures?.some((f) => f.id === a.leaderId) ? `person:${a.leaderId}` : undefined]) });
+    }
     if (e.laws && !gone) {
       const l = e.laws, m = l.movement;
       sections.push({ title: 'Law and society', facts: [
@@ -422,9 +430,11 @@ export function buildCodex(g: GalaxyData): Codex {
 
   const courseOf = (w: GalacticWar): CodexSection[] => {
     const run = campaignsOf(w.events, people, systems), treaty = g.wars?.find((x) => x.id === w.id)?.treaty;
+    const ground = landingsIn(w.events).slice(0, 8);
     const hard = w.events.map((e): Fact => [`${e.title}, Year ${e.year}`, upper(battleNote(e))]).filter((f) => f[1]);
     return [
       ...(run.length ? [{ title: 'Campaigns', facts: run.map((c): Fact => [c.name, `${c.from === c.to ? `Year ${c.from}` : `Years ${c.from}–${c.to}`}. ${nameOf(c.by)} attacked in ${plural(c.battles.length, 'battle')}, taking ${c.taken ? plural(c.taken, 'system') : 'no territory'}.`, c.leaderId && people.has(c.leaderId) ? `person:${c.leaderId}` : undefined]) }] : []),
+      ...(ground.length ? [{ title: 'On the ground', facts: ground.map(({ e, f }): Fact => [`${f.planet}, Year ${e.year}`, `${f.result === 'held' ? 'Held' : 'Taken'} after ${plural(f.days, 'day')}. ${headcount(f.landed)} landed against ${headcount(f.defended)}, and ${headcount(f.attackerDead + f.defenderDead)} died. ${f.why}.${f.allies?.length ? ` Soldiers of ${f.allies.map((id) => shortNationName(nameOf(id))).join(' and ')} took part.` : ''}`]) }] : []),
       ...(treaty?.length ? [{ title: 'Terms of peace', paragraphs: treaty.map((c, i) => `${i + 1}. ${c.text}.`) }] : []),
       ...(hard.length ? [{ title: 'Strength and supply', facts: hard }] : []),
     ];

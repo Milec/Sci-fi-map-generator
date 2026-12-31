@@ -13,6 +13,7 @@ import { holderText, localOffice } from '../sim/administration';
 import { personNote, starNote } from '../sim/etymology';
 import { NameNote } from './NameNote';
 import { WorldEconomy } from './FinancePanel';
+import { GarrisonCard } from './GarrisonCard';
 import { WorldPanel } from './WorldPanel';
 import { EcologyPanel } from './EcologyPanel';
 import { WorldHabits } from './HabitsPanel';
@@ -502,6 +503,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 </div>
 
                 <WorldPanel planet={selectedPlanet} houses={galaxy.houses} />
+                <GarrisonCard galaxy={galaxy} system={sys} planet={selectedPlanet} />
                 <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
                 <EcologyPanel galaxy={galaxy} planet={selectedPlanet} />
                 <LanguagePanel galaxy={galaxy} system={sys} planet={selectedPlanet} />

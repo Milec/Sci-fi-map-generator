@@ -1,7 +1,9 @@
+import { mutiny } from './armies';
 import type { Empire, GalaxyConfig, GalaxyData, Intervention, InterventionKind } from '../types/galaxy';
 import { beginDarkAge, beginGoldenAge, inAge } from './ages';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
+import { plural } from './narrative';
 import { pairKey } from './util';
 import { beginFaith } from './culture';
 import { forceDefault } from './finance';
@@ -26,6 +28,7 @@ export const INTERVENTIONS: Record<InterventionKind, { label: string; about: str
   invasion: { label: 'Send an invasion', about: 'A swarm or a machine revolt threatens everyone.', needs: [] },
   prophet: { label: 'Send a prophet', about: 'Someone on one of a nation’s worlds begins to teach a new faith.', needs: ['nation'] },
   reform: { label: 'Reform the law', about: 'A nation gives up the harshest of its laws.', needs: ['nation'] },
+  mutiny: { label: 'Start a mutiny', about: 'A nation’s best known army mutinies and goes home.', needs: ['nation'] },
   crash: { label: 'Bankrupt a state', about: 'A nation stops paying its debts, and its lenders suffer with it.', needs: ['nation'] },
 };
 
@@ -71,6 +74,7 @@ export function describeIntervention(g: Pick<GalaxyData, 'empires'>, iv: Interve
     case 'invasion': return 'an invasion began';
     case 'prophet': return `a new faith began in ${n}`;
     case 'reform': return `${n} reformed its laws`;
+    case 'mutiny': return `an army of ${n} mutinied`;
     case 'crash': return `${n} went bankrupt`;
   }
 }
@@ -182,6 +186,17 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
     case 'reform':
       reform(ctx, emp, year);
       return;
+    case 'mutiny': {
+      const a = emp.authority === 'Gestalt' ? null : mutiny(ctx, emp);
+      if (!a) return;
+      addUnrest(emp, 15, `The mutiny of the ${a.name}`);
+      const wins = a.honors.filter((h) => h.won).length;
+      pushEvent(ctx, year, 'politics', `Mutiny of the ${a.name}`, ctx.phrases.pick('changed-mutiny', [
+        `The ${a.name}, raised in Year ${a.raised}, shut its officers in a cargo hold and voted to go home. ${emp.name} struck its number from the rolls.`,
+        `Ordered to fire on a food queue, the ${a.name} turned its guns on its own headquarters. ${emp.name} never raised it again.`,
+      ]) + (wins ? ` It had won ${plural(wins, 'battle')}.` : ''), { ...at, causes: [{ text: 'Orders that soldiers would not carry out' }] });
+      return;
+    }
     case 'crash':
       forceDefault(ctx, emp, year);
   }

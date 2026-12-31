@@ -32,6 +32,7 @@ export const LENS_GROUPS: { label: string; lenses: { id: MapLens; label: string;
   { label: 'Power', lenses: [
     { id: 'technology', label: 'Technology', describes: 'Technology level of the controlling nation' },
     { id: 'distance', label: 'Distance', describes: 'Transit time in days from the controlling capital' },
+    { id: 'troops', label: 'Troops', describes: 'Soldiers on the ground in each system, garrisons and armies together' },
     { id: 'danger', label: 'Danger', describes: 'Recent battles, crises, ongoing wars, deadly stars and wild space' },
   ] },
 ];
@@ -144,6 +145,11 @@ function scaleFor(galaxy: GalaxyData, lens: MapLens): Scale {
         colors: DANGER_SCALE,
         steps: [75, 85, 95, 115],
       };
+    case 'troops': {
+      const posted = new Map<string, number>();
+      for (const a of galaxy.armies ?? []) if (a.planetId) posted.set(a.systemId, (posted.get(a.systemId) ?? 0) + a.troops);
+      return { value: (s) => s.planets.reduce((n, p) => n + (p.garrison ?? 0), posted.get(s.id) ?? 0) || null, format: formatPeople, colors: SCALE };
+    }
     case 'nature':
       return {
         value: (s) => {

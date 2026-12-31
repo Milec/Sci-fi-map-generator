@@ -396,6 +396,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
       const fl = (galaxy.fleets ?? []).find((x) => x.id === selection.id);
       return fl ? { label: fl.name, badge: 'Military Fleet', systemId: fl.systemId, coreId: null } : null;
     }
+    if (selection.type === 'army') {
+      const a = galaxy.armies?.find((x) => x.id === selection.id);
+      return a ? { label: a.name, badge: 'Army', systemId: a.systemId, coreId: null } : null;
+    }
     if (selection.type === 'tradeFleet') {
       const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === selection.id);
       return tf
@@ -503,6 +507,9 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
     } else if (target.type === 'fleet') {
       const fl = (galaxy.fleets ?? []).find((x) => x.id === target.id);
       const sys = fl ? galaxy.systems.find((s) => s.id === fl.systemId) : null;
+      if (sys) goTo(sys.x, sys.y, 0.95);
+    } else if (target.type === 'army') {
+      const at = galaxy.armies?.find((x) => x.id === target.id)?.systemId, sys = galaxy.systems.find((s) => s.id === at);
       if (sys) goTo(sys.x, sys.y, 0.95);
     } else if (target.type === 'tradeFleet') {
       const tf = (galaxy.tradeFleets ?? []).find((x) => x.id === target.id);
@@ -774,6 +781,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           ),
         };
       }
+      if (target.type === 'army') return { ...prev, armies: prev.armies?.map((x) => (x.id === target.id ? { ...x, name: newName } : x)) };
       if (target.type === 'fleet') {
         return {
           ...prev,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArmyInspector } from './inspector/ArmyInspector';
 import { MarkerInspector } from './EditorPanels';
 import { ConvoyInspector } from './inspector/ConvoyInspector';
 import { CoreInspector } from './inspector/CoreInspector';
@@ -29,6 +30,8 @@ export const RightInspector: React.FC<InspectorProps> = (props) => {
       return <SystemInspector {...props} selection={selection} />;
     case 'fleet':
       return <FleetInspector {...props} selection={selection} />;
+    case 'army':
+      return <ArmyInspector {...props} selection={selection} />;
     case 'tradeFleet':
       return <ConvoyInspector {...props} selection={selection} />;
     case 'federation':

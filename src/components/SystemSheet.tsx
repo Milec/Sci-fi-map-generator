@@ -12,6 +12,7 @@ import { LANE_TIERS, tierOf } from '../sim/roads';
 import { gridRef } from '../render/regions';
 import { SPECTRAL_META } from '../sim/systems';
 import { MARKER_ICONS } from '../render/markers';
+import { armiesOn, troopsOn } from '../sim/armies';
 import { inRuins } from '../sim/cities';
 import { ROLES } from '../sim/figures';
 import type { GalaxyData, Planet } from '../types/galaxy';
@@ -24,13 +25,14 @@ const MAP = 260;
 function lifeOn(g: GalaxyData, p: Planet): string {
   const towns = (p.cities ?? []).filter((c) => c.until === undefined).slice(0, 4).map((c) => `${c.name} (Year ${c.since}${inRuins(c) ? ', in ruins' : ''})`);
   const tongue = g.languages?.find((l) => l.id === p.speech?.id), crop = g.crops?.find((c) => c.id === p.ecology?.crop), faith = g.faiths?.find((f) => f.id === p.faithId);
-  const holder = g.empires.find((e) => e.id === p.occupied?.from);
+  const holder = g.empires.find((e) => e.id === p.occupied?.from), armies = armiesOn(g.armies ?? [], p.id), garrison = troopsOn(g.armies ?? [], p);
   return [
     towns.length > 0 && `Cities: ${towns.join(', ')}.`,
     tongue && `Language: ${tongue.name}.`,
     crop && `Staple: ${crop.name}.`,
     faith && `Faith: ${faith.name}.`,
     p.holy && `Holy site: ${p.holy.name}. ${p.holy.why}`,
+    garrison > 0 && `Garrison: ${formatPeople(garrison)}${armies.length ? `, with the ${armies.slice(0, 2).map((a) => a.name).join(' and the ')}` : ''}.`,
     p.occupied && `Under occupation since Year ${p.occupied.since}${holder ? `, taken from ${holder.name}` : ''}.`,
   ].filter(Boolean).join(' ');
 }

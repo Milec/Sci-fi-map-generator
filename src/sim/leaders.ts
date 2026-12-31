@@ -1,3 +1,4 @@
+import { guardAt } from './armies';
 import { rulerTitles } from './cultures';
 import { nameSource } from './etymology';
 import { nationTongue } from './language';
@@ -377,6 +378,7 @@ export function stepLeaders(ctx: HistoryContext, actions: EpochActions, year: nu
         emp.ethics = emp.ethics.map((e) => (e === ethic ? FLIP[ethic] : e));
         change = ` The new order was openly ${FLIP[ethic].toLowerCase()} where the old had been ${ethic.toLowerCase()}.`;
       }
+      change += guardAt(ctx, emp, year, murdered, old.name);
       pushEvent(
         ctx,
         year,

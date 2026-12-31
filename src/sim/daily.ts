@@ -189,6 +189,9 @@ export function festivalsOf(g: GalaxyData, e: Empire): Festival[] {
   if (free) out.push({ name: 'Freedom Day', when: on(rng.next()), what: `Marks the end of forced labor in Year ${free.year}` });
   const won = g.events.filter((x) => x.empireId === e.id && x.battle && x.battle.systemsTaken > 0).sort((a, b) => b.battle!.systemsTaken - a.battle!.systemsTaken || b.year - a.year)[0];
   if (won) out.push({ name: `${won.battle!.place} Day`, when: on(rng.next()), what: `Parades in memory of the victory there in Year ${won.year}` });
+  // A nation that seldom wins abroad remembers the time it was not beaten at home
+  const stood = won ? undefined : g.events.filter((x) => x.empireId === e.id && x.battle?.result === 'repulse').flatMap((x) => (x.battle!.ground ?? []).filter((f) => f.result === 'held' && f.days >= 40).map((f) => ({ f, year: x.year }))).sort((a, b) => b.f.days - a.f.days)[0];
+  if (stood) out.push({ name: `${stood.f.planet} Day`, when: on(rng.next()), what: `A minute of silence for those who held ${stood.f.planet} in Year ${stood.year}` });
   return out;
 }
 

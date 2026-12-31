@@ -9,7 +9,7 @@ export const SuppliesCard: React.FC<{ galaxy: GalaxyData; empire: Empire; onGoTo
   const eco = empire.economy;
   if (!eco) return null;
   const upkeep = eco.upkeep
-    ? ([['Fleets', eco.upkeep.fleets], ['Convoys', eco.upkeep.trade], ['Stations', eco.upkeep.stations], ['Administration', eco.upkeep.administration], ['Tribute', eco.upkeep.tribute]] as const)
+    ? ([['Fleets', eco.upkeep.fleets], ...(eco.upkeep.armies ? [['Armies', eco.upkeep.armies] as const] : []), ['Convoys', eco.upkeep.trade], ['Stations', eco.upkeep.stations], ['Administration', eco.upkeep.administration], ['Tribute', eco.upkeep.tribute]] as const)
         .filter(([, b]) => ALL_RESOURCES.some((r) => Math.abs(b[r]) >= 0.05))
     : [];
   return (

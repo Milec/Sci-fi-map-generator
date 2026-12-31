@@ -31,7 +31,8 @@ const HAPPENING: Record<PhenomenonKind, Known> = {
   meteorRain: is('shards', ['relief', 'survey']), quakes: is(['cracks', 'rift'], ['relief']), roguePlanet: is('cracks', ['relief', 'survey']), fieldFlip: is('whispers', ['survey', 'guard'], '#4fe0a0', 'night'), redTide: is('shore', ['guard', 'relief', 'lost']), crystalPlague: is('crystals', ['guard', 'relief']), goldenSummer: is('pollen', ['works', 'none'], '#f0c860'),
   singingSky: is('whispers', ['shrine', 'survey'], '#9a82f6', 'night'), vaultFever: is('necropolis', ['relief', 'guard'], '#96aa46'), oldMachines: is('machine', ['guard', 'lost']),
 };
-const LEFT: Record<ScarKind, Known & { name: string; note: string }> = {
+type Ruined = Exclude<ScarKind, 'front'>;
+const LEFT: Record<Ruined, Known & { name: string; note: string }> = {
   crater: { ...is('bowl', ['survey', 'works', 'none'], '#8c7566'), name: 'Impact crater', note: 'Everything inside the rim is younger than the rim' }, ash: { ...is('buried', ['lost', 'survey', 'none'], '#5a5653'), name: 'Buried town', note: 'Only the roofs were still showing when they gave up' },
   glass: { ...is('glass', ['guard', 'survey', 'none'], '#6fc4c0'), name: 'Glass waste', note: 'Shadows of people are burned into it' }, drowned: { ...is('drowned', ['lost', 'survey', 'none'], '#4a8090'), name: 'Drowned town', note: 'The bells still ring when the current is strong' },
 };
@@ -50,7 +51,8 @@ function site(p: Planet, id: string, k: Known, look: Look, name: string, note: s
 }
 export const featureSite = (p: Planet, id: WorldFeatureId, owned: boolean): Site => { const d = FEATURES[id]; return site(p, `wonder-${id}`, KNOWN[id], d.look, d.name, d.note, owned); };
 export const phenomenonSite = (p: Planet, kind: PhenomenonKind, owned: boolean): Site => { const d = PHENOMENA[kind]; return site(p, `event-${kind}`, HAPPENING[kind], d.look, d.name, d.what, owned); };
-export const scarSite = (p: Planet, kind: ScarKind, owned: boolean): Site => site(p, `scar-${kind}`, LEFT[kind], {}, LEFT[kind].name, LEFT[kind].note, owned);
+/** An old front line has a battlefield of its own. See `scarMaps`. */
+export const scarSite = (p: Planet, kind: Ruined, owned: boolean): Site => site(p, `scar-${kind}`, LEFT[kind], {}, LEFT[kind].name, LEFT[kind].note, owned);
 export function lifeSite(p: Planet, owned: boolean): Site | null {
   const l = p.character?.life, k = l && l.state !== 'extinct' ? HAUNTS[l.kind] : undefined;
   if (!l || !k) return null;

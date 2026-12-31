@@ -2,12 +2,13 @@ import { wildGerm } from './ecology';
 import { reasons } from './causes';
 import { ills } from './finance';
 import { because, given, latest, onsetOf } from './motives';
-import type { CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
+import type { Army, CrisisKind, Empire, GalacticCrisis, Species, StarSystem } from '../types/galaxy';
 import { awaken } from './ages';
 import { laneBetween, tierOf } from './roads';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
-import { pairKey, upper } from './util';
+import { formatPeople, pairKey, upper } from './util';
+import { overrun, troopsOn } from './armies';
 import { the } from './religion';
 import { generateNationEmblem } from '../render/emblem';
 import { deathToll, plural, withArticle } from './narrative';
@@ -140,6 +141,14 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
     }
     if (!c.carriers) c.carriers = p.holy.name;
   }
+  // And so do soldiers, who are sent home when they fall ill
+  for (const a of ctx.armies) {
+    const home = infected.has(a.systemId) ? ctx.habitablePlanets.find((x) => x.planet.id === a.homeId) : undefined;
+    if (!home?.planet.colonyEmpireId || infected.has(home.system.id) || next.has(home.system.id) || a.kind === 'drones' || !rng.chance(0.4 * exposed(home.system.id))) continue;
+    next.add(home.system.id);
+    c.bearers ??= a.name;
+    a.troops *= 0.8;
+  }
   c.deathsBillions = Number(c.deathsBillions.toFixed(1));
   if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
     c.endYear = year;
@@ -151,7 +160,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
         `By then ${deathToll(dead)} people were dead, and mandatory bio-screening remained permanent at every major starport.`,
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
-      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : ''}${solace}`,
+      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : c.bearers ? ` The ${c.bearers} had brought it home from its last posting.` : ''}${solace}`,
       { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Exhaustion of susceptible populations' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;
@@ -273,14 +282,15 @@ function spreadFrom(ctx: HistoryContext, startId: string, max: number, ok: (s: S
   return out;
 }
 
-function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, emp: Empire, s: StarSystem) {
-  const lost = new Set<string>();
+function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, emp: Empire, s: StarSystem): Army[] {
+  const lost = new Set<string>(), buried: Army[] = [];
   for (const p of s.planets) {
     if (p.colonyEmpireId === emp.id) continue;
     if (p.colonyEmpireId) lost.add(p.colonyEmpireId);
     if (!p.colonyEmpireId && p.populationBillions <= 0) continue;
     const dead = killPeople(p, p.populationBillions * (c.kind === 'Swarm' ? 0.8 : 0.45), 'war');
     c.deathsBillions = Number((c.deathsBillions + dead).toFixed(1));
+    buried.push(...overrun(ctx, p));
     p.colonyEmpireId = emp.id;
     p.biosphere = 'Spacefaring';
     p.techAge = 'FTL';
@@ -301,7 +311,14 @@ function seize(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, em
     const cap = ctx.systemById.get(victim.capitalSystemId);
     if (cap?.empireId === id) cap.isCapital = true;
   }
+  return buried;
 }
+
+/** How much the soldiers on the ground add to the defense of a system: a tenth of its worth in a thin garrison, half in a strong one. */
+const digIn = (ctx: HistoryContext, s: StarSystem, holder: Empire) => {
+  const mine = s.planets.filter((p) => p.colonyEmpireId === holder.id && p.populationBillions > 0), people = mine.reduce((n, p) => n + p.populationBillions, 0);
+  return people > 0 ? (mine.reduce((n, p) => n + troopsOn(ctx.armies, p), 0) / people) * 12 : 0;
+};
 
 function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCrisis, year: number) {
   const { rng } = ctx;
@@ -323,13 +340,14 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
   rng.shuffle(frontier);
   let taken = 0;
   let fell: StarSystem | null = null;
-  let victimName = '';
+  let victimName = '', stand = '';
   for (const s of frontier.slice(0, 7)) {
     const defender = s.empireId ? ctx.empireById.get(s.empireId) : null;
-    const wall = defender ? actions.combatPowerOf(defender) * rng.range(0.5, 1.3) * (1 + techEffects(defender).warding) : 0;
+    const wall = defender ? actions.combatPowerOf(defender) * rng.range(0.5, 1.3) * (1 + techEffects(defender).warding) * (0.85 + Math.min(0.5, digIn(ctx, s, defender))) : 0;
     if (c.strength * rng.range(0.35, 1.1) <= wall) continue;
     if (defender && (!fell || s.isCapital)) { fell = s; victimName = defender.name; }
-    seize(ctx, actions, c, emp, s);
+    const buried = seize(ctx, actions, c, emp, s);
+    if (s === fell && buried[0]) stand = ` The ${buried[0].name}, ${formatPeople(buried[0].troops)} strong, covered the evacuation and was never heard from again.`;
     taken++;
   }
 
@@ -398,7 +416,7 @@ function stepInvasion(ctx: HistoryContext, actions: EpochActions, c: GalacticCri
         `${taken} systems fell this year, ${fell.name} among them. ${victimName} evacuated whom it could.`,
         `${victimName} lost ${fell.name} in a day. ${c.name} now held ${held.size} systems.`,
         `The line broke at ${fell.name}. Refugees from ${victimName} filled every port for a hundred light-years.`,
-      ]),
+      ]) + stand,
       { systemId: fell.id, empireId: emp.id, quadrantId: fell.quadrantId, causes: reasons(onset, { text: `Defenses at ${fell.name} that could not hold` }) });
   } else if (best && best[1] >= 2) {
     pushEvent(ctx, year, 'crisis', `${ctx.empireById.get(best[0])!.name} Turns Back ${c.name}`,

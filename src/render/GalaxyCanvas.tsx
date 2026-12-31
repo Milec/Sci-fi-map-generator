@@ -1,3 +1,6 @@
+import { armyRank, whereIs } from '../sim/armies';
+import { TROOPS } from '../sim/troops';
+import { formatPeople } from '../sim/util';
 import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Eye, Pause, Play, RotateCw, X } from 'lucide-react';
@@ -772,6 +775,8 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [measured, galaxy.config.seed, galaxy.radius, galaxy.focus?.id]);
 
+    /** Armies on worlds, the best known first. Only the present is on record */
+    const groundArmies = useMemo(() => (displayYear >= galaxy.currentYear ? (galaxy.armies ?? []).filter((a) => a.planetId).sort(armyRank) : []), [galaxy, displayYear]);
     const activeFleets: MilitaryFleet[] = useMemo(() => {
       const isLive = displayYear >= galaxy.currentYear;
       if (isLive) return galaxy.fleets ?? [];
@@ -827,21 +832,21 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
     };
 
     const fleetHitTargetsRef = useRef<
-      { type: 'fleet' | 'tradeFleet'; id: string; sx: number; sy: number; r: number }[]
+      { type: 'fleet' | 'tradeFleet' | 'army'; id: string; sx: number; sy: number; r: number }[]
     >([]);
 
     const findFleetAtScreen = (
       sx: number,
       sy: number,
       isTouch = false
-    ): { type: 'fleet' | 'tradeFleet'; id: string } | null => {
+    ): { type: 'fleet' | 'tradeFleet' | 'army'; id: string } | null => {
       const pad = isTouch ? 12 : 6;
-      let best: { type: 'fleet' | 'tradeFleet'; id: string; prio: number; d2: number } | null = null;
+      let best: { type: 'fleet' | 'tradeFleet' | 'army'; id: string; prio: number; d2: number } | null = null;
       for (const item of fleetHitTargetsRef.current) {
         const rr = item.r + pad;
         const d2 = (item.sx - sx) ** 2 + (item.sy - sy) ** 2;
         if (d2 > rr * rr) continue;
-        const prio = item.type === 'fleet' ? 2 : 1;
+        const prio = item.type === 'tradeFleet' ? 1 : 2;
         if (!best || prio > best.prio || (prio === best.prio && d2 < best.d2)) {
           best = { type: item.type, id: item.id, prio, d2 };
         }
@@ -1000,7 +1005,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawOn(0);
         let nextHitTargets: {
-          type: 'fleet' | 'tradeFleet';
+          type: 'fleet' | 'tradeFleet' | 'army';
           id: string;
           sx: number;
           sy: number;
@@ -2570,6 +2575,45 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
         ctx.restore();
       }
       };
+      // Armies on the ground: a pennant beside the star, once there is room for one
+      if (layers.militaryFleets && (normZoom >= 0.55 || selection?.type === 'army')) {
+        const drawn = new Map<string, number>();
+        for (const a of groundArmies) {
+          const chosen = selection?.type === 'army' && selection.id === a.id;
+          if (!chosen && normZoom < 0.55) continue;
+          const at = projById.get(a.systemId)?.p3, color = empireMap.get(a.empireId)?.color;
+          if (!at || !color) continue;
+          const key = `${a.systemId}|${a.empireId}`, n = drawn.get(key) ?? 0;
+          if (n && !chosen) continue;
+          const side = [...drawn.keys()].filter((k) => k.startsWith(`${a.systemId}|`) && k !== key).length;
+          drawn.set(key, n + 1);
+          const k = Math.min(1.5, 0.75 + normZoom * 0.45), x = at.sx + (9 + side * 11) * k, y = at.sy - 5 * k, h = 14 * k, w = 9 * k;
+          ctx.save();
+          ctx.lineWidth = 3 * k;
+          ctx.strokeStyle = 'rgba(4, 7, 17, 0.9)';
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y - h);
+          ctx.stroke();
+          ctx.lineWidth = 1.1 * k;
+          ctx.strokeStyle = chosen ? '#ffffff' : '#e2e8f0';
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x, y - h);
+          ctx.lineTo(x + w, y - h + 1.2 * k);
+          ctx.lineTo(x + w * 0.68, y - h * 0.72);
+          ctx.lineTo(x + w, y - h * 0.5);
+          ctx.lineTo(x, y - h * 0.44);
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.strokeStyle = a.status === 'Occupying' ? '#f87171' : 'rgba(4, 7, 17, 0.9)';
+          if (chosen) ctx.strokeStyle = '#ffffff';
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          nextHitTargets.push({ type: 'army', id: a.id, sx: x + w / 2, sy: y - h * 0.7, r: 6 * k });
+        }
+      }
       if (!still) drawFleets(animTime);
       drawOn(2);
 
@@ -2963,6 +3007,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
       style,
       route,
       activeFleets,
+      groundArmies,
       activeTradeFleets,
       galaxyCores,
       isFleetsPaused,
@@ -3088,6 +3133,18 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
               subtitle: `${emp?.name ?? 'Unknown'} · ${fl.shipCount} warships · Power ${fl.power}`,
               extra: `${fl.status} · Upkeep: -${fl.upkeep.alloys.toFixed(1)} Al, -${fl.upkeep.energy.toFixed(1)} En, -${fl.upkeep.munitions.toFixed(1)} Mun`,
               hint: 'Click for fleet details',
+            });
+            return;
+          }
+        } else if (hitFleet?.type === 'army') {
+          const a = galaxy.armies?.find((x) => x.id === hitFleet.id);
+          if (a) {
+            setHoveredSystemId(null);
+            setHoveredCoreId(null);
+            setHoverInfo({
+              screenX: sx + 14, screenY: sy + 14, title: a.name,
+              subtitle: `${galaxy.empires.find((em) => em.id === a.empireId)?.name ?? 'Unknown'} · ${formatPeople(a.troops)} soldiers`,
+              extra: `${TROOPS[a.kind].label}, ${whereIs(galaxy, a)}`, hint: 'Click for army details',
             });
             return;
           }
@@ -3220,7 +3277,7 @@ export const GalaxyCanvas = React.forwardRef<GalaxyCanvasHandle, GalaxyCanvasPro
 
       // Clicking a physical Military Fleet or Trade Convoy selects it (unless clicking directly on a star core)
       const hitFleet = findFleetAtScreen(sx, sy, isTouch);
-      if (hitFleet && !sys) {
+      if (hitFleet && (!sys || (hitFleet.type === 'army' && !isTouch))) {
         onSelect(hitFleet);
         return;
       }

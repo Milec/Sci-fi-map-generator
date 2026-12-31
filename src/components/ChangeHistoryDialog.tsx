@@ -54,7 +54,7 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
     : needs.includes('nation') && !nation
       ? kind === 'peace' ? `No nations were at war in Year ${year}.` : `No nations existed in Year ${year}.`
     : needsTarget && !target ? 'No valid targets available for this nation.'
-    : nation?.authority === 'Gestalt' && (kind === 'prophet' || kind === 'reform' || kind === 'crash') ? `${nation.name} is a Gestalt consciousness and does not have faith, law, or finance systems.`
+    : nation?.authority === 'Gestalt' && (kind === 'prophet' || kind === 'reform' || kind === 'crash' || kind === 'mutiny') ? `${nation.name} is a Gestalt consciousness and does not have faith, law, finance, or soldiers with minds of their own.`
     : kind === 'invasion' && (galaxy.crises ?? []).some((c) => c.kind !== 'Plague' && c.startYear <= year && (c.endYear === null || c.endYear > year))
       ? `An invasion is already active in Year ${year}.`
     : null;

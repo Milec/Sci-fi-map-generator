@@ -1,5 +1,6 @@
 import type { Empire, GalacticCore, Gateway, GatewayKind, Planet, Species, SpeciesTrait, StarSystem } from '../types/galaxy';
 import { CULTURE_IDS } from './cultures';
+import { armiesOn, holdOn, honor } from './armies';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { killPeople, movePeople } from './population';
 import { generateSyllableName, PRNG } from './prng';
@@ -122,9 +123,11 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
     } else if (homes.length && rng.chance(kind.raids * (0.5 + ctx.config.aggressionFactor))) {
       const target = homes[0];
       const guarded = ctx.fleets.some((f) => f.empireId === owner.id && near.some((s) => s.id === f.systemId));
-      const dead = killPeople(target, target.populationBillions * (guarded ? 0.02 : rng.range(0.06, 0.18)), 'war');
+      // Without ships to meet them, it is left to whoever is on the ground
+      const manned = !guarded && holdOn(ctx.armies, target) >= 1.8, army = armiesOn(ctx.armies, target.id)[0];
+      const dead = killPeople(target, target.populationBillions * (guarded ? 0.02 : rng.range(0.06, 0.18) * (manned ? 0.45 : 1)), 'war');
       gate.arrivals++;
-      addUnrest(owner, guarded ? 1 : 6, guarded ? undefined : 'Raids from beyond the map');
+      addUnrest(owner, guarded ? 1 : manned ? 3 : 6, guarded ? undefined : 'Raids from beyond the map');
       pushEvent(ctx, year, 'catastrophe', `Raid on ${system.name}`, guarded
         ? ctx.phrases.pick('beyond-repelled', [
             `Raiders from ${gate.name} came through at ${system.name} and met the fleet of ${owner.name}. Few of them went home.`,
@@ -134,7 +137,8 @@ export function stepBeyond(ctx: HistoryContext, year: number) {
             `Ships from ${gate.name} burned the ports of ${target.name} and were gone before ${owner.name} could answer. ${formatPeople(dead)} people died.`,
             `No fleet stood at ${system.name} when the raiders came in from ${gate.name}. They took what they could carry from ${target.name} and killed ${formatPeople(dead)}.`,
             `${target.name} paid protection money to raiders from ${gate.name} and was hit anyway. ${owner.name} recorded ${formatPeople(dead)} dead.`,
-          ]), extra);
+          ]) + (manned ? ` ${army ? `The ${army.name}` : 'The garrison'} kept them out of the largest cities.` : ''), extra);
+      if (manned && army) honor(army, year, `Defended ${target.name} against raiders from ${gate.name}`, true, ctx.events.at(-1)?.id);
     }
   }
 }

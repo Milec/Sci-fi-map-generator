@@ -63,7 +63,7 @@ export interface GalaxyConfig {
 export type ShipSpeed = 'slow' | 'standard' | 'fast';
 export type MessageRule = 'courier' | 'relay' | 'instant';
 
-export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash';
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash' | 'mutiny';
 
 /** Something a person made happen at the end of a given year */
 export interface Intervention {
@@ -368,6 +368,8 @@ export interface Planet {
   society?: Society;
   /** Majority faith or ideology on this world */
   faithId?: string | null;
+  /** Soldiers stationed here for the nation that holds the world, in billions, apart from any field army */
+  garrison?: number;
   /** Held by an enemy army, and not yet given to it by treaty */
   occupied?: { warId: string; from: string; since: number };
   /** Set where something happened that a faith remembers */
@@ -458,7 +460,7 @@ export interface WorldCharacter {
   features: WorldFeatureId[];
   phenomenon?: { kind: PhenomenonKind; since: number; until: number; dead: number };
   /** Marks that past phenomena left on the ground */
-  scars?: { kind: 'crater' | 'ash' | 'glass' | 'drowned'; year: number }[];
+  scars?: { kind: 'crater' | 'ash' | 'glass' | 'drowned' | 'front'; year: number }[];
   powers?: LocalPower[];
   /** `step` counts up to 3, when the answer is found */
   mystery?: { kind: MysteryKind; step: number; answer?: string; year?: number };
@@ -1111,8 +1113,9 @@ export interface GalacticCrisis {
   /** Systems currently infected by a plague */
   systemIds: string[];
   deathsBillions: number;
-  /** The holy place whose pilgrims spread it */
+  /** The holy place whose pilgrims spread it, and an army that took it home */
   carriers?: string;
+  bearers?: string;
   /** True when this is the force that ended the precursors */
   returned: boolean;
 }
@@ -1325,6 +1328,8 @@ export interface Empire {
   id: string;
   /** Share of its fleet that a treaty lets it keep, and the nation that sees to it */
   fleetLimit?: { share: number; until: number; by: string };
+  /** Its ground forces, and how many armies it has ever raised, for numbering */
+  forces?: NationForces;
   /** What its notable people do for it while they live */
   talents?: { research: number; attack: number; output: number; calm: number };
   /** How well its art is known abroad, from 0 to 10. Fades a century or two after the last great work */
@@ -1488,6 +1493,8 @@ export type FiscalHealth = 'Surplus' | 'Balanced' | 'Strained' | 'Deficit';
 
 export interface EmpireUpkeepBreakdown {
   fleets: ResourceBundle;
+  /** Field armies and garrisons. Absent in older saves, which count them under administration */
+  armies?: ResourceBundle;
   trade: ResourceBundle;
   stations: ResourceBundle;
   administration: ResourceBundle;
@@ -1533,6 +1540,68 @@ export interface MilitaryFleet {
   upkeep: ResourceBundle;
   /** Deterministic animation phase along route (0..1) */
   phase: number;
+}
+
+export type TroopKind = 'levy' | 'line' | 'armor' | 'assault' | 'guard' | 'drones' | 'brood';
+export type ArmyStatus = 'Garrison' | 'Embarked' | 'Occupying' | 'Recovering';
+
+/** A field army: a body of soldiers with a home, a place, and a past. */
+export interface Army {
+  id: string;
+  name: string;
+  empireId: string;
+  kind: TroopKind;
+  /** Soldiers now and at full strength, in billions */
+  troops: number;
+  full: number;
+  /** From 0, never trained, to 1, veterans of many wars */
+  skill: number;
+  raised: number;
+  /** The world it was raised on, and still takes its recruits from while the nation holds it */
+  homeId: string;
+  status: ArmyStatus;
+  systemId: string;
+  /** Set while it is quartered on a world */
+  planetId?: string;
+  /** Set while it is aboard a fleet */
+  fleetId?: string;
+  /** The notable person who commands it */
+  leaderId?: string;
+  honors: { year: number; text: string; won: boolean; event?: string }[];
+}
+
+export interface NationForces {
+  /** Billions in the field armies and in the garrisons */
+  field: number;
+  garrisons: number;
+  /** Billions that its fleets can carry at once */
+  lift: number;
+  /** Soldiers now, as a share of what it wants under arms */
+  readiness: number;
+  /** Armies ever raised */
+  count: number;
+}
+
+/** One landing, or the refusal to attempt one. */
+export interface GroundFight {
+  planetId: string;
+  planet: string;
+  /** Who held the world when it was over, and how it came to that */
+  result: 'taken' | 'held' | 'yielded' | 'bypassed';
+  days: number;
+  /** Billions landed, and billions defending, militia included */
+  landed: number;
+  defended: number;
+  /** Billions killed on each side */
+  attackerDead: number;
+  defenderDead: number;
+  /** What decided it */
+  why: string;
+  /** Names of the armies on each side */
+  attackers?: string[];
+  defenders?: string[];
+  /** Nations that sent soldiers to help either side */
+  allies?: string[];
 }
 
 export interface TradeFleet {
@@ -1623,6 +1692,8 @@ export interface BattleRecord {
   siegeDays?: number;
   /** Days of travel between the attackers and their nearest docks */
   supplyDays?: number;
+  /** What happened on the worlds below, in the order the troops landed */
+  ground?: GroundFight[];
   /** Ids of the notable people who led the winner and the loser */
   leaders?: [string | null, string | null];
 }
@@ -1753,6 +1824,8 @@ export interface GalaxyData {
   majorRoutes?: MajorRoute[];
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
+  /** Field armies, on worlds and aboard fleets. Absent in saves made before there were any */
+  armies?: Army[];
   tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];
@@ -1916,7 +1989,7 @@ export interface LayerVisibility {
   markers: boolean;
 }
 
-export type MapLens = 'divisions' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'freedom' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
+export type MapLens = 'divisions' | 'troops' | 'languages' | 'nature' | 'crops' | 'specialties' | 'factions' | 'species' | 'faith' | 'freedom' | 'population' | 'wealth' | 'prices' | 'technology' | 'distance' | 'resources' | 'danger';
 
 export type MapMode = 'political' | 'unions' | 'hierarchy' | 'space' | 'regions' | MapLens;
 
@@ -2041,6 +2114,7 @@ export type SelectionTarget =
   | { type: 'empire'; id: string }
   | { type: 'federation'; id: string }
   | { type: 'fleet'; id: string }
+  | { type: 'army'; id: string }
   | { type: 'tradeFleet'; id: string }
   | { type: 'core'; id: string }
   | { type: 'marker'; id: string }

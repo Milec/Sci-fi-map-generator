@@ -188,7 +188,7 @@ export interface PhenomenonDef {
   /** Never arises by itself */
   special?: boolean;
 }
-export type ScarKind = 'crater' | 'ash' | 'glass' | 'drowned';
+export type ScarKind = 'crater' | 'ash' | 'glass' | 'drowned' | 'front';
 
 /** In these texts, # is the world, and @ is whoever lives there. */
 export const PHENOMENA: Record<PhenomenonKind, PhenomenonDef> = {
@@ -546,9 +546,9 @@ export function appearanceOf(p: Pick<Planet, 'character' | 'specialty' | 'motion
   for (const s of c.scars ?? []) {
     const [name, look, hue, reach, at] = ({
       crater: ['Impact Crater', undefined, [120, 100, 88], 5, 'land'], ash: ['Ash Fields', 'burn', [64, 60, 60], 6, 'land'],
-      glass: ['Glass Waste', 'glass', [126, 226, 226], 4, 'land'], drowned: ['Drowned Towns', 'maze', [120, 160, 170], 2.4, 'sea'],
+      glass: ['Glass Waste', 'glass', [126, 226, 226], 4, 'land'], drowned: ['Drowned Towns', 'maze', [120, 160, 170], 2.4, 'sea'], front: ['Old Front Line', 'burn', [96, 78, 62], 3.6, 'land'],
     } as const)[s.kind];
-    a.marks.push({ id: `scar-${s.kind}`, kind: 'scar', name, note: `Left by the disaster that ended in Year ${s.year}`, look, hue: [...hue], reach, at, weight: 40, shape: s.kind === 'crater' ? 'crater' : undefined });
+    a.marks.push({ id: `scar-${s.kind}`, kind: 'scar', name, note: s.kind === 'front' ? `Trenches and craters from the fighting of Year ${s.year}` : `Left by the disaster that ended in Year ${s.year}`, look, hue: [...hue], reach, at, weight: 40, shape: s.kind === 'crater' ? 'crater' : undefined });
   }
   if (c.phenomenon) {
     const d = PHENOMENA[c.phenomenon.kind];

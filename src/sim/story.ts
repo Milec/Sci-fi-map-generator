@@ -1,6 +1,8 @@
 import type { Empire, GalaxyData, HistoryEvent } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, isAnnexation, liveSystemCounts, systemCounts, type GalacticWar } from './chronicle';
 import { deathToll, headcount, isBattle, plural, shortNationName } from './narrative';
+import { landingsIn } from './landings';
+import { formatPeople } from './util';
 import { wildSystems } from './wilds';
 
 /** One stop on a guided tour of history. */
@@ -70,6 +72,8 @@ function warScene(g: GalaxyData, war: GalacticWar): Scene | null {
       : `${war.battles === 1 ? 'One battle settled it' : `It took ${war.battles} battles`}${years > 0 ? ` over ${years} years` : ''}.`,
   ];
   if ((war.deathsBillions ?? 0) >= 1) parts.push(`${deathToll(war.deathsBillions!)} people died.`.replace(/^./, (c) => c.toUpperCase()));
+  const worst = landingsIn(war.events)[0]?.f;
+  if (worst && worst.attackerDead + worst.defenderDead >= 0.0005) parts.push(`The worst of it was on ${worst.planet}, where ${formatPeople(worst.attackerDead + worst.defenderDead)} soldiers died before it was ${worst.result === 'held' ? 'given up' : 'taken'}.`);
   return {
     id: war.id,
     year: war.startYear,

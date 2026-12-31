@@ -44,10 +44,11 @@ describe('changing history', () => {
   });
 
   it('can end a war', () => {
+    const config = { ...DEFAULT_GALAXY_CONFIG, seed: 'WHATIF-2', systemsPerSubSector: 3, historyYears: 1200 }, g = generateGalaxy(config);
     const year = Array.from({ length: 40 }, (_, i) => 200 + i * 25).find((y) => nationsIn(g, y).some((n) => foesIn(g, n.nation.id, y).length));
     const at = nationsIn(g, year!).find((n) => foesIn(g, n.nation.id, year!).length)!.nation;
     const foe = foesIn(g, at.id, year!)[0];
-    const made = change({ year: year!, kind: 'peace', nation: at.id, target: foe });
+    const made = generateGalaxy(withIntervention(config, { year: year!, kind: 'peace', nation: at.id, target: foe }));
     expect(made.wars!.some((w) => w.endYear === year && w.terms === 'Both sides stopped where they stood')).toBe(true);
   });
 

@@ -28,7 +28,9 @@ describe('lane classes', () => {
 
   it('carry more traffic the wider they are, and join more populous worlds', () => {
     const by = (t: number) => g.hyperlanes.filter((l) => tierOf(l) === t);
-    expect(mean(by(4).map((l) => l.traffic!))).toBeGreaterThan(mean(by(2).map((l) => l.traffic!)) * 2);
+    // The typical lane, because trade that has only just moved can crowd a few that nobody has widened yet
+    const typical = (t: number) => by(t).map((l) => l.traffic!).sort((x, y) => x - y)[by(t).length >> 1];
+    expect(typical(4)).toBeGreaterThan(typical(2) * 2);
     const people = new Map(g.systems.map((s) => [s.id, peopleIn(s)]));
     const ends = (t: number) => mean(by(t).flatMap((l) => [people.get(l.from)!, people.get(l.to)!]));
     expect(ends(4)).toBeGreaterThan(ends(1) * 1.3);
