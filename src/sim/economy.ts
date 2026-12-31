@@ -779,7 +779,8 @@ export function simulateEconomyTick(
     const { planet, system, empireId } = node;
     const eco = planet.economy;
     if (planet.populationBillions > 0) eco.prices = priceAt(node, staffing.has(planet.id));
-    const foodAvailable = round2(Math.max(0, eco.production.food + eco.tradeNet.food));
+    // However bad it gets, some people always find something to eat
+    const foodAvailable = round2(Math.max(Math.min(planet.populationBillions, 0.05), eco.production.food + eco.tradeNet.food));
     eco.foodSustainedPop = foodAvailable;
 
     if (planet.populationBillions > foodAvailable) {

@@ -63,7 +63,7 @@ export interface GalaxyConfig {
 export type ShipSpeed = 'slow' | 'standard' | 'fast';
 export type MessageRule = 'courier' | 'relay' | 'instant';
 
-export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash';
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash' | 'mutiny';
 
 /** Something a person made happen at the end of a given year */
 export interface Intervention {
@@ -460,7 +460,7 @@ export interface WorldCharacter {
   features: WorldFeatureId[];
   phenomenon?: { kind: PhenomenonKind; since: number; until: number; dead: number };
   /** Marks that past phenomena left on the ground */
-  scars?: { kind: 'crater' | 'ash' | 'glass' | 'drowned'; year: number }[];
+  scars?: { kind: 'crater' | 'ash' | 'glass' | 'drowned' | 'front'; year: number }[];
   powers?: LocalPower[];
   /** `step` counts up to 3, when the answer is found */
   mystery?: { kind: MysteryKind; step: number; answer?: string; year?: number };
@@ -1113,8 +1113,9 @@ export interface GalacticCrisis {
   /** Systems currently infected by a plague */
   systemIds: string[];
   deathsBillions: number;
-  /** The holy place whose pilgrims spread it */
+  /** The holy place whose pilgrims spread it, and an army that took it home */
   carriers?: string;
+  bearers?: string;
   /** True when this is the force that ended the precursors */
   returned: boolean;
 }
@@ -1599,6 +1600,8 @@ export interface GroundFight {
   /** Names of the armies on each side */
   attackers?: string[];
   defenders?: string[];
+  /** Nations that sent soldiers to help either side */
+  allies?: string[];
 }
 
 export interface TradeFleet {

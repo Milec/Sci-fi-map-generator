@@ -16,6 +16,8 @@ export interface Tally {
   systems: number;
   people: number;
   wars: number;
+  /** Billions killed in wars that were over by then */
+  dead: number;
   fallen: number;
 }
 
@@ -41,6 +43,7 @@ function tally(g: GalaxyData, year: number): { tally: Tally; held: Map<string, {
       systems: owners.size,
       people: Object.values(snap?.empirePopulations ?? {}).reduce((a, b) => a + b, 0),
       wars: (g.wars ?? []).filter((w) => w.startYear <= year).length,
+      dead: (g.wars ?? []).filter((w) => w.endYear !== null && w.endYear !== undefined && w.endYear <= year).reduce((n, w) => n + (w.deathsBillions ?? 0), 0),
       fallen: g.empires.filter((e) => e.collapsedYear !== null && e.collapsedYear <= year).length,
     },
   };

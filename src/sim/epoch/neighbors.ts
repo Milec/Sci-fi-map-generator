@@ -6,7 +6,7 @@ import { defenceOf } from '../officials';
 import { sackWorlds } from '../population';
 import { layBesiege, occupy, siegeText } from '../campaigns';
 import { hardest, landingTitle, openLanding, tellGround, type Landing } from '../landings';
-import { bleed, expedition, liftOf, mournTroops } from '../armies';
+import { bleed, expedition, landOdds, liftOf, mournTroops, troopsOn } from '../armies';
 import { wallsOf } from '../specialties';
 import { basesOf, supplied, supplyDays } from '../distance';
 import { ills, wants } from '../finance';
@@ -190,6 +190,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
         // and fought at the end of a supply line
         supplied(ctx.chart!.from(emp.capitalSystemId)[ctx.chart!.at.get(other.capitalSystemId) ?? -1] ?? 0) ** 1.5 * 1.02 *
         (wants(emp, other) ? 1.4 : 1) *
+        // Ships win battles, but it takes soldiers to come home with anything
+        landOdds(ctx, emp, other) *
         zealForWar(ctx, emp) *
         (heldHolyWorld(ctx, emp, other) && other.stateFaithId !== emp.stateFaithId ? 1.35 : 1);
 
@@ -229,6 +231,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
 
         // Whoever holds a junction holds the traffic through it
         const roadValue = (s: StarSystem) =>
+          // Staff officers look for the world with the fewest soldiers on it
+          s.planets.reduce((n, p) => n - (p.colonyEmpireId === other.id && p.populationBillions > 0 ? Math.max(-10, Math.min(30, (troopsOn(ctx.armies, p) / (p.populationBillions * 0.004 + 0.0005) - 1) * 10)) : 0), 0) +
           (s.planets.some((p) => p.holy?.faithIds.includes(emp.stateFaithId ?? '')) ? (war!.goal === 'Holy War' ? 90 : 12) : 0) +
           ((ports.get(s.id) ?? 1) - 1) * (war!.goal === 'Trade Route' ? 60 : 14) +
           (s.planets.some((p) => p.deposit && !emp.goods?.[p.deposit]?.own) ? (war!.goal === 'Resource' ? 90 : 10) : 0);
@@ -312,7 +316,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
                 break;
               }
             }
-            const burned = sackWorlds(ctx, worlds, other, war, emp, year);
+            const burned = sackWorlds(ctx, worlds, other, war, emp, year, landing.ruinous);
 
             if (conquered.length === 0) {
               // Stopped on the ground: at most, a few worlds of the system change hands

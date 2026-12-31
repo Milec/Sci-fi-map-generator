@@ -141,6 +141,14 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
     }
     if (!c.carriers) c.carriers = p.holy.name;
   }
+  // And so do soldiers, who are sent home when they fall ill
+  for (const a of ctx.armies) {
+    const home = infected.has(a.systemId) ? ctx.habitablePlanets.find((x) => x.planet.id === a.homeId) : undefined;
+    if (!home?.planet.colonyEmpireId || infected.has(home.system.id) || next.has(home.system.id) || a.kind === 'drones' || !rng.chance(0.4 * exposed(home.system.id))) continue;
+    next.add(home.system.id);
+    c.bearers ??= a.name;
+    a.troops *= 0.8;
+  }
   c.deathsBillions = Number(c.deathsBillions.toFixed(1));
   if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
     c.endYear = year;
@@ -152,7 +160,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
         `By then ${deathToll(dead)} people were dead, and mandatory bio-screening remained permanent at every major starport.`,
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
-      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : ''}${solace}`,
+      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : c.bearers ? ` The ${c.bearers} had brought it home from its last posting.` : ''}${solace}`,
       { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Exhaustion of susceptible populations' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;

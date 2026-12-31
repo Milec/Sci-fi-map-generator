@@ -2,6 +2,7 @@ import type { Cause, Empire, GovernmentSubType, NationFinance, Planet, ResourceB
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
 import { pairKey } from './util';
 import { chronicleSeries } from './ages';
+import { desert } from './armies';
 import { blame, reasons, troublesOf } from './causes';
 import { remotenessOf } from './distance';
 import { coveted, GOODS, supplyGoods } from './goods';
@@ -280,7 +281,7 @@ function goBankrupt(ctx: HistoryContext, { e, f }: Pick<Books, 'e' | 'f'>, all: 
       `${e.name} stopped payment on its public debt, which had reached ${Math.round(f.debt * 100)}% of a year's output.`,
       `The treasury of ${e.name} announced that it would no longer honor its bonds. Debts stood at ${Math.round(f.debt * 100)}% of yearly output.`,
       `Interest had come to take ${Math.round(Math.min(0.95, burden) * 100)}% of the revenue of ${e.name}. It repudiated most of what it owed.`,
-    ])} ${lenders.length ? `Lenders in ${names} took the largest losses.` : 'Most of the losses fell on its own citizens.'} The ${f.currency} lost most of its value abroad.`,
+    ])} ${lenders.length ? `Lenders in ${names} took the largest losses.` : 'Most of the losses fell on its own citizens.'} The ${f.currency} lost most of its value abroad.${desert(ctx, e, year)}`,
     { empireId: e.id, ...(lenders[0] && { secondaryEmpireId: lenders[0].e.id }), systemId: e.capitalSystemId, causes });
   fallen.set(e.id, { id, name: e.name });
   f.debt = cut(f.debt * 0.35);

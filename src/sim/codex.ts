@@ -434,7 +434,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const hard = w.events.map((e): Fact => [`${e.title}, Year ${e.year}`, upper(battleNote(e))]).filter((f) => f[1]);
     return [
       ...(run.length ? [{ title: 'Campaigns', facts: run.map((c): Fact => [c.name, `${c.from === c.to ? `Year ${c.from}` : `Years ${c.from}–${c.to}`}. ${nameOf(c.by)} attacked in ${plural(c.battles.length, 'battle')}, taking ${c.taken ? plural(c.taken, 'system') : 'no territory'}.`, c.leaderId && people.has(c.leaderId) ? `person:${c.leaderId}` : undefined]) }] : []),
-      ...(ground.length ? [{ title: 'On the ground', facts: ground.map(({ e, f }): Fact => [`${f.planet}, Year ${e.year}`, `${f.result === 'held' ? 'Held' : 'Taken'} after ${plural(f.days, 'day')}. ${headcount(f.landed)} landed against ${headcount(f.defended)}, and ${headcount(f.attackerDead + f.defenderDead)} died. ${f.why}.`]) }] : []),
+      ...(ground.length ? [{ title: 'On the ground', facts: ground.map(({ e, f }): Fact => [`${f.planet}, Year ${e.year}`, `${f.result === 'held' ? 'Held' : 'Taken'} after ${plural(f.days, 'day')}. ${headcount(f.landed)} landed against ${headcount(f.defended)}, and ${headcount(f.attackerDead + f.defenderDead)} died. ${f.why}.${f.allies?.length ? ` Soldiers of ${f.allies.map((id) => shortNationName(nameOf(id))).join(' and ')} took part.` : ''}`]) }] : []),
       ...(treaty?.length ? [{ title: 'Terms of peace', paragraphs: treaty.map((c, i) => `${i + 1}. ${c.text}.`) }] : []),
       ...(hard.length ? [{ title: 'Strength and supply', facts: hard }] : []),
     ];

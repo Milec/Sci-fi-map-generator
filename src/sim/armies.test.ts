@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { deleteNation, paintSystems } from '../edit/operations';
 import { parseGalaxyJSON } from '../export/exporters';
 import { DEFAULT_GALAXY_CONFIG, type GalaxyData } from '../types/galaxy';
-import { armyWorld, whereIs } from './armies';
-import { landingsIn } from './landings';
+import { armyWorld, landOdds, whereIs } from './armies';
+import { defendersOf, landingsIn } from './landings';
 import { generateGalaxy } from './generator';
 import { advanceHistory } from './history';
 import { groundOf, TROOPS } from './troops';
 
-const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'ARMIES-1', historyYears: 2000 });
+const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'ARMIES-2', historyYears: 2000 });
 
 /** Every army belongs to a living nation and is somewhere that nation can be. */
 function sound(x: GalaxyData) {
@@ -63,6 +63,43 @@ describe('armies', () => {
     expect(at('Alpine')).toBeGreaterThan(at('Continental'));
     expect(at('Ecumenopolis')).toBeGreaterThan(at('Alpine'));
     expect(TROOPS.assault.landing).toBeGreaterThan(TROOPS.line.landing);
+  });
+
+  it('counts everything about a world, its people, and its governor among its defenders', () => {
+    const holder = { ...g.empires.find((e) => e.forces && e.authority !== 'Gestalt')!, unrest: 20, stateFaithId: 'a' }, invader = { ...g.empires.find((e) => e.forces && e.id !== holder.id && e.speciesId !== holder.speciesId)!, stateFaithId: 'b' };
+    const s = g.systems.find((x) => x.planets.some((p) => p.colonyEmpireId === holder.id && p.populationBillions > 1 && p.character))!, own = s.planets.find((p) => p.colonyEmpireId === holder.id && p.character)!;
+    const p = { ...own, holy: undefined, speech: undefined, ecology: undefined, faithId: null, demographics: { [holder.speciesId]: 1 }, character: { features: [], annals: [] } };
+    const worth = (more: Partial<typeof own>, governor?: number, e = holder) => defendersOf({ armies: [], species: g.species }, { ...p, ...more }, s, e, invader, governor).worth, plain = worth({});
+    const power = (kind: 'militia' | 'union' | 'smugglers') => ({ character: { ...p.character, powers: [{ kind, name: 'The Hands', chief: 'Nobody', since: 1, strength: 80 }] } });
+    expect(worth(power('militia'))).toBeGreaterThan(plain);
+    expect(worth(power('union'))).toBeLessThan(plain);
+    expect(worth(power('smugglers'))).toBeLessThan(plain);
+    expect(worth({}, 5)).toBeLessThan(plain);
+    expect(worth({ faithId: 'a', holy: { name: 'Shrine', why: '', since: 1, faithIds: ['a'], pilgrims: 1 } as never })).toBeGreaterThan(plain);
+    const at = (more: Partial<typeof own>) => groundOf({ ...p, ...more }, s, holder.id, undefined);
+    expect(at({ character: { ...p.character, features: ['stoneMaze'] } }).holds).toBeGreaterThan(at({}).holds);
+    expect(at({ ruin: 0.8 }).holds).toBeGreaterThan(at({}).holds);
+    expect(at({ character: { ...p.character, phenomenon: { kind: 'iceAge', since: 1, until: 9 } as never } }).comes).toBeLessThan(at({}).comes);
+    expect(at({ ecology: { ...own.ecology!, fever: { name: 'the Red Fever', year: 1 } } }).comes).toBeLessThan(at({}).comes);
+  });
+
+  it('brings soldiers of allies to the same battles', () => {
+    const helped = g.events.flatMap((e) => (e.battle?.ground ?? []).filter((f) => f.allies).map((f) => ({ e, f })));
+    expect(helped.length).toBeGreaterThan(0);
+    for (const { e, f } of helped) {
+      const w = g.wars!.find((x) => x.id === e.warId)!, sides = [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds];
+      for (const id of f.allies!) expect(sides).toContain(id);
+      expect(f.allies!.some((id) => id === e.battle!.attackerId)).toBe(false);
+    }
+  });
+
+  it('leaves its marks on the rest of history', () => {
+    const texts = g.events.flatMap((e) => (e.causes ?? []).map((c) => c.text));
+    expect(texts.some((t) => /^Too few soldiers on the worlds of|^Veterans who/.test(t))).toBe(true);
+    expect(g.systems.some((s) => s.planets.some((p) => p.character?.scars?.some((x) => x.kind === 'front')))).toBe(true);
+    expect(g.figures!.some((f) => f.deeds.some((d) => d.text.startsWith('Promoted from the ranks of')))).toBe(true);
+    const [a, b] = g.empires.filter((e) => e.forces);
+    expect(landOdds({ armies: g.armies!, fleets: g.fleets }, a, { ...b, forces: { ...b.forces!, field: 0, garrisons: 0 } })).toBeGreaterThan(landOdds({ armies: g.armies!, fleets: g.fleets }, a, { ...b, forces: { ...b.forces!, field: 50, garrisons: 50 } }));
   });
 
   it('keeps armies in order when the map is edited', () => {

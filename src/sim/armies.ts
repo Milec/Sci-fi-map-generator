@@ -2,7 +2,7 @@ import type { Army, Empire, GalaxyData, Figure, Language, MilitaryFleet, Planet,
 import type { HistoryContext } from './context';
 import { hashString, PRNG } from './prng';
 import { killPeople } from './population';
-import { armyName, livesLost, nextKind, worthOf } from './troops';
+import { armyName, livesLost, nextKind, troopQuality, worthOf } from './troops';
 import { techEffects } from './technology';
 import { clamp, round2, round3 } from './util';
 
@@ -131,6 +131,8 @@ function musterNation(d: Deployment, emp: Empire, posts: Post[], grow: boolean):
         troops: 0, full: 0, skill: round2(clamp(0.12 + (emp.population?.education ?? 0.5) * 0.25 + (kind === 'guard' ? 0.2 : 0))), raised: d.year, homeId: home.planet.id,
         status: 'Garrison', systemId: home.system.id, planetId: home.planet.id, honors: [],
       };
+      // Two capitals can have stood in one place
+      if (d.armies.some((x) => x.name === a.name)) a.name = `New ${a.name}`;
       mine.push(a);
     }
     // Peace is paid for with the newest regiments, and the ones with a past are kept
@@ -208,6 +210,41 @@ export const deploymentOf = (ctx: HistoryContext, year: number): Deployment => (
 /** Armies quartered on a world. */
 export const armiesOn = (armies: Army[], planetId: string) => armies.filter((a) => a.planetId === planetId);
 export const troopsOn = (armies: Army[], p: Planet) => (p.garrison ?? 0) + armiesOn(armies, p.id).reduce((n, a) => n + a.troops, 0);
+
+/** How closely a world is watched: 1 is about what it takes to keep a restless one quiet. */
+export const holdOn = (armies: Army[], p: Planet) => (p.populationBillions > 0 ? troopsOn(armies, p) / (p.populationBillions * 0.006) : 0);
+
+/** What one nation could land, against what would be waiting for it. Near 1 when neither side has reason to think twice. */
+export function landOdds(ctx: Pick<HistoryContext, 'armies' | 'fleets'>, emp: Empire, other: Empire): number {
+  if (!emp.forces || !other.forces) return 1;
+  const ours = expedition(ctx.armies, emp, liftOf(emp, ctx.fleets)).reduce((n, a) => n + worthOf(a, 'landing'), 0) * troopQuality(emp);
+  const theirs = (other.forces.field + other.forces.garrisons) * troopQuality(other);
+  return clamp(1.05 * ((ours + 1e-4) / (theirs * 0.3 + 1e-4)) ** 0.2, 0.75, 1.3);
+}
+
+/** Soldiers whose pay has stopped sell what they were issued. Returns a sentence about it, or ''. */
+export function desert(ctx: HistoryContext, emp: Empire, year: number): string {
+  const rng = new PRNG(`${ctx.config.seed}:armies:unpaid:${emp.id}:${year}`), mine = ctx.armies.filter((a) => a.empireId === emp.id);
+  for (const a of mine) if (a.kind !== 'guard' && a.kind !== 'drones') a.troops = fine(a.troops * rng.range(0.6, 0.9));
+  const worst = mine.filter((a) => a.kind !== 'guard' && a.kind !== 'drones' && a.systemId !== emp.capitalSystemId).sort((a, b) => a.skill - b.skill)[0];
+  if (!worst || mine.length < 3 || !rng.chance(0.45)) return '';
+  disband(ctx, [worst]);
+  if (emp.laws) emp.laws = { ...emp.laws, crime: round3(Math.min(0.85, emp.laws.crime + 0.05)) };
+  return ` ${rng.pick([
+    `The ${worst.name}, unpaid for ${rng.int(7, 20)} months, sold its transports and went home.`,
+    `The ${worst.name} was disbanded because nobody could pay it. Much of its equipment turned up in the hands of smugglers.`,
+    `Officers of the ${worst.name} opened its own armory to creditors. It never mustered again.`,
+  ])}`;
+}
+
+/** The best known army of a nation throws out its officers. Returns it, as it was, or null when there is none. */
+export function mutiny(ctx: HistoryContext, emp: Empire): Army | null {
+  const a = ctx.armies.filter((x) => x.empireId === emp.id && x.kind !== 'guard').sort(armyRank)[0];
+  if (!a) return null;
+  disband(ctx, [a]);
+  for (const x of ctx.armies) if (x.empireId === emp.id && x.kind !== 'guard') x.troops = fine(x.troops * 0.8);
+  return a;
+}
 
 /** Soldiers who will not come home, taken from the families that sent them. Returns the dead, in billions. */
 export function mournTroops(ctx: HistoryContext, emp: Empire, dead: number, war?: WarRecord): number {

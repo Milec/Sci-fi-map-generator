@@ -115,6 +115,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Armies are raised on a home world, train, lose veterans, take commanders, and carry a record of their battles. Fleets carry only as many as their naval weight allows; the rest hold borders, occupied worlds, and capitals.
   - Winning the orbit no longer wins the system. Attackers land world by world against garrisons, armies, and militia. Terrain, cities, fortress worlds, gravity, supply distance, sieges, unrest, and kinship decide who holds. Worlds can fall, hold out, surrender, or be left blockaded.
   - The dead come out of the population. Thin garrisons invite risings, armies change sides in secessions, unpaid or treaty-bound nations field fewer soldiers, and palace guards choose a side in coups.
+  - Allies send armies to each other's landings and share the losses. Local militias, unions, smugglers, cults, a disloyal governor, a holy site, a shared language, beasts, fevers, and ruins all change how a world is defended.
+  - Garrisons spread the state's language and faith, soldiers carry plagues home, veterans push for civil rights, unpaid armies desert when a state defaults, and war planners weigh who has soldiers to spare. Long fights leave an old front line on the planet map, with a battle map of its own.
   - Shown on each nation's **Military** tab, in fleet, star, and army inspectors, on the map as pennants, in the **Troops** view, and in the codex, tables, war pages, and battle maps.
 - **Campaigns (`src/sim/campaigns.ts`, `src/components/FrontMap.tsx`)**: battles log participating forces, commanders, siege duration, and supply distance. Captured systems remain occupied until settled by treaty and risk local uprisings. Peace treaties itemize terms, and each war includes a year-by-year frontline map.
 
@@ -211,7 +213,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Undo/redo**, local browser autosave, and a saved-maps library (all data stays client-side unless exported).
 
 ### Alternate History (Branch & Compare)
-- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, or bankruptcy at any year and resimulate forward.
+- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, army mutiny, or bankruptcy at any year and resimulate forward.
 - **Timeline Comparison (`src/sim/compare.ts`, `src/components/CompareDialog.tsx`)**: saves the original timeline automatically and displays both maps, territorial deltas, stats, and unique events side by side for any year.
 - Interventions are encoded in share links. Maps with manual edits can only branch forward from the final year.
 

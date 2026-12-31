@@ -1,6 +1,7 @@
 import { hardest } from '../sim/landings';
 import { formatPeople } from '../sim/util';
 import { featureSite, lifeSite, moodOf, mysterySite, phenomenonSite, scarSite, type Site } from './world';
+import type { ScarKind } from '../sim/features';
 import { cultureOf } from '../sim/cultures';
 import { cityCount, cityShares, inRuins } from '../sim/cities';
 import { appearanceOf, LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
@@ -90,6 +91,12 @@ function siteMap(g: GalaxyData, planet: Planet, s: Site | null, at = '', biome?:
   // A mind of many bodies goes on no pilgrimages
   const of = s.of.who === 'shrine' && empire?.authority === 'Gestalt' ? { ...s.of, who: 'survey' as const } : s.of;
   return [map(id, s.label, { ...onWorld(g, id, planet, { title: s.title, about: s.about, empire, wear: 0.45, ...more }, biome), time: s.time }, { kind: 'wonder', of }, { state: of.who === 'guard' ? 'held' : 'quiet' })];
+}
+/** What a disaster or a war left behind. */
+function scarMaps(g: GalaxyData, planet: Planet, s: { kind: ScarKind; year: number }, at = '', biome?: PlanetBiome): BattleMap[] {
+  const empire = ownerOf(g, planet);
+  if (s.kind !== 'front') return siteMap(g, planet, scarSite(planet, s.kind, !!empire), at, biome);
+  return /Giant/.test(biome ?? planet.biome) ? [] : [map(`${at}scar-front`, 'Old front line', onWorld(g, `${at}scar-front`, planet, { title: `Old front line on ${planet.name}`, about: `Nobody has farmed here since the fighting of Year ${s.year}`, empire, wear: 0.95 }, biome), { kind: 'wild', what: 'battle' })];
 }
 const inOrbit = (s: Setting, system: StarSystem | undefined, planet?: Planet): Setting => {
   const p = planet ?? system?.planets.find((x) => x.populationBillions > 0) ?? system?.planets[0];
@@ -271,7 +278,7 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   if (planet.minerals >= 4 && !/Giant/.test(planet.biome)) sites.push(map('mine', 'Mine galleries', onWorld(g, 'mine', planet, { title: `Mine galleries under ${planet.name}`, about: 'Rails, props, and lamps that flicker', empire: e, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
   if (sites.length) out.push({ title: 'Works and buildings', maps: sites });
   // What the world is known for comes before what is wrong with it
-  const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => siteMap(g, planet, scarSite(planet, s.kind, !!e))), ...siteMap(g, planet, lifeSite(planet, !!e))];
+  const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => scarMaps(g, planet, s)), ...siteMap(g, planet, lifeSite(planet, !!e))];
   if (known.length) out.push({ title: `Known for`, maps: known.filter((m, i) => known.findIndex((x) => x.id === m.id) === i) });
   const odd: BattleMap[] = [];
   for (const w of c?.powers ?? []) odd.push(strongholdOf(g, planet, w));
@@ -368,7 +375,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
   if (place.kind === 'stronghold') { const w = planet.character?.powers?.find((x) => `power-${x.kind}` === place.id || x.name === place.name); if (w) here.push(strongholdOf(g, planet, w, biome)); }
   if (place.kind === 'life') here.push(...siteMap(g, planet, lifeSite(planet, !!e), key, biome), map(`${key}nest`, 'Nest', on('nest'), { kind: 'wild', what: 'nest', life: planet.character?.life?.kind }));
   const scar = place.kind === 'scar' && planet.character?.scars?.find((s) => place.id.includes(`scar-${s.kind}`));
-  if (scar) here.push(...siteMap(g, planet, scarSite(planet, scar.kind, !!e), key, biome));
+  if (scar) here.push(...scarMaps(g, planet, scar, key, biome));
   const now = planet.character?.phenomenon;
   if (place.kind === 'event' && now) here.push(...siteMap(g, planet, phenomenonSite(planet, now.kind, !!e), key, biome, { wear: 0.8 }), ...(planet.populationBillions > 0 ? [map(`${key}event`, 'Relief station', on('event', { wear: 0.95 }), { kind: 'ruin', old: false, rooms: RELIEF })] : []));
   const feature = place.kind === 'wonder' && planet.character?.features.find((f) => place.id.includes(`wonder-${f}`));

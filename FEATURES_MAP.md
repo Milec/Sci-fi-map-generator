@@ -143,6 +143,9 @@ flowchart TD
     FLEETS -->|"Troop capacity"| ARMIES
     ARMIES -->|"Worlds taken or held"| CAMPAIGNS
     ARMIES -->|"The dead"| POP
+    ARMIES -->|"Odds of a landing"| WARPLANS["War Planning & Secession — (src/sim/warfare.ts, officials.ts)"]
+    ARMIES -->|"Language, faith & fevers"| GARRISONED["Garrisoned Peoples — (src/sim/language.ts, culture.ts, crises.ts)"]
+    ARMIES -->|"Veterans & war dead"| VETERANS["Reform Movements — (src/sim/law.ts)"]
     ARMIES -->|"Munitions, food & alloys"| UPKEEP
     CAMPAIGNS -->|"Sacked cities"| CITIES
     CAMPAIGNS -->|"Occupied worlds produce less"| PROD
@@ -543,7 +546,7 @@ flowchart LR
 | **Notable People** | [`src/sim/figures.ts`](src/sim/figures.ts) | Faiths, discoveries, battles, expeditions, unrest | Founders, inventors, commanders, rebels, artists → `leaders.ts`, `law.ts`, `campaigns.ts`, `PeoplePanel.tsx` |
 | **Law & Society** | [`src/sim/law.ts`](src/sim/law.ts) | Government, ethics, faith, living conditions, reformers | Social classes, crime, schooling, output, unrest, reform movements → `economy.ts`, `population.ts`, `LawPanel.tsx` |
 | **Cities & Daily Life** | [`src/sim/cities.ts`](src/sim/cities.ts), [`src/sim/daily.ts`](src/sim/daily.ts) | Population, conquest, disasters, climate, crops, languages | City histories, daily customs, cultural trends, festivals → `surface.ts`, `cityPlan.ts`, `HabitsPanel.tsx` |
-| **Armies & Ground Combat** | [`src/sim/armies.ts`](src/sim/armies.ts), [`src/sim/troops.ts`](src/sim/troops.ts), [`src/sim/landings.ts`](src/sim/landings.ts) | Serving population, technology, law, fleets, biomes, fortress worlds, unrest, finance, peace terms | Worlds taken or held, garrisons, war dead, upkeep, honors, defections → `epoch/neighbors.ts`, `campaigns.ts`, `population.ts`, `economy.ts`, `factions.ts`, `crises.ts`, `gm/` |
+| **Armies & Ground Combat** | [`src/sim/armies.ts`](src/sim/armies.ts), [`src/sim/troops.ts`](src/sim/troops.ts), [`src/sim/landings.ts`](src/sim/landings.ts) | Serving population, technology, law, fleets, biomes, fortress worlds, unrest, finance, peace terms | Worlds taken or held, garrisons, war dead, upkeep, honors, defections → `epoch/neighbors.ts`, `campaigns.ts`, `population.ts`, `economy.ts`, `factions.ts`, `crises.ts`, `officials.ts`, `language.ts`, `culture.ts`, `law.ts`, `finance.ts`, `specialize.ts`, `gm/` |
 | **Campaigns** | [`src/sim/campaigns.ts`](src/sim/campaigns.ts), [`src/render/frontMap.ts`](src/render/frontMap.ts) | Battles, commanders, supply distance, fortress worlds | Sieges, occupations, uprisings, peace terms, frontline maps → `history.ts`, `FrontMap.tsx`, `codex.ts` |
 | **Book Export** | [`src/export/book.ts`](src/export/book.ts), [`src/render/bookMap.ts`](src/render/bookMap.ts), [`src/render/familyTree.ts`](src/render/familyTree.ts) | Codex pages, selected subject and chapters | Printable HTML and text-only Markdown → `BookDialog.tsx` |
 | **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Causal links and event tracing → History, Codex |

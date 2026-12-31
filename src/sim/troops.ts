@@ -1,8 +1,8 @@
-import type { Army, CultureId, Empire, GovernmentAuthority, Planet, PlanetBiome, Species, StarSystem, TroopKind } from '../types/galaxy';
+import type { Army, CultureId, Empire, GovernmentAuthority, PhenomenonKind, Planet, PlanetBiome, Species, StarSystem, TroopKind, WorldFeatureId } from '../types/galaxy';
 import { comfort } from './species';
 import { wallsOf } from './specialties';
 import { hasTech, techEffects } from './technology';
-import { clamp } from './util';
+import { clamp, upper } from './util';
 
 /** Who the soldiers are, how well they fight, and what a world does to anyone who lands on it. */
 
@@ -91,6 +91,19 @@ const TERRAIN: Partial<Record<PlanetBiome, [number, string]>> = {
   Barren: [1.05, 'Sealed domes that nobody dared to breach'],
 };
 
+/** Places where a few can hide from many. */
+const COVER: Partial<Record<WorldFeatureId, string>> = {
+  hollowWorld: 'Caverns that no survey had ever mapped', stoneMaze: 'A maze its defenders had walked since childhood', tombCity: 'Tunnels under a dead city', greatCanyon: 'Canyon walls lined with guns',
+  worldRidge: 'A single ridge between the landing grounds and the cities', skyMountain: 'Guns on the great mountain, above the clouds', coralLabyrinth: 'Channels that only local pilots could follow', mistWorld: 'Mist that hid every ambush',
+  petrifiedForest: 'A stone forest that stopped every vehicle', floatingLands: 'Lands that could be reached only one at a time', buriedMachine: 'Machinery under the ground that jammed every signal',
+};
+/** What a world was going through when they landed on it. */
+const BESET: Partial<Record<PhenomenonKind, string>> = {
+  supervolcano: 'Ash that choked engines and lungs alike', iceAge: 'An ice age that no one had packed for', greatFlood: 'Floods that cut the invaders off from each other', centuryStorm: 'A storm that kept every transport on the ground',
+  desertStorm: 'Sand that stripped the landing craft', quakes: 'Quakes that swallowed the landing grounds', sporeBloom: 'Spores that filled the field hospitals', meteorRain: 'Meteors that fell on both sides', crystalPlague: 'Crystal that grew through the parked vehicles', fieldFlip: 'A magnetic field that blinded every instrument',
+};
+const BEASTS = ['predators', 'leviathans', 'swarms', 'burrowers', 'icebeasts'];
+
 export interface Ground {
   /** Multiplies the strength of the defenders */
   holds: number;
@@ -108,12 +121,18 @@ export function groundOf(p: Planet, sys: StarSystem, holderId: string, invaders:
   const crowd = p.biome === 'Ecumenopolis' ? 1 : 1 + Math.min(0.25, p.populationBillions / 160);
   const heavy = p.gravityG > 1.5 ? 1 + Math.min(0.15, (p.gravityG - 1.5) * 0.15) : 1;
   const suits = comfort(invaders, p.biome);
+  const c = p.character, cover = c?.features.map((id) => COVER[id]).find(Boolean), beset = c?.phenomenon && BESET[c.phenomenon.kind];
+  const beasts = c?.life?.state === 'wild' && BEASTS.includes(c.life.kind) ? c.life : undefined, rubble = 1 + Math.min(0.2, (p.ruin ?? 0) * 0.25);
+  // Those who were born here had the fever as children
+  const fever = p.ecology?.fever;
   const options: [number, string][] = [
     [1 + walls, `The fortifications of ${p.name}`], [rough, story], [crowd, 'Cities that had to be cleared street by street'],
     [heavy, `Gravity of ${p.gravityG.toFixed(1)} g, which wore the invaders down`], [suits < 0.9 ? 1.1 : 1, 'A climate the invaders were not made for'],
+    [cover ? 1.14 : 1, cover ?? ''], [beset ? 1.16 : 1, beset ?? ''], [rubble, 'Rubble from older wars, with a gun behind every wall'],
+    [beasts ? 1.13 : 1, `The ${beasts?.name ?? ''}, which hunted both sides and knew the ground better than either`], [fever ? 1.15 : 1, `${upper(fever?.name ?? '')}, which filled more beds than the fighting did`],
   ];
   return {
-    holds: rough * crowd * (1 + walls), comes: Math.min(1.1, suits) / heavy, city: p.biome === 'Ecumenopolis' || p.populationBillions >= 25,
+    holds: rough * crowd * (1 + walls) * (cover ? 1.1 : 1) * rubble, comes: (Math.min(1.1, suits) / heavy) * (beset ? 0.9 : 1) * (beasts ? 0.95 : 1) * (fever ? 0.9 : 1), city: p.biome === 'Ecumenopolis' || p.populationBillions >= 25,
     best: options.reduce((a, b) => (b[0] > a[0] ? b : a)),
   };
 }

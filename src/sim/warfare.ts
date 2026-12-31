@@ -1,3 +1,4 @@
+import { landOdds } from './armies';
 import { heldHolyWorld, zealForWar } from './religion';
 import { reasons } from './causes';
 import { newsDays } from './distance';
@@ -166,6 +167,7 @@ function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, wa
     !!hawks && { text: `The ${hawks.name.replace(/^The /, '')}, in power in ${as}` },
     freed && { text: `Slaves who fled from ${ds} and told ${as} what they had seen`, event: a.laws?.event?.labor },
     !!general && { text: `Confidence in ${general.name}, winner of ${general.record![0]} battles`, event: general.deeds.at(-1)?.event },
+    landOdds(ctx, a, d) >= 1.12 && { text: `Too few soldiers on the worlds of ${ds}` },
     a.rivals.includes(d.id) && !last && { text: `Bad blood between ${as} and ${ds}` },
     (a.economy?.net.food ?? 5) < 1 && { text: `Too little food in ${as}` },
     a.doctrine === 'Galactic Conqueror' && { text: `A state built for expansion` },

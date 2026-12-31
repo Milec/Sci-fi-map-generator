@@ -1,4 +1,5 @@
 import type { Empire, Faith, Figure, FigureRole, HistoryEvent, Planet, StarSystem, TechnologyId, WarRecord, WildRegion } from '../types/galaxy';
+import { armyRank } from './armies';
 import { reasons } from './causes';
 import { addUnrest, isNation, pushEvent, type HistoryContext } from './context';
 import { die, houseOf, houseTitle, lifespan, personIn, spareKin, takeBack } from './dynasties';
@@ -121,7 +122,12 @@ export function commanders(ctx: HistoryContext, victor: Empire, loser: Empire, g
   const raise = (e: Empire) => {
     // Ruling families like to keep the fleet in the family
     const kin = rng.chance(e.authority === 'Imperial' ? 0.4 : e.authority === 'Dictatorial' ? 0.25 : 0.04) ? spareKin(ctx, e, year, (n) => rng.int(0, n - 1)) : null;
-    if (!kin || ctx.figures.some((f) => f.kin?.personId === kin.person.id && f.kin.houseId === kin.house.id)) return emerge(ctx, e, 'general', year);
+    if (!kin || ctx.figures.some((f) => f.kin?.personId === kin.person.id && f.kin.houseId === kin.house.id)) {
+      const f = emerge(ctx, e, 'general', year), school = ctx.armies.filter((a) => a.empireId === e.id && !a.leaderId && a.honors.some((h) => h.won)).sort(armyRank)[0];
+      // An army that has won before is where others look for someone who can
+      if (f && school) deed(f, year, `Promoted from the ranks of the ${school.name}`, undefined, 0);
+      return f;
+    }
     const { house, person } = kin, f = emerge(ctx, e, 'general', year, undefined, {
       name: `${person.name} ${house.name}`, nameIn: person.nameIn, speciesId: house.speciesId, born: person.born, until: person.until, kin: { houseId: house.id, personId: person.id },
     });
@@ -276,6 +282,7 @@ function ambition(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number) {
   if (!general || !old || (general.record?.[0] ?? 0) < 2 || general.fame < 4 || (emp.unrest ?? 0) < 11) return;
   const elected = emp.authority === 'Democratic' || emp.authority === 'Oligarchic';
   if (!rng.chance(((emp.unrest ?? 0) - 6) / 90 + (emp.authority === 'Dictatorial' ? 0.08 : 0))) return;
+  const own = ctx.armies.find((a) => a.leaderId === general.id);
   const wins = general.record![0], peaceful = elected && rng.chance(0.65), last = general.deeds.at(-1)?.event;
   if (!peaceful && rng.chance(0.4)) {
     const id = pushEvent(ctx, year, 'politics', `The Trial of ${general.name}`, ctx.phrases.pick('general-trial', [
@@ -292,7 +299,7 @@ function ambition(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number) {
   const next = enthrone(ctx, emp, year, null, { name: general.name, nameIn: general.nameIn, trait: 'Strategist', office: `commander of the fleet, victor of ${wins} battles` }, line && self && self.died === null ? { house: line, person: self } : null);
   const id = pushEvent(ctx, year, 'dynasty', peaceful ? `The Election of ${general.name}` : `${general.name} Turns the Fleet`, peaceful
     ? `${general.name}, veteran of ${wins} victories for ${emp.name}, stood for office on a military record and won on the first ballot with heavy backing from fleet personnel. ${old.name} vacated the capital the following day.`
-    : `Ordered to stand down, ${general.name} moved loyal squadrons into the capital system instead. The garrison of ${old.title} ${old.name} declined to engage, and ${general.name} assumed power in ${emp.name} as ${next.title}.`,
+    : `Ordered to stand down, ${general.name} moved loyal squadrons into the capital system instead. The garrison of ${old.title} ${old.name} declined to engage, and ${general.name} assumed power in ${emp.name} as ${next.title}.${own ? ` The ${own.name} held the bridges of the capital until it was over.` : ''}`,
   { empireId: emp.id, systemId: emp.capitalSystemId, causes: reasons({ text: `${wins} victories`, event: last }, ills(emp, 2)) });
   deed(general, year, `Became ${next.title} of ${emp.name}`, id, 3);
   // From here on their life is told among the rulers

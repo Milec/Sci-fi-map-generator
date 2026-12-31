@@ -74,6 +74,7 @@ const ROWS: { key: keyof Tally; label: string }[] = [
   { key: 'systems', label: 'Settled systems' },
   { key: 'people', label: 'Population' },
   { key: 'wars', label: 'Total wars' },
+  { key: 'dead', label: 'Dead in finished wars' },
   { key: 'fallen', label: 'Extinct nations' },
 ];
 
@@ -114,7 +115,7 @@ export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, 
   const here = useMemo(() => (other ? onlyIn(galaxy, other, from, year) : []), [other, galaxy, from, year]);
   const there = useMemo(() => (other ? onlyIn(other, galaxy, from, year) : []), [other, galaxy, from, year]);
   const otherName = branch?.mapId === picked ? branch.name : entries.find((e) => e.id === picked)?.name ?? 'Other map';
-  const show = (key: keyof Tally, n: number) => (key === 'people' ? formatPeople(n) : n.toLocaleString('en-US'));
+  const show = (key: keyof Tally, n: number) => (key === 'people' || key === 'dead' ? formatPeople(n) : n.toLocaleString('en-US'));
 
   const events = (list: typeof here) =>
     list.length ? (

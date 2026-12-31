@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { armyRank, whereIs } from '../../sim/armies';
 import { fightNote } from '../../sim/landings';
+import { shortNationName } from '../../sim/narrative';
 import { skillName, TROOPS } from '../../sim/troops';
 import type { Army, Empire, GalaxyData, SelectionTarget } from '../../types/galaxy';
 import { count, formatPeople, pressable } from '../format';
@@ -87,6 +88,7 @@ export const LandingsCard: React.FC<{ galaxy: GalaxyData; empire: Empire; displa
           <span className="event-year">Yr {e.year}</span>
           <div>
             <strong>{fightNote(f)}</strong> <span className="life-dim">{attacked ? 'as attacker' : 'as defender'}. {f.why}.</span>
+            {!!f.allies?.length && <div className="life-dim">With help from {f.allies.map((id) => shortNationName(galaxy.empires.find((x) => x.id === id)?.name ?? 'others')).join(' and ')}</div>}
             {f.attackerDead + f.defenderDead > 0.0005 && <div className="life-dim">Dead: {formatPeople(f.attackerDead)} of {formatPeople(f.landed)} who landed, {formatPeople(f.defenderDead)} of {formatPeople(f.defended)} defenders</div>}
           </div>
         </div>
