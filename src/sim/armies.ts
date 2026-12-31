@@ -238,6 +238,15 @@ export function desert(ctx: HistoryContext, emp: Empire, year: number): string {
 }
 
 /** The best known army of a nation throws out its officers. Returns it, as it was, or null when there is none. */
+/** Raises one army outside the usual count, from people with a reason of their own to fight. */
+export function enlist(ctx: HistoryContext, emp: Empire, home: Planet, name: string, troops: number, skill: number, year: number): Army {
+  const count = (emp.forces!.count ?? 0) + 1;
+  const a: Army = { id: `army-${emp.id}-${count}`, empireId: emp.id, kind: 'line', name, troops: fine(troops), full: fine(troops), skill, raised: year, homeId: home.id, status: 'Garrison', systemId: home.systemId, planetId: home.id, honors: [] };
+  emp.forces = { ...emp.forces!, count, field: fine(emp.forces!.field + troops) };
+  ctx.armies.push(a);
+  return a;
+}
+
 export function mutiny(ctx: HistoryContext, emp: Empire): Army | null {
   const a = ctx.armies.filter((x) => x.empireId === emp.id && x.kind !== 'guard').sort(armyRank)[0];
   if (!a) return null;

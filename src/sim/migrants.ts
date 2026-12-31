@@ -6,6 +6,7 @@ import { movePeople, worldsOf } from './population';
 import { PRNG } from './prng';
 import { toldLately } from './technology';
 import { clamp, pairKey, round2, round3, upper } from './util';
+import { enlist } from './armies';
 import { warBetween } from './warfare';
 
 /**
@@ -54,6 +55,38 @@ export function flee(ctx: HistoryContext, world: Planet, victim: Empire, year: n
   arrive(ctx, victim, to, movePeople(world, to, Math.min(to.populationBillions * 0.15, world.populationBillions * rng.range(0.02, 0.08))), 'war', year);
 }
 
+/** Newcomers on each world, the largest community first. */
+export function guestBook(ctx: Pick<HistoryContext, 'communities'>): Map<string, Community[]> {
+  const book = new Map<string, Community[]>();
+  for (const c of ctx.communities) if (present(c)) book.set(c.planetId, [...(book.get(c.planetId) ?? []), c]);
+  for (const list of book.values()) list.sort((a, b) => b.people - a.people);
+  return book;
+}
+/** The communities living under one nation. */
+export const guestsOf = (ctx: HistoryContext, e: Empire): Community[] =>
+  ctx.communities.filter((c) => present(c) && ctx.systemById.get(c.systemId)?.planets.some((p) => p.id === c.planetId && p.colonyEmpireId === e.id));
+/** The share of a nation's people who came from another. */
+export const guestShare = (ctx: HistoryContext, e: Empire): number =>
+  Math.min(1, guestsOf(ctx, e).reduce((n, c) => n + c.people, 0) / Math.max(0.5, e.population?.total ?? 1));
+
+/** A new state on the soil of a dead one. Those who kept its flag abroad decide whether to come home. */
+export function homecoming(ctx: HistoryContext, risen: Empire, land: Set<string>, year: number): string {
+  const lost = new Set(ctx.empires.filter((e) => e.status === 'Extinct' && land.has(e.capitalSystemId)).map((e) => e.id));
+  const home = lost.size && risen.authority !== 'Gestalt' ? worldsOf(ctx, risen).sort((a, b) => b.populationBillions - a.populationBillions)[0] : undefined;
+  if (!home) return '';
+  let back = 0, flag = '';
+  for (const c of ctx.communities) {
+    const world = present(c) && c.exiled !== undefined && lost.has(c.from) && ctx.systemById.get(c.systemId)?.planets.find((p) => p.id === c.planetId);
+    if (!world || world.colonyEmpireId === risen.id) continue;
+    const n = movePeople(world, home, c.people * 0.6);
+    c.people = round3(c.people - n);
+    back += n;
+    flag = shortNationName(ctx.empireById.get(c.from)!.name);
+    note(c, year, `Most of them sailed home when ${risen.name} was founded on their old worlds`);
+  }
+  return back > 0.02 ? ` ${upper(headcount(back))} exiles of ${flag}, some of whose families had been abroad for generations, came home to it.` : '';
+}
+
 /** What shared families add to how two nations see each other. */
 export function kinship(communities: Community[], owner: (systemId: string) => string | null | undefined, a: string, b: string): number {
   let n = 0;
@@ -88,6 +121,15 @@ export function stepMigrants(ctx: HistoryContext, year: number) {
       if (lord && isNation(lord) && lord !== host && c.people > 0.1 && rng.chance(0.07)) {
         addUnrest(lord, 3.5, `Money from the exiles of ${f}`);
         note(c, year, `Sent money and rifles to those who still resisted ${shortNationName(lord.name)}`);
+      }
+      // And fight for whoever is fighting the right enemy
+      const cause = lord && lord !== host && c.people > 0.15 && !c.legion ? warBetween(ctx, host.id, lord.id) : undefined;
+      if (cause && host.authority !== 'Gestalt' && host.forces) {
+        c.legion = `Free ${f} Legion`;
+        if (ctx.armies.some((a) => a.name === c.legion)) continue;
+        const troops = Math.min(c.people * 0.02, Math.max(0.0005, host.forces.field * 0.25));
+        enlist(ctx, host, world, c.legion, troops, 0.4, year);
+        note(c, year, `Raised the ${c.legion} to fight ${shortNationName(lord!.name)} for ${h}`);
       }
     }
 

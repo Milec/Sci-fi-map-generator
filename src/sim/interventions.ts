@@ -7,6 +7,8 @@ import { plural } from './narrative';
 import { pairKey } from './util';
 import { beginFaith } from './culture';
 import { forceDefault } from './finance';
+import { forceAffair } from './diplomacy';
+import { forceFailure } from './companies';
 import { reform } from './law';
 import { activeInvasion, beginInvasion, beginPlague } from './crises';
 import { currentRuler, endReign, enthrone } from './leaders';
@@ -30,6 +32,8 @@ export const INTERVENTIONS: Record<InterventionKind, { label: string; about: str
   reform: { label: 'Reform the law', about: 'A nation gives up the harshest of its laws.', needs: ['nation'] },
   mutiny: { label: 'Start a mutiny', about: 'A nation’s best known army mutinies and goes home.', needs: ['nation'] },
   crash: { label: 'Bankrupt a state', about: 'A nation stops paying its debts, and its lenders suffer with it.', needs: ['nation'] },
+  scandal: { label: 'Expose a spy ring', about: 'A nation finds agents of another at work in its capital.', needs: ['nation', 'target'] },
+  failure: { label: 'Bring down a company', about: 'The largest company of a nation fails overnight.', needs: ['nation'] },
 };
 
 /** Nations alive in a given year, largest first, with the number of systems they held. */
@@ -76,6 +80,8 @@ export function describeIntervention(g: Pick<GalaxyData, 'empires'>, iv: Interve
     case 'reform': return `${n} reformed its laws`;
     case 'mutiny': return `an army of ${n} mutinied`;
     case 'crash': return `${n} went bankrupt`;
+    case 'scandal': return `${n} exposed a spy ring run by ${name(iv.target)}`;
+    case 'failure': return `the largest company of ${n} failed`;
   }
 }
 
@@ -199,5 +205,11 @@ function apply(ctx: HistoryContext, actions: EpochActions, iv: Intervention) {
     }
     case 'crash':
       forceDefault(ctx, emp, year);
+      return;
+    case 'scandal':
+      if (other && other !== emp && isNation(other)) forceAffair(ctx, other, emp, year);
+      return;
+    case 'failure':
+      forceFailure(ctx, emp, year);
   }
 }

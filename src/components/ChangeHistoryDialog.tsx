@@ -54,7 +54,9 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
     : needs.includes('nation') && !nation
       ? kind === 'peace' ? `No nations were at war in Year ${year}.` : `No nations existed in Year ${year}.`
     : needsTarget && !target ? 'No valid targets available for this nation.'
-    : nation?.authority === 'Gestalt' && (kind === 'prophet' || kind === 'reform' || kind === 'crash' || kind === 'mutiny') ? `${nation.name} is a Gestalt consciousness and does not have faith, law, finance, or soldiers with minds of their own.`
+    : nation?.authority === 'Gestalt' && (kind === 'prophet' || kind === 'reform' || kind === 'crash' || kind === 'mutiny' || kind === 'scandal' || kind === 'failure') ? `${nation.name} is a Gestalt consciousness and does not have faith, law, finance, secrets, or soldiers with minds of their own.`
+    : kind === 'failure' && nation && !(galaxy.companies ?? []).some((c) => c.founded < year && (c.until === undefined || c.until > year) && (c.first.empireId === nation.id || (present && c.hostId === nation.id)))
+      ? `No company was based in ${nation.name} in Year ${year}.`
     : kind === 'invasion' && (galaxy.crises ?? []).some((c) => c.kind !== 'Plague' && c.startYear <= year && (c.endYear === null || c.endYear > year))
       ? `An invasion is already active in Year ${year}.`
     : null;
@@ -89,7 +91,7 @@ export const ChangeHistoryDialog: React.FC<ChangeHistoryDialogProps> = ({ galaxy
         )}
         {needsTarget && target && (
           <label className="style-row">
-            <span>{kind === 'technology' ? 'Technology' : kind === 'war' ? 'Defender' : 'Enemy'}</span>
+            <span>{kind === 'technology' ? 'Technology' : kind === 'war' ? 'Defender' : kind === 'scandal' ? 'Who sent them' : 'Enemy'}</span>
             <select className="input" value={target.id} onChange={(e) => setTarget(e.target.value)}>
               {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>

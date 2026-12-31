@@ -394,6 +394,12 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
   const { rng } = ctx;
   const appeal = (e: Empire) => (e.population?.prosperity ?? 0.5) - (e.laws?.level.labor === 0 ? 0.12 : 0) - Math.max(0, (e.laws?.crime ?? 0.2) - 0.3) * 0.25 - (e.unrest ?? 0) * 0.012 - (e.population?.unemployment ?? 0);
   const closed = (e: Empire) => e.ethics.includes('Xenophobe') || e.authority === 'Gestalt';
+  // People go where a cousin already has a spare room
+  const kin = new Map<string, number>();
+  for (const c of ctx.communities) if (c.until === undefined) {
+    const host = ctx.systemById.get(c.systemId)?.planets.find((p) => p.id === c.planetId)?.colonyEmpireId;
+    if (host) kin.set(`${c.from}|${host}`, (kin.get(`${c.from}|${host}`) ?? 0) + c.people);
+  }
   for (const from of nations) {
     if (from.authority === 'Gestalt' || !from.population) continue;
     const homes = worlds.get(from.id)!;
@@ -404,7 +410,7 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
       if (to === from || closed(to) || !to.population || worlds.get(to.id)!.length === 0) continue;
       const opinion = from.relations?.[to.id]?.opinion;
       if (opinion === undefined || opinion < -10) continue;
-      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0) + ((to.laws?.level.citizenship ?? 1) - 1) * 0.03 + (to.federationId && to.federationId === from.federationId ? 0.04 : 0);
+      const gain = appeal(to) - appeal(from) + (to.ethics.includes('Xenophile') ? 0.05 : 0) + ((to.laws?.level.citizenship ?? 1) - 1) * 0.03 + (to.federationId && to.federationId === from.federationId ? 0.04 : 0) + Math.min(0.03, (kin.get(`${from.id}|${to.id}`) ?? 0) * 0.02) + Math.min(0.02, (to.commerce ?? 0) * 0.5);
       if (gain > pull) [best, pull] = [to, gain];
     }
     if (!best) continue;

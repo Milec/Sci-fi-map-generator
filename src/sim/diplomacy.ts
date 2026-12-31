@@ -46,7 +46,7 @@ const dealingOf = (ctx: HistoryContext, a: string, b: string): Dealing => {
   if (!d) ctx.dealings.set(id, (d = { id, sides: a < b ? [a, b] : [b, a], pacts: [], disputes: [], hostages: [] }));
   return d;
 };
-const has = (d: Dealing | undefined, kind: PactKind) => d?.pacts.find((p) => p.kind === kind && inForce(p));
+export const has = (d: Dealing | undefined, kind: PactKind) => d?.pacts.find((p) => p.kind === kind && inForce(p));
 const openDispute = (d: Dealing | undefined) => d?.disputes.find((x) => x.until === undefined);
 export const agreed = (dealings: Map<string, Dealing>, a: string, b: string) => !!has(dealings.get(pairKey(a, b)), 'trade');
 
@@ -79,14 +79,33 @@ export const sworn = (ctx: HistoryContext, e: string, friend: string, foe: strin
   return p?.against === foe ? 0.8 : 0;
 };
 
+/** The last foreign plot against a nation that came to light, while people still talk about it. */
+export const outrage = (ctx: HistoryContext, e: Empire, year: number) => ctx.plots.find((p) => p.against === e.id && p.exposed !== undefined && year - p.exposed <= 75);
+/** How a nation stands with its neighbors on paper. */
+export function paperwork(ctx: HistoryContext, id: string) {
+  let pacts = 0, embassies = 0, disputes = 0, hostages = 0;
+  for (const d of ctx.dealings.values()) {
+    if (!d.sides.includes(id)) continue;
+    pacts += d.pacts.filter((p) => inForce(p) && (p.kind !== 'secret' || p.exposed !== undefined)).length;
+    if (d.embassy && d.embassy.until === undefined) embassies++;
+    if (openDispute(d)) disputes++;
+    hostages += d.hostages.filter((h) => h.until === undefined && h.from === id).length;
+  }
+  return { pacts, embassies, disputes, hostages };
+}
+
 /** What in the records of the two explains a war. */
 export function warGrounds(ctx: HistoryContext, a: Empire, b: Empire, year: number): Cause[] {
   const d = ctx.dealings.get(pairKey(a.id, b.id)), x = openDispute(d), p = plotAgainst(ctx, a, b, year);
   const dead = d?.hostages.find((h) => h.from === a.id && h.how === 'killed' && year - h.until! <= 100);
+  const driven = ctx.communities.find((c) => c.from === a.id && c.how === 'expelled' && !!c.event && year - c.until! <= 75 && ctx.systemById.get(c.systemId)?.empireId === b.id);
+  const robbed = ctx.companies.find((c) => c.how === 'seized' && c.hostId === b.id && !!c.event && year - c.until! <= 75 && c.offices.some((o) => ctx.systemById.get(o)?.empireId === a.id));
   return reasons(
     !!x && { text: `The dispute over ${ctx.systemById.get(x.systemId)?.name}`, event: x.event },
     !!p && { text: `${PLOTS[p.kind]} by agents of ${shortNationName(b.name)}`, event: p.told },
     !!dead && { text: `The killing of ${dead.name}, held as a hostage`, event: dead.event },
+    !!driven && { text: `The expulsion of their people from ${ctx.systemById.get(driven.systemId)?.planets.find((w) => w.id === driven.planetId)?.name ?? driven.name}`, event: driven.event },
+    !!robbed && { text: `The seizure of ${robbed.name}, which had offices in ${shortNationName(a.name)}`, event: robbed.event },
   );
 }
 export const disputedStar = (ctx: HistoryContext, a: Empire, b: Empire): StarSystem | undefined => {
@@ -310,6 +329,13 @@ function expose(ctx: HistoryContext, p: Plot, year: number) {
     empireId: against.id, secondaryEmpireId: by.id, systemId: p.systemId,
     causes: reasons(!!p.event && { text: upper(p.text), event: p.event }, { text: `Hostility between ${b} and ${a}`, event: latest(ctx, p.year, 200, (e: HistoryEvent) => e.warId !== undefined && /Treaty of|Begins$/.test(e.title) && [e.empireId, e.secondaryEmpireId].includes(by.id) && [e.empireId, e.secondaryEmpireId].includes(against.id))?.id }),
   });
+}
+
+/** A spy ring comes to light because somebody wanted it to. */
+export function forceAffair(ctx: HistoryContext, by: Empire, against: Empire, year: number) {
+  const p = recordPlot(ctx, { kind: 'incitement', by: by.id, against: against.id, year, systemId: against.capitalSystemId, worked: false, text: `a ring of agents had been paying strikers, clerks, and two members of the government of ${shortNationName(against.name)}` });
+  expose(ctx, p, year);
+  addUnrest(against, 5, 'Fear of spies', p.told);
 }
 
 function plot(ctx: HistoryContext, e: Empire, year: number) {

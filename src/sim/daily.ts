@@ -187,6 +187,11 @@ export function festivalsOf(g: GalaxyData, e: Empire): Festival[] {
   if (holy) out.push({ name: holy.name, when: on(holy.at), what: `${upper(holy.what)}. Kept by ${faith!.name}` });
   const free = e.laws?.log.filter((x) => x.key === 'labor' && x.to === 2).at(-1);
   if (free) out.push({ name: 'Freedom Day', when: on(rng.next()), what: `Marks the end of forced labor in Year ${free.year}` });
+  const quarter = (g.communities ?? []).filter((c) => c.until === undefined && c.people >= 0.05 && g.systems.find((s) => s.id === c.systemId)?.planets.some((p) => p.id === c.planetId && p.colonyEmpireId === e.id)).sort((a, b) => b.people - a.people)[0];
+  const old = quarter && g.empires.find((x) => x.id === quarter.from);
+  if (quarter && old) out.push({ name: `${quarter.name} Days`, when: on(rng.next()), what: quarter.exiled !== undefined ? `Kept by the exiles of ${shortNationName(old.name)}, who carry its flag through the streets once a year` : `Food stalls and music from ${shortNationName(old.name)}. It began in one street and is now kept by people who have never been there` });
+  const ship = (g.warships ?? []).filter((w) => w.builtBy === e.id && w.role === 'flagship' && w.ended?.how === 'destroyed').sort((a, b) => b.ended!.year - a.ended!.year)[0];
+  if (ship) out.push({ name: `Day of the ${ship.name}`, when: on(rng.next()), what: `Every dock falls silent for the crew of the ${ship.name}, lost in Year ${ship.ended!.year}` });
   const won = g.events.filter((x) => x.empireId === e.id && x.battle && x.battle.systemsTaken > 0).sort((a, b) => b.battle!.systemsTaken - a.battle!.systemsTaken || b.year - a.year)[0];
   if (won) out.push({ name: `${won.battle!.place} Day`, when: on(rng.next()), what: `Parades in memory of the victory there in Year ${won.year}` });
   // A nation that seldom wins abroad remembers the time it was not beaten at home
@@ -202,6 +207,10 @@ export function fashionOf(g: GalaxyData, e: Empire): { from: Empire; what: Habit
   for (const supply of Object.values(e.goods ?? {})) add(supply?.from, 1);
   // Books and songs travel where freight does not
   for (const x of g.empires) if ((x.esteem ?? 0) >= 2 && e.allies.includes(x.id)) add(x.id, 0.5);
+  // People who moved here cook for their neighbors, and companies sell what they know
+  const held = new Set(g.systems.filter((s) => s.empireId === e.id).map((s) => s.id));
+  for (const c of g.communities ?? []) if (c.until === undefined && held.has(c.systemId)) add(c.from, Math.min(1.5, 0.3 + c.people));
+  for (const c of g.companies ?? []) if (c.until === undefined && c.offices.some((id) => held.has(id))) add(c.first.empireId, 0.3);
   for (const f of g.federations) if (f.memberEmpireIds.includes(e.id)) for (const id of f.memberEmpireIds) add(id, 0.6);
   const renown = (x: Empire) => (weight.get(x.id) ?? 0) * (0.5 + (x.population?.prosperity ?? 0.5)) * (x.age?.kind === 'Golden' ? 1.6 : 1) * (1 + (x.esteem ?? 0) * 0.2);
   const partner = g.empires.filter((x) => weight.has(x.id) && x.status === 'Active' && x.speech && x.authority !== 'Gestalt' && x.speech.id !== e.speech?.id).sort((x, y) => renown(y) - renown(x) || x.id.localeCompare(y.id))[0];

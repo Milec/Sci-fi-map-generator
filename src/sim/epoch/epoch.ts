@@ -1,3 +1,4 @@
+import { homecoming } from '../migrants';
 import type { Empire, Ethic, OfficialTrait, Ruler, StarSystem, WarRecord } from '../../types/galaxy';
 import { chooseSides } from '../armies';
 import { seamanship, shipsChooseSides } from '../navy';
@@ -395,6 +396,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
         : `${cause} provinces of ${emp.name} broke away in armed rebellion, forming ${rebelName} (${rebAuth} · ${rebSub}) with ${seed.name} as its capital (${rebelSet.size} systems).`,
       { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id, causes }
     );
+    ctx.events[ctx.events.length - 1].description += homecoming(ctx, rebel, rebelSet, year);
     if (over.length) ctx.events[ctx.events.length - 1].description += ` The ${over[0].name}${over.length > 1 ? ` and ${plural(over.length - 1, 'other army', 'other armies')}` : ''} went over to the rebels.`;
     if (sailed.length) ctx.events[ctx.events.length - 1].description += ` The ${sailed[0].name}${sailed.length > 1 ? ` and ${plural(sailed.length - 1, 'other warship')}` : ''} sailed for the rebel side.`;
     for (const w of sailed) w.log[w.log.length - 1].event = event;

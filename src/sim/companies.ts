@@ -9,6 +9,7 @@ import { PRNG } from './prng';
 import { toldLately } from './technology';
 import { clamp, pairKey, round2, round3 } from './util';
 import { warBetween } from './warfare';
+import { arrive } from './migrants';
 
 /**
  * Trading houses. They are chartered in one nation, open offices wherever it is safe and worth it, and
@@ -48,6 +49,19 @@ export const lenderTo = (ctx: HistoryContext, e: Empire) =>
   ctx.companies.filter((c) => trading(c) && c.kind === 'banking' && c.worth > 0.5 && [c.seatId, ...c.offices].some((id) => ctx.systemById.get(id)?.empireId === e.id)).sort((a, b) => b.worth - a.worth)[0];
 export const lent = (c: Company, year: number, text: string, event: string) => { c.worth = round2(c.worth * 0.8); note(c, year, text, event); };
 
+/** Companies that answer to a nation's courts, and those that only do business there. */
+export const housesIn = (ctx: HistoryContext, id: string) => ctx.companies.filter((c) => trading(c) && c.hostId === id);
+export const officesIn = (ctx: HistoryContext, id: string) => ctx.companies.filter((c) => trading(c) && c.offices.some((o) => ctx.systemById.get(o)?.empireId === id));
+/** The house that brings a rare good into a nation, if one does. */
+export const dealerIn = (ctx: HistoryContext, id: string, good: GoodId) => ctx.companies.find((c) => c.good === good && trading(c) && c.offices.some((o) => ctx.systemById.get(o)?.empireId === id));
+/** A house with money and an office near enough to a frontier to pay for a look behind it. */
+export const backerNear = (ctx: HistoryContext, id: string, near: Iterable<string>) => {
+  const doors = new Set(near);
+  return ctx.companies.filter((c) => trading(c) && (c.kind === 'mining' || c.kind === 'salvage' || c.kind === 'shipping') && c.worth > 0.15 && c.offices.some((o) => ctx.systemById.get(o)?.empireId === id && (c.hostId === id || doors.has(o)))).sort((a, b) => b.worth - a.worth)[0];
+};
+/** Money put into something that paid off, or did not. */
+export const venture = (c: Company, year: number, text: string, paid: boolean, event: string) => { c.worth = round2(Math.max(0.01, c.worth * (paid ? 1.08 : 0.9))); note(c, year, text, event); };
+
 /** Whether some company would lose money if these two fought. */
 export const sharedTrade = (companies: Company[], systems: Map<string, StarSystem>, a: string, b: string) =>
   companies.some((c) => trading(c) && c.offices.some((id) => systems.get(id)?.empireId === a) && c.offices.some((id) => systems.get(id)?.empireId === b));
@@ -62,10 +76,22 @@ export function loseConvoy(ctx: HistoryContext, systemId: string, empireId: stri
   return ` The heaviest losses fell on ${hit.name}.`;
 }
 
+/** The largest company of a nation fails, for no better reason than that it was asked to. */
+export function forceFailure(ctx: HistoryContext, e: Empire, year: number) {
+  const c = housesIn(ctx, e.id).sort((a, b) => b.worth - a.worth)[0];
+  if (!c) return;
+  const event = pushEvent(ctx, year, 'economy', `Collapse of ${c.name}`, `An audit of ${c.name} in Year ${year} found that two sets of books had been kept for a generation, and that neither was correct. ${plural(c.offices.length, 'office')} closed in a week, and ${e.name} lost its largest employer.`,
+    { empireId: e.id, systemId: c.seatId, causes: [{ text: 'Accounts that nobody had been allowed to read' }] });
+  close(c, year, 'failed', 'Went bankrupt', event);
+  if (e.finance) e.finance.debt = round2(e.finance.debt + Math.min(0.4, c.worth / e.finance.gdp));
+  addUnrest(e, 8, `The failure of ${c.name}`, event);
+}
+
 export function stepCompanies(ctx: HistoryContext, year: number) {
   const rng = marketRng(ctx, year), traffic = new Map<string, number>();
   for (const l of ctx.lanes.values()) for (const id of [l.from, l.to]) traffic.set(id, (traffic.get(id) ?? 0) + (l.traffic ?? 0));
   for (const e of ctx.empires) delete e.commerce;
+  const kin = new Set(ctx.communities.filter((c) => c.until === undefined).map((c) => `${c.systemId}|${c.from}`));
 
   for (const c of ctx.companies) {
     if (!trading(c)) continue;
@@ -99,6 +125,8 @@ export function stepCompanies(ctx: HistoryContext, year: number) {
     const f = host.finance!, war = ctx.wars.some((w) => w.endYear === null && [w.aggressorId, w.defenderId].includes(host!.id));
     const grow = 1.07 + c.offices.length * 0.018 + rng.range(-0.08, 0.1) + (war ? (c.kind === 'arms' ? 0.14 : -0.08) : c.kind === 'arms' ? -0.05 : 0) - (f.slumpUntil ? 0.24 : 0) - (host.raided ?? 0) * 1.2 + (c.kind === 'salvage' && war ? 0.06 : 0);
     const room = c.offices.reduce((n, id) => n + (ownerOf(ctx, id)?.finance?.gdp ?? 0) / Math.max(4, ctx.empireSystems.get(ownerOf(ctx, id)!.id)!.size), 0) * 0.35;
+    // Countrymen abroad are the first customers, and the ones who pass on what the port is saying
+    if (c.offices.some((id) => kin.has(`${id}|${c.first.empireId}`))) c.worth *= 1.012;
     c.worth = round2(Math.max(0.01, c.worth * (c.worth > room ? Math.min(0.94, grow) : grow)));
     c.peak = Math.max(c.peak, c.worth);
 
@@ -145,7 +173,12 @@ export function stepCompanies(ctx: HistoryContext, year: number) {
         const to = rng.pickWeighted(spots.map((value) => ({ value, weight: (traffic.get(value) ?? 0) ** 1.3 * (ownerOf(ctx, value) === host ? 1 : 1.6) })));
         const e = ownerOf(ctx, to)!, first = e !== host && !c.offices.some((id) => ownerOf(ctx, id) === e);
         c.offices.push(to);
-        if (first) note(c, year, `Opened an office at ${ctx.systemById.get(to)!.name} in ${shortNationName(e.name)}`);
+        if (first) {
+          note(c, year, `Opened an office at ${ctx.systemById.get(to)!.name} in ${shortNationName(e.name)}`);
+          // Clerks, crews, and their families come with it
+          const door = ctx.systemById.get(to)!.planets.filter((p) => p.colonyEmpireId === e.id && p.populationBillions > 0.2).sort((a, b) => b.populationBillions - a.populationBillions)[0];
+          if (door) arrive(ctx, host, door, Math.min(0.05, door.populationBillions * 0.03), 'work', year);
+        }
       }
     }
     for (const id of c.offices) {
@@ -162,7 +195,7 @@ function charter(ctx: HistoryContext, year: number, traffic: Map<string, number>
   const rng = marketRng(ctx, year), nations = ctx.empires.filter(moneyed);
   let open = ctx.companies.filter(trading).length;
   for (const e of nations) {
-    const f = e.finance!, own = [...(ctx.empireSystems.get(e.id) ?? [])].map((id) => ctx.systemById.get(id)!).filter(settled);
+    const f = e.finance!, own = [...(ctx.empireSystems.get(e.id) ?? [])].map((id) => ctx.systemById.get(id)!).filter((s) => s.empireId === e.id && settled(s));
     if (own.length < 3 || open >= Math.max(5, nations.length * 1.4) || ctx.companies.filter((c) => trading(c) && c.hostId === e.id).length >= 1 + own.length / 14) continue;
     if (!rng.chance((0.035 + f.credit * 0.14) * (e.authority === 'Megacorp' ? 1.7 : 1) * (e.ethics.includes('Egalitarian') ? 0.7 : 1))) continue;
     const market = own.find((s) => s.planets.some((p) => p.id === f.marketId)) ?? own[0], busy = [...own].sort((a, b) => (traffic.get(b.id) ?? 0) - (traffic.get(a.id) ?? 0)).slice(0, 4), seat = rng.chance(0.5) ? market : rng.pick(busy);

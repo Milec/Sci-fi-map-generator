@@ -1,4 +1,4 @@
-import type { Army, Empire, GroundFight, HistoryEvent, Planet, StarSystem, WarRecord } from '../types/galaxy';
+import type { Army, Community, Empire, GroundFight, HistoryEvent, Planet, StarSystem, WarRecord } from '../types/galaxy';
 import { armiesOn, bleed, BROKEN, disband, expedition, honor, liftOf, mournTroops, quarter } from './armies';
 import { isNation, type HistoryContext } from './context';
 import { strike, type Struck } from './cities';
@@ -30,7 +30,7 @@ function groundRng(ctx: HistoryContext, year: number): PRNG {
 }
 
 /** Who on a world would rather fight, and who would rather let the invader in. */
-function loyalties(p: Planet, holder: Empire, invader: Empire, governor: number | undefined): { will: number; armed: number; stirred?: string; turned?: string } {
+function loyalties(p: Planet, holder: Empire, invader: Empire, governor: number | undefined, guests: Community[] = [], lands: (id: string) => string | null | undefined = () => undefined): { will: number; armed: number; stirred?: string; turned?: string } {
   let will = 0, armed = 0;
   const stirred: [number, string][] = [], turned: [number, string][] = [];
   const lean = (by: number, why: string) => { will += by; (by > 0 ? stirred : turned).push([Math.abs(by), why]); };
@@ -47,15 +47,22 @@ function loyalties(p: Planet, holder: Empire, invader: Empire, governor: number 
   if (p.holy && p.faithId && p.holy.faithIds.includes(p.faithId) && invader.stateFaithId !== p.faithId) lean(0.25, `People who would not give up the ${p.holy.name.replace(/^The /, '')}`);
   if (p.speech && p.speech.id === invader.speech?.id && p.speech.id !== holder.speech?.id) lean(-0.15, 'Townspeople who spoke the language of the invaders');
   if (governor !== undefined && governor < DISLOYAL) lean(-0.25, 'A governor who had stopped answering the capital');
+  for (const c of guests) {
+    if (c.planetId !== p.id || c.until !== undefined) continue;
+    const share = Math.min(1, (c.people / Math.max(0.05, p.populationBillions)) * 3);
+    // People without rights here have a harder time choosing a side than people with them
+    if (c.from === invader.id) lean(-0.3 * share * (holder.laws?.level.citizenship === 2 ? 0.3 : 1), `${c.name}, whose streets the invaders had been born in`);
+    else if (c.exiled !== undefined && lands(c.from) === invader.id) { armed += c.people * 0.01; lean(0.15 + 0.2 * share, `The exiles of ${c.name}, who had lost one country to them already`); }
+  }
   const most = (list: [number, string][]) => list.sort((a, b) => b[0] - a[0])[0]?.[1];
   return { will, armed, stirred: most(stirred), turned: most(turned) };
 }
 
 /** Everyone who will defend a world, in billions, and what they are worth together. */
-export function defendersOf(ctx: Pick<HistoryContext, 'armies' | 'species'>, p: Planet, sys: StarSystem, holder: Empire, invader: Empire, governor?: number) {
+export function defendersOf(ctx: Pick<HistoryContext, 'armies' | 'species'> & { communities?: Community[]; lands?: (id: string) => string | null | undefined }, p: Planet, sys: StarSystem, holder: Empire, invader: Empire, governor?: number) {
   const ground = groundOf(p, sys, holder.id, ctx.species.find((s) => s.id === invader.speciesId));
   // Allies who came to help are quartered here too
-  const armies = armiesOn(ctx.armies, p.id).filter((a) => a.empireId !== invader.id), garrison = p.garrison ?? 0, mood = loyalties(p, holder, invader, governor);
+  const armies = armiesOn(ctx.armies, p.id).filter((a) => a.empireId !== invader.id), garrison = p.garrison ?? 0, mood = loyalties(p, holder, invader, governor, ctx.communities, ctx.lands);
   // People who never wanted this government will not die for it, nor against their own kind
   const kin = p.demographics?.[invader.speciesId] ?? 0, creed = p.faithId && p.faithId === invader.stateFaithId && p.faithId !== holder.stateFaithId ? 0.35 : 0;
   const will = clamp(1.15 - (holder.unrest ?? 0) / 50 - (p.occupied ? 0.7 : 0) - (invader.speciesId !== holder.speciesId ? kin * 0.5 : 0) - creed + mood.will, 0.1, 1.3);
@@ -134,7 +141,7 @@ export function openLanding(ctx: HistoryContext, war: WarRecord, emp: Empire, ot
     const worlds = sys.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0).sort((a, b) => b.populationBillions - a.populationBillions);
     for (const p of worlds) {
       // Troops left behind by some earlier alliance stay in their barracks
-      const d = defendersOf({ species: ctx.species, armies: ctx.armies.filter((a) => a.empireId === other.id || parties.has(a.empireId)) }, p, sys, other, emp, provinces.find((x) => x.division.systemIds.includes(sys.id))?.loyalty ?? undefined), hunger = 1 - Math.min(0.35, siegeDays / 1400);
+      const d = defendersOf({ species: ctx.species, communities: ctx.communities, lands: (id) => ctx.systemById.get(ctx.empireById.get(id)?.capitalSystemId ?? '')?.empireId, armies: ctx.armies.filter((a) => a.empireId === other.id || parties.has(a.empireId)) }, p, sys, other, emp, provinces.find((x) => x.division.systemIds.includes(sys.id))?.loyalty ?? undefined), hunger = 1 - Math.min(0.35, siegeDays / 1400);
       const guess = d.worth * hunger * rng.range(0.6, 1.25);
       // No more go down than the task seems to need
       const sent: Army[] = [];

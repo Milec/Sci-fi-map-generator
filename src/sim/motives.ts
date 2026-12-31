@@ -101,10 +101,11 @@ export function whyWild(ctx: HistoryContext, w: WildRegion, year: number): Cause
 }
 
 /** What lets an expedition succeed or fail. */
-export function whyExpedition(ctx: HistoryContext, emp: Empire, w: WildRegion, year: number, won: boolean): Cause[] {
+export function whyExpedition(ctx: HistoryContext, emp: Empire, w: WildRegion, year: number, won: boolean, backer?: string): Cause[] {
   const before = latest(ctx, year, 500, (e) => e.category === 'wilds' && e.title.includes(the(w.name)));
   const harm = latest(ctx, year, 150, (e) => e.empireId === emp.id && e.category === 'wilds' && /^Raid on|^The Lost Colony|Goes Dark$/.test(e.title));
   return reasons(
+    !!backer && { text: `Money from ${backer}` },
     because(harm, `Losses that ${shortNationName(emp.name)} would not put up with`),
     before !== harm && because(before, before && /^Expedition Lost/.test(before.title) ? 'What the last expedition had learned' : 'Earlier dealings with the region'),
     won ? { text: `Ships and shielding equal to ${the(w.name)}` } : emp.techLevel < w.difficulty && { text: 'Equipment that was not up to the task' },

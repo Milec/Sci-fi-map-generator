@@ -12,7 +12,7 @@ import { advanceHistory } from './history';
 import { abroadFrom, newcomersIn, present } from './migrants';
 import { atLarge } from './pirates';
 
-const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'A5', historyYears: 2000 });
+const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'A5', historyYears: 2500 });
 const nations = new Map(g.empires.map((e) => [e.id, e])), systems = new Map(g.systems.map((s) => [s.id, s]));
 const worlds = new Map(g.systems.flatMap((s) => s.planets.map((p) => [p.id, p])));
 

@@ -8,7 +8,8 @@ import type { HistoryContext } from './context';
 import { normalizeMix } from './population';
 import { addUnrest, isNation, pushEvent } from './context';
 import { rulerHas } from './leaders';
-import { biomeLabel } from './narrative';
+import { biomeLabel, shortNationName } from './narrative';
+import { guestBook } from './migrants';
 import { upper } from './util';
 import { generateSyllableName } from './prng';
 import { CLIMATES, driftLook } from './species';
@@ -263,11 +264,19 @@ function spreadFaiths(ctx: HistoryContext, colonies: Colony[], year: number) {
   const { rng } = ctx;
   const bySystem = new Map<string, Colony[]>();
   for (const c of colonies) bySystem.set(c.system.id, [...(bySystem.get(c.system.id) ?? []), c]);
-  const changes: [Planet, string][] = [];
+  const changes: [Planet, string][] = [], guests = guestBook(ctx);
   for (const c of colonies) {
     if (c.empire.authority === 'Gestalt') {
       // A shared mind has no use for preachers
       c.planet.faithId = null;
+      continue;
+    }
+    // Newcomers build a temple first, and their neighbors come in out of the rain
+    const book = guests.get(c.planet.id)?.find((x) => x.faithId && x.faithId !== c.planet.faithId && ctx.faiths.some((f) => f.id === x.faithId));
+    if (book && rng.chance(Math.min(0.25, (book.people / Math.max(0.1, c.planet.populationBillions)) * (c.planet.faithId ? 0.35 : 1.2) * (c.empire.stateFaithId && c.empire.stateFaithId !== book.faithId ? 0.4 : 1)))) {
+      changes.push([c.planet, book.faithId!]);
+      const text = `Their temple on ${c.planet.name} filled with people who had never seen ${shortNationName(ctx.empireById.get(book.from)!.name)}`;
+      if (!book.log.some((l) => l.text === text)) book.log.push({ year, text });
       continue;
     }
     const sources = [c.system.id, ...(ctx.adj.get(c.system.id) ?? [])]

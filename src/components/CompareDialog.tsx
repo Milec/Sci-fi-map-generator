@@ -76,6 +76,9 @@ const ROWS: { key: keyof Tally; label: string }[] = [
   { key: 'wars', label: 'Total wars' },
   { key: 'dead', label: 'Dead in finished wars' },
   { key: 'fallen', label: 'Extinct nations' },
+  { key: 'ships', label: 'Great warships launched' },
+  { key: 'companies', label: 'Companies in business' },
+  { key: 'affairs', label: 'Plots exposed' },
 ];
 
 export const CompareDialog: React.FC<CompareDialogProps> = ({ galaxy, original, onOpen, onClose }) => {

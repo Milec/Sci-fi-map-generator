@@ -63,7 +63,7 @@ export interface GalaxyConfig {
 export type ShipSpeed = 'slow' | 'standard' | 'fast';
 export type MessageRule = 'courier' | 'relay' | 'instant';
 
-export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash' | 'mutiny';
+export type InterventionKind = 'ruler' | 'war' | 'peace' | 'technology' | 'split' | 'golden' | 'dark' | 'plague' | 'invasion' | 'prophet' | 'reform' | 'crash' | 'mutiny' | 'scandal' | 'failure';
 
 /** Something a person made happen at the end of a given year */
 export interface Intervention {
@@ -1096,7 +1096,7 @@ export interface AdoptedTechnology {
   year: number;
   /** The nation it came from, when it was not worked out at home */
   from?: string;
-  how?: 'taught' | 'stolen' | 'captured';
+  how?: 'taught' | 'stolen' | 'captured' | 'carried';
 }
 
 export type CrisisKind = 'Plague' | 'Machine Revolt' | 'Swarm';
@@ -1118,6 +1118,8 @@ export interface GalacticCrisis {
   /** The holy place whose pilgrims spread it, and an army that took it home */
   carriers?: string;
   bearers?: string;
+  /** The company or community whose ships took it to the next nation */
+  couriers?: string;
   /** True when this is the force that ended the precursors */
   returned: boolean;
 }
@@ -1393,6 +1395,8 @@ export interface Community {
   peak: number;
   /** Year by which their old nation was gone */
   exiled?: number;
+  /** The army raised from them to fight whoever ended it */
+  legion?: string;
   log: Logged[];
   until?: number;
   how?: 'blended' | 'expelled' | 'joined' | 'lost';

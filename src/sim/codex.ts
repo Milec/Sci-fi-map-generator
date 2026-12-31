@@ -386,7 +386,7 @@ export function buildCodex(g: GalaxyData): Codex {
     if (works.length) sections.push({ title: 'Great works', facts: works.map(({ by, work: w }): Fact => [w.title, `${upper(w.kind)} by ${by.name}, Year ${w.year}`, `person:${by.id}`]) });
     if (heirs.length) sections.push({ title: 'Nations that broke away', entries: keysOf('nation', [...new Set(heirs)]) });
     if (e.technologies?.length) {
-      sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${describeTechnology(t.id)}.${t.from && t.how ? ` ${upper(t.how)} ${t.how === 'taught' ? 'by' : 'from'} ${nameOf(t.from)}.` : ''}`]) });
+      sections.push({ title: 'Technologies', facts: e.technologies.map((t): Fact => [`Year ${t.year}`, `${TECHNOLOGIES[t.id]?.name ?? t.id}. ${describeTechnology(t.id)}.${t.from && t.how ? ` ${t.how === 'carried' ? 'Brought by migrants and merchants from' : `${upper(t.how)} ${t.how === 'taught' ? 'by' : 'from'}`} ${nameOf(t.from)}.` : ''}`]) });
     }
     return { lead: `${start} ${now}`, facts, sections, systemId: gone ? undefined : e.capitalSystemId, storyOf: e.id };
   };

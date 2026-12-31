@@ -12,6 +12,7 @@ import { wordFor } from './tongue';
 import { learnFromAfar } from './technology';
 import { pairKey, upper } from './util';
 import { note } from './worlds';
+import { housesIn } from './companies';
 
 /**
  * The ships a navy is known by. Every fleet has a flagship, laid down in a real yard, and a large navy has a few
@@ -114,7 +115,7 @@ function christen(ctx: HistoryContext, emp: Empire, rng: PRNG, year: number): Pi
 interface Yard { systemId: string; planetId?: string; name: string }
 /** Hulls are built where there are slips: shipyard worlds first, then starports and moon yards, then over the capital. */
 function yardsOf(ctx: HistoryContext, emp: Empire): { value: Yard; weight: number }[] {
-  const out: { value: Yard; weight: number }[] = [];
+  const out: { value: Yard; weight: number }[] = [], makers = housesIn(ctx, emp.id).filter((c) => c.kind === 'arms');
   for (const id of ctx.empireSystems.get(emp.id) ?? []) {
     const s = ctx.systemById.get(id)!;
     for (const p of s.planets) {
@@ -123,6 +124,9 @@ function yardsOf(ctx: HistoryContext, emp: Empire): { value: Yard; weight: numbe
       const m = p.moons.find((x) => x.use === 'shipyard');
       if (m) out.push({ value: { systemId: id, planetId: p.id, name: `${m.useName ?? 'the yard'} on ${m.name}` }, weight: 4 });
     }
+    // Arms makers build for whoever rules the ground their yards stand on
+    const maker = makers.find((c) => c.seatId === id);
+    if (maker) out.push({ value: { systemId: id, name: `the yards of ${maker.name}` }, weight: 4 + Math.min(4, maker.worth * 2) });
     const port = s.stations.find((st) => st.type === 'Starport' && st.empireId === emp.id);
     if (port) out.push({ value: { systemId: id, name: port.name }, weight: 3 });
   }

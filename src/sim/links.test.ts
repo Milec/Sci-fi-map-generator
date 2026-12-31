@@ -53,6 +53,19 @@ describe('links between systems', () => {
     for (const { p } of worlds()) if (p.ruin) expect(p.cities!.some((c) => c.until === undefined && inRuins(c)), p.id).toBe(true);
   });
 
+  it('lets newcomers, companies, and spies reach into the rest of history', () => {
+    const logs = (pick: (g: GalaxyData) => { log: { text: string }[] }[] | undefined) => maps.flatMap((g) => (pick(g) ?? []).flatMap((x) => x.log.map((l) => l.text)));
+    // Merchants pay for expeditions, and exiles raise soldiers against whoever drove them out
+    expect(reasonsGiven().some((t) => t.startsWith('Money from '))).toBe(true);
+    expect(logs((g) => g.companies).some((t) => / expedition to /.test(t))).toBe(true);
+    expect(logs((g) => g.communities).some((t) => /Legion to fight|Their temple/.test(t))).toBe(true);
+    // Skills travel with people, and warships come from the yards of arms makers
+    expect(maps.some((g) => g.empires.some((e) => e.technologies?.some((t) => t.how === 'carried' && t.from)))).toBe(true);
+    expect(maps.some((g) => g.warships!.some((w) => g.companies!.some((c) => w.yard === `the yards of ${c.name}`)))).toBe(true);
+    const moods = maps.flatMap((g) => g.empires.flatMap((e) => (e.factions ?? []).flatMap((f) => (f.mood ?? []).map(([why]) => why))));
+    expect(moods.some((t) => /trading house|pact|embassies|Foreign quarters|disputed star|grew rich|abroad$/.test(t)), moods.join('; ')).toBe(true);
+  });
+
   it('offers adventures from every part of the simulation', () => {
     const from = new Set(maps.flatMap((g) => hooksOf(g).map((h) => h.id.split(':')[0])));
     // What a nation happens not to suffer from in these two galaxies

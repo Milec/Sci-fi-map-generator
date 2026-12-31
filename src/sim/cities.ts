@@ -50,6 +50,8 @@ function found(ctx: HistoryContext, rng: PRNG, p: Planet, owner: Empire | undefi
 
 export function stepCities(ctx: HistoryContext, year: number) {
   const rng = cityRng(ctx, year);
+  // A company with a warehouse in the ruins pays for the street in front of it
+  const houses = new Set(ctx.companies.filter((c) => c.until === undefined).flatMap((c) => c.offices));
   for (const s of ctx.systems) {
     for (const p of s.planets) {
       if (p.populationBillions <= 0) {
@@ -75,7 +77,7 @@ export function stepCities(ctx: HistoryContext, year: number) {
         here.at(-1)!.until = year;
       }
       // Rebuilding waits for money, and an occupier is in no hurry to pay for it
-      const purse = (owner?.finance?.shutOutUntil ? 0.35 : owner?.finance?.slumpUntil ? 0.6 : 1) * (p.occupied ? 0.4 : 1) * (p.systemId === owner?.capitalSystemId ? 1.4 : 1);
+      const purse = (owner?.finance?.shutOutUntil ? 0.35 : owner?.finance?.slumpUntil ? 0.6 : 1) * (p.occupied ? 0.4 : 1) * (p.systemId === owner?.capitalSystemId ? 1.4 : 1) * (houses.has(p.systemId) ? 1.3 : 1);
       const stand = living(p);
       let ruin = 0, all = 0;
       stand.forEach((c, i) => {

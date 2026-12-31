@@ -1,3 +1,4 @@
+import { backerNear, venture } from './companies';
 import { menace, takePrize } from './pirates';
 import { wentInto } from './figures';
 import { bleed, honor, mournTroops } from './armies';
@@ -292,12 +293,14 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
   const place = { systemId: seat.id, empireId: emp.id, quadrantId: seat.quadrantId };
   const name = w.name.replace(/^The /, 'the ');
 
-  if (!rng.chance(Math.max(0.08, Math.min(0.85, 0.35 + (emp.techLevel - w.difficulty) * 0.05 + techEffects(emp).frontier)))) {
+  const backer = backerNear(ctx, emp.id, near.get(emp.id)!.ways);
+  if (!rng.chance(Math.max(0.08, Math.min(0.85, 0.35 + (backer ? 0.06 : 0) + (emp.techLevel - w.difficulty) * 0.05 + techEffects(emp).frontier)))) {
     w.lostExpeditions++;
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
-    const causes = whyExpedition(ctx, emp, w, year, false);
+    const causes = whyExpedition(ctx, emp, w, year, false, backer?.name);
     const id = pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
-    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false) + shipInto(ctx, emp, w, id, year, false);
+    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false) + shipInto(ctx, emp, w, id, year, false) + (backer ? ` ${backer.name} had paid for half of it.` : '');
+    if (backer) venture(backer, year, `Lost its stake in an expedition to ${name}`, false, id);
     return;
   }
 
@@ -323,8 +326,9 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Pirates' ? `Storming of ${name}`
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
-  const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
-  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true) + shipInto(ctx, emp, w, id, year, true);
+  const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true, backer?.name) });
+  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true) + shipInto(ctx, emp, w, id, year, true) + (backer ? ` ${backer.name} had paid for the ships, and sent surveyors in behind them.` : '');
+  if (backer) venture(backer, year, `Paid for the expedition to ${name}, and got the first claims`, true, id);
   // Asteroid forts and old machines have to be cleared deck by deck
   if (w.kind === 'Pirates' || w.kind === 'Guardians') {
     const storm = ctx.armies.filter((a) => a.empireId === emp.id && a.kind !== 'guard').sort((a, b) => Number(b.kind === 'assault') - Number(a.kind === 'assault') || b.skill - a.skill)[0];
