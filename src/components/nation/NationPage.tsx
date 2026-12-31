@@ -21,6 +21,7 @@ import type { NationFigures } from './figures';
 import { DiplomacyCard, FleetsCard, Unions } from './Foreign';
 import { NationHeader, type NationEdits } from './NationHeader';
 import { ArmiesCard, LandingsCard } from './Military';
+import { NamedShipsCard } from '../ShipCards';
 import { CurrentRuler, CurrentWars, PastRulers } from './Rulers';
 import { PopulationCard, SocietyCard } from './Society';
 import { TechnologyCard } from './Technology';
@@ -178,6 +179,7 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <ArmiesCard galaxy={galaxy} empire={e} onSelect={onSelect} />
         <FleetsCard galaxy={galaxy} empire={e} onSelect={onSelect} />
+        <NamedShipsCard galaxy={galaxy} empire={e} onRead={onRead} />
         <LandingsCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <ShipsPanel galaxy={galaxy} empire={e} />
       </>

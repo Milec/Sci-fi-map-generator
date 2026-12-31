@@ -1,4 +1,5 @@
 import React from 'react';
+import { crewWord } from '../../sim/navy';
 import { getSystemEmpires } from '../../sim/ownership';
 import type { Empire, GalaxyData, SelectionTarget } from '../../types/galaxy';
 import { count, pressable } from '../format';
@@ -101,7 +102,7 @@ export const FleetsCard: React.FC<{ galaxy: GalaxyData; empire: Empire; onSelect
           <span>
             <strong>{f.name}</strong> <span className="life-dim">{f.status.toLowerCase()} at {galaxy.systems.find((s) => s.id === f.systemId)?.name}</span>
             <div className="life-dim">
-              {count(f.shipCount, 'ship')}: {([['battleship', f.ships.battleships], ['cruiser', f.ships.cruisers], ['destroyer', f.ships.destroyers], ['corvette', f.ships.corvettes]] as const).filter(([, n]) => n > 0).map(([k, n]) => count(n, k)).join(', ')}
+              {f.skill !== undefined && `${crewWord(f.skill)} crews. `}{count(f.shipCount, 'ship')}: {([['battleship', f.ships.battleships], ['cruiser', f.ships.cruisers], ['destroyer', f.ships.destroyers], ['corvette', f.ships.corvettes]] as const).filter(([, n]) => n > 0).map(([k, n]) => count(n, k)).join(', ')}
             </div>
           </span>
           <strong title="Fleet power">{f.power.toLocaleString('en-US')}</strong>

@@ -1,5 +1,6 @@
 import { wentInto } from './figures';
 import { bleed, honor, mournTroops } from './armies';
+import { shipInto } from './navy';
 import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
@@ -295,7 +296,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
     const causes = whyExpedition(ctx, emp, w, year, false);
     const id = pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
-    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false);
+    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false) + shipInto(ctx, emp, w, id, year, false);
     return;
   }
 
@@ -322,7 +323,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
   const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
-  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true);
+  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true) + shipInto(ctx, emp, w, id, year, true);
   // Asteroid forts and old machines have to be cleared deck by deck
   if (w.kind === 'Pirates' || w.kind === 'Guardians') {
     const storm = ctx.armies.filter((a) => a.empireId === emp.id && a.kind !== 'guard').sort((a, b) => Number(b.kind === 'assault') - Number(a.kind === 'assault') || b.skill - a.skill)[0];

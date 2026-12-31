@@ -16,7 +16,7 @@ export type FoundKind = CodexKind | keyof typeof MORE_KINDS;
 export const FOUND_KINDS: Record<FoundKind, string> = { ...CODEX_KINDS, ...MORE_KINDS };
 /** What one of them is called */
 export const FOUND_KIND: Record<FoundKind, string> = {
-  nation: 'Nation', ruler: 'Ruler', house: 'House', war: 'War', species: 'Species', language: 'Language', faith: 'Faith', person: 'Notable person', crop: 'Crop', era: 'Era',
+  nation: 'Nation', ruler: 'Ruler', house: 'House', war: 'War', species: 'Species', language: 'Language', faith: 'Faith', person: 'Notable person', ship: 'Ship', crop: 'Crop', era: 'Era',
   technology: 'Technology', crisis: 'Crisis', wild: 'Wild space', federation: 'Federation', region: 'Region', world: 'World', system: 'Star',
   city: 'City', planet: 'Planet', moon: 'Moon', station: 'Station', official: 'Official', army: 'Army', fleet: 'Fleet', marker: 'Marker', event: 'Event',
 };
@@ -38,7 +38,7 @@ export interface Found {
 }
 
 /** The most sought after first */
-const rank = new Map((['nation', 'system', 'species', 'war', 'faith', 'world', 'person', 'ruler', 'house', 'language', 'federation', 'region', 'crisis', 'wild', 'technology', 'marker', 'city', 'official', 'fleet', 'army', 'crop', 'era', 'station', 'planet', 'moon', 'event'] satisfies FoundKind[]).map((k, i) => [k as FoundKind, i]));
+const rank = new Map((['nation', 'system', 'species', 'war', 'faith', 'world', 'person', 'ruler', 'house', 'language', 'federation', 'region', 'crisis', 'wild', 'technology', 'marker', 'city', 'official', 'fleet', 'ship', 'army', 'crop', 'era', 'station', 'planet', 'moon', 'event'] satisfies FoundKind[]).map((k, i) => [k as FoundKind, i]));
 
 /** Letters without accents, and nothing else, so that "Māori" is found by typing "maori". */
 export const plain = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f'’`]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

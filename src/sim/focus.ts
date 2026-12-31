@@ -172,6 +172,7 @@ export function focusOn(g: GalaxyData, ref: RegionRef): GalaxyData {
     tradeFleets: trimmed(g.tradeFleets ?? [], inside),
     fleets: g.fleets.filter((f) => inside.has(f.systemId)),
     armies: g.armies?.filter((a) => inside.has(a.systemId)),
+    warships: g.warships?.filter((w) => (w.wreck ? inside.has(w.wreck.systemId) : inside.has(w.yardId) || g.fleets.some((f) => f.id === w.fleetId && inside.has(f.systemId)))),
     wars: g.wars?.filter((w) => fought.has(w.id) || inside.has(homes.get(w.aggressorId) ?? '') || inside.has(homes.get(w.defenderId) ?? '')),
     houses: trimHouses(g.houses, g.empires.filter((e) => past.has(e.id)), g.currentYear),
     crises: g.crises?.filter((c) => inside.has(c.originSystemId) || c.systemIds.some((id) => inside.has(id)) || (c.empireId && past.has(c.empireId))),

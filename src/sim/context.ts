@@ -1,7 +1,7 @@
 import type {
   Army, Crop, Figure, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
   HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
-  TradeRoute, WarRecord, WildRegion,
+  TradeRoute, WarRecord, Warship, WildRegion,
 } from '../types/galaxy';
 import type { MapShape } from './administration';
 import type { Province } from './officials';
@@ -45,6 +45,9 @@ export interface HistoryContext {
   latestTradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
   armies: Army[];
+  warships: Warship[];
+  /** Named ships ever launched, for numbering */
+  shipCount: number;
   latestTradeFleets: TradeFleet[];
   warGrievances: Map<string, number>;
   trustMap: Map<string, number>;

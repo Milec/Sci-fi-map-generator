@@ -1328,6 +1328,8 @@ export interface Empire {
   id: string;
   /** Share of its fleet that a treaty lets it keep, and the nation that sees to it */
   fleetLimit?: { share: number; until: number; by: string };
+  /** Average skill of its fleet crews, from 0 to 1 */
+  crews?: number;
   /** Its ground forces, and how many armies it has ever raised, for numbering */
   forces?: NationForces;
   /** What its notable people do for it while they live */
@@ -1540,6 +1542,49 @@ export interface MilitaryFleet {
   upkeep: ResourceBundle;
   /** Deterministic animation phase along route (0..1) */
   phase: number;
+  /** The fields below are absent in saves made before fleets had a past. When it was formed */
+  founded?: number;
+  /** Notable commander, and the named ship they sail in */
+  leaderId?: string;
+  flagshipId?: string;
+  /** From 0, never tested, to 1, veterans of many battles */
+  skill?: number;
+  /** Battles won and lost */
+  record?: [number, number];
+  honors?: { year: number; text: string; won: boolean; event?: string }[];
+}
+
+export type WarshipRole = 'flagship' | 'battleships' | 'cruisers' | 'destroyers' | 'corvettes';
+
+/** A ship that people know by name. */
+export interface Warship {
+  id: string;
+  name: string;
+  nameIn?: NameSource;
+  /** The English word its name is, for names in another language */
+  meaning?: string;
+  /** What it was named for */
+  after?: string;
+  role: WarshipRole;
+  /** The nation it serves, or served last, and the one that built it */
+  empireId: string;
+  builtBy: string;
+  built: number;
+  /** Technology level of its builders */
+  tech: number;
+  yard: string;
+  /** System the yard is in */
+  yardId: string;
+  /** Year it leaves service unless something ends it sooner */
+  until: number;
+  refit?: number;
+  fleetId?: string;
+  log: { year: number; text: string; won?: boolean; event?: string }[];
+  /** Event that told of its launch */
+  told?: string;
+  ended?: { year: number; how: 'destroyed' | 'scrapped' | 'museum' | 'vanished' | 'mutinied' | 'scuttled'; text: string; event?: string };
+  /** Where what is left of it lies, and who found it */
+  wreck?: { systemId: string; planetId?: string; found?: { year: number; by: string; event: string } };
 }
 
 export type TroopKind = 'levy' | 'line' | 'armor' | 'assault' | 'guard' | 'drones' | 'brood';
@@ -1826,6 +1871,8 @@ export interface GalaxyData {
   fleets: MilitaryFleet[];
   /** Field armies, on worlds and aboard fleets. Absent in saves made before there were any */
   armies?: Army[];
+  /** Named warships, past and present. Absent in saves made before there were any */
+  warships?: Warship[];
   tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];

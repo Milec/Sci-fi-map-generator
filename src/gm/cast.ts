@@ -1,3 +1,4 @@
+import { shipOfLeader } from '../sim/navy';
 import { administrationOf } from '../sim/administration';
 import { whereIs } from '../sim/armies';
 import { FACTION_KINDS } from '../sim/factions';
@@ -80,11 +81,11 @@ export function peopleOf(g: GalaxyData): Person[] {
   for (const f of g.figures ?? []) {
     const e = nation.get(f.empireId), home = g.systems.find((s) => s.id === f.systemId);
     if (f.died !== null || f.until <= g.currentYear || !home || !e || e.status === 'Extinct') continue;
-    const captor = g.wars?.find((w) => w.id === f.captive), faith = g.faiths?.find((x) => x.id === f.faithId), house = g.houses?.find((h) => h.id === f.kin?.houseId), led = g.armies?.find((a) => a.leaderId === f.id);
+    const captor = g.wars?.find((w) => w.id === f.captive), faith = g.faiths?.find((x) => x.id === f.faithId), house = g.houses?.find((h) => h.id === f.kin?.houseId), led = g.armies?.find((a) => a.leaderId === f.id), aboard = shipOfLeader(g, f.id);
     people.push({
       key: `figure:${f.id}`, name: f.name, role: `${ROLES[f.role].label} from ${home.name}`, kind: 'figure', empireId: e.id, systemId: f.systemId, trait: f.role, figureId: f.id,
       facts: [
-        ...meant(personNote(g, f.name, f.nameIn ?? f.speciesId)), f.trait, `Aged ${g.currentYear - f.born}`, ...(house ? [`Member of ${houseTitle(house)}`] : []), ...(faith ? [`Teaches ${the(faith)}`] : []), ...(led ? [`Leads the ${led.name}, ${whereIs(g, led)}`] : []),
+        ...meant(personNote(g, f.name, f.nameIn ?? f.speciesId)), f.trait, `Aged ${g.currentYear - f.born}`, ...(house ? [`Member of ${houseTitle(house)}`] : []), ...(faith ? [`Teaches ${the(faith)}`] : []), ...(aboard?.fleet ? [`Commands the ${aboard.fleet.name.replace(/^The /, '')}${aboard.ship ? ` from the ${aboard.ship.name}` : ''}`] : []), ...(led ? [`Leads the ${led.name}, ${whereIs(g, led)}`] : []),
         ...(captor ? [`Prisoner of ${captor.name.replace(/^The /, 'the ')}`] : []), ...f.deeds.slice(-2).map((d) => `${d.text} (Year ${d.year})`),
       ],
     });

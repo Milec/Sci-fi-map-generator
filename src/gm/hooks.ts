@@ -1,3 +1,4 @@
+import { WARSHIPS, wreckPlace } from '../sim/navy';
 import { FACTION_KINDS } from '../sim/factions';
 import { GATEWAY_KINDS } from '../sim/beyond';
 import { LIFE, MYSTERIES, PHENOMENA } from '../sim/features';
@@ -299,6 +300,21 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
 
   for (const gate of g.gateways ?? []) {
     add(`gate:${gate.id}`, 'Trade', gate.systemId, 2.5, () => ['Silent gateway', `Inbound traffic from ${gate.name} has ceased at ${at(gate.systemId)}. ${GATEWAY_KINDS[gate.kind].about}. Port authorities are hiring a scout ship to inspect the far side.`]);
+  }
+  // A named ship that came to rest, and the stories told about one still flying
+  for (const w of g.warships ?? []) {
+    const from = shortNationName(nation.get(w.empireId)?.name ?? 'an unknown navy'), what = WARSHIPS[w.role].label.toLowerCase();
+    if (w.wreck && systemOf.has(w.wreck.systemId)) {
+      const lost = w.ended?.how === 'vanished' && !w.wreck.found;
+      add(`wreck:${w.id}`, 'Exploration', w.wreck.systemId, lost ? 4 : 2, (rng) => lost
+        ? ['The missing ship', `The ${what} ${w.name} left port in Year ${w.ended!.year} and was never heard from again. A prospector is selling a position fix ${wreckPlace(g, w)}, and an old transponder code that ${from} still pays for.`]
+        : rng.pick<[string, string]>([
+          ['Salvage claim', `The wreck of the ${w.name} lies ${wreckPlace(g, w)}. Its reactor is worth a fortune, and two crews have already filed for it.`],
+          ['Bring them home', `Families in ${from} have raised money to recover the logs and the dead of the ${w.name}, lost in Year ${w.ended?.year}. Salvagers at ${at(w.wreck!.systemId)} want them to stay away.`],
+        ]));
+    } else if (w.ended?.how === 'mutinied' && g.currentYear - w.ended.year <= 75) {
+      add(`rogue:${w.id}`, 'Underworld', w.yardId, 4, () => ['Price on a hull', `The ${what} ${w.name} has sailed under no flag since its crew took it in Year ${w.ended!.year}. ${from} offers a pardon and a fortune to whoever brings it back in one piece.`]);
+    }
   }
   for (const { s, p, m } of moons) {
     if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['Unregistered traffic', `Heavy freighters have been landing on ${m.name} above ${p.name} despite official charts showing an empty rock. The last port inspector to file a query was abruptly transferred out-sector.`]);

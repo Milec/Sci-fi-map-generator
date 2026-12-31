@@ -11,7 +11,7 @@ import type { OnProgress } from './progress';
 import type {
   Army, Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
   Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
-  WarRecord, WildRegion,
+  WarRecord, Warship, WildRegion,
 } from '../types/galaxy';
 import { indexLanes, stepRoads } from './roads';
 import { buildHyperlaneAdjacency, simulateEconomyTick } from './economy';
@@ -43,6 +43,7 @@ import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
 import { stepOccupations } from './campaigns';
 import { deployArmies, deploymentOf } from './armies';
+import { stepNavy } from './navy';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
 import { buildHarvesters, research, settleFrontier, shareSystems, surveyFrontier } from './epoch/expansion';
@@ -60,6 +61,7 @@ export interface HistorySimResult {
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
   armies: Army[];
+  warships: Warship[];
   tradeFleets: TradeFleet[];
   currentYear: number;
   deepTime: DeepTime;
@@ -119,6 +121,8 @@ function snapshotState(
     route: [...f.route],
     ships: { ...f.ships },
     upkeep: { ...f.upkeep },
+    // Kept once, with the fleet as it is now
+    honors: undefined,
   }));
   ctx.snapshots.push({
     year,
@@ -297,6 +301,7 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
   deployArmies(deploymentOf(ctx, year));
+  stepNavy(ctx, year);
 
   seatFounders(ctx, year);
   seatFirstParties(ctx, year);
@@ -380,6 +385,8 @@ export function simulateHistory(
     latestTradeRoutes: [],
     fleets: [],
     armies: [],
+    warships: [],
+    shipCount: 0,
     latestTradeFleets: [],
     warGrievances: new Map(),
     trustMap: new Map(),
@@ -423,6 +430,7 @@ export function simulateHistory(
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     armies: ctx.armies,
+    warships: ctx.warships,
     tradeFleets: ctx.latestTradeFleets,
     deepTime,
     wars: ctx.wars,
@@ -638,6 +646,8 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     latestTradeRoutes: galaxy.tradeRoutes,
     fleets,
     armies: structuredClone(galaxy.armies ?? []),
+    warships: structuredClone(galaxy.warships ?? []),
+    shipCount: (galaxy.warships ?? []).reduce((n, w) => Math.max(n, Number(w.id.slice(5)) + 1 || 0), 0),
     latestTradeFleets: galaxy.tradeFleets ?? [],
     warGrievances,
     trustMap,
@@ -685,6 +695,7 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     armies: ctx.armies,
+    warships: ctx.warships,
     tradeFleets: ctx.latestTradeFleets,
     wars: ctx.wars,
     faiths: ctx.faiths,

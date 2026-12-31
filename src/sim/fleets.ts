@@ -319,6 +319,9 @@ export function buildTradeFleetsFromRoutes(
   return convoys;
 }
 
+/** What a fleet remembers from one epoch to the next. */
+const past = ({ founded, leaderId, flagshipId, skill, record, honors }: MilitaryFleet) => ({ founded, leaderId, flagshipId, skill, record, honors });
+
 /**
  * Reconciles all active empires' physical MilitaryFleets on the map:
  * - Scales total naval strength sustainably against actual Alloy/Energy/Munitions output & naval capacity.
@@ -607,6 +610,7 @@ export function reconcileGalaxyMilitaryFleets(params: {
         power: metrics.power,
         upkeep: metrics.upkeep,
         phase: existing?.phase ?? hashUnit(`phase-${emp.id}-${idx}`),
+        ...(existing && past(existing)),
       });
     }
 

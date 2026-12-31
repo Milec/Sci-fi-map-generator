@@ -6,6 +6,7 @@ import { DEPTHS, SPECIALTIES, specialtyExtras, specialtyName } from './specialti
 import { tierNames } from './focus';
 import { armyRank, whereIs } from './armies';
 import { landingsIn } from './landings';
+import { shipsOf, WARSHIPS, winsOf, wreckPlace } from './navy';
 import { skillName, TROOPS } from './troops';
 import { battleNote, campaignsOf } from './campaigns';
 import { festivalsOf, habitsOf, settingOf, worksOf } from './daily';
@@ -23,7 +24,7 @@ import { ROLES } from './figures';
 import { holyWorlds, ISSUES, SHAPES, standsOf } from './religion';
 import { figurePortrait, rulerPortrait, speciesPortrait } from '../render/likeness';
 import type { PortraitSpec } from '../render/portrait/sitter';
-import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId, Language } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, House, Planet, RegionBase, SpectralClass, StarSystem, TechnologyId, Language, Warship } from '../types/galaxy';
 import { buildEras, buildWars, describeFallen, importanceOf, liveSystemCounts, type GalacticEra, type GalacticWar } from './chronicle';
 import { currentRuler, RULER_TRAIT_NOTES, rulerName } from './leaders';
 import { biomeLabel, deathToll, formatYear, headcount, plural, shortNationName, withArticle } from './narrative';
@@ -35,7 +36,7 @@ import { formatPeople, upper } from './util';
 /** An encyclopedia of the galaxy, written from the map and its history. Nothing here is stored. */
 
 export const CODEX_KINDS = {
-  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', language: 'Languages', faith: 'Faiths', person: 'Notable people', crop: 'Crops', era: 'Eras',
+  nation: 'Nations', ruler: 'Rulers', house: 'Houses', war: 'Wars', species: 'Species', language: 'Languages', faith: 'Faiths', person: 'Notable people', ship: 'Ships', crop: 'Crops', era: 'Eras',
   technology: 'Technologies', crisis: 'Crises', wild: 'Wild space', federation: 'Federations', region: 'Regions', world: 'Worlds', system: 'Star systems',
 } as const;
 export type CodexKind = keyof typeof CODEX_KINDS;
@@ -72,6 +73,8 @@ export interface CodexPage {
   portrait?: PortraitSpec | null;
   /** Set for families, whose tree is drawn on the page */
   houseId?: string;
+  /** Set for ships, to draw them */
+  ship?: Warship;
   /** Set on wars, to draw the front */
   war?: GalacticWar;
   /** Set when the entry has its own story to play */
@@ -172,6 +175,8 @@ export function buildCodex(g: GalaxyData): Codex {
   }
   const people = new Map((g.figures ?? []).map((f) => [f.id, f]));
   for (const f of people.values()) add('person', f.id, f.name, `${ROLES[f.role].label}, ${shortNationName(nameOf(f.empireId))}, ${f.born}–${f.died ?? ''}`, f.fame);
+  const ships = new Map((g.warships ?? []).map((w) => [w.id, w]));
+  for (const w of ships.values()) add('ship', w.id, w.name, `${WARSHIPS[w.role].label}, ${shortNationName(nameOf(w.empireId))}, ${w.built}–${w.ended?.year ?? ''}`, winsOf(w) * 2 + WARSHIPS[w.role].weight / 5 + (w.ended ? 0 : 0.5));
   const crops = new Map((g.crops ?? []).map((c) => [c.id, c]));
   const fieldsOf = (id: string) => g.systems.flatMap((s) => s.planets).filter((p) => p.ecology?.crop === id && p.populationBillions > 0);
   for (const c of crops.values()) {
@@ -209,7 +214,8 @@ export function buildCodex(g: GalaxyData): Codex {
   // Eras are phrases that ordinary sentences use, so they are only linked from their own list
   const names = new Map<string, string>();
   const learn = (name: string, key: string) => name.length > 2 && !names.has(name) && names.set(name, key);
-  for (const e of entries) if (e.kind !== 'era') learn(e.name, e.key);
+  // Ships share their names with people, places, and plain words, so they are only known by "the"
+  for (const e of entries) if (e.kind !== 'era' && e.kind !== 'ship') learn(e.name, e.key);
   for (const s of g.systems) for (const f of s.formerNames ?? []) learn(f.name, `system:${s.id}`);
   for (const c of crops.values()) learn(c.name, `crop:${c.id}`);
   for (const e of nations) for (const r of e.rulers ?? []) learn(r.name, `ruler:${r.id}`);
@@ -225,6 +231,7 @@ export function buildCodex(g: GalaxyData): Codex {
     } else learn(short, `nation:${e.id}`);
   }
   for (const h of houses.values()) if (h.kind !== 'royal') learn(houseTitle(h), `house:${h.id}`);
+  for (const w of ships.values()) if (!names.has(w.name)) for (const the of ['the', 'The']) learn(`${the} ${w.name}`, `ship:${w.id}`);
   const pattern = names.size
     ? new RegExp(`(?<![\\p{L}\\d-])(?:${[...names.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\d-])`, 'gu')
     : null;
@@ -336,6 +343,8 @@ export function buildCodex(g: GalaxyData): Codex {
       facts.push(['Under arms', `${headcount(e.forces.field)} in field armies, ${headcount(e.forces.garrisons)} in garrisons`]);
       sections.push({ title: 'Armies', facts: armies.slice(0, 12).map((a): Fact => [a.name, `${TROOPS[a.kind].label}, ${headcount(a.troops)} strong, ${skillName(a.skill).toLowerCase()}, ${whereIs(g, a)}. Raised in Year ${a.raised}.${a.honors.length ? ` ${[...a.honors].reverse().slice(0, 3).map((h) => `${h.text} (${h.year})`).join('. ')}.` : ''}`, a.leaderId && g.figures?.some((f) => f.id === a.leaderId) ? `person:${a.leaderId}` : undefined]) });
     }
+    const navy = gone ? (g.warships ?? []).filter((w) => w.empireId === e.id && winsOf(w) > 0).slice(0, 8) : shipsOf(g, e.id);
+    if (navy.length) sections.push({ title: gone ? 'Ships it was known for' : 'Named ships', entries: keysOf('ship', navy.map((w) => w.id)) });
     if (e.laws && !gone) {
       const l = e.laws, m = l.movement;
       sections.push({ title: 'Law and society', facts: [
@@ -539,6 +548,26 @@ export function buildCodex(g: GalaxyData): Codex {
     };
   };
 
+  const shipPage = (w: Warship): Omit<CodexPage, 'entry'> => {
+    const what = WARSHIPS[w.role].label.toLowerCase(), fleet = g.fleets.find((f) => f.id === w.fleetId), admiral = people.get(fleet?.leaderId ?? ''), wins = winsOf(w);
+    const told = [...new Set([w.told, ...w.log.map((l) => l.event), w.ended?.event, w.wreck?.found?.event])].flatMap((id) => g.events.find((e) => e.id === id) ?? []);
+    const secret = w.ended?.how === 'vanished' && !w.wreck?.found;
+    return {
+      lead: `The ${w.name} ${w.ended ? 'was' : 'is'} ${withArticle(what)} of ${nameOf(w.empireId)}${w.builtBy !== w.empireId ? `, built by ${nameOf(w.builtBy)}` : ''}. It was launched from ${w.yard} in Year ${w.built}${w.ended ? '' : fleet ? ` and ${fleet.flagshipId === w.id ? 'leads' : 'sails with'} the ${fleet.name.replace(/^The /, '')}` : ''}.${wins ? ` It has ${plural(wins, 'victory', 'victories')} to its name.` : ''}${w.ended ? ` ${w.ended.text} in Year ${w.ended.year}, after ${plural(w.ended.year - w.built, 'year')}.` : ''}`,
+      systemId: w.wreck?.systemId ?? fleet?.systemId ?? (systems.has(w.yardId) ? w.yardId : undefined), ship: w,
+      facts: [
+        ...(w.meaning ? [['Name', `${languages.get(typeof w.nameIn === 'string' ? w.nameIn : '')?.name ?? 'The word'} for “${upper(w.meaning)}”`] as Fact] : []),
+        ...(w.after ? [['Named for', upper(w.after)] as Fact] : []), ['Kind', WARSHIPS[w.role].label], ['Nation', nameOf(w.empireId), `nation:${w.empireId}`],
+        ...(admiral && !w.ended ? [['Sails under', admiral.name, `person:${admiral.id}`] as Fact] : []),
+        ...(w.wreck ? [['Wreck', `${upper(wreckPlace(g, w))}${w.wreck.found ? `, found in Year ${w.wreck.found.year}` : secret ? '. Nobody knows this yet' : ''}`] as Fact] : []),
+      ],
+      sections: [
+        { title: 'Service', facts: w.log.map((l): Fact => [`Year ${l.year}`, l.text]) },
+        ...(told.length ? [{ title: 'In the record', events: pick(told) }] : []),
+      ],
+    };
+  };
+
   const languagePage = (id: string): Omit<CodexPage, 'entry'> => {
     const l = languages.get(id)!, all = [...languages.values()];
     const parent = languages.get(l.parent ?? ''), other = languages.get(l.mixed ?? ''), first = species.get(l.speciesId), home = systems.get(l.homeId);
@@ -715,6 +744,7 @@ export function buildCodex(g: GalaxyData): Codex {
         case 'species': return speciesPage(id);
         case 'faith': return faithPage(id);
         case 'person': return personPage(id);
+        case 'ship': return shipPage(ships.get(id)!);
         case 'language': return languagePage(id);
         case 'crop': return cropPage(id);
         case 'era': return eraPage(eras.get(id)!);

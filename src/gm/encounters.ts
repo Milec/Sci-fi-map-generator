@@ -1,3 +1,4 @@
+import { shipsOf, WARSHIPS, winsOf } from '../sim/navy';
 import { inRuins } from '../sim/cities';
 import { LIFE, PHENOMENA, POWERS } from '../sim/features';
 import { ROLES } from '../sim/figures';
@@ -104,6 +105,8 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     const fleet = g.fleets.find((f) => f.empireId === e.id && f.route.some((id) => ids.has(id)));
     if (fleet) add(`fleet-${e.id}`, `${fleet.name} (${fleet.shipCount} warships) transiting the system under strict comms silence`, 3 * near, foes.length ? 4 : 2);
     const posted = g.armies?.find((a) => a.empireId === e.id && a.planetId && ids.has(a.systemId));
+    const known = shipsOf(g, e.id).find((w) => fleet && w.fleetId === fleet.id);
+    if (known) add(`ship-${e.id}`, `The ${known.name}, ${WARSHIPS[known.role].label.toLowerCase()} of ${short}, ${winsOf(known) ? `with ${winsOf(known)} kill marks painted under the bridge` : 'fresh from the yards and eager to stop somebody'}`, 2 * near, foes.length ? 4 : 2);
     if (posted) add(`army-${e.id}`, `Off-duty soldiers of the ${posted.name}, ${posted.status === 'Occupying' ? 'who hate this posting and carry their rifles everywhere' : posted.honors.length ? 'with old campaign badges and louder stories' : 'who have never seen a battle and talk of little else'}`, 4 * near, posted.status === 'Occupying' ? 3 : 1);
     if (foes[0]) {
       const theirs = shipDesign(g, foes[0], 'cruisers');

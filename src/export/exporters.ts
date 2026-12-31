@@ -1,4 +1,5 @@
 import { TROOPS } from '../sim/troops';
+import { WARSHIPS } from '../sim/navy';
 import { readShip } from '../battle/ownPlan';
 import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
@@ -106,6 +107,7 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
     ...(Array.isArray(parsed.armies) && { armies: parsed.armies.filter((a) => a?.id && a.name && a.kind in TROOPS && Array.isArray(a.honors)) }),
+    ...(Array.isArray(parsed.warships) && { warships: parsed.warships.filter((w) => w?.id && w.name && w.role in WARSHIPS && Array.isArray(w.log)) }),
     tradeFleets: Array.isArray(parsed.tradeFleets) ? parsed.tradeFleets : [],
     cores:
       Array.isArray(parsed.cores)

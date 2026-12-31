@@ -33,6 +33,8 @@ export function playerView(g: GalaxyData): GalaxyData {
       })) })),
     // Players may know that somebody vanished, but not where to look
     houses: g.houses?.map((h) => (h.people.some((p) => p.secret) ? { ...h, people: h.people.map((p) => (p.secret ? { ...p, secret: undefined } : p)) } : h)),
+    // A ship that was never found has no known grave
+    warships: g.warships?.map((w) => (w.ended?.how === 'vanished' && w.wreck && !w.wreck.found ? { ...w, wreck: undefined } : w)),
     empires: g.empires.map((e) => (e.locked ? { ...e, locked: undefined } : e)),
   };
   if (!hidden.length) return open;

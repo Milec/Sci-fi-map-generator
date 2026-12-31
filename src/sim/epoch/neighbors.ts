@@ -12,6 +12,7 @@ import { basesOf, supplied, supplyDays } from '../distance';
 import { ills, wants } from '../finance';
 import { prizeOf } from '../specialize';
 import { rulerHas } from '../leaders';
+import { engage } from '../navy';
 import { battleTitle, describeBattle, type BattleFacts } from '../narrative';
 import { ruledBy } from '../factions';
 import { afterBattle, commanders, ledBy } from '../figures';
@@ -53,8 +54,9 @@ function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string,
   );
   const event = ctx.events[ctx.events.length - 1];
   afterBattle(ctx, led, victor, loser, event, war, facts.year);
+  const ships = engage(ctx, led, victor, loser, event, war, facts.year);
   const attacker = facts.result === 'repulse' ? loser : victor;
-  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + (landing ? tellGround(ctx.phrases, landing, attacker) : '') + ledBy(led, facts.year);
+  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + (landing ? tellGround(ctx.phrases, landing, attacker) : '') + ledBy(led, facts.year) + ships;
   landing?.honors(event.id);
 }
 

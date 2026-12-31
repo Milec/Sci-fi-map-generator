@@ -16,7 +16,7 @@ import type { Hook } from '../gm/hooks';
 import { buildStyle, hex, type BuildStyle } from '../render/plan';
 import { shipDesign, yardOf, type ShipRole } from '../render/shipDesign';
 import { moonBasePlan, stationKind, stationPlan } from '../render/stationPlan';
-import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, WildRegion } from '../types/galaxy';
+import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, Warship, WildRegion } from '../types/galaxy';
 import { cityLand, homeOf, levelOf, type Era, type Level } from './home';
 import type { Camper } from './country';
 import type { BattleMap, Make } from './maps';
@@ -451,6 +451,19 @@ export function shipMaps(g: GalaxyData, e: Empire, role: ShipRole, at?: StarSyst
   return out;
 }
 
+/** One ship that has a name: as it sails now, or where it came to rest. */
+export function namedShipMaps(g: GalaxyData, w: Warship): Group[] {
+  const e = nationOf(g, w.builtBy), system = starOf(g, w.wreck?.systemId ?? g.fleets.find((f) => f.id === w.fleetId)?.systemId ?? w.yardId), planet = system?.planets.find((p) => p.id === w.wreck?.planetId);
+  if (!e || (w.ended && !w.wreck)) return [];
+  const facts: [string, string][] = [['Launched', `Year ${w.built}`], ...(w.ended ? [['Lost', `Year ${w.ended.year}`] as [string, string]] : [])], old = `${w.ended?.text ?? ''}, Year ${w.ended?.year ?? ''}`, seed = `${g.config.seed}|${w.id}`;
+  const out: BattleMap[] = [];
+  if (planet && !/Giant/.test(planet.biome)) out.push({ ...crashOn(g, planet, undefined, w.id, w.role, e), id: 'down', label: 'Where it came down' });
+  const inside = shipMaps(g, e, w.role, system)[0].maps;
+  out.push(...inside.map((m) => ({ ...m, set: { ...m.set, seed, facts, title: inside.length > 1 ? `${w.name}: ${m.label.toLowerCase()}` : w.name, about: w.ended ? old : m.set.about, wear: w.ended ? 0.95 : m.set.wear } })));
+  if (w.wreck) out.push(map('field', 'Wreckage around it', inOrbit({ ...setting(g, `${w.id}|field`, system, { title: `Wreck of the ${w.name}`, about: old, empire: e, wear: 0.95 }), facts }, system), { kind: 'rocks', what: 'wreck' }));
+  return [{ title: w.wreck ? `Wreck of the ${w.name}` : `The ${w.name}`, maps: out.map((m) => (m.id === 'down' ? { ...m, ship: null, set: { ...m.set, title: `Wreck of the ${w.name}`, about: old, facts } } : m)) }];
+}
+
 const WILD_ROOMS: Named[] = [['North crypt'], ['South crypt'], ['Star archive'], ['Chapel of the makers']];
 export function wildMaps(g: GalaxyData, w: WildRegion, at?: StarSystem): Group[] {
   const system = at ?? starOf(g, w.lairSystemId) ?? starOf(g, w.systemIds[0]), planet = system?.planets.find((p) => !/Giant/.test(p.biome)), e = shipsHere(g, system), out: BattleMap[] = [], about = WILD_KINDS[w.kind].about;
@@ -478,6 +491,7 @@ export function starMaps(g: GalaxyData, system: StarSystem): Group[] {
   for (const st of system.stations) out.push(...stationMaps(g, system, st).map((x) => ({ ...x, maps: x.maps.map((m) => ({ ...m, id: `${st.id}/${m.id}` })) })));
   const e = shipsHere(g, system);
   if (e) out.push({ title: `Ships of ${shortNationName(e.name)}`, maps: (['corvettes', 'freighter', 'cruisers'] as ShipRole[]).flatMap((r) => shipMaps(g, e, r, system).flatMap((x) => x.maps.filter((m) => r !== 'cruisers' || m.id === 'command').map((m) => ({ ...m, id: `${r}/${m.id}`, label: `${ROLE_NAMES[r][0].toUpperCase()}${ROLE_NAMES[r].slice(1)}: ${m.label.toLowerCase()}` })))) });
+  for (const w of (g.warships ?? []).filter((x) => x.wreck?.systemId === system.id)) out.push(...namedShipMaps(g, w).map((x) => ({ ...x, maps: x.maps.map((m) => ({ ...m, id: `${w.id}/${m.id}` })) })));
   out.push({ title: 'Open space', maps: [
     map('rocks', 'Asteroid diggings', inOrbit(setting(g, `${system.id}|rocks`, system, { title: `Rocks off ${system.name}`, about: 'Claimed, drilled, and disputed', empire: nationOf(g, system.empireId) }), system), { kind: 'rocks', what: 'mine' }),
     map('wreck', 'Wreckage', inOrbit(setting(g, `${system.id}|wreck`, system, { title: `Wreckage off ${system.name}`, about: 'Fresh enough to be worth the risk', empire: e }), system), { kind: 'rocks', what: 'wreck' }),
@@ -547,6 +561,7 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
     case 'holy': return at(world('holy') ?? any(), 'Wardens of the shrine');
     case 'ruin': return at(world('fallen') ?? any(), 'Salvagers', 'Armed, and here first');
     case 'crisis': return at(world('street') ?? ship('corvettes', 'derelict'), 'What brought the ruin', '', 'fought');
+    case 'wreck': case 'rogue': { const w = g.warships?.find((x) => x.id === a); return at(w ? first(namedShipMaps(g, w), w.wreck?.planetId ? 'down' : undefined) ?? ship('corvettes', 'derelict') : any(), kind === 'wreck' ? 'Rival salvagers' : 'The crew that took it', kind === 'wreck' ? 'Here first, and armed' : 'They will hang if they surrender'); }
     case 'gate': { const st = system.stations.find((s) => s.type === 'JumpGate') ?? system.stations[0]; return at(st ? first(stationMaps(g, system, st), 'derelict') : ship('corvettes', 'derelict'), 'Nobody, so far'); }
     case 'base': case 'port': { const p = every.find((x) => x.moons.some((m) => m.id === a)), m = p?.moons.find((x) => x.id === a); return at(p && m ? first(baseMaps(g, p, m)) : any(), kind === 'base' ? 'Garrison' : 'Door staff'); }
     default: return at(world('tavern') ?? any());
@@ -579,6 +594,7 @@ export function pageMaps(g: GalaxyData, key: string, war?: HistoryEvent[]): Grou
   if (kind === 'system') return system ? starMaps(g, system) : [];
   if (kind === 'world') { const p = g.systems.flatMap((s) => s.planets).find((x) => x.id === id); return p ? worldMaps(g, p) : []; }
   if (kind === 'wild') { const w = g.wilds?.find((x) => x.id === id); return w ? wildMaps(g, w) : []; }
+  if (kind === 'ship') { const w = g.warships?.find((x) => x.id === id); return w ? namedShipMaps(g, w) : []; }
   if (kind === 'war') return (war ?? []).filter((e) => e.battle).slice(-12).flatMap((e) => clashMaps(g, e).map((x) => ({ title: `${x.title}, Year ${e.year}`, maps: x.maps.map((m) => ({ ...m, id: `${e.id}/${m.id}` })) })));
   if (kind === 'nation') {
     const e = nationOf(g, id), home = e && starOf(g, e.capitalSystemId), planet = home?.planets.filter((p) => p.colonyEmpireId === id).sort((a, b) => b.populationBillions - a.populationBillions)[0];

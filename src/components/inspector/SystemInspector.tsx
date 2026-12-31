@@ -1,5 +1,6 @@
 import { tierNames } from '../../sim/focus';
 import { GarrisonCard } from '../GarrisonCard';
+import { WrecksCard } from '../ShipCards';
 import { BattleButton } from '../BattleButton';
 import React from 'react';
 import { count, formatPeople, holdingText, nationOption, pressable } from '../format';
@@ -137,6 +138,7 @@ export const SystemInspector: React.FC<InspectorOf<'system'>> = ({ edit, onAddMa
         />
 
         <GarrisonCard galaxy={galaxy} system={sys} onSelect={onSelect} />
+        <WrecksCard galaxy={galaxy} system={sys} />
         <ChainOfCommand galaxy={galaxy} system={sys} onGoTo={(id) => onSelect({ type: 'system', id })} />
 
         <div className="section-card">

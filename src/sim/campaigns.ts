@@ -6,6 +6,7 @@ import { given, latest } from './motives';
 import { isBattle, ordinalWord, plural, shortNationName } from './narrative';
 import { armiesOn, disband, honor, mournTroops, troopsOn } from './armies';
 import { fightNote } from './landings';
+import { surrenderShips } from './navy';
 import { killPeople } from './population';
 import { heldHolyWorld } from './religion';
 import { wallsOf } from './specialties';
@@ -179,7 +180,7 @@ export function drawUpPeace(ctx: HistoryContext, actions: EpochActions, war: War
     if (!lost.overlordId && ((ctx.empireSystems.get(lost.id)?.size ?? 0) >= 8 && (war.goal === 'Containment' || rng.chance(0.35)))) {
       const until = year + rng.int(2, 4) * 25;
       lost.fleetLimit = { share: 0.65, until, by: won.id };
-      clauses.push({ kind: 'fleets', text: `${l} kept no more than two thirds of its fleet until Year ${until}`, until });
+      clauses.push({ kind: 'fleets', text: `${l} kept no more than two thirds of its fleet until Year ${until}${surrenderShips(ctx, won, lost, year)}`, until });
     }
     const holy = heldHolyWorld(ctx, won, lost);
     if (holy) {

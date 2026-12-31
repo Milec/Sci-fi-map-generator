@@ -208,6 +208,7 @@ export function regenerateHistory(before: GalaxyData, seed: string, newWorlds: b
     ],
     fleets: h.fleets,
     armies: [...h.armies, ...(g.armies ?? []).filter((a) => kept.empires.some((e) => e.id === a.empireId) && !h.armies.some((b) => b.id === a.id))],
+    warships: [...h.warships, ...(g.warships ?? []).filter((w) => kept.empires.some((e) => e.id === w.empireId) && !h.warships.some((x) => x.id === w.id))],
     ...(gateways && { gateways }),
     tradeRoutes: [],
     tradeFleets: [],

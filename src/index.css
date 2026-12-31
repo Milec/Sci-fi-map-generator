@@ -3555,6 +3555,21 @@ article.hook > .hook-tools { margin-top: auto; padding-top: 4px; }
   border-radius: 12px;
 }
 
+.codex-ship {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  margin: 0 0 10px;
+}
+
+.ship-line {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
 .codex-body article section {
   clear: right;
 }
