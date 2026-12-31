@@ -86,7 +86,7 @@ describe('battle maps', () => {
       ...(['plain', 'rich', 'poor'] as const).flatMap((tone) => [true, false].map((square) => ({ kind: 'town', town: { shops, crossing: !square, square, tone, stalls: square ? 2 : 0 } }) as const)),
     ];
     for (const make of makes) for (const [seed, state] of [['a', 'quiet'], ['b', 'held'], ['c', 'fought'], ['d', 'quiet']] as const) {
-      const key = `${JSON.stringify(make).slice(0, 60)} ${seed}`, s = sceneOf({ ...wild, make, others: { name: 'Opposition', note: '' }, set: { ...wild.set, seed: `city ${seed}`, land: { ...at } } }, state), free = passable(s);
+      const key = `${JSON.stringify(make).slice(0, 60)} ${seed}`, s = sceneOf({ ...wild, make, others: { name: 'Opposition', note: '' }, set: { ...wild.set, mood: undefined, seed: `city ${seed}`, land: { ...at } } }, state), free = passable(s);
       expect(cutOff(s), key).toEqual([]);
       expect(s.towers!.length > 1 || !!s.depths, key).toBe(true);
       expect(s.props.filter((p) => RUSTIC.includes(p.kind)).map((p) => p.kind), key).toEqual([]);

@@ -13,6 +13,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - Track language families as they diverge, borrow vocabulary, and go extinct, and trace event causal chains.
 - Inspect faiths with creation myths and holy days, notable figures (prophets, scientists, commanders, reformers), laws and social classes, city histories, and daily customs.
 - **Export Book** for the full galaxy or a single nation—including maps, family trees, timelines, and lexicons—as printable HTML or text-only Markdown for notes apps like Obsidian.
+- Follow named warships from launch to wreck, embassies and exposed plots, trading companies, pirate crews, and migrant communities.
+- **Search** everything with a name from one box (`Ctrl+K` or `/`).
 - **Branch history** at any year with custom interventions and compare the resulting timeline side by side with the original.
 - Run tabletop campaigns with built-in **Game Master** tools: adventure hooks, d20 encounter tables, NPC profiles, fog of war, and a party tracker.
 - Open a **Battle Map** for nearly any place in the galaxy (ship decks, stations, towns, factories, crash sites, caves, wilderness) and save it as an image, a print, or a **Foundry VTT** scene with walls, doors, and lighting.
@@ -73,6 +75,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
     - **Gestalt**: `Neural Hive Mind`, `Machine Intelligence`, `Cybernetic Consensus`
 - **Bilateral Diplomacy (`-100` to `+100`), Vassals & Federations (`src/sim/politics.ts`, `src/sim/history.ts`)**
   - Contacted nations track bilateral opinion (`-100` to `+100`), **10 diplomatic stances**, and itemized modifiers: **Border Tension**, **Ideology**, **Expansion Fear**, **Trade**, **Trust**, **War Grievances**, and **Union Bond**.
+  - **Embassies, Pacts & Disputes (`src/sim/diplomacy.ts`)**: nations exchange envoys and sign trade agreements, research exchanges, non-aggression pacts, and secret alliances. Border disputes over single stars can be settled or lead to war, and beaten states may hand over hostages.
+  - **Secret Operations**: sabotage, industrial espionage, bribery, paid unrest, assassination, leaked letters, and hired pirates. Plots can be exposed years later, and wars record which quarrel or plot caused them.
   - **Vassals & Overlords**: subjugation via war or diplomatic fealty, five subject treaties (`Tributary`, `Protectorate`, `March`, `Satrapy`, `Subsidiary`), subject loyalty (`-100..+100`), tribute/subsidy flows, and independence wars.
   - **Federations**: allied states or nations facing a common threat form **Galactic Unions**, **Martial Alliances**, **Trade Leagues**, **Research Cooperatives**, or **Hegemonies** with cohesion tracking and collective defense.
 
@@ -85,6 +89,12 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Empires field named **Military Fleets** (`CapitalGuard`, `FrontierPatrol`, `StrikeForce`, `TradeEscort`, `VassalAux`) composed of **Corvettes, Destroyers, Cruisers, and Battleships** funded by Alloy, Energy, and Munitions output, taking battle casualties and downsizing during sustained deficits.
   - Active trade corridors spawn physical **Trade Convoys** carrying cargo tonnage with freighter hull counts and fuel upkeep.
   - Both fleets and convoys animate along 3D hyperlanes and can be clicked to inspect rosters, upkeep, and routes.
+- **Named Warships (`src/sim/navy.ts`)**
+  - Every fleet has a flagship built at a real shipyard, and large navies have several more ships known by name. Each keeps a record of its launch, refits, battles, and end.
+  - Fleets remember battle honors and gain or lose crew quality, which changes how well they fight. Unpaid crews mutiny, ships change sides in secessions, and rival launches start arms races.
+  - Ships can be captured, surrendered by treaty, lost in wild space, or destroyed. Wrecks stay where they fell and have their own battle maps.
+- **Companies (`src/sim/companies.ts`)**: shipping lines, mining houses, banks, arms makers, trading companies, and salvage companies. They open offices across borders, add to national output, bail out governments, and can outlast the nation that chartered them. Shared trade makes war less likely; arms makers make it more so.
+- **Pirate Crews (`src/sim/pirates.ts`)**: pirate havens have a named crew with a captain, stolen warships, and prizes. Some are paid in secret to raid a rival, and all can be pardoned, broken up, or destroyed.
 
 ### Distance, Finance & Causes
 - **Distance & Delay (`src/sim/distance.ts`)**: hyperlane transit times govern communication lag to the capital. Remote provinces exercise greater local autonomy, remit lower taxes, and drift culturally; colonists avoid isolated outposts, fleets lose supply effectiveness over long supply lines, and battles can occur after peace is signed.
@@ -108,6 +118,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Law & Society (`src/sim/law.ts`)**: nations maintain laws governing labor, rank, citizenship, schooling, and courts that determine social classes, crime, output, and unrest. Reform movements emerge from grievances and succeed, stall, or are suppressed.
 - **City History (`src/sim/cities.ts`)**: tracks city founders, founding dates, former names, sackings, disasters, and reconstruction; city plans render historic quarters and ruins.
 - **Daily Life (`src/sim/daily.ts`)**: derives cuisine, dress, architecture, music, literature, and festivals from climate, staple crops, species anatomy, faith, and language, including cross-border cultural trends.
+
+- **Migrant Communities (`src/sim/migrants.ts`)**: people who move for work, war, or hardship settle together on foreign worlds. They keep a name and a language, send money home, improve relations between the two nations, and can blend in, return, or be attacked or expelled.
 
 ### Warfare & Campaigns
 - **Armies & Ground Combat (`src/sim/armies.ts`, `src/sim/troops.ts`, `src/sim/landings.ts`)**
@@ -137,7 +149,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Codex (`src/sim/codex.ts`, `src/components/Codex.tsx`)**
   - **Portraits (`src/render/portrait/`, `src/render/likeness.ts`, `src/state/portraits.ts`)**: detailed 2D drawings of species, rulers, dynasty members, and officials, built as SVG. Anatomy, lineage, age, and office determine the sitter; hair, skin, scales, feathers, stone, metal, and cloth are each drawn with their own texture and shading. Humans vary in skin, hair, and eye color by family, and women and men follow their names where the language marks them. Book exports include the portraits as images.
   - **Family Trees (`src/components/FamilyTree.tsx`)**: interactive genealogies for every ruling house, accessible from the Codex or nation pages.
-  - Cross-linked reference covering every nation, ruler, ruling house, war, species, language, faith, crop, era, technology, crisis, wild region, notable world, federation, region, and star system.
+  - Cross-linked reference covering every nation, ruler, ruling house, war, named ship, company, pirate crew, species, language, faith, crop, era, technology, crisis, wild region, notable world, federation, region, and star system.
 
 ### Star Systems & Planets
 - **Days & Seasons (`src/sim/astronomy.ts`)**: computes day length, orbital period, axial tilt, eccentricity, moon orbits, and tides from stellar class and orbital geometry, modifying agriculture and energy output and generating local calendars for inhabited worlds.
@@ -224,9 +236,10 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Encounters (`src/gm/encounters.ts`)**: d20 encounter tables for any star system, hyperlane, nation, or wild region based on local actors and danger levels.
 - **People (`src/gm/cast.ts`)**: editable mannerisms, goals, and secrets for rulers, top officials, local leaders, and notable people.
 - **Travel Times**: calculates jump routes and durations by ship class with configurable galaxy scale, FTL speed, and hazard avoidance (`src/sim/routing.ts`).
-- **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, species, houses, technologies, routes, wild space, and markers, with CSV export.
+- **Search (`src/sim/finder.ts`, `src/components/SearchDialog.tsx`)**: one box for stars, worlds, cities, nations, people, wars, ships, companies, faiths, markers, and events. It ignores accents, tolerates small typos, and finds former names.
+- **Data Tables**: sortable, searchable tables for systems, nations, divisions, worlds, wars, treaties, secret operations, companies, migrants, pirates, armies, ships, species, houses, technologies, routes, wild space, and markers, with CSV export.
 - **Printable System Sheets**: print-ready reference sheets per star system, with its cities, languages, faiths, and notable people.
-- **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, party journals, and the party's ship map on screen or in exported player JSON copies (`src/edit/playerView.ts`).
+- **Player View**: strips secret systems, secret markers, hidden moon bases, GM notes, adventures, NPC secrets, secret alliances, unexposed plots, pirates' paymasters, party journals, and the party's ship map on screen or in exported player JSON copies (`src/edit/playerView.ts`).
 - **Share Links**: URL hash links reproduce unedited galaxies deterministically (`src/export/share.ts`); edited maps share via `.json` export.
 
 ---
@@ -246,6 +259,10 @@ flowchart LR
     MIL -->|"Conquests, Shared Systems, Grievances & Subjugation"| DIPLO
     MIL -->|"Borders, Warships & Battles"| MAP["3D Galaxy Map, Unions Mode & Live Editor"]
     ECO -->|"Convoys & National Budgets"| MAP
+    ECO -->|"Charters & Credit"| FIRM["Companies, Pirates & Migrants"]
+    FIRM -->|"Trade, Loans & Money Sent Home"| ECO
+    FIRM -->|"Shared Trade & Kinship"| DIPLO
+    MIL -->|"Refugees & Stolen Warships"| FIRM
     CIV -->|"Offices & Territory"| OFF["Officials, Loyalty & Succession"]
     OFF -->|"Rebellions, Coups & Defections"| MIL
     OFF -->|"Governance"| ECO
@@ -315,6 +332,11 @@ src/
 │   ├── armies.ts         # Field armies & garrisons: raising, training, stationing & losses
 │   ├── troops.ts         # Troop kinds, unit names, quality & what each kind of world does to a landing
 │   ├── landings.ts       # Ground fights for each world & how they are told
+│   ├── navy.ts           # Named warships: yards, crews, battle honors, mutinies & wrecks
+│   ├── diplomacy.ts      # Embassies, pacts, border disputes, hostages & secret operations
+│   ├── companies.ts      # Trading companies: charters, offices, loans & bankruptcies
+│   ├── pirates.ts        # Pirate crews: captains, prizes, paymasters & pardons
+│   ├── migrants.ts       # Migrant communities: remittances, kinship & expulsions
 │   ├── campaigns.ts      # Sieges, occupations, peace terms & military campaigns
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
@@ -338,6 +360,7 @@ src/
 │   ├── narrative.ts      # Event formatting, battle logs & name utilities
 │   ├── chronicle.ts      # Derived wars, major eras & fallen-empire summaries from the event log
 │   ├── story.ts          # Story mode beats, chapters & captions
+│   ├── finder.ts         # Search index & name matching for everything on the map
 │   ├── codex.ts          # Cross-linked reference generator for all galaxy entities
 │   ├── surface.ts        # Procedural terrain, climate, rivers, cities & landmarks per planet
 │   ├── progress.ts       # Progress reporting helpers for async simulation jobs
@@ -430,6 +453,9 @@ src/
 │   ├── EcologyPanel.tsx  # Planetary ecology, food web, staple crop & disease panel
 │   ├── LanguagePanel.tsx # World and national language, etymology & customs panels
 │   ├── FaithPanel.tsx, LawPanel.tsx, PeoplePanel.tsx, HabitsPanel.tsx # Faith doctrine, legal system, notable people & daily life panels
+│   ├── Companies.tsx     # Company, pirate crew & migrant community cards
+│   ├── ShipCards.tsx     # Named warships, battle honors & wrecks
+│   ├── SearchDialog.tsx  # Search across the whole map
 │   ├── FrontMap.tsx      # Interactive war frontline map & campaign summary
 │   ├── BookDialog.tsx    # Book export subject, chapter selection & format controls
 │   ├── NameNote.tsx      # Inline language source & English gloss badge

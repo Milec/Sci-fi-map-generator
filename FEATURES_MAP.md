@@ -147,6 +147,21 @@ flowchart TD
     ARMIES -->|"Language, faith & fevers"| GARRISONED["Garrisoned Peoples — (src/sim/language.ts, culture.ts, crises.ts)"]
     ARMIES -->|"Veterans & war dead"| VETERANS["Reform Movements — (src/sim/law.ts)"]
     ARMIES -->|"Munitions, food & alloys"| UPKEEP
+    FLEETS --> NAVY["Named Warships — (src/sim/navy.ts)"]
+    NAVY -->|"Crew quality & flagships"| WARS
+    WARS -->|"Prizes, honors & wrecks"| NAVY
+    DIPLO --> DEALS["Embassies, Pacts, Disputes & Plots — (src/sim/diplomacy.ts)"]
+    DEALS -->|"Grounds for war"| WARS
+    DEALS -->|"Trust & exposed plots"| DIPLO
+    PROD --> FIRMS["Companies — (src/sim/companies.ts)"]
+    FIRMS -->|"Commerce & loans"| UPKEEP
+    FIRMS -->|"Shared trade"| DEALS
+    NAVY -->|"Mutinied ships"| BANDS["Pirate Crews — (src/sim/pirates.ts)"]
+    BANDS -->|"Raid strength"| WILDS
+    DEALS -->|"Hired raids"| BANDS
+    WARS -->|"Refugees"| EXILES["Migrant Communities — (src/sim/migrants.ts)"]
+    EXILES -->|"Kinship"| DIPLO
+    EXILES -->|"Money sent home"| UPKEEP
     CAMPAIGNS -->|"Sacked cities"| CITIES
     CAMPAIGNS -->|"Occupied worlds produce less"| PROD
     CITIES -->|"Old quarters & ruins"| SURFACE
@@ -358,6 +373,10 @@ flowchart LR
     BUILD --> FLEETS["Physical Military Fleets — (CapitalGuard, StrikeForce, Patrol, Escort)"]
     CAP -->|"Exceeding Cap multiplies upkeep"| COST["Fleet Upkeep Drain"]
     FLEETS --> COST
+    FLEETS --> SHIPS["Named Warships & Battle Honors"]
+    SHIPS -->|"Crew quality"| COMBAT
+    COST -->|"Unpaid crews"| MUT["Mutinies, Defections & Pirates"]
+    MUT --> SHIPS
     COST -->|"Maint Ratio & Munitions Supply"| COMBAT["Effective Combat Power"]
     BLOC["Federation & Overlord Deterrence"] --> COMBAT
     COMBAT --> BATTLE["Frontier Battles & Sieges"]
@@ -386,6 +405,12 @@ flowchart TD
     TR --> OP
     MEM --> OP
     UB --> OP
+
+    ENV["Embassies, Pacts & Trade Agreements"] -->|"Good standing"| OP
+    DISP["Border Disputes & Exposed Plots"] -->|"Grudges"| OP
+    KIN["Migrant Communities"] -->|"Kinship"| OP
+    DISP -->|"Grounds for war"| RIV
+    ENV -->|"Shared trade restrains war"| RIV
 
     OP -->|"Opinion <= -35"| RIV["Rivalry -> Trade Blockade & War"]
     OP -->|"High Threat + Power Gap"| VASS["Diplomatic Vassalization"]
@@ -547,6 +572,12 @@ flowchart LR
 | **Law & Society** | [`src/sim/law.ts`](src/sim/law.ts) | Government, ethics, faith, living conditions, reformers | Social classes, crime, schooling, output, unrest, reform movements → `economy.ts`, `population.ts`, `LawPanel.tsx` |
 | **Cities & Daily Life** | [`src/sim/cities.ts`](src/sim/cities.ts), [`src/sim/daily.ts`](src/sim/daily.ts) | Population, conquest, disasters, climate, crops, languages | City histories, daily customs, cultural trends, festivals → `surface.ts`, `cityPlan.ts`, `HabitsPanel.tsx` |
 | **Armies & Ground Combat** | [`src/sim/armies.ts`](src/sim/armies.ts), [`src/sim/troops.ts`](src/sim/troops.ts), [`src/sim/landings.ts`](src/sim/landings.ts) | Serving population, technology, law, fleets, biomes, fortress worlds, unrest, finance, peace terms | Worlds taken or held, garrisons, war dead, upkeep, honors, defections → `epoch/neighbors.ts`, `campaigns.ts`, `population.ts`, `economy.ts`, `factions.ts`, `crises.ts`, `officials.ts`, `language.ts`, `culture.ts`, `law.ts`, `finance.ts`, `specialize.ts`, `gm/` |
+| **Named Warships** | [`src/sim/navy.ts`](src/sim/navy.ts) | Shipyards, fleets, battles, finance, secessions, expeditions | Crew quality, battle honors, mutinies, captures, wrecks → `warfare.ts`, `epoch/neighbors.ts`, `campaigns.ts`, `codex.ts`, battle maps |
+| **Diplomacy & Secret Operations** | [`src/sim/diplomacy.ts`](src/sim/diplomacy.ts) | Opinions, borders, former owners, languages, wars, ruling families | Embassies, pacts, disputes, hostages, plots, causes of war → `politics.ts`, `warfare.ts`, `economy.ts`, `technology.ts`, `factions.ts` |
+| **Companies** | [`src/sim/companies.ts`](src/sim/companies.ts) | Credit, law, routes, regional goods, notable people, wars, pirates | Output, bailouts, shared trade, arms sales → `economy.ts`, `finance.ts`, `diplomacy.ts` |
+| **Pirate Crews** | [`src/sim/pirates.ts`](src/sim/pirates.ts) | Pirate havens, mutinied warships, hostile neighbors | Raid strength, prizes, hired raids, pardons → `wilds.ts`, `diplomacy.ts`, `companies.ts` |
+| **Migrant Communities** | [`src/sim/migrants.ts`](src/sim/migrants.ts) | Migration, sacked worlds, unrest, ethics | Money sent home, kinship, foreign quarters → `finance.ts`, `history.ts`, `cityPlan.ts` |
+| **Search** | [`src/sim/finder.ts`](src/sim/finder.ts) | Every named entity, former names, translations | Codex pages, map positions, events → `SearchDialog.tsx` |
 | **Campaigns** | [`src/sim/campaigns.ts`](src/sim/campaigns.ts), [`src/render/frontMap.ts`](src/render/frontMap.ts) | Battles, commanders, supply distance, fortress worlds | Sieges, occupations, uprisings, peace terms, frontline maps → `history.ts`, `FrontMap.tsx`, `codex.ts` |
 | **Book Export** | [`src/export/book.ts`](src/export/book.ts), [`src/render/bookMap.ts`](src/render/bookMap.ts), [`src/render/familyTree.ts`](src/render/familyTree.ts) | Codex pages, selected subject and chapters | Printable HTML and text-only Markdown → `BookDialog.tsx` |
 | **Causes** | [`src/sim/causes.ts`](src/sim/causes.ts), [`src/sim/motives.ts`](src/sim/motives.ts) | Grievances and events from every simulation system | Causal links and event tracing → History, Codex |
