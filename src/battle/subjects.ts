@@ -521,6 +521,8 @@ export function encounterMap(g: GalaxyData, place: EncounterPlace, row: Encounte
     case 'fleet': return ship('cruisers', 'command', 'Bridge guard', 'Told to let nobody through');
     case 'war': return ship('corvettes', 'boarding', 'Enemy marines', 'Coming through the lock', 'held');
     case 'refugee': case 'faith': case 'cause': case 'figure': case 'court': case 'trade': case 'slaves': case 'holy': return ship('freighter', 'whole', kind === 'slaves' ? 'Overseers' : kind === 'trade' ? 'Crew' : 'Passengers', 'More of them than the manifest says');
+    case 'firm': return ship('freighter', 'whole', 'Company crew', 'They have done this run before');
+    case 'band': return ship('freighter', 'boarding', 'Pirates', 'Through the cargo lock', 'held');
     case 'crime': case 'debt': return ship('freighter', 'boarding', 'Boarders', 'Their transponder lies', 'held');
     case 'wreck': return ship('destroyers', 'derelict', 'Survivors', 'Holed up behind the last tight door', 'fought');
     case 'faction': return home ? at(first(worldMaps(g, home), 'warehouse'), 'Couriers', 'Waiting for the signal') : ship('corvettes', 'whole', 'Couriers');
@@ -563,6 +565,9 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
     case 'crisis': return at(world('street') ?? ship('corvettes', 'derelict'), 'What brought the ruin', '', 'fought');
     case 'dispute': return at(world('street') ?? any(), 'Two patrols', 'Each says the other is trespassing', 'held');
     case 'hostage': return at(world('villa') ?? any(), 'The household guard', 'Polite, and everywhere');
+    case 'firm': return at(world('warehouse') ?? any(), 'Company guards', 'Paid to not answer questions');
+    case 'exiles': return at(world('street') ?? any(), 'Neighbors', 'They notice strangers');
+    case 'band': { const w = g.wilds?.find((x) => x.id === g.bands?.find((b) => b.id === a)?.regionId); return at(w ? first(wildMaps(g, w, system)) : any(), 'The crew', 'Between you and the way out'); }
     case 'pact': case 'plot': return at(world('warehouse') ?? any(), 'Agents', 'Here for the same papers');
     case 'wreck': case 'rogue': { const w = g.warships?.find((x) => x.id === a); return at(w ? first(namedShipMaps(g, w), w.wreck?.planetId ? 'down' : undefined) ?? ship('corvettes', 'derelict') : any(), kind === 'wreck' ? 'Rival salvagers' : 'The crew that took it', kind === 'wreck' ? 'Here first, and armed' : 'They will hang if they surrender'); }
     case 'gate': { const st = system.stations.find((s) => s.type === 'JumpGate') ?? system.stations[0]; return at(st ? first(stationMaps(g, system, st), 'derelict') : ship('corvettes', 'derelict'), 'Nobody, so far'); }

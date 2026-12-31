@@ -308,6 +308,8 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
       .map((f) => (f.route.includes(id) || f.targetSystemId === id ? { ...f, targetSystemId: f.systemId, route: [f.systemId], status: 'Docked' } : f)),
     dealings: g.dealings?.map((d) => (d.disputes.some((x) => x.systemId === id) ? { ...d, disputes: d.disputes.filter((x) => x.systemId !== id) } : d)),
     plots: g.plots?.filter((p) => p.systemId !== id),
+    companies: g.companies?.map((c) => ({ ...c, offices: c.offices.filter((x) => x !== id) })).flatMap((c) => (c.seatId !== id ? [c] : c.offices.length ? [{ ...c, seatId: c.offices[0] }] : c.until !== undefined ? [c] : [])),
+    communities: g.communities?.filter((c) => c.systemId !== id),
     // The economy rebuilds trade from the lanes that are left
     tradeRoutes: [],
     tradeFleets: [],
@@ -509,6 +511,8 @@ export function deleteNation(g: GalaxyData, id: string): GalaxyData {
     fleets: g.fleets.filter((f) => f.empireId !== id),
     dealings: g.dealings?.filter((d) => !d.sides.includes(id)).map((d) => ({ ...d, pacts: d.pacts.filter((p) => p.against !== id) })),
     plots: g.plots?.filter((p) => p.by !== id && p.against !== id),
+    bands: g.bands?.map((b) => (b.patronId === id ? { ...b, patronId: undefined, plotId: undefined } : b)),
+    communities: g.communities?.filter((c) => c.from !== id),
     tradeRoutes: g.tradeRoutes.filter((t) => t.fromEmpireId !== id && t.toEmpireId !== id),
     tradeFleets: [],
     wars: wars?.map((w) => ({ ...w, aggressorAllyIds: w.aggressorAllyIds.filter(not), defenderAllyIds: w.defenderAllyIds.filter(not) })),

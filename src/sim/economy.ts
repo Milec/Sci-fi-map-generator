@@ -434,8 +434,8 @@ export function simulateEconomyTick(
       land.ore = round2(land.ore * (PLAIN + own.ore));
       land.energy = round2(land.energy * (PLAIN + own.energy));
       for (const good of ['alloys', 'consumerGoods', 'munitions'] as const) land[good] = round2(land[good] * Math.max(0.2, 1 + own.industry + (craft ? (craft.goods?.[good] ?? 0) * craft.by : 0)));
-      if (emp?.governance || emp?.raided || emp?.outsideTrade || emp?.finance) {
-        const kept = (emp.finance?.output ?? 1) * (emp.governance ?? 1) * (1 - (emp.raided ?? 0)) * (1 + (emp.outsideTrade ?? 0));
+      if (emp?.governance || emp?.raided || emp?.outsideTrade || emp?.commerce || emp?.finance) {
+        const kept = (emp.finance?.output ?? 1) * (emp.governance ?? 1) * (1 - (emp.raided ?? 0)) * (1 + (emp.outsideTrade ?? 0) + (emp.commerce ?? 0));
         const cap = p.economy.capacity;
         for (const good of ['ore', 'alloys', 'consumerGoods', 'munitions'] as const) cap[good] = round2(cap[good] * kept);
       }

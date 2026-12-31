@@ -55,7 +55,7 @@ export function rulerPortrait(g: GalaxyData, e: Empire, r: Ruler, year = g.curre
 }
 
 const FIGURE_LOOKS: Record<FigureRole, [Garb, Mood]> = {
-  prophet: ['clergy', 'calm'], reformer: ['plain', 'warm'], scientist: ['civic', 'calm'], explorer: ['plain', 'warm'], general: ['uniform', 'stern'], artist: ['plain', 'calm'], rebel: ['plain', 'stern'], merchant: ['corporate', 'warm'], spy: ['civic', 'stern'],
+  prophet: ['clergy', 'calm'], reformer: ['plain', 'warm'], scientist: ['civic', 'calm'], explorer: ['plain', 'warm'], general: ['uniform', 'stern'], artist: ['plain', 'calm'], rebel: ['plain', 'stern'], merchant: ['corporate', 'warm'], spy: ['civic', 'stern'], pirate: ['plain', 'stern'],
 };
 export function figurePortrait(g: GalaxyData, f: Figure): PortraitSpec | null {
   const species = speciesOf(g, f.speciesId), known = base(species), [garb, mood] = FIGURE_LOOKS[f.role];

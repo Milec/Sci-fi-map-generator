@@ -1,3 +1,5 @@
+import { COMPANY_KINDS } from '../sim/companies';
+import { WHY_CAME } from '../sim/migrants';
 import { disputeText, hostageText, inForce, PACTS, pactText, PLOTS } from '../sim/diplomacy';
 import { upper } from '../sim/util';
 import { cultureOf } from '../sim/cultures';
@@ -188,6 +190,33 @@ export function buildTable(g: GalaxyData, id: string): Table {
           key: p.id, target: { type: 'system' as const, id: p.systemId },
           cells: [PLOTS[p.kind], owner(p.by), owner(p.against), p.year, p.worked ? 'yes' : 'no', p.exposed ?? '', g.figures?.find((f) => f.id === p.agentId)?.name ?? '', upper(p.text)],
         })),
+      };
+    case 'companies':
+      return {
+        id, label: 'Companies',
+        columns: ['Name', 'Kind', 'Founded', 'Closed', 'Chartered By', 'Head Office', 'Under', 'Offices', 'Worth (T credits)', 'Latest'],
+        rows: (g.companies ?? []).map((c) => ({
+          key: c.id, target: { type: 'system' as const, id: c.seatId },
+          cells: [c.name, COMPANY_KINDS[c.kind].label, c.founded, c.until ?? '', owner(c.first.empireId), g.systems.find((s) => s.id === c.seatId)?.name ?? '', c.until === undefined ? owner(c.hostId) : '', c.until === undefined ? c.offices.length : 0, c.until === undefined ? c.worth : 0, c.log.at(-1)?.text ?? ''],
+        })),
+      };
+    case 'communities':
+      return {
+        id, label: 'Migrants',
+        columns: ['Community', 'World', 'Lives In', 'Came From', 'Since', 'Until', 'People (B)', 'Why', 'Latest'],
+        rows: (g.communities ?? []).map((c) => {
+          const w = g.systems.find((s) => s.id === c.systemId)?.planets.find((p) => p.id === c.planetId);
+          return { key: c.id, target: { type: 'system' as const, id: c.systemId }, cells: [c.name, w?.name ?? '', owner(w?.colonyEmpireId ?? null), owner(c.from), c.since, c.until ?? '', c.until === undefined ? c.people : 0, upper(WHY_CAME[c.why]), c.log.at(-1)?.text ?? ''] };
+        }),
+      };
+    case 'pirates':
+      return {
+        id, label: 'Pirates',
+        columns: ['Name', 'Haven', 'Captain', 'Since', 'Until', 'Ships', 'Great Raids', 'End'],
+        rows: (g.bands ?? []).map((b) => {
+          const w = g.wilds?.find((x) => x.id === b.regionId);
+          return { key: b.id, target: { type: 'system' as const, id: w?.lairSystemId ?? '' }, cells: [b.name, w?.name ?? '', g.figures?.find((f) => f.id === b.captainId)?.name ?? '', b.since, b.until ?? '', b.until === undefined ? b.ships : 0, b.prizes, b.how ?? ''] };
+        }),
       };
     case 'works':
       return {
@@ -406,7 +435,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['treaties', 'Treaties'], ['plots', 'Secret Operations'], ['armies', 'Armies'], ['ships', 'Ships'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['treaties', 'Treaties'], ['plots', 'Secret Operations'], ['companies', 'Companies'], ['communities', 'Migrants'], ['pirates', 'Pirates'], ['armies', 'Armies'], ['ships', 'Ships'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

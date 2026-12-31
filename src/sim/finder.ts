@@ -9,16 +9,16 @@ import { plural } from './narrative';
 /** One search over everything on the map that has a name. */
 
 const MORE_KINDS = {
-  city: 'Cities', planet: 'Other planets', moon: 'Moons', station: 'Stations', official: 'Officials', army: 'Armies', fleet: 'Fleets',
+  city: 'Cities', planet: 'Other planets', moon: 'Moons', station: 'Stations', official: 'Officials', army: 'Armies', fleet: 'Fleets', community: 'Communities',
   marker: 'Your markers', event: 'Events',
 } as const;
 export type FoundKind = CodexKind | keyof typeof MORE_KINDS;
 export const FOUND_KINDS: Record<FoundKind, string> = { ...CODEX_KINDS, ...MORE_KINDS };
 /** What one of them is called */
 export const FOUND_KIND: Record<FoundKind, string> = {
-  nation: 'Nation', ruler: 'Ruler', house: 'House', war: 'War', species: 'Species', language: 'Language', faith: 'Faith', person: 'Notable person', ship: 'Ship', crop: 'Crop', era: 'Era',
+  nation: 'Nation', ruler: 'Ruler', house: 'House', war: 'War', species: 'Species', language: 'Language', faith: 'Faith', person: 'Notable person', ship: 'Ship', company: 'Company', band: 'Pirate band', crop: 'Crop', era: 'Era',
   technology: 'Technology', crisis: 'Crisis', wild: 'Wild space', federation: 'Federation', region: 'Region', world: 'World', system: 'Star',
-  city: 'City', planet: 'Planet', moon: 'Moon', station: 'Station', official: 'Official', army: 'Army', fleet: 'Fleet', marker: 'Marker', event: 'Event',
+  city: 'City', planet: 'Planet', moon: 'Moon', station: 'Station', official: 'Official', army: 'Army', fleet: 'Fleet', community: 'Community', marker: 'Marker', event: 'Event',
 };
 
 export interface Found {
@@ -38,7 +38,7 @@ export interface Found {
 }
 
 /** The most sought after first */
-const rank = new Map((['nation', 'system', 'species', 'war', 'faith', 'world', 'person', 'ruler', 'house', 'language', 'federation', 'region', 'crisis', 'wild', 'technology', 'marker', 'city', 'official', 'fleet', 'ship', 'army', 'crop', 'era', 'station', 'planet', 'moon', 'event'] satisfies FoundKind[]).map((k, i) => [k as FoundKind, i]));
+const rank = new Map((['nation', 'system', 'species', 'war', 'faith', 'world', 'person', 'ruler', 'house', 'company', 'band', 'language', 'federation', 'region', 'crisis', 'wild', 'technology', 'marker', 'city', 'official', 'fleet', 'ship', 'army', 'community', 'crop', 'era', 'station', 'planet', 'moon', 'event'] satisfies FoundKind[]).map((k, i) => [k as FoundKind, i]));
 
 /** Letters without accents, and nothing else, so that "Māori" is found by typing "maori". */
 export const plain = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f'’`]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -101,6 +101,8 @@ export function buildFinder(g: GalaxyData): Finder {
     if (kind === 'federation') return { type: 'federation', id };
     if (kind === 'region') return { type: g.quadrants.some((q) => q.id === id) ? 'quadrant' : g.superSectors.some((q) => q.id === id) ? 'superSector' : 'sector', id };
     if (kind === 'world') { const at = worldAt.get(id); return at ? { type: 'system', id: at } : undefined; }
+    if (kind === 'company') { const c = g.companies?.find((x) => x.id === id); return c && system.has(c.seatId) ? { type: 'system', id: c.seatId } : undefined; }
+    if (kind === 'band') { const w = g.wilds?.find((x) => x.id === g.bands?.find((b) => b.id === id)?.regionId); return w && system.has(w.lairSystemId) ? { type: 'system', id: w.lairSystemId } : undefined; }
     return undefined;
   };
   const worldAt = new Map(g.systems.flatMap((s) => s.planets.map((p) => [p.id, s.id] as const)));
@@ -138,6 +140,7 @@ export function buildFinder(g: GalaxyData): Finder {
   }
   for (const a of g.armies ?? []) all.push({ key: `army:${a.id}`, kind: 'army', name: a.name, note: `${TROOPS[a.kind].label}, ${nation.get(a.empireId) ?? 'no nation'}, ${whereIs(g, a)}`, size: a.honors.length, page: `nation:${a.empireId}`, place: { type: 'army', id: a.id } });
   for (const f of g.fleets ?? []) all.push({ key: `fleet:${f.id}`, kind: 'fleet', name: f.name, note: `${plural(f.shipCount, 'ship')}, ${nation.get(f.empireId) ?? 'no nation'}`, size: f.shipCount, page: `nation:${f.empireId}`, place: { type: 'fleet', id: f.id } });
+  for (const c of g.communities ?? []) if (c.until === undefined && system.has(c.systemId)) all.push({ key: `community:${c.id}`, kind: 'community', name: c.name, note: `At ${system.get(c.systemId)!.name}, from ${nation.get(c.from) ?? 'a lost nation'}`, size: c.people, page: codex.byKey.has(`world:${c.planetId}`) ? `world:${c.planetId}` : `system:${c.systemId}`, place: { type: 'system', id: c.systemId } });
   for (const m of g.markers ?? []) all.push({ key: `marker:${m.id}`, kind: 'marker', name: m.name, note: m.systemId ? `At ${system.get(m.systemId)?.name ?? 'a star'}` : 'In open space', size: 5, place: { type: 'marker', id: m.id } });
   for (const v of g.events) all.push({ key: `event:${v.id}`, kind: 'event', name: v.title, note: `Year ${v.year}`, size: v.year / 1e6, event: v });
 

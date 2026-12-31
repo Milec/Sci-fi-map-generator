@@ -4,6 +4,7 @@ import { Compass } from 'lucide-react';
 import { WILD_KINDS, wildSystems } from '../sim/wilds';
 import type { GalaxyData, WildRegion } from '../types/galaxy';
 import type { Edit } from './EditorPanels';
+import { BandNote } from './Companies';
 import { count, pressable } from './format';
 
 const change = (g: GalaxyData, id: string, update: (w: WildRegion) => WildRegion): GalaxyData => ({
@@ -37,6 +38,7 @@ export const WildCard: React.FC<{ galaxy: GalaxyData; systemId: string; edit: Ed
         />
       )}
       <p>{kind.about}</p>
+      <BandNote galaxy={galaxy} region={w} />
       <table className="mini-table">
         <tbody>
           <tr><td>{w.kind === 'Dead Zone' || w.kind === 'Nebula' ? 'Cause' : 'Home to'}</td><td>{w.dweller}</td></tr>

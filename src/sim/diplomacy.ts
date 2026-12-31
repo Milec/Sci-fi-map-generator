@@ -1,6 +1,7 @@
 import type { BorderDispute, Cause, Dealing, Empire, Figure, GalaxyData, HistoryEvent, Hostage, Pact, PactKind, Plot, PlotKind, StarSystem, WarRecord } from '../types/galaxy';
 import { handOver } from './campaigns';
 import { reasons } from './causes';
+import { armsMakerIn, sharedTrade } from './companies';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
 import { dominantSpecies } from './culture';
 import { die, heirOf, houseOf, houseTitle, lifeOf, personIn, presentAt } from './dynasties';
@@ -28,7 +29,7 @@ export const PACTS: Record<PactKind, { label: string; about: string }> = {
   secret: { label: 'Secret alliance', about: 'Each joins the other in a war against one named nation' },
 };
 export const PLOTS: Record<PlotKind, string> = {
-  sabotage: 'Sabotage', theft: 'Industrial espionage', bribery: 'Bribery of an official', incitement: 'Paid unrest', assassination: 'Assassination', leak: 'Leaked letters',
+  sabotage: 'Sabotage', theft: 'Industrial espionage', bribery: 'Bribery of an official', incitement: 'Paid unrest', assassination: 'Assassination', leak: 'Leaked letters', piracy: 'Hired pirates',
 };
 
 const streams = new WeakMap<HistoryContext, { year: number; rng: PRNG }>();
@@ -63,7 +64,9 @@ export function temper(ctx: HistoryContext, a: Empire, b: Empire, year: number):
   return 0.85 * (d?.embassy && d.embassy.until === undefined ? 0.9 : 1) * (has(d, 'peace') ? 0.4 : 1) *
     (dispute ? (dispute.claimant === a.id ? 1.55 : 1.15) : 1) *
     (d?.hostages.some((h) => h.until === undefined && h.from === a.id) ? 0.35 : 1) *
-    (plotAgainst(ctx, a, b, year) ? 1.45 : 1);
+    (plotAgainst(ctx, a, b, year) ? 1.45 : 1) *
+    // Shareholders dislike wars, except for those who sell the shells
+    (sharedTrade(ctx.companies, ctx.systemById, a.id, b.id) ? 0.88 : 1) * (armsMakerIn(ctx, a.id) ? 1.07 : 1);
 }
 
 /** The last thing `b` was caught doing to `a`. */
@@ -437,7 +440,7 @@ export function stepDiplomacy(ctx: HistoryContext, actions: EpochActions, year: 
     const mind = a.authority === 'Gestalt' || b.authority === 'Gestalt';
     const sign = (kind: PactKind, more: Partial<Pact> = {}) => { const p: Pact = { kind, since: year, ...more }; d.pacts.push(p); if (d.pacts.length > 12) d.pacts.splice(d.pacts.findIndex((q) => !inForce(q)), 1); return p; };
     if (open && !bloc) {
-      if (!mind && !has(d, 'trade') && opinion >= 4 && rng.chance(0.35)) {
+      if (!mind && !has(d, 'trade') && opinion >= 4 && rng.chance(sharedTrade(ctx.companies, ctx.systemById, a.id, b.id) ? 0.55 : 0.33)) {
         const p = sign('trade');
         if (!toldLately(ctx, /^Trade Agreement of/, year, 75)) p.told = pushEvent(ctx, year, 'economy', `Trade Agreement of ${ctx.systemById.get(rng.pick([a, b]).capitalSystemId)!.name}`, ctx.phrases.pick('pact-trade', [
           `${a.name} and ${b.name} agreed to one set of tariffs, one form for customs, and one court for quarrels over cargo. Freight between them grew within the year.`,

@@ -1050,7 +1050,7 @@ export interface HolyWorld {
   pilgrims: number;
 }
 
-export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant' | 'spy';
+export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant' | 'spy' | 'pirate';
 
 /** Somebody who is remembered for what they did rather than for the office they held. */
 export interface Figure {
@@ -1328,7 +1328,77 @@ export interface Dealing {
   disputes: BorderDispute[];
   hostages: Hostage[];
 }
-export type PlotKind = 'sabotage' | 'theft' | 'bribery' | 'incitement' | 'assassination' | 'leak';
+interface Logged { year: number; text: string; event?: string }
+export type CompanyKind = 'shipping' | 'mining' | 'banking' | 'arms' | 'goods' | 'salvage';
+/** A trading house. It belongs to no nation for good. */
+export interface Company {
+  id: string;
+  name: string;
+  kind: CompanyKind;
+  founded: number;
+  founderId?: string;
+  /** What it deals in, for trading companies */
+  good?: GoodId;
+  /** Star with the head office, and the nation whose laws apply there */
+  seatId: string;
+  hostId: string;
+  first: { systemId: string; empireId: string };
+  /** Stars with an office, the seat included */
+  offices: string[];
+  /** In trillions of credits, now and at its height */
+  worth: number;
+  peak: number;
+  /** Year in which it had outlasted the nation that chartered it */
+  outlived?: number;
+  log: Logged[];
+  until?: number;
+  how?: 'failed' | 'seized' | 'bought';
+  event?: string;
+}
+/** The crews of a pirate haven. */
+export interface PirateBand {
+  id: string;
+  name: string;
+  /** Id of the wild region they sail from */
+  regionId: string;
+  since: number;
+  captainId?: string;
+  ships: number;
+  /** 0..100 */
+  strength: number;
+  prizes: number;
+  /** A government that pays them, and the operation it is filed under. Secret */
+  patronId?: string;
+  plotId?: string;
+  log: Logged[];
+  until?: number;
+  how?: 'stormed' | 'pardoned';
+  event?: string;
+}
+/** People from one nation who live together on a world of another. */
+export interface Community {
+  id: string;
+  name: string;
+  planetId: string;
+  systemId: string;
+  /** The nation they or their ancestors left */
+  from: string;
+  speciesId?: string;
+  languageId?: string;
+  faithId?: string;
+  since: number;
+  why: 'work' | 'war' | 'hardship';
+  /** Billions, now and at most */
+  people: number;
+  peak: number;
+  /** Year by which their old nation was gone */
+  exiled?: number;
+  log: Logged[];
+  until?: number;
+  how?: 'blended' | 'expelled' | 'joined' | 'lost';
+  event?: string;
+}
+export type PlotKind = 'sabotage' | 'theft' | 'bribery' | 'incitement' | 'assassination' | 'leak' | 'piracy';
 /** Something one nation did to another in secret. */
 export interface Plot {
   id: string;
@@ -1476,6 +1546,10 @@ export interface Empire {
   raided?: number;
   /** Extra output from trade with places beyond the edge of the map, as a share */
   outsideTrade?: number;
+  /** Share added to output by the companies that trade there */
+  commerce?: number;
+  /** Yearly wages sent home by people abroad, as a share of output */
+  remittances?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
@@ -1636,6 +1710,8 @@ export type WarshipRole = 'flagship' | 'battleships' | 'cruisers' | 'destroyers'
 
 /** A ship that people know by name. */
 export interface Warship {
+  /** Pirates it joined after its crew took it */
+  bandId?: string;
   id: string;
   name: string;
   nameIn?: NameSource;
@@ -1955,6 +2031,12 @@ export interface GalaxyData {
   dealings?: Dealing[];
   /** Secret operations, known or not */
   plots?: Plot[];
+  /** Trading houses, open and closed */
+  companies?: Company[];
+  /** Crews that sail from pirate havens */
+  bands?: PirateBand[];
+  /** People living in one nation who came from another */
+  communities?: Community[];
   tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];

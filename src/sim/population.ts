@@ -1,3 +1,4 @@
+import { arrive, flee } from './migrants';
 import { strike, type Struck } from './cities';
 import { ills } from './finance';
 import { reasons } from './causes';
@@ -305,6 +306,7 @@ export function sackWorlds(ctx: HistoryContext, worlds: Planet[], victim: Empire
     war.deathsBillions = round2(
       (war.deathsBillions ?? 0) + killPeople(w, w.populationBillions * rng.range(0.03, 0.12), 'war')
     );
+    flee(ctx, w, victim, year);
     if (havens.length > 0) movePeople(w, rng.pick(havens), w.populationBillions * rng.range(0.05, 0.2));
     const hit = strike(ctx, w, year, 'sacked', ruinous(w), { by: by.id });
     if (hit) burned.push(hit);
@@ -409,7 +411,12 @@ function emigrate(ctx: HistoryContext, nations: Empire[], worlds: Map<string, Pl
     const taken = [...worlds.get(best.id)!].sort((a, b) => pressure(a) - pressure(b)).slice(0, 4);
     const leaving = Math.min(from.population.total * Math.min(0.06, pull * 0.16), best.population!.total * 0.1);
     let moved = 0;
-    for (let i = 0; i < 4; i++) moved += movePeople(rng.pick(homes), rng.pick(taken), leaving / 4);
+    const why = (from.population.unemployment > 0.08 ? 'work' : (from.unrest ?? 0) > 12 || from.population.prosperity < 0.4 ? 'hardship' : 'work') as 'work' | 'hardship';
+    for (let i = 0; i < 4; i++) {
+      const to = rng.pick(taken), n = movePeople(rng.pick(homes), to, leaving / 4);
+      moved += n;
+      arrive(ctx, from, to, n, why, year);
+    }
     if (moved >= 4 && moved > from.population.total * 0.022 && !recently(ctx, 'Exodus', year, 125) && mark(from, `exodus-${Math.floor(year / 1500)}`)) {
       const [f, t] = [shortNationName(from.name), shortNationName(best.name)];
       pushEvent(ctx, year, 'population', `The ${f} Exodus`,

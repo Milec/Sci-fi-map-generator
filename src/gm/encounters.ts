@@ -1,3 +1,4 @@
+import { bandOf } from '../sim/pirates';
 import { shipsOf, WARSHIPS, winsOf } from '../sim/navy';
 import { inRuins } from '../sim/cities';
 import { LIFE, PHENOMENA, POWERS } from '../sim/features';
@@ -144,6 +145,14 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
   }
   for (const d of g.dealings ?? []) for (const x of d.disputes) {
     if (x.until === undefined && ids.has(x.systemId)) add('dispute', `Patrols of ${shortNationName(nation.get(x.holder)?.name ?? 'one side')} and ${shortNationName(nation.get(x.claimant)?.name ?? 'the other')} shadowing each other, each ordering you to recognize its authority over ${systems.get(x.systemId)?.name}`, 5, 3);
+  }
+  for (const c of g.companies ?? []) {
+    if (c.until !== undefined || !c.offices.some((id) => ids.has(id))) continue;
+    add('firm', c.kind === 'salvage' ? `A tug of ${c.name} that claims every wreck within a day’s flight, including, it says, yours` : c.kind === 'arms' ? `An armored transport of ${c.name}, eager to sell and unwilling to be scanned` : c.kind === 'banking' ? `A courier of ${c.name} with four guards and a case chained to one of them` : `A convoy of ${c.name}, sailing under its own flag and nobody else’s`, 3, c.kind === 'arms' ? 2 : 1);
+  }
+  for (const w of regions) {
+    const b = bandOf(g.bands, w), chief = g.figures?.find((f) => f.id === b?.captainId)?.name;
+    if (b) add('band', `${b.name}${chief ? `, led by ${chief}` : ''}, offering a choice between the cargo and the airlock`, 6, 5);
   }
   for (const c of g.crises ?? []) {
     if (c.endYear !== null) continue;

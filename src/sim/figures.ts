@@ -28,16 +28,17 @@ export const ROLES: Record<FigureRole, { label: string; what: string }> = {
   artist: { label: 'Artist', what: 'Produced enduring cultural or historical works' },
   rebel: { label: 'Rebel', what: 'Led armed resistance against state authority' },
   merchant: { label: 'Merchant', what: 'Built a commercial fortune with political reach' },
+  pirate: { label: 'Pirate captain', what: 'Commanded raiders from outside the law' },
   spy: { label: 'Spy', what: 'Ran secret operations abroad' },
 };
 const TRAITS: Record<FigureRole, string[]> = {
   prophet: ['Patient', 'Severe', 'Gentle', 'Restless', 'Unlettered'], reformer: ['Stubborn', 'Learned', 'Gentle', 'Sharp-tongued'],
   scientist: ['Secretive', 'Generous with credit', 'Careless with safety', 'Methodical', 'Self-taught'], explorer: ['Fearless', 'Careful', 'Boastful', 'Solitary'],
   general: ['Cautious', 'Daring', 'Loved by the crews', 'Ruthless', 'Methodical'], artist: ['Reclusive', 'Extravagant', 'Spendthrift', 'Exacting', 'Beloved'],
-  rebel: ['Eloquent', 'Ruthless', 'Idealistic', 'Lucky'], merchant: ['Thrifty', 'Charming', 'Merciless', 'Pious'], spy: ['Forgettable', 'Charming', 'Patient', 'Paranoid', 'Cold'],
+  rebel: ['Eloquent', 'Ruthless', 'Idealistic', 'Lucky'], merchant: ['Thrifty', 'Charming', 'Merciless', 'Pious'], spy: ['Forgettable', 'Charming', 'Patient', 'Paranoid', 'Cold'], pirate: ['Daring', 'Merciless', 'Generous', 'Vain'],
 };
 const AGE: Record<FigureRole, [number, number]> = {
-  prophet: [0.28, 0.5], reformer: [0.35, 0.6], scientist: [0.28, 0.55], explorer: [0.25, 0.45], general: [0.38, 0.6], artist: [0.25, 0.5], rebel: [0.25, 0.5], merchant: [0.35, 0.6], spy: [0.28, 0.5],
+  prophet: [0.28, 0.5], reformer: [0.35, 0.6], scientist: [0.28, 0.55], explorer: [0.25, 0.45], general: [0.38, 0.6], artist: [0.25, 0.5], rebel: [0.25, 0.5], merchant: [0.35, 0.6], spy: [0.28, 0.5], pirate: [0.25, 0.45],
 };
 
 const streams = new WeakMap<HistoryContext, { year: number; rng: PRNG }>();

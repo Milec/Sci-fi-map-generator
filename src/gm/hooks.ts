@@ -1,10 +1,13 @@
+import { COMPANY_KINDS, trading } from '../sim/companies';
+import { atLarge } from '../sim/pirates';
 import { WARSHIPS, wreckPlace } from '../sim/navy';
 import { FACTION_KINDS } from '../sim/factions';
 import { GATEWAY_KINDS } from '../sim/beyond';
 import { LIFE, MYSTERIES, PHENOMENA } from '../sim/features';
 import { houseTitle } from '../sim/dynasties';
 import { currentRuler } from '../sim/leaders';
-import { shortNationName } from '../sim/narrative';
+import { shortNationName, withArticle } from '../sim/narrative';
+import { upper } from '../sim/util';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
 import { wildSystems } from '../sim/wilds';
@@ -279,6 +282,7 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     general: ['War', 'Compromised comms log', 'Encrypted dispatches in which # accuses the admiralty of falsifying casualty figures have surfaced with an information broker. # is hiring outside cutouts to buy or seize the drive before military intelligence traces it.'],
     artist: ['Underworld', 'Counterfeit originals', 'Two separate auction houses just sold authenticated works attributed to #, who claims both pieces are high-grade forgeries. # wants an investigator to trace the counterfeit ring without exposing where the real work is stored.'],
     rebel: ['Underworld', 'Extraction race', 'Insurgent leader # has gone dark after a blown safehouse raid. State security has issued a capture warrant while a rival resistance faction is paying for their location first.'],
+    pirate: ['Underworld', 'A captain’s invitation', '# wants to meet, unarmed, on a moon that both sides can see coming. # says there is a traitor in the crew and that only strangers can be trusted to find out who.'],
     spy: ['Intrigue', 'Dead drop', '# has missed two scheduled contacts and left a locker key with a bartender. The service that employs # wants the locker emptied before the local police think to ask about it.'],
     merchant: ['Trade', 'Sudden asset liquidation', 'Shipping magnate # is quietly offloading freighter hulls, orbital leases, and bulk inventory well below market value. Competing syndicates are hiring investigators to find out what impending crisis or embargo triggered the sell-off.'],
   };
@@ -348,6 +352,30 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
       ['Who gave the order', `In Year ${p.year}, ${p.text}. ${against} never learned who was behind it. A dying technician at ${at(p.systemId)} says it was ${by}, and has kept the receipts.`],
       ['Loose ends', `Somebody is killing the last people who know why, in Year ${p.year}, ${p.text}. The next name on the list has offered everything they own for a berth on a fast ship.`],
     ]));
+  }
+  for (const c of (g.companies ?? []).filter(trading)) {
+    const what = COMPANY_KINDS[c.kind].label.toLowerCase(), old = c.outlived !== undefined && shortNationName(nation.get(c.first.empireId)?.name ?? 'a dead nation');
+    add(`firm:${c.id}`, 'Trade', c.seatId, 2.5, (rng) => rng.pick<[string, string]>([
+      ...(old ? [['A very old contract', `${c.name} was chartered by ${old}, which no longer exists. A clerk at ${at(c.seatId)} has found a clause that would hand the whole company to the heirs of its last government. The directors would like the paper, and the clerk, to disappear.`] as [string, string]] : []),
+      ['Quarterly audit', `${c.name}, ${withArticle(what)}, has an office at ${at(rng.pick(c.offices))} that reports excellent profits and has not answered a message in a month. Head office wants somebody to knock.`],
+      ['Hostile terms', `${c.name} is hiring escorts at twice the usual rate and will not say what is in the crates. A competitor is offering three times the rate for the same answer.`],
+    ]));
+  }
+  for (const b of (g.bands ?? []).filter(atLarge)) {
+    const w = g.wilds?.find((x) => x.id === b.regionId), chief = g.figures?.find((f) => f.id === b.captainId)?.name ?? 'their captain', patron = nation.get(b.patronId ?? '');
+    if (!w || !systemOf.has(w.lairSystemId)) continue;
+    add(`band:${b.id}`, 'Underworld', w.lairSystemId, 4, (rng) => rng.pick<[string, string]>([
+      ...(patron ? [['Paid in new notes', `${upper(the(b.name))} have started to pay their debts in crisp notes from ${shortNationName(patron.name)}. Somebody in a neighboring government would pay well for proof, and somebody else would pay to have the proof burned.`] as [string, string]] : []),
+      ['Ransom run', `${chief} of ${the(b.name)} holds the crew of a freighter in ${the(w.name)}. The family has the money, and needs someone brave or stupid enough to carry it in.`],
+      ['An election', `The crews of ${the(b.name)} are about to vote on whether ${chief} stays captain. Both sides are recruiting, and strangers with a ship get a vote.`],
+    ]));
+  }
+  for (const c of (g.communities ?? []).filter((x) => x.until === undefined && x.people >= 0.1).sort((a, b) => b.people - a.people).slice(0, 40)) {
+    if (!systemOf.has(c.systemId)) continue;
+    const from = shortNationName(nation.get(c.from)?.name ?? 'a dead nation'), world = systemOf.get(c.systemId)!.planets.find((p) => p.id === c.planetId)?.name ?? at(c.systemId);
+    add(`exiles:${c.id}`, 'Intrigue', c.systemId, 2.5, (rng) => c.exiled !== undefined
+      ? rng.pick<[string, string]>([['Government of nowhere', `In ${c.name}, on ${world}, eleven elderly people still meet as the cabinet of ${from}. One of them really does have the codes to something, and has begun to forget who may be told.`], ['The last archive', `The people of ${c.name} on ${world} saved the state papers of ${from} when it fell. Somebody is setting fire to the houses where they are kept, one at a time.`]])
+      : rng.pick<[string, string]>([['Money for home', `Everyone in ${c.name}, on ${world}, sends money to ${from} through the same shopkeeper. The last three transfers never arrived, and the shopkeeper has bought a ship.`], ['Neither here nor there', `A young person from ${c.name} on ${world} is wanted in ${from} for a crime that ${world} does not consider one. Two ships have come to collect, and only one has papers.`]]));
   }
   for (const { s, p, m } of moons) {
     if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['Unregistered traffic', `Heavy freighters have been landing on ${m.name} above ${p.name} despite official charts showing an empty rock. The last port inspector to file a query was abruptly transferred out-sector.`]);

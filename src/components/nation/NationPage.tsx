@@ -1,3 +1,4 @@
+import { CompaniesCard, MigrantsCard } from '../Companies';
 import React, { useMemo, useRef, useState } from 'react';
 import { BookOpen, BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
 import { buildEras, buildWars, describeFallen } from '../../sim/chronicle';
@@ -147,6 +148,7 @@ export const NationPage: React.FC<NationPageProps> = ({
         <SocietyCard galaxy={galaxy} empire={e} />
         <NationFaith galaxy={galaxy} empire={e} onRead={onRead} />
         <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />
+        <MigrantsCard galaxy={galaxy} empire={e} />
         <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
         {!fallen && <NationHabits galaxy={galaxy} empire={e} onRead={onRead} />}
       </>
@@ -155,6 +157,7 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <SuppliesCard galaxy={galaxy} empire={e} onGoTo={goTo} />
         <FinancePanel galaxy={galaxy} empire={e} displayYear={displayYear} />
+        <CompaniesCard galaxy={galaxy} empire={e} onRead={onRead} />
         <SpecialtiesPanel galaxy={galaxy} empire={e} displayYear={displayYear} />
       </>
     ),

@@ -1,5 +1,5 @@
 import type {
-  Dealing, Plot,
+  Community, Company, Dealing, PirateBand, Plot,
   Army, Crop, Figure, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
   HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
   TradeRoute, WarRecord, Warship, WildRegion,
@@ -50,6 +50,11 @@ export interface HistoryContext {
   /** What nations have between them short of war, by pair */
   dealings: Map<string, Dealing>;
   plots: Plot[];
+  companies: Company[];
+  bands: PirateBand[];
+  communities: Community[];
+  /** How many communities there have ever been, for ids */
+  communityCount: number;
   /** Named ships ever launched, for numbering */
   shipCount: number;
   latestTradeFleets: TradeFleet[];

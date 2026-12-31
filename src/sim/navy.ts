@@ -47,6 +47,11 @@ const log = (w: Warship, year: number, text: string, more: { won?: boolean; even
   // The laying down and the end are always kept, and defeats are forgotten before victories
   if (w.log.length > 14) w.log.splice(Math.max(1, w.log.findIndex((l, i) => i > 0 && !l.won)), 1);
 };
+/** A ship leaves its fleet, which sails on without a flagship if this was it. */
+const leave = (ctx: HistoryContext, w: Warship) => {
+  for (const f of ctx.fleets) if (f.flagshipId === w.id) f.flagshipId = undefined;
+  w.fleetId = undefined;
+};
 const end = (w: Warship, year: number, how: NonNullable<Warship['ended']>['how'], text: string, event?: string) => {
   w.ended = { year, how, text, ...(event && { event }) };
   w.fleetId = undefined;
@@ -217,7 +222,7 @@ export function engage(ctx: HistoryContext, led: { victor: Figure | null; loser:
       if (taken) {
         log(ls, year, `Captured by ${victor.name} at ${at}`, { event: event.id });
         ls.empireId = victor.id;
-        ls.fleetId = undefined;
+        leave(ctx, ls);
         ls.until += 25;
         out += ` The ${what} ${ls.name} was boarded and taken, and later served ${shortNationName(victor.name)}.`;
       } else {
@@ -249,7 +254,7 @@ export function shipsChooseSides(ctx: HistoryContext, emp: Empire, rebel: Empire
   const over = ctx.warships.filter((w) => serving(w) && w.empireId === emp.id && hashString(`${w.id}:${rebel.id}`) % 100 < (land.has(w.yardId) ? 60 : 8));
   for (const w of over) {
     w.empireId = rebel.id;
-    w.fleetId = undefined;
+    leave(ctx, w);
     log(w, year, `Raised the flag of ${rebel.name}`);
   }
   return over;
@@ -260,8 +265,7 @@ export function sinkAtDock(ctx: HistoryContext, emp: Empire, year: number, text:
   const here = ctx.warships.filter((w) => w.empireId === emp.id && serving(w));
   if (!here.length) return null;
   const ship = here[Math.floor(roll * here.length)], at = ctx.systemById.get(ctx.fleets.find((f) => f.id === ship.fleetId)?.systemId ?? ship.yardId) ?? ctx.systemById.get(emp.capitalSystemId)!;
-  const fleet = ctx.fleets.find((f) => f.id === ship.fleetId);
-  if (fleet?.flagshipId === ship.id) fleet.flagshipId = undefined;
+  leave(ctx, ship);
   return { ship, at, settle: (event: string) => { log(ship, year, text, { event }); end(ship, year, 'destroyed', text, event); } };
 }
 
@@ -272,7 +276,7 @@ export function surrenderShips(ctx: HistoryContext, won: Empire, lost: Empire, y
   if (navyRng(ctx, year).chance(0.45)) {
     log(w, year, `Handed to ${won.name} under the peace`);
     w.empireId = won.id;
-    w.fleetId = undefined;
+    leave(ctx, w);
     return `, and gave up the ${w.name}`;
   }
   end(w, year, 'scrapped', `Broken up under the terms of peace with ${won.name}`);
@@ -352,7 +356,7 @@ function crewFleets(ctx: HistoryContext, emp: Empire, fleets: MilitaryFleet[], y
         if (friend && rng.chance(0.4)) {
           w.empireId = friend.id;
           w.until = year + 50;
-          w.fleetId = undefined;
+          leave(ctx, w);
           log(w, year, `Sold to ${friend.name}`);
         } else end(w, year, 'scrapped', `Broken up at ${w.yard} after ${year - w.built} years`);
       }
@@ -409,6 +413,7 @@ export function mutinyAboard(ctx: HistoryContext, emp: Empire, w: Warship, year:
   if (fleet) fleet.skill = round2(clamp((fleet.skill ?? 0.35) - 0.08));
   log(w, year, 'Seized by its crew', { event: id });
   if (turn === 'rogue') {
+    leave(ctx, w);
     end(w, year, 'mutinied', `Taken by its own crew, who turned to piracy`, id);
     addUnrest(emp, 3, `The mutiny on the ${w.name}`, id);
   } else addUnrest(emp, turn === 'met' ? -4 : 4, `The mutiny on the ${w.name}`, id);
@@ -422,7 +427,7 @@ function masterless(ctx: HistoryContext, w: Warship, e: Empire | undefined, year
   if (turn === 'taken') {
     log(w, year, `Taken over by ${taker!.name} when ${name} fell`);
     w.empireId = taker!.id;
-    w.fleetId = undefined;
+    leave(ctx, w);
   } else if (turn === 'scuttled') {
     end(w, year, 'scuttled', `Scuttled by its crew ${home ? `above ${home.name} ` : ''}when ${name} fell`, fall?.id);
     if (home) wreckAt(ctx, w, home.id, rng);
