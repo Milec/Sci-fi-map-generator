@@ -3,6 +3,8 @@ import { isNation, type HistoryContext } from './context';
 import { pairKey } from './util';
 import { hashString } from './prng';
 import type { TechEffects } from './technology';
+import { dealerIn } from './companies';
+import { has } from './diplomacy';
 
 /**
  * Goods that come from a few regions only. A nation without a source has to buy from one that has,
@@ -94,7 +96,9 @@ export function supplyGoods(ctx: HistoryContext, days: (a: Empire, b: Empire) =>
         const theirs = own.get(o.id)?.get(id) ?? 0;
         if (o === e || theirs === 0 || !ctx.contactedPairs.has(pairKey(e.id, o.id)) || e.rivals.includes(o.id) || o.rivals.includes(e.id)) continue;
         // One seller can charge what it likes, and every day of freight is paid for by the buyer
-        const price = Math.round(130 + days(e, o) * 0.9 + 60 / theirs);
+        // A pact lowers the duty, a dealer with an office in both ports knows the back roads, and pirates raise the insurance
+        const terms = (has(ctx.dealings.get(pairKey(e.id, o.id)), 'trade') ? 0.9 : 1) * (dealerIn(ctx, e.id, id) ? 0.85 : 1) * (1 + (e.raided ?? 0) * 2);
+        const price = Math.round((130 + days(e, o) * 0.9 + 60 / theirs) * terms);
         if (price < 420 && (!best || price < best.price)) best = { from: o.id, price };
       }
       if (best) goods[id] = { own: 0, ...best };

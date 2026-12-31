@@ -1,5 +1,6 @@
 import React from 'react';
 import { claimsOn, dealingsWith, disputeText, hostageText, inForce, PACTS, pactText, PLOTS, plotsOf, plotText } from '../../sim/diplomacy';
+import { BattleButton } from '../BattleButton';
 import type { Empire, GalaxyData, StarSystem } from '../../types/galaxy';
 
 /** What two nations have between them at the moment, as chips. */
@@ -17,10 +18,11 @@ export const PactChips: React.FC<{ galaxy: GalaxyData; a: string; b: string }> =
   );
 };
 
-const Line: React.FC<{ title: string; children: React.ReactNode; dim?: React.ReactNode }> = ({ title, children, dim }) => (
+const Line: React.FC<{ title: string; children: React.ReactNode; dim?: React.ReactNode; maps?: React.ComponentProps<typeof BattleButton>['maps'] }> = ({ title, children, dim, maps }) => (
   <div className="event-row" style={{ display: 'block' }}>
     <strong>{title}</strong> <span className="life-dim">{children}</span>
     {dim && <div className="life-dim">{dim}</div>}
+    {maps && <div className="row-tools"><BattleButton maps={maps} label={`Battle maps: ${title}`}>Map</BattleButton></div>}
   </div>
 );
 
@@ -33,8 +35,8 @@ export const QuarrelsCard: React.FC<{ galaxy: GalaxyData; empire: Empire }> = ({
   return (
     <div className="section-card" style={{ gap: 7 }}>
       <div className="section-title"><span>Disputes & Hostages</span></div>
-      {disputes.map((x) => <Line key={x.systemId + x.since} title={galaxy.systems.find((s) => s.id === x.systemId)?.name ?? 'A distant star'} dim={disputeText(galaxy, x).end}>{disputeText(galaxy, x).what}</Line>)}
-      {hostages.map((h) => <Line key={h.name + h.since} title={h.name}>{hostageText(galaxy, h)}</Line>)}
+      {disputes.map((x) => <Line key={x.systemId + x.since} title={galaxy.systems.find((s) => s.id === x.systemId)?.name ?? 'A distant star'} dim={disputeText(galaxy, x).end} maps={x.until === undefined ? (b) => [{ title: 'Disputed border', maps: b.disputeMaps(galaxy, x) }] : undefined}>{disputeText(galaxy, x).what}</Line>)}
+      {hostages.map((h) => <Line key={h.name + h.since} title={h.name} maps={h.until === undefined ? (b) => { const m = b.hostageMap(galaxy, h); return m ? [{ title: h.name, maps: [m] }] : []; } : undefined}>{hostageText(galaxy, h)}</Line>)}
     </div>
   );
 };
@@ -48,7 +50,7 @@ export const IntelligenceCard: React.FC<{ galaxy: GalaxyData; empire: Empire }> 
       <div className="section-title"><span>Secret Operations</span></div>
       {plots.map((p) => (
         <div key={p.id} className={p.exposed === undefined ? 'gm-only' : undefined}>
-          <Line title={`${PLOTS[p.kind]}, Year ${p.year}`} dim={p.exposed === undefined ? 'GM only: nobody has proved who was behind it.' : `Made public in Year ${p.exposed}.`}>{plotText(galaxy, p)}</Line>
+          <Line title={`${PLOTS[p.kind]}, Year ${p.year}`} dim={p.exposed === undefined ? 'GM only: nobody has proved who was behind it.' : `Made public in Year ${p.exposed}.`} maps={(b) => [{ title: PLOTS[p.kind], maps: b.plotMaps(galaxy, p) }]}>{plotText(galaxy, p)}</Line>
         </div>
       ))}
     </div>

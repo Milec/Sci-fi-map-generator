@@ -82,7 +82,10 @@ export function stepPirates(ctx: HistoryContext, year: number) {
 
     // Hungry crews, empty treasuries, and stolen warships all end up here
     const poor = around.reduce((n, e) => n + (e.laws?.crime ?? 0.2) + (e.population?.unemployment ?? 0) + (e.finance?.shutOutUntil ? 0.3 : 0), 0) / around.length;
-    b.strength = Math.round(clamp(b.strength + (poor - 0.32) * 24 + rng.range(-5, 6) + (b.patronId ? 5 : 0), 8, 100));
+    // Camps full of people who may not work are where captains go to hire
+    const camps = ctx.communities.filter((c) => c.until === undefined && c.why === 'war' && around.some((e) => (e.laws?.level.citizenship ?? 1) === 0 && ctx.systemById.get(c.systemId)?.empireId === e.id));
+    if (camps.length && rng.chance(0.15)) { b.ships++; note(b, year, `Hired crews from the camps of ${camps[0].name}`); }
+    b.strength = Math.round(clamp(b.strength + Math.min(3, camps.length) + (poor - 0.32) * 24 + rng.range(-5, 6) + (b.patronId ? 5 : 0), 8, 100));
     b.ships = Math.max(3, Math.round(b.ships + (b.strength / 5 + 2 - b.ships) * 0.4));
     for (const s of ctx.warships) {
       if (s.ended?.how !== 'mutinied' || s.bandId || year - s.ended.year > 25 || !rng.chance(0.55)) continue;

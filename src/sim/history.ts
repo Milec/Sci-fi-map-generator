@@ -8,8 +8,8 @@ import { stepClimate } from './climate';
 import { blightOn, layEcologies, stepEcology } from './ecology';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
 import { stepCompanies } from './companies';
-import { agreed, standing, stepDiplomacy } from './diplomacy';
-import { kinship, stepMigrants } from './migrants';
+import { agreed, closeFiles, standing, stepDiplomacy } from './diplomacy';
+import { kinship, recount, stepMigrants } from './migrants';
 import { stepPirates } from './pirates';
 import type { OnProgress } from './progress';
 import type {
@@ -47,7 +47,7 @@ import { seatFirstParties, stepFactions } from './factions';
 import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
 import { stepOccupations } from './campaigns';
-import { deployArmies, deploymentOf } from './armies';
+import { countTroops, deployArmies, deploymentOf } from './armies';
 import { stepNavy } from './navy';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
@@ -334,6 +334,9 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepCities(ctx, year);
 
   tellFamines(ctx, ecoRes.famineColonies, year);
+  recount(ctx);
+  countTroops(ctx);
+  closeFiles(ctx, year);
   snapshotState(ctx, year, battleSystemIds, ctx.latestTradeRoutes);
 }
 

@@ -93,7 +93,7 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
             <div className="codex-actions">
               {page.storyOf && <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(page.storyOf!)}><Play size={12} /> Play Story</button>}
               {page.systemId && <button className="btn btn-sm" onClick={() => onShowSystem(page.systemId!)}><MapPin size={12} /> Show on map</button>}
-              {/^(system|world|wild|war|nation|ship):/.test(page.entry.key) && !(page.entry.kind === 'war' && !war?.battles) && !galaxy.empires.some((e) => `nation:${e.id}` === page.entry.key && e.status === 'Extinct') && <BattleButton key={page.entry.key} maps={(b) => b.pageMaps(galaxy, page.entry.key, war?.events)}>Battle maps</BattleButton>}
+              {/^(system|world|wild|war|nation|ship|company):/.test(page.entry.key) && !(page.entry.kind === 'war' && !war?.battles) && !galaxy.empires.some((e) => `nation:${e.id}` === page.entry.key && e.status === 'Extinct') && <BattleButton key={page.entry.key} maps={(b) => b.pageMaps(galaxy, page.entry.key, war?.events)}>Battle maps</BattleButton>}
             </div>
             <p className="codex-lead"><Linked codex={codex} text={page.lead} self={page.entry.key} onOpen={open} /></p>
             <Facts codex={codex} facts={page.facts} self={page.entry.key} onOpen={open} />

@@ -222,6 +222,13 @@ export function landOdds(ctx: Pick<HistoryContext, 'armies' | 'fleets'>, emp: Em
   return clamp(1.05 * ((ours + 1e-4) / (theirs * 0.3 + 1e-4)) ** 0.2, 0.75, 1.3);
 }
 
+/** Counts who is still under arms once desertions, mutinies, and palace fights are over. */
+export function countTroops(ctx: Pick<HistoryContext, 'armies' | 'empires'>) {
+  const field = new Map<string, number>();
+  for (const a of ctx.armies) field.set(a.empireId, (field.get(a.empireId) ?? 0) + a.troops);
+  for (const e of ctx.empires) if (e.forces) e.forces = { ...e.forces, field: fine(field.get(e.id) ?? 0) };
+}
+
 /** Soldiers whose pay has stopped sell what they were issued. Returns a sentence about it, or ''. */
 export function desert(ctx: HistoryContext, emp: Empire, year: number): string {
   const rng = new PRNG(`${ctx.config.seed}:armies:unpaid:${emp.id}:${year}`), mine = ctx.armies.filter((a) => a.empireId === emp.id);
@@ -238,6 +245,15 @@ export function desert(ctx: HistoryContext, emp: Empire, year: number): string {
 }
 
 /** The best known army of a nation throws out its officers. Returns it, as it was, or null when there is none. */
+/** Raises one army outside the usual count, from people with a reason of their own to fight. */
+export function enlist(ctx: HistoryContext, emp: Empire, home: Planet, name: string, troops: number, skill: number, year: number): Army {
+  const count = (emp.forces!.count ?? 0) + 1;
+  const a: Army = { id: `army-${emp.id}-${count}`, empireId: emp.id, kind: 'line', name, troops: fine(troops), full: fine(troops), skill, raised: year, homeId: home.id, status: 'Garrison', systemId: home.systemId, planetId: home.id, honors: [] };
+  emp.forces = { ...emp.forces!, count, field: fine(emp.forces!.field + troops) };
+  ctx.armies.push(a);
+  return a;
+}
+
 export function mutiny(ctx: HistoryContext, emp: Empire): Army | null {
   const a = ctx.armies.filter((x) => x.empireId === emp.id && x.kind !== 'guard').sort(armyRank)[0];
   if (!a) return null;

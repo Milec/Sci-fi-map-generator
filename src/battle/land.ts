@@ -12,7 +12,7 @@ import { Site, type Side } from './site';
 import { extent, hang, plan, roomSpec, sizeFor, vacant, type Named, type Scheme } from './plans';
 import { needs } from './rooms';
 import { beneath, cloudsOf, deckOver, dress, panes, runOff, shaft, sign, surround, type Box } from './urban';
-import { baked, blend, join, minus, rect, rgb, rough, scale, type Shape } from './tile';
+import { baked, blend, join, minus, rect, rgb, rough, scale, type Shape, type RGB } from './tile';
 
 /** Maps with ground under them: open country, caves and ruins, and everything people build. */
 
@@ -320,6 +320,8 @@ const places0 = (s: Site, all: Room[]) => { for (const r of all) if (!r.hall && 
 export interface Works {
   heart: Named;
   rooms: Named[];
+  /** Colors of the flags in the yard, if not the owner's */
+  cloth?: RGB[];
   /** What stands in the yard */
   yard: string[];
   around: 'none' | 'fence' | 'wall';
@@ -367,7 +369,12 @@ export function worksMap(set: Setting, W: Works): Scene {
     s.prop('gate', gx, fy, Math.PI / 2);
     s.mark('Gate', W.around === 'wall' ? 'The only way through the wall' : 'Chained at night', gx, fy);
   }
-  for (const k of city ? W.yard.map((k) => INDOORS[k] ?? k) : W.yard) if (!dropAt(s, k, { x: 3, y: by - 2, w: w - 7, h: fy - by + 1 }, 60)) dropAt(s, k, yard, 30);
+  // Flags stand beside the door and the gate, and a barrier across the road
+  const poles: [number, number][] = [[dx - 2.3, dy + 1.7], [dx + 2.3, dy + 1.7], [gx - 3.4, fy - 1.7], [gx + 3.4, fy - 1.7]];
+  W.yard.filter((k) => k === 'flag').forEach((k, i) => { const [x, y] = poles[i % 4]; const u = Math.floor(x), v = Math.floor(y), c = cellOf(s, u, v); if (s.has(u, v) && !s.busy[c] && !s.keep[c] && (!s.roomAt(u, v) || s.roomAt(u, v) === s.deck?.id)) { s.prop(k, x, y, 0, { k: 1.55, tint: W.cloth?.[i % W.cloth.length] }); s.busy[c] = 1; } });
+  if (W.yard.includes('boom')) for (const x of [gx - 7, gx + 7]) if (x > 2 && x < w - 2) { s.prop('boom', x, roadY, Math.PI / 2, { w: 4 }); for (let y = roadY - 2; y < Math.min(h, roadY + 2); y++) for (const u of [x - 1, x]) s.busy[cellOf(s, u, y)] = 1; }
+  const yardful = W.yard.filter((k) => k !== 'flag' && k !== 'boom');
+  for (const k of city ? yardful.map((k) => INDOORS[k] ?? k) : yardful) if (!dropAt(s, k, { x: 3, y: by - 2, w: w - 7, h: fy - by + 1 }, 60)) dropAt(s, k, yard, 30);
   for (const x of [gx - 6, gx + 6]) if (s.clear(x, fy - 1, 0.5)) s.prop('lamppost', x, fy - 1.2, 0);
   for (let x = 6; x < w; x += 13) if (Math.abs(x - gx) > 2) s.prop('lamppost', x, roadY - 2.7, 0);
   const inYard = (x: number, y: number) => W.around === 'none' ? s.clear(x, y, 1) : y < 2 || y > fy + 0.6 || x < 0.6 || x > w - 0.6 || (W.tone === 'rich' && rng.chance(0.3));
@@ -393,7 +400,7 @@ export function street(s: Site, y: number, wide = 4) {
 
 export const HOMES: Named[][] = [[['Family house']], [['House kitchen'], ['Bunk room'], ['Washroom']], [['House kitchen'], ['Bunk room'], ['Washroom'], ['Stores']], [['Living room lounge'], ['Private bedroom'], ['Washroom'], ['Galley']]];
 
-export interface Town { /** How large the place is; a town if not said */ level?: Level; /** Behind a wall, with a gate */ walled?: boolean; shops: Named[][]; crossing: boolean; square?: boolean; tone: Works['tone']; stalls: number }
+export interface Town { /** How large the place is; a town if not said */ level?: Level; /** Behind a wall, with a gate */ walled?: boolean; shops: Named[][]; crossing: boolean; square?: boolean; tone: Works['tone']; stalls: number; /** Colors hung over the streets */ cloth?: RGB[] }
 
 /** A bed of tilled soil with something growing in rows. */
 export function patch(s: Site, b: Box): Room | null {

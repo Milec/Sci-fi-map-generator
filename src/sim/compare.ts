@@ -19,6 +19,10 @@ export interface Tally {
   /** Billions killed in wars that were over by then */
   dead: number;
   fallen: number;
+  /** Great warships ever launched, companies in business, and plots that came to light */
+  ships: number;
+  companies: number;
+  affairs: number;
 }
 
 function tally(g: GalaxyData, year: number): { tally: Tally; held: Map<string, { nation: Empire; systems: number }>; owners: Map<string, string> } {
@@ -45,6 +49,9 @@ function tally(g: GalaxyData, year: number): { tally: Tally; held: Map<string, {
       wars: (g.wars ?? []).filter((w) => w.startYear <= year).length,
       dead: (g.wars ?? []).filter((w) => w.endYear !== null && w.endYear !== undefined && w.endYear <= year).reduce((n, w) => n + (w.deathsBillions ?? 0), 0),
       fallen: g.empires.filter((e) => e.collapsedYear !== null && e.collapsedYear <= year).length,
+      ships: (g.warships ?? []).filter((w) => w.built <= year).length,
+      companies: (g.companies ?? []).filter((c) => c.founded <= year && (c.until === undefined || c.until > year)).length,
+      affairs: (g.plots ?? []).filter((p) => p.exposed !== undefined && p.exposed <= year).length,
     },
   };
 }

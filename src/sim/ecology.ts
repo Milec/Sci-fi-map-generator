@@ -295,6 +295,11 @@ export function stepEcology(ctx: HistoryContext, year: number) {
     }
     call(p, main.get(at));
   }
+  // People who move bring the seeds they grew up on, and whatever lives on them
+  for (const c of ctx.communities) {
+    if (c.until !== undefined || year - c.since > 25) continue;
+    call(main.get(ctx.empireById.get(c.from)?.capitalSystemId ?? ''), main.get(c.systemId));
+  }
   stepBlights(ctx, rng, worlds, year);
   for (const p of worlds) settleBooks(ctx, p, ctx.empireById.get(p.colonyEmpireId!), year);
 }

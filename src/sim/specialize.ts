@@ -1,5 +1,5 @@
 import { given, latest, whyWorkOf } from './motives';
-import type { Cause, Empire, Planet, PlanetBiome, SpecialtyKind, WorldSpecialty } from '../types/galaxy';
+import type { Cause, CompanyKind, Empire, Planet, PlanetBiome, SpecialtyKind, WorldSpecialty } from '../types/galaxy';
 import type { HistoryContext } from './context';
 import { addUnrest, isNation } from './context';
 import { pilgrimage } from './features';
@@ -10,6 +10,7 @@ import { canBe, SPECIALTIES, SPECIALTY_KINDS, specialtyName, type SpecialtyDef }
 import { toldLately } from './technology';
 import { note, tell } from './worlds';
 import { clamp, upper } from './util';
+import { housesIn } from './companies';
 
 /**
  * How worlds are given a task, grow into it, suffer for it, and lose it. A nation picks what it is short
@@ -71,18 +72,20 @@ function appeal({ ctx, emp, worlds, ports, atWar, mean }: Scene, p: Planet): Par
   const feature = (...ids: string[]) => (c?.features.some((id) => ids.includes(id)) ? 1 : 0);
   const loss = (emp.population?.warDead ?? 0) / Math.max(5, emp.population?.total ?? 5);
   const system = ctx.systemById.get(p.systemId)!;
+  // Where a company has its head office, the town grows up around what it sells
+  const seat = new Set(housesIn(ctx, emp.id).filter((x) => x.seatId === p.systemId).map((x) => x.kind)), firm = (...kinds: CompanyKind[]) => (kinds.some((k) => seat.has(k)) ? 1 : 0);
   const starport = system.stations.some((st) => st.empireId === emp.id && st.type === 'Starport') ? 0.5 : 0;
   return {
     agri: rich('food') * shortage(emp, 'food'),
-    mining: rich('ore') * shortage(emp, 'ore') * 0.95,
+    mining: rich('ore') * shortage(emp, 'ore') * (0.95 + firm('mining') * 0.35),
     reactor: rich('energy') * shortage(emp, 'energy') * 0.95,
     forge: large * shortage(emp, 'alloys') * (0.7 + p.minerals * 0.05),
     factory: large * shortage(emp, 'consumerGoods') * 0.95,
-    shipyard: large * (0.45 + starport + (p.moons.some((m) => m.use === 'shipyard') ? 0.4 : 0) + has('Militarist') * 0.4 + (atWar ? 0.3 : 0)),
-    arsenal: large * shortage(emp, 'munitions') * (0.45 + has('Militarist') * 0.5 + (atWar ? 0.35 : 0) + (1 - (emp.forces?.readiness ?? 1)) * 0.3),
+    shipyard: large * (0.45 + starport + (p.moons.some((m) => m.use === 'shipyard') ? 0.4 : 0) + firm('arms', 'shipping') * 0.3 + has('Militarist') * 0.4 + (atWar ? 0.3 : 0)),
+    arsenal: large * shortage(emp, 'munitions') * (0.45 + has('Militarist') * 0.5 + (atWar ? 0.35 : 0) + (1 - (emp.forces?.readiness ?? 1)) * 0.3 + firm('arms') * 0.35),
     fortress: threatened * (0.42 + has('Militarist') * 0.4 + has('Xenophobe') * 0.25 + (atWar ? 0.2 : 0) + (c?.scars?.some((x) => x.kind === 'front') ? 0.25 : 0)) * (p.biome === 'Alpine' || feature('worldRidge', 'hollowWorld') ? 1.4 : 1),
     penal: (100 - p.habitability) / 55 * (0.55 + has('Authoritarian') * 0.8 + (emp.unrest ?? 0) * 0.008 + Math.max(0, (emp.laws?.crime ?? 0.2) - 0.15) * 1.2) * (emp.laws?.level.justice === 2 ? 0.6 : 1) * (large < 0.6 ? 1.3 : 0.6),
-    market: port >= 3 ? large * (0.45 + (port - 2) * 0.35 + has('Xenophile') * 0.3 + (emp.authority === 'Megacorp' ? 0.6 : 0)) : 0,
+    market: port >= 3 || seat.size ? large * (0.45 + Math.max(0, port - 2) * 0.35 + firm('banking', 'goods', 'shipping') * 0.4 + has('Xenophile') * 0.3 + (emp.authority === 'Megacorp' ? 0.6 : 0)) : 0,
     chancery: worlds.length >= 10 ? large * (0.55 + s.education * 0.5 + (emp.authority === 'Imperial' || has('Authoritarian') ? 0.35 : 0)) : 0,
     university: (0.4 + s.education) * (0.9 + (emp.laws?.level.schooling ?? 1) * 0.1) * (0.6 + has('Materialist') * 0.7) * (feature('frozenArchive', 'blackMonolith', 'skyGlyphs', 'buriedMachine') ? 1.5 : 1),
     hospital: (0.35 + s.education * 0.7) * (feature('medicineJungle') ? 2.4 : 1.1) * (1 + has('Egalitarian') * 0.4 + has('Pacifist') * 0.3 + (atWar ? 0.15 : 0) + Math.min(0.3, loss)),

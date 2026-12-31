@@ -1,5 +1,5 @@
 import { PRNG } from './prng';
-import type { Empire, Ethic, FactionKind, LawKey, NationFaction, OfficialTrait, Planet, RulerTrait, StarSystem } from '../types/galaxy';
+import type { Company, Empire, Ethic, FactionKind, LawKey, NationFaction, OfficialTrait, Planet, Plot, RulerTrait, StarSystem } from '../types/galaxy';
 import { SPECIALTIES } from './specialties';
 import { blame, reasons } from './causes';
 import { ills } from './finance';
@@ -14,6 +14,9 @@ import { hashString } from './prng';
 import { standOf, stateFaith } from './religion';
 import { aggressorSide, openWarsOf } from './warfare';
 import { clamp, percent } from './util';
+import { housesIn } from './companies';
+import { outrage, paperwork, PLOTS } from './diplomacy';
+import { guestShare } from './migrants';
 
 /**
  * Parties, sects, and cliques within a nation.
@@ -124,6 +127,8 @@ function leanings(emp: Empire, p: Planet, sys: StarSystem, capital: StarSystem |
   if (side) lean[side] += 0.35;
   for (const id of p.character?.features ?? []) if (FEATURES[id]?.lean) lean[FEATURES[id].lean!] += 0.2;
   // No two towns vote alike
+  // Whoever pays the wages of a port has friends in it
+  if (sys.stations.some((s) => s.type === 'Starport') && emp.commerce) lean.Traders += Math.min(0.3, emp.commerce * 6);
   const temper = temperOf(p);
   FACTION_KIND_IDS.forEach((k, i) => { lean[k] *= temper[i]; });
   return lean;
@@ -216,6 +221,11 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (losing) add('A war is being lost', -16);
       if ((emp.talents?.attack ?? 0) >= 0.1) add('A commander worth following', 3);
       if (emp.forces && emp.forces.readiness < 0.65) add('Armies left under strength', -9);
+      if (facts.crews > 0.6) add('Crews that other navies fear', 4);
+      else if (facts.crews < 0.25) add('Warships with untrained crews', -5);
+      if (facts.plot && wars === 0) add(`No answer to ${PLOTS[facts.plot.kind].toLowerCase()} from abroad`, -8);
+      if (facts.paper.hostages) add('Hostages held abroad', -4);
+      if (facts.paper.disputes && wars === 0) add('A disputed star left to others', -5);
       const quiet = year - facts.lastWar;
       if (wars === 0 && quiet >= 100) add(`No war for ${quiet} years`, -Math.min(20, quiet / 16));
       break;
@@ -223,6 +233,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
     case 'Doves':
       if (wars > 0) add(wars > 1 ? `${wars} wars at once` : 'A war is being fought', -13 - wars * 4 - exhaustion / 8);
       else add('Peace', 11);
+      if (facts.paper.embassies > 1) add(`${facts.paper.embassies} open embassies`, Math.min(6, facts.paper.embassies * 1.5));
+      if (facts.houses.some((c) => c.kind === 'arms')) add(`Arms makers such as ${facts.houses.find((c) => c.kind === 'arms')!.name}`, -5);
       break;
     case 'Faithful':
       if (!emp.stateFaithId) add('No official faith', -14);
@@ -246,6 +258,8 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if ((emp.finance?.inequality ?? 0) > 0.45) add('A wide gap between rich and poor', -Math.min(18, (emp.finance!.inequality - 0.42) * 110));
       if ((emp.finance?.tax ?? 0) > 0.32) add('Heavy taxes', -8);
       if (unemployment > 0.06) add('Too few jobs', -Math.min(16, unemployment * 90));
+      if (facts.rich > 0.12) add(`${facts.houses[0]?.name ?? 'Companies'} grew rich`, -Math.min(9, facts.rich * 40));
+      if (facts.seized) add(`${facts.seized.name} belongs to the people now`, 6);
       if (rulerHas(emp, 'Tyrant')) add('A tyrant rules', -13);
       if (rulerHas(emp, 'Reformer')) add('A reformer rules', 11);
       if (emp.authority === 'Democratic') add('Free elections', 6);
@@ -257,6 +271,7 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (foreign > 0.12) add('Too many foreigners', -Math.min(20, foreign * 38));
       else add('Few foreigners', 7);
       if (law) add(law.ranks === 2 ? 'Old ranks abolished' : 'Old ranks respected', law.ranks === 2 ? -6 : law.ranks === 1 ? 3 : 7);
+      if (facts.guests > 0.01) add('Foreign quarters in the cities', -Math.min(10, 2 + facts.guests * 90));
       if (law?.citizenship === 2 && foreign > 0.05) add('Citizenship for anyone who asks', -5);
       if (rulerHas(emp, 'Reformer')) add('A reformer rules', -11);
       if (rulerHas(emp, 'Inept')) add('An inept ruler shames the state', -9);
@@ -267,6 +282,9 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (emp.rivals.length) add('Hostile neighbors', -Math.min(14, emp.rivals.length * 4));
       if (wars > 0) add('War closes markets', -10);
       if (emp.raided) add('Pirates raid the lanes', -8);
+      if (facts.houses.length) add(plural(facts.houses.length, 'trading house'), Math.min(8, facts.houses.length * 3));
+      if (facts.paper.pacts) add(plural(facts.paper.pacts, 'pact'), Math.min(7, facts.paper.pacts * 2));
+      if (facts.seized) add(`The seizure of ${facts.seized.name}`, -13);
       if (law && law.justice !== 1) add(law.justice === 2 ? 'Courts that enforce contracts' : 'Judges who answer to the ruler', law.justice === 2 ? 5 : -6);
       if (emp.finance?.shutOutUntil) add('Foreign credit markets shut after default', -9);
       if (emp.economy?.fiscalHealth === 'Surplus') add('Full treasury', 6);
@@ -293,6 +311,8 @@ interface Facts {
   foreign: number; dissent: number; prosperity: number; unemployment: number;
   /** How far industry has warmed its worlds, in degrees, by where people live */
   warming: number;
+  /** Newcomers from other nations, companies, and what foreign powers have been caught at */
+  guests: number; houses: Company[]; rich: number; plot?: Plot; paper: ReturnType<typeof paperwork>; crews: number; seized?: Company;
   /** What the state creed teaches, and the holy worlds it cares about */
   creed: { persons: number; war: number; machines: number }; holyLost?: string; holyHeld?: string;
 }
@@ -340,7 +360,7 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
   }
   if (people <= 0) return void (emp.factions = undefined);
 
-  const open = openWarsOf(ctx, emp.id);
+  const open = openWarsOf(ctx, emp.id), houses = housesIn(ctx, emp.id);
   const side = open.map((w) => ({ score: aggressorSide(w).includes(emp.id) ? w.score : -w.score, worn: aggressorSide(w).includes(emp.id) ? w.aggressorExhaustion : w.defenderExhaustion }));
   const creed = stateFaith(ctx, emp), sites = creed ? ctx.habitablePlanets.filter(({ planet: p }) => p.holy?.faithIds.includes(creed.id)) : [];
   const facts: Facts = {
@@ -349,6 +369,8 @@ function takeStock(ctx: HistoryContext, emp: Empire, year: number) {
     holyLost: sites.find(({ planet: p }) => p.colonyEmpireId && emp.rivals.includes(p.colonyEmpireId))?.planet.holy!.name,
     size: owned.size, wars: open.length, winning: side.some((s) => s.score >= 12), losing: side.some((s) => s.score <= -12), exhaustion: Math.max(0, ...side.map((s) => s.worn)),
     lastWar: ctx.wars.reduce((y, w) => (aggressorSide(w).includes(emp.id) || w.defenderId === emp.id ? Math.max(y, w.endYear ?? year) : y), emp.foundedYear),
+    guests: guestShare(ctx, emp), houses, rich: houses.reduce((n, c) => n + c.worth, 0) / Math.max(1, emp.finance?.gdp ?? 1), plot: outrage(ctx, emp, year), paper: paperwork(ctx, emp.id), crews: emp.crews ?? 0.4,
+    seized: ctx.companies.find((c) => c.hostId === emp.id && c.how === 'seized' && year - c.until! <= 75),
     foreign: foreign / people, warming: warmth / people, dissent: dissent / people, prosperity: emp.population?.prosperity ?? 0.5, unemployment: emp.population?.unemployment ?? 0,
   };
 

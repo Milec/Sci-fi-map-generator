@@ -1,5 +1,6 @@
 import type { FloorKind } from './floors';
 import { Lay } from './layout';
+import './trappings';
 import type { Room } from './scene';
 import type { Site } from './site';
 import { rgb, scale, type RGB } from './tile';
@@ -269,6 +270,48 @@ export const USES: Record<string, Use> = {
   } },
   concourse: { floor: 'tile', light: WHITE, power: 0.75, put: (l) => { if (big(l, 9, 8)) l.center('fountain'); l.fill(0, 'stall', 3, { gap: 1 }); if (l.V >= 10) l.fill(2, 'stall', 2, { gap: 1 }); l.fill(1, 'bench', 2, { gap: 1 }); l.fill(3, 'bench', 2, { gap: 1 }); l.corners('plant', 'plant', 'plant', 'plant'); l.line(2, ['terminal', 'terminal'], { align: 'end' }); } },
 
+  /* Money, and people who speak for others */
+  banking: { floor: 'marble', light: WHITE, power: 0.8, put: (l) => {
+    // Clerks behind glass, a line in front of them, and somewhere to wait
+    const back = l.V >= 6 ? 2 : 0; for (let i = 0; i < Math.floor((l.U - 2) / 2); i++) { l.put(0, 'teller', 1 + i * 2, back); if (back) l.sit(0, SEAT, 2 + i * 2, back - 0.45, 2); }
+    if (back) { l.line(0, ['safe', 'locker'], { align: 'start' }); l.line(0, ['locker', 'safe'], { align: 'end' }); }
+    if (l.V >= 8) { l.fill(1, 'sofa', 1, { align: 'start' }); l.fill(3, 'sofa', 1, { align: 'end' }); }
+    if (big(l, 11, 9)) l.center('statue', 0, l.inner(5, 2, 1, 2)); l.corners('plant', 'plant', 'plant', 'plant');
+  } },
+  dealing: { floor: 'carpet', light: BLUE, power: 0.7, put: (l) => {
+    l.line(0, l.U > 5 ? ['wallscreen', 'wallscreen'] : ['wallscreen'], { gap: 1 });
+    if (!l.grid('console', l.inner(2, 1, 1, 1), { gapU: 0, gapV: 1, aisle: 2 })) desks(l, 0);
+    l.corners('server', 'server', 'plant');
+  } },
+  strongroom: { floor: 'metal', light: DIM, power: 0.55, put: (l) => { l.fill(0, 'safe'); l.fill(1, 'safe', 99, { align: 'end' }); l.fill(3, 'safe', 99, { align: 'start' }); if (big(l, 6, 6)) l.center('loot', 0, l.inner(1, 1, 1, 1)); else if (big(l, 4, 4)) l.center('table', 0, l.inner(1, 1, 1, 1)); } },
+  showroom: { floor: 'marble', light: WHITE, power: 0.8, put: (l) => {
+    l.grid('showcase', l.inner(1, 1, 2, 1), { gapU: 2, gapV: 2, aisle: 1 }) || l.fill(0, 'showcase');
+    l.line(2, ['desk'], { align: 'end' }); l.fill(1, 'showcase', 1, { align: 'center' }); l.corners('plant', 'plant');
+  } },
+  auction: { floor: 'carpet', light: WARM, power: 0.75, put: (l) => {
+    // The lot, the one who sells it, and everyone who wants it
+    const u = Math.floor(l.U / 2) - 1; l.put(0, 'desk', u, 1, 2); l.sit(0, SEAT, u + 1, 0.55, 2);
+    l.line(0, ['showcase'], { align: 'start' }); l.line(0, ['loot'], { align: 'end' }) || l.line(0, ['crate'], { align: 'end' }); l.grid('bench', l.inner(4, 1, 1, 1), { gapU: 0, gapV: 1, aisle: 2 }); l.fill(1, 'showcase', 2, { align: 'start' }); l.fill(3, 'showcase', 2, { align: 'end' }); l.corners('plant', 'plant');
+  } },
+  bazaar: { floor: 'metal', light: WARM, power: 0.6, put: (l) => {
+    // Whatever came in on the last ship, laid out where people can fight over it
+    l.grid('stall', l.inner(2, 1, 2, 1), { gapU: 1, gapV: 2, aisle: 2, pick: () => l.s.rng.pick(['stall', 'stall', 'stall', null]) }); l.fill(0, 'loot', 3, { gap: 2 });
+    l.line(1, ['weaponrack', 'crate', 'crate', 'barrel'], { align: 'end' }); l.line(3, ['barrel', 'crate', 'shelf'], { align: 'start' }); l.corners('brazier', 'crate', 'barrel', 'brazier');
+  } },
+  legation: { floor: 'marble', light: WARM, power: 0.75, put: (l, s) => {
+    const c = Math.floor((l.U - 1) / 2), turned = l.back % 2 === 1; s.prop('rug', ...mid(l), 0, turned ? { w: l.V - 2, h: 2.4 } : { w: 2.4, h: l.V - 2 });
+    l.put(0, 'desk', c, 1, 2); l.sit(0, SEAT, c + 1, 0.55, 2); l.put(0, 'flag', c - 2, 0); l.put(0, 'flag', c + 3, 0);
+    l.fill(1, 'sofa', 2, { gap: 1 }); l.fill(3, 'sofa', 2, { gap: 1 }); l.corners('plant', 'plant', 'plant', 'plant');
+  } },
+  papers: { floor: 'metal', light: WARM, power: 0.55, put: (l) => { l.fill(0, 'workbench', 2, { seat: 'stool', align: 'start' }); l.line(0, ['terminal'], { align: 'end' }); l.line(1, ['shelf'], { align: 'end' }); l.line(3, ['locker', 'safe'], { align: 'start' }); if (big(l, 6, 5)) l.dine(l.inner(2, 1, 1, 1), 'table', 'stool', 1); } },
+  spoils: { floor: 'metal', light: DIM, power: 0.6, put: (l) => { l.fill(0, 'loot', Math.max(1, Math.floor(l.U / 3)), { gap: 1 }); l.grid('container', l.inner(3, 1, 1, 1), { gapU: 1, gapV: 1, aisle: 2 }) || stack(l, ['crate', 'crate', 'barrel'], 6); l.line(1, ['crate', 'crate', 'barrel'], { align: 'end' }); l.line(3, ['weaponrack'], { align: 'start' }); } },
+  inspection: { floor: 'concrete', light: WHITE, power: 0.8, put: (l) => {
+    // Lanes from the door to the far wall: a belt for the goods, a counter for the person, and a table where bags are emptied
+    l.fill(0, 'terminal', 4, { gap: 2, seat: SEAT }); l.fill(3, 'teller', 3, { align: 'center' }); l.line(1, ['crate', 'crate', 'locker', 'barrel'], { align: 'start' });
+    const lanes = Math.max(1, Math.floor((l.U - 3) / 6)); for (let i = 0; i < lanes; i++) { const u = 2 + i * 6; if (!l.put(0, 'belt', u, Math.floor(l.V / 2) - 1)) l.put(0, 'table', u, Math.floor(l.V / 2) - 1); if (l.V > 8) l.put(0, i % 2 ? 'loot' : 'table', u + 3, Math.floor(l.V / 2) + 1); }
+    l.corners('kiosk', 'kiosk');
+  } },
+
   /* Making things */
   assembly: { floor: 'concrete', light: WHITE, power: 0.75, put: (l) => {
     // Belts the length of the hall, with machines beside them and people at the ends
@@ -306,6 +349,7 @@ function benches(l: Lay, from: number, kind: 'pew' | 'bench') {
 
 /** Uses read from what a room is called, most telling first. */
 const NAMES: [RegExp, string][] = [
+  [/banking hall|transfer/i, 'banking'], [/(dealing|exchange) floor/i, 'dealing'], [/strong ?room/i, 'strongroom'], [/showroom|sample room/i, 'showroom'], [/auction/i, 'auction'], [/reception of state/i, 'legation'], [/document room/i, 'papers'], [/prize hold|finds/i, 'spoils'], [/inspection/i, 'inspection'], [/black market/i, 'bazaar'], [/hiring|labor office/i, 'office'],
   [/observation lounge/i, 'lounge'], [/emitter|shield/i, 'power'], [/test stand|engine test/i, 'workshop'], [/washroom|toilet|latrine|shower/i, 'washroom'], [/laundry/i, 'laundry'], [/mess and galley/i, 'messgalley'], [/escape pod|life ?pod/i, 'pods'], [/suit store|suit room/i, 'suits'], [/lift lobby|stair|tether lift/i, 'lobby'], [/drill deck|gymnas|training|fighting pit/i, 'gym'], [/diplomatic/i, 'office'], [/terrace/i, 'lounge'], [/storm shelter/i, 'bunks'], [/isolation/i, 'medbay'], [/cradle/i, 'hangar'], [/labor yard/i, 'workshop'], [/resonance/i, 'chapel'], [/ready room|briefing/i, 'class'],
   [/throne|audience/i, 'throne'], [/council|chamber of|committee|board ?room/i, 'council'], [/great hall|union hall|arrivals hall/i, 'hallgrand'], [/class|lecture|school/i, 'class'], [/garage|motor/i, 'garage'], [/crypt|tomb|reliquar/i, 'crypt'], [/brood|hatch/i, 'brood'], [/guardian/i, 'ancient'],
   [/holding|interrogat|sound|questioning/i, 'interrogation'], [/solitary|cell/i, 'cell'], [/brig|security/i, 'brig'], [/barrack|garrison|troop/i, 'barracks'], [/guard/i, 'guard'], [/armou?ry|weapon|munition/i, 'armory'], [/torpedo|missile|magazine/i, 'torpedoes'], [/gun|batter|turret|cannon/i, 'guns'],
@@ -324,7 +368,7 @@ const MUST: Record<string, string[]> = {
   mess: ['table', 'foodunit|counter'], messgalley: ['stove', 'sinkunit', 'table'], wardroom: ['table'], galley: ['stove', 'sinkunit|basin'], baths: ['bathtub'], lounge: ['sofa'], bar: ['barcounter|bottles', 'roundtable|table'], casino: ['roundtable|table', 'terminal'],
   medbay: ['medbed'], surgery: ['medbed'], lab: ['labbench'], specimens: ['vat'], cryo: ['pod'], archive: ['books'], class: ['table'], life: ['scrubber'], tanks: ['tank|pipes'], reactor: ['reactor|generator|capacitor', 'console|terminal'], engine: ['enginecore|capacitor'], power: ['generator|capacitor'], collectors: ['collector'],
   workshop: ['workbench'], hydro: ['hydro'], stores: ['shelf|crate|locker'], coldstore: ['fridge'], suits: ['suitrack'], pods: ['podhatch'], cargo: ['container|shelf|crate'], vault: ['locker'], shop: ['counter', 'shelf'], garage: ['rover|workbench'], hangar: ['shuttle|fighter|lifepod|workbench'], brig: ['bed', 'toilet'], cell: ['bed', 'toilet'], armory: ['weaponrack'], guns: ['gunbreech'],
-  torpedoes: ['torpedo|crate'], office: ['desk'], council: ['table'], hallgrand: ['bench|chair'], chapel: ['altar'], throne: ['command'], assembly: ['belt|press'], smelter: ['furnace|crucible'], crusher: ['press|drill|belt'], home: ['bed', 'stove'], hearth: ['stove', 'roundtable|table'], crypt: ['sarcophagus'],
+  torpedoes: ['torpedo|crate'], office: ['desk'], council: ['table'], hallgrand: ['bench|chair'], chapel: ['altar'], throne: ['command'], assembly: ['belt|press'], smelter: ['furnace|crucible'], crusher: ['press|drill|belt'], banking: ['teller'], dealing: ['console'], strongroom: ['safe'], showroom: ['showcase'], auction: ['desk'], legation: ['desk'], papers: ['workbench'], spoils: ['loot|crate'], bazaar: ['stall|loot'], inspection: ['belt|teller'], home: ['bed', 'stove'], hearth: ['stove', 'roundtable|table'], crypt: ['sarcophagus'],
 };
 /** Sees to it that a room has what it is for: in whatever space is left, or in place of everything else. */
 function see(l: Lay, use: Use) {

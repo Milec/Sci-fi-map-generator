@@ -1,4 +1,6 @@
 import { communitiesOn, communityText } from '../sim/migrants';
+import { companiesAt, COMPANY_KINDS } from '../sim/companies';
+import { dealingsWith } from '../sim/diplomacy';
 import { cultureOf } from '../sim/cultures';
 import { cityStory, inRuins } from '../sim/cities';
 import { POWERS } from '../sim/features';
@@ -216,10 +218,16 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   if (dev > 0.25) spot(take('spaceport', (d) => d.from - (coastAt ? shoreward(d) / radius : 0)), 'space', once(() => `${word()} Field`), 'Spaceport');
   if ((soc?.education ?? 0) > 0.4 && room > 8) spot(take('academy', (d) => -Math.abs(d.from - 0.5)), 'academy', once(() => rng.pick([`${speak(rng, planet.tongue, 'family')} Academy`, `University of ${place.name}`])), (soc?.jobs.research ?? 0) > 0.12 ? 'Major regional research institution' : 'Technical college and public schools');
   if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => own ? `${speak(rng, planet.tongue, 'place')} ${own.places.fort}` : `Fort ${speak(rng, planet.tongue, 'family')}`), `Garrison of ${shortNationName(nation.name)}`);
+  // The largest city on a world has the head offices, and a capital has the embassies
+  const main = place.id === surface.places.find((p) => p.kind === place.kind)?.id;
+  const firm = main && nation ? companiesAt(g, planet.systemId)[0] : undefined;
+  if (firm && room > 7) spot(take('market', (d) => -Math.abs(d.from - 0.3)), 'firm', once(() => `${firm.name} ${firm.seatId === planet.systemId ? 'House' : 'Office'}`), `${firm.seatId === planet.systemId ? 'Head office' : 'Branch office'} of ${firm.name}. ${COMPANY_KINDS[firm.kind].what}`);
+  const envoys = capital && nation ? dealingsWith(g, nation.id).filter((d) => d.embassy && d.embassy.until === undefined).map((d) => g.empires.find((e) => e.id !== nation.id && d.sides.includes(e.id))).filter((e) => !!e) : [];
+  if (envoys.length && room > 9) spot(take('rich', (d) => -Math.abs(d.from - 0.35)), 'envoys', once(() => rng.pick(['Embassy Row', 'Legation Hill', 'The Envoys’ Mile'])), `Embassies of ${envoys.slice(0, 3).map((e) => shortNationName(e.name)).join(', ')}${envoys.length > 3 ? `, and ${envoys.length - 3} more` : ''}`);
   const minority = people.slice(1).find(([, share]) => share > 0.05);
   const other = minority && g.species.find((s) => s.id === minority[0]);
   // One people from abroad has given this district its name, in the city where most newcomers land
-  const abroad = place.id === surface.places.find((p) => p.kind === place.kind)?.id ? communitiesOn(g, planet.id)[0] : undefined;
+  const abroad = main ? communitiesOn(g, planet.id)[0] : undefined;
   if (abroad && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => abroad.name), communityText(g, abroad));
   else if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${speak(rng, other.tongue, 'place')}`), `Primary district of the city’s ${other.name} population`);
   const works = Math.max(1, Math.round(((soc?.jobs.industry ?? 0.2) + (soc?.jobs.extraction ?? 0.1)) * room * 0.4));

@@ -696,6 +696,10 @@ select {
   transition: background 0.1s, border-color 0.1s;
 }
 
+.row-tools {
+  margin-top: 5px;
+}
+
 .event-row:hover {
   background: rgba(29, 41, 72, 0.7);
   border-color: var(--border-subtle);

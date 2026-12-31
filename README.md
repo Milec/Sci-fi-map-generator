@@ -93,8 +93,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - Every fleet has a flagship built at a real shipyard, and large navies have several more ships known by name. Each keeps a record of its launch, refits, battles, and end.
   - Fleets remember battle honors and gain or lose crew quality, which changes how well they fight. Unpaid crews mutiny, ships change sides in secessions, and rival launches start arms races.
   - Ships can be captured, surrendered by treaty, lost in wild space, or destroyed. Wrecks stay where they fell and have their own battle maps.
-- **Companies (`src/sim/companies.ts`)**: shipping lines, mining houses, banks, arms makers, trading companies, and salvage companies. They open offices across borders, add to national output, bail out governments, and can outlast the nation that chartered them. Shared trade makes war less likely; arms makers make it more so.
-- **Pirate Crews (`src/sim/pirates.ts`)**: pirate havens have a named crew with a captain, stolen warships, and prizes. Some are paid in secret to raid a rival, and all can be pardoned, broken up, or destroyed.
+- **Companies (`src/sim/companies.ts`)**: shipping lines, mining houses, banks, arms makers, trading companies, and salvage companies. They open offices across borders, add to national output, bail out governments, and can outlast the nation that chartered them. Shared trade makes war less likely; arms makers make it more so. They sell rare goods, pay for expeditions, carry technology between their offices, and lobby for or against new laws. A government in trouble may seize one.
+- **Pirate Crews (`src/sim/pirates.ts`)**: pirate havens have a named crew with a captain, stolen warships, and prizes. Some are paid in secret to raid a rival, and all can be pardoned, broken up, or destroyed. They hire from refugee camps and raise the price of trade nearby.
 
 ### Distance, Finance & Causes
 - **Distance & Delay (`src/sim/distance.ts`)**: hyperlane transit times govern communication lag to the capital. Remote provinces exercise greater local autonomy, remit lower taxes, and drift culturally; colonists avoid isolated outposts, fleets lose supply effectiveness over long supply lines, and battles can occur after peace is signed.
@@ -119,7 +119,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **City History (`src/sim/cities.ts`)**: tracks city founders, founding dates, former names, sackings, disasters, and reconstruction; city plans render historic quarters and ruins.
 - **Daily Life (`src/sim/daily.ts`)**: derives cuisine, dress, architecture, music, literature, and festivals from climate, staple crops, species anatomy, faith, and language, including cross-border cultural trends.
 
-- **Migrant Communities (`src/sim/migrants.ts`)**: people who move for work, war, or hardship settle together on foreign worlds. They keep a name and a language, send money home, improve relations between the two nations, and can blend in, return, or be attacked or expelled.
+- **Migrant Communities (`src/sim/migrants.ts`)**: people who move for work, war, or hardship settle together on foreign worlds. They keep a name and a language, send money home, improve relations between the two nations, and can blend in, return, or be attacked or expelled. They bring their faith, words, festivals, crops, and diseases with them. Exiles of a fallen nation fight for whoever is at war with its conqueror, and may go home when a new state rises on its old worlds.
 
 ### Warfare & Campaigns
 - **Armies & Ground Combat (`src/sim/armies.ts`, `src/sim/troops.ts`, `src/sim/landings.ts`)**
@@ -192,7 +192,8 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
   - **Cities**: streets lined wall to wall under rooftops, with parks, canals, or cloud between the blocks. City-worlds have avenues over deep shafts, lower levels, rooftops, and vertical farms.
   - **Natives**: hut camps, walled towns, and brick cities, by their technological age, with nothing on them from a later one.
   - **Sources**: a world's biome, plants, water, air, prosperity, and local powers set the ground, furniture, and wear. Encounters and adventures add starting points for both sides, and battles from the Event Log can be fought on the spot.
-  - **Where to open them**: **Game Master → Battle Maps** for any star, plus buttons on star systems, worlds, planet maps, city and deck plans, ship classes, wild regions, wars, encounters, adventures, and codex pages.
+  - **Politics and Trade (`src/battle/affairs.ts`, `src/battle/buildings.ts`)**: head offices and branches of each kind of company, embassies, summits, border posts and patrols on disputed worlds, safe houses and the targets of secret operations, the houses where hostages live, migrant quarters hung with their own colors, exiles' halls, refugee camps, pirate havens, and mutinies and shipyards of named warships.
+  - **Where to open them**: **Game Master → Battle Maps** for any star, plus buttons on star systems, worlds, planet maps, city and deck plans, ship classes, wild regions, wars, encounters, adventures, companies, migrant communities, disputes, hostages, secret operations, and codex pages.
   - **Options**: day, dusk, or night; quiet, barricaded, or after a battle; and a new layout on request. The same place always gives the same map until then. Maps are derived on demand and are not saved with the galaxy.
   - **Painting (`src/battle/render.ts`, `src/state/battlePainter.ts`)** runs in up to four background workers, in tiles that meet exactly.
   - **Formats**: PNG, JPEG, print at one inch per square, **Foundry VTT**, and **Universal VTT** (`.dd2vtt`).
@@ -225,7 +226,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Undo/redo**, local browser autosave, and a saved-maps library (all data stays client-side unless exported).
 
 ### Alternate History (Branch & Compare)
-- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, army mutiny, or bankruptcy at any year and resimulate forward.
+- **Interventions (`src/sim/interventions.ts`)**: trigger a ruler change, war, peace treaty, technology grant, secession, Golden/Dark Age, plague, invasion, new faith, law reform, army mutiny, bankruptcy, exposed spy ring, or company failure at any year and resimulate forward.
 - **Timeline Comparison (`src/sim/compare.ts`, `src/components/CompareDialog.tsx`)**: saves the original timeline automatically and displays both maps, territorial deltas, stats, and unique events side by side for any year.
 - Interventions are encoded in share links. Maps with manual edits can only branch forward from the final year.
 
@@ -403,6 +404,9 @@ src/
 │   └── shipArt.ts        # Detailed ship pictures
 ├── battle/
 │   ├── subjects.ts       # Which battle maps each place, ship, encounter & battle has
+│   ├── affairs.ts        # Maps of companies, embassies, disputes, plots, migrants & pirates
+│   ├── common.ts         # What every subject shares: colors, sides & starting points
+│   ├── buildings.ts      # Room lists of offices, embassies, shops & other buildings
 │   ├── maps.ts           # Map kinds and the scenes they become
 │   ├── setting.ts        # Colors, wear, light & terrain taken from the galaxy
 │   ├── vessels.ts, decks.ts # Ships, boarding actions & crash sites; compartments by class
@@ -421,6 +425,7 @@ src/
 │   ├── own.ts, ownPlan.ts, ownCrash.ts # The party's uploaded ship: import, outline & crash
 │   ├── settlement.ts     # Outposts, villages, floating towns & sealed habitats
 │   ├── metropolis.ts     # City streets, squares, alleys, rooftops & lower levels
+│   ├── garland.ts, trappings.ts # Hanging colors; flags, safes, showcases & barriers
 │   ├── urban.ts, moor.ts # Towers, paving & signs; boats & kelp
 │   ├── home.ts           # How people live on each kind of world, and what suits it
 │   ├── nature.ts         # Plants, rocks & wreckage by biome

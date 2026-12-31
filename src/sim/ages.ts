@@ -94,7 +94,7 @@ function turnAges(ctx: HistoryContext, actions: EpochActions, emp: Empire, year:
   // The more there is to know, the easier it is to lose
   const frailty = emp.techLevel < 30 ? 0 : 0.004 + Math.min(0.022, (emp.techLevel - 30) * 0.0003) + ((emp.unrest ?? 0) >= 15 ? 0.01 : 0);
   if (rng.chance(frailty)) beginDarkAge(ctx, emp, year);
-  else if ((emp.economy?.stability ?? 0) >= 88 && (emp.population?.prosperity ?? 0) >= 0.62 && rng.chance(0.007)) beginGoldenAge(ctx, emp, year);
+  else if ((emp.economy?.stability ?? 0) >= 88 && (emp.population?.prosperity ?? 0) >= 0.62 && rng.chance(0.007 * (1 + (emp.commerce ?? 0) * 12))) beginGoldenAge(ctx, emp, year);
 }
 
 /** A stagnant nation comes apart, wakes, or waits. */

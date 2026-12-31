@@ -7,6 +7,8 @@ import { GOODS, IMPORTED } from './goods';
 import type { HistoryContext } from './context';
 import { pushEvent } from './context';
 import { isOpen } from './warfare';
+import { officesIn } from './companies';
+import { guestsOf } from './migrants';
 
 /** What a technology changes. Shares are added to 1 before they scale anything. */
 export interface TechEffects {
@@ -259,7 +261,7 @@ function urgency(ctx: HistoryContext, emp: Empire, def: TechnologyDef): number {
   return n;
 }
 
-export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: 'taught' | 'stolen' | 'captured') {
+export function learn(ctx: HistoryContext, emp: Empire, id: TechnologyId, year: number, from?: Empire, how?: AdoptedTechnology['how']) {
   const first = !ctx.empires.some((e) => hasTech(e, id));
   (emp.technologies ??= []).push({ id, year, ...(from && how ? { from: from.id, how } : {}) });
   const def = TECHNOLOGIES[id];
@@ -308,6 +310,9 @@ export function adoptTechnologies(ctx: HistoryContext, emp: Empire, year: number
   const known = (emp.technologies ??= []);
   if (known.length >= goal) return;
   const teachers = emp.allies.map((id) => ctx.empireById.get(id)).filter((e): e is Empire => e?.status === 'Active');
+  // Know-how also travels in the heads of people who move, and in the crates of companies with an office at both ends
+  const carriers = [...new Set([...guestsOf(ctx, emp).filter((c) => c.people > 0.05).map((c) => c.from), ...officesIn(ctx, emp.id).map((c) => c.first.empireId)])]
+    .map((id) => ctx.empireById.get(id)!).filter((e) => e !== emp && !emp.rivals.includes(e.id) && !teachers.includes(e));
   for (let n = 0; n < 3 && known.length < goal; n++) {
     const options = TECH_IDS.filter((id) => canLearn(emp, id));
     if (options.length === 0) return;
@@ -319,12 +324,13 @@ export function adoptTechnologies(ctx: HistoryContext, emp: Empire, year: number
         const momentum = def.requires ? 1.7 : 1;
         // Old gaps are filled sooner or later
         const overdue = 1 + Math.min(1.5, (emp.techLevel - def.minLevel) * 0.06);
-        const taught = teachers.some((t) => hasTech(t, value)) ? 1.7 : 1;
+        const taught = teachers.some((t) => hasTech(t, value)) ? 1.7 : carriers.some((t) => hasTech(t, value)) ? 1.35 : 1;
         return { value, weight: (favored ? 2.6 : 1) * overdue * momentum * taught * urgency(ctx, emp, def) };
       })
     );
     const teacher = teachers.find((t) => hasTech(t, id));
-    learn(ctx, emp, id, year, teacher, 'taught');
+    const carrier = teacher ? undefined : carriers.find((t) => hasTech(t, id));
+    learn(ctx, emp, id, year, teacher ?? carrier, teacher ? 'taught' : 'carried');
   }
 }
 

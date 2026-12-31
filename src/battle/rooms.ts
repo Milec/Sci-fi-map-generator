@@ -5,7 +5,7 @@ import type { FloorKind } from './floors';
 /** Rooms fitted out for a job, with the same equipment on a farm world as aboard a ship */
 export const TECHNICAL = new Set([
   'bridge', 'command', 'control', 'observatory', 'servers', 'washroom', 'laundry', 'medbay', 'surgery', 'lab', 'specimens', 'cryo', 'interrogation', 'life', 'tanks', 'reactor', 'engine', 'power', 'collectors', 'hydro', 'coldstore', 'suits', 'pods', 'hangar',
-  'dock', 'airlock', 'brig', 'guard', 'cell', 'barracks', 'armory', 'guns', 'torpedoes', 'assembly', 'smelter', 'crusher', 'lobby',
+  'dock', 'airlock', 'brig', 'guard', 'cell', 'barracks', 'armory', 'guns', 'torpedoes', 'assembly', 'smelter', 'crusher', 'lobby', 'dealing', 'strongroom', 'papers', 'spoils', 'inspection',
 ]);
 
 /** Rooms that share a door wherever they share a wall */
@@ -13,13 +13,13 @@ const PARTNERS = [
   'galley mess', 'galley bar', 'galley wardroom', 'galley coldstore', 'galley hearth', 'galley lounge', 'surgery medbay', 'medbay lab', 'cabin washroom', 'bunks washroom', 'barracks washroom', 'baths washroom', 'laundry washroom', 'barracks armory', 'bunks bunks', 'home washroom', 'hearth washroom', 'hearth bunks', 'hearth cabin', 'hearth coldstore',
   'home bunks', 'brig guard', 'cell guard', 'cell brig', 'cell command', 'brig interrogation', 'guns torpedoes', 'armory guard', 'office archive', 'office vault', 'office cabin', 'shop stores', 'shop office', 'bar stores', 'engine reactor', 'engine power', 'engine tanks', 'reactor control', 'reactor power', 'life tanks', 'life hydro', 'workshop stores',
   'workshop garage', 'workshop hangar', 'workshop assembly', 'assembly stores', 'assembly control', 'assembly cargo', 'smelter control', 'smelter assembly', 'smelter crusher', 'hangar suits', 'hangar stores', 'hangar tanks', 'airlock suits', 'dock suits', 'dock cargo', 'cargo cargo', 'bridge command', 'bridge control', 'command control', 'lab specimens', 'lab cryo',
-  'chapel cabin', 'chapel crypt', 'chapel archive', 'throne cabin', 'throne council', 'casino bar', 'casino vault', 'mess lounge', 'archive servers', 'control servers',
+  'chapel cabin', 'chapel crypt', 'chapel archive', 'throne cabin', 'throne council', 'casino bar', 'casino vault', 'mess lounge', 'archive servers', 'control servers', 'banking strongroom', 'banking office', 'dealing banking', 'dealing servers', 'auction showroom', 'auction spoils', 'auction office', 'legation office', 'legation archive', 'papers armory', 'papers control', 'spoils cargo', 'inspection office', 'inspection brig', 'inspection cargo', 'showroom office',
 ];
 const pairs = new Set(PARTNERS.flatMap((p) => { const [a, b] = p.split(' '); return [`${a} ${b}`, `${b} ${a}`]; }));
 export const partners = (a: string, b: string) => pairs.has(`${a} ${b}`);
 
 /** Rooms with one door, that lead nowhere */
-export const PRIVATE = new Set(['washroom', 'cabin', 'cell', 'vault', 'interrogation', 'armory', 'coldstore', 'pods', 'surgery', 'laundry', 'airlock', 'suits', 'brig', 'cryo', 'reactor', 'garage']);
+export const PRIVATE = new Set(['strongroom', 'papers', 'washroom', 'cabin', 'cell', 'vault', 'interrogation', 'armory', 'coldstore', 'pods', 'surgery', 'laundry', 'airlock', 'suits', 'brig', 'cryo', 'reactor', 'garage']);
 
 /** What a floor is made of where everything is built in, or grown */
 export const fittedFloor = (f: FloorKind, grown: boolean): FloorKind =>

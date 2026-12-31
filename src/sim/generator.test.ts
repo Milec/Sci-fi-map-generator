@@ -320,7 +320,8 @@ describe('Aether Sci-Fi Galaxy Generator', () => {
           if (p.biome === 'Ecumenopolis') {
             expect(p.economy.capacity.food).toBe(0);
             expect(p.economy.production.food).toBe(0);
-            expect(p.economy.tradeNet.food).toBeGreaterThan(0);
+            // One that nobody supplies starves down to a remnant living on its stores
+            if (p.populationBillions > 0.1) expect(p.economy.tradeNet.food).toBeGreaterThan(0);
           }
         }
       }

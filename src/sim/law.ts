@@ -9,6 +9,8 @@ import { currentRuler, rulerHas } from './leaders';
 import { shortNationName } from './narrative';
 import { PRNG } from './prng';
 import { clamp } from './util';
+import { housesIn } from './companies';
+import { guestShare } from './migrants';
 
 /**
  * Who counts as a person before the law, who must work for whom, and who learns to read. Laws follow
@@ -108,7 +110,7 @@ export const hasLaws = (e: Empire) => e.authority !== 'Gestalt' && !e.crisisId;
 /** What a nation owes its soldiers, from 0 to 0.3: how many it has lost, and how many serve. */
 const servedIn = (e: Empire) => (e.population ? Math.min(0.2, (e.population.warDead / Math.max(5, e.population.total)) * 0.8) + Math.min(0.1, (e.population.inService / Math.max(1, e.population.total)) * 4) : 0);
 
-function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
+function ideal(ctx: HistoryContext, e: Empire, key: LawKey, year: number): number {
   const l = LEANS[key], faith = l.stand && ctx.faiths.find((f) => f.id === e.stateFaithId);
   let n = l.base + ((e.population?.education ?? 0.3) - 0.35) * l.schooled + Math.min(0.55, e.techLevel * 0.014);
   for (const x of e.ethics) n += l.ethics[x] ?? 0;
@@ -118,7 +120,13 @@ function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
   if (ruledBy(e, 'Traditionalists')) n -= 0.25;
   // Those who were asked to die for a state expect to have a say in it
   if (key !== 'schooling') n += servedIn(e) * (key === 'justice' ? 0.5 : 1);
-  if (key === 'citizenship') n += wayOf(ctx.languages, e, 'strangers')?.open ?? 0;
+  if (key === 'citizenship') n += (wayOf(ctx.languages, e, 'strangers')?.open ?? 0) + Math.min(0.4, guestShare(ctx, e) * 6);
+  // Companies pay for lawyers, and for lawmakers. They want contracts kept and wages low
+  const rich = key !== 'labor' && key !== 'justice' ? 0 : housesIn(ctx, e.id).reduce((sum, c) => sum + c.worth, 0) / Math.max(1, e.finance?.gdp ?? 1);
+  if (key === 'labor') n -= Math.min(0.25, rich * 1.2);
+  if (key === 'justice') n += Math.min(0.25, rich * 1.2);
+  // Nobody asks for a warrant in the year that a spy ring is found
+  if (key === 'justice') n -= ctx.plots.some((p) => p.against === e.id && p.exposed !== undefined && year - p.exposed <= 50) ? 0.35 : 0;
   // Partners in a federation compare their laws, and the harsher ones have to explain themselves
   if (e.federationId) {
     const peers = ctx.empires.filter((x) => x !== e && x.federationId === e.federationId && x.laws);
@@ -129,7 +137,7 @@ function ideal(ctx: HistoryContext, e: Empire, key: LawKey): number {
 
 /** The laws of a nation that never wrote down where they came from. */
 function begin(ctx: HistoryContext, e: Empire, rng: PRNG, year: number): NationLaws {
-  const level = Object.fromEntries(LAW_KEYS.map((k) => [k, clamp(Math.round(ideal(ctx, e, k) - 0.2 + rng.range(-0.55, 0.45)), 0, 2)])) as Record<LawKey, LawLevel>;
+  const level = Object.fromEntries(LAW_KEYS.map((k) => [k, clamp(Math.round(ideal(ctx, e, k, year) - 0.2 + rng.range(-0.55, 0.45)), 0, 2)])) as Record<LawKey, LawLevel>;
   return { level, since: {}, crime: 0.15, log: [], from: year };
 }
 
@@ -157,7 +165,7 @@ export function stepLaws(ctx: HistoryContext, actions: EpochActions, year: numbe
 
     // Crime grows out of want, distance, and officials who take their share
     const aim = 0.1 + Math.max(0, (f?.inequality ?? 0.4) - 0.33) * 0.9 + (e.population?.unemployment ?? 0.05) * 1.1 + (f?.selfRule ?? 0) * 0.22 +
-      (f?.slumpUntil ? 0.08 : 0) + (e.raided ? 0.03 : 0) + underworldOf(ctx, e) * 0.3 + clamp(1 - (e.governance ?? 1), 0, 0.3) * 0.5 - ((e.population?.prosperity ?? 0.5) - 0.5) * 0.25 + fx.crime;
+      (f?.slumpUntil ? 0.08 : 0) + (e.raided ? 0.03 : 0) + (laws.level.citizenship < 2 ? Math.min(0.08, guestShare(ctx, e) * (2 - laws.level.citizenship)) : 0) + underworldOf(ctx, e) * 0.3 + clamp(1 - (e.governance ?? 1), 0, 0.3) * 0.5 - ((e.population?.prosperity ?? 0.5) - 0.5) * 0.25 + fx.crime;
     laws.crime = cut(clamp(laws.crime + (clamp(aim, 0.02, 0.85) - laws.crime) * 0.3));
     laws.fx = { output: cut(fx.output), education: cut(fx.education), research: cut(fx.research) };
 
@@ -198,7 +206,7 @@ function shareOfFounders(ctx: HistoryContext, e: Empire): number {
 
 /** Either somebody begins to ask for better laws, or a government with other ideas takes one away. */
 function stir(ctx: HistoryContext, e: Empire, laws: NationLaws, rng: PRNG, year: number) {
-  const gaps = LAW_KEYS.map((key) => ({ key, gap: ideal(ctx, e, key) - laws.level[key] }));
+  const gaps = LAW_KEYS.map((key) => ({ key, gap: ideal(ctx, e, key, year) - laws.level[key] }));
   const want = gaps.filter((x) => laws.level[x.key] < 2 && x.gap > 0.55).sort((a, b) => b.gap - a.gap)[0];
   if (want && rng.chance(0.04 + want.gap * 0.07 + sidesOn(e, want.key).weight * 0.08 + Math.min(0.08, (e.unrest ?? 0) * 0.004))) {
     const leader = rng.chance(0.65) ? emerge(ctx, e, 'reformer', year) : null;
@@ -292,7 +300,7 @@ export function reform(ctx: HistoryContext, e: Empire, year: number): boolean {
 
 /** A movement gathers strength until the government gives way or strikes. */
 function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: NationLaws, rng: PRNG, year: number) {
-  const m = { ...laws.movement! }, level = laws.level[m.key], gap = ideal(ctx, e, m.key) - level;
+  const m = { ...laws.movement! }, level = laws.level[m.key], gap = ideal(ctx, e, m.key, year) - level;
   laws.movement = m;
   const sides = sidesOn(e, m.key), { backer, foe } = sides;
   m.backer = backer?.name;

@@ -15,6 +15,8 @@ import { deathToll, plural, withArticle } from './narrative';
 import { killPeople } from './population';
 import { generateSyllableName } from './prng';
 import { hasTech, techEffects } from './technology';
+import { trading } from './companies';
+import { present } from './migrants';
 import { endWar, isOpen } from './warfare';
 
 const EARLIEST_PLAGUE = 350;
@@ -149,6 +151,25 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
     c.bearers ??= a.name;
     a.troops *= 0.8;
   }
+  // Families write to each other, and visit
+  for (const x of ctx.communities) {
+    if (!present(x)) continue;
+    const home = ctx.empireById.get(x.from)?.capitalSystemId ?? '';
+    const to = infected.has(x.systemId) ? home : infected.has(home) ? x.systemId : '';
+    if (!to || infected.has(to) || next.has(to) || !ctx.systemById.get(to)?.empireId || !rng.chance(0.22 * exposed(to))) continue;
+    next.add(to);
+    c.couriers ??= `Families visiting ${x.name}`;
+  }
+  // A company cannot close every office at once
+  for (const house of ctx.companies) {
+    if (!trading(house) || !house.offices.some((id) => infected.has(id))) continue;
+    const clean = house.offices.filter((id) => !infected.has(id) && !next.has(id));
+    if (!clean.length) continue;
+    const to = rng.pick(clean);
+    if (!rng.chance((house.kind === 'shipping' ? 0.4 : 0.2) * exposed(to))) continue;
+    next.add(to);
+    c.couriers ??= `The freighters of ${house.name}`;
+  }
   c.deathsBillions = Number(c.deathsBillions.toFixed(1));
   if (year - c.startYear >= rng.int(2, 5) * 25 || next.size === 0) {
     c.endYear = year;
@@ -160,7 +181,7 @@ function stepPlague(ctx: HistoryContext, c: GalacticCrisis, year: number) {
         `By then ${deathToll(dead)} people were dead, and mandatory bio-screening remained permanent at every major starport.`,
         `It had killed ${deathToll(dead)} people. Some ports never lifted their quarantine.`,
         `Memorials on ${plural(ctx.crises.length + 2, 'world')} list what names survive of the ${deathToll(dead)} dead.`,
-      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : c.bearers ? ` The ${c.bearers} had brought it home from its last posting.` : ''}${solace}`,
+      ])}${c.carriers ? ` Pilgrims returning from the ${c.carriers} had carried it across half the map.` : c.bearers ? ` The ${c.bearers} had brought it home from its last posting.` : c.couriers ? ` ${c.couriers} had taken it from one nation to the next.` : ''}${solace}`,
       { systemId: c.originSystemId, causes: [given(next.size === 0 ? 'Exhaustion of susceptible populations' : 'Quarantine, and survivors who were immune', onsetOf(ctx, c))] }
     );
     return;
