@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Home, MapPin, Play, Search } from 'lucide-react';
 import { buildCodex, CODEX_KINDS, type Codex as CodexData, type CodexKind, type Fact } from '../sim/codex';
+import { fit, plain } from '../sim/finder';
 import type { GalaxyData, HistoryEvent } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { BattleButton } from './BattleButton';
@@ -47,11 +48,12 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [here, kind]);
 
-  const q = query.trim().toLowerCase();
+  const q = plain(query);
   const found = useMemo(() => {
-    const list = codex.entries.filter((e) => (q ? e.name.toLowerCase().includes(q) : e.kind === kind));
-    // Names that begin with the search come first, then the larger entries
-    return list.sort((a, b) => (q ? Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) : 0) || b.size - a.size || a.name.localeCompare(b.name));
+    const words = q.split(' ');
+    const fits = new Map(codex.entries.map((e) => [e, q ? fit(plain(e.name), q, words) : Number(e.kind === kind)]));
+    // The closest names come first, then the larger entries
+    return codex.entries.filter((e) => fits.get(e)).sort((a, b) => fits.get(b)! - fits.get(a)! || b.size - a.size || a.name.localeCompare(b.name));
   }, [codex, q, kind]);
   const listing = q || (!page && kind);
 
