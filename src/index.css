@@ -1901,6 +1901,7 @@ button.deep-title:hover {
 
 button.chip {
   cursor: pointer;
+  font-family: inherit;
 }
 
 button.chip.is-on {

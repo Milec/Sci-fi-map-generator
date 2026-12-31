@@ -575,7 +575,7 @@ export function buildCodex(g: GalaxyData): Codex {
     const told = [...new Set([w.told, ...w.log.map((l) => l.event), w.ended?.event, w.wreck?.found?.event])].flatMap((id) => g.events.find((e) => e.id === id) ?? []);
     const secret = w.ended?.how === 'vanished' && !w.wreck?.found;
     return {
-      lead: `The ${w.name} ${w.ended ? 'was' : 'is'} ${withArticle(what)} of ${nameOf(w.empireId)}${w.builtBy !== w.empireId ? `, built by ${nameOf(w.builtBy)}` : ''}. It was launched from ${w.yard} in Year ${w.built}${w.ended ? '' : fleet ? ` and ${fleet.flagshipId === w.id ? 'leads' : 'sails with'} the ${fleet.name.replace(/^The /, '')}` : ''}.${wins ? ` It has ${plural(wins, 'victory', 'victories')} to its name.` : ''}${w.ended ? ` ${w.ended.text} in Year ${w.ended.year}, after ${plural(w.ended.year - w.built, 'year')}.` : ''}`,
+      lead: `The ${w.name} ${w.ended ? 'was' : 'is'} ${withArticle(what)} of ${nameOf(w.empireId)}${w.builtBy !== w.empireId ? `, built by ${nameOf(w.builtBy)}` : ''}. It was launched from ${w.yard} in Year ${w.built}${w.ended ? '' : fleet ? ` and ${fleet.flagshipId === w.id ? 'leads' : 'sails with'} the ${fleet.name.replace(/^The /, '')}` : ''}.${wins ? ` It has ${plural(wins, 'victory', 'victories')} to its name.` : ''}${w.ended ? ` ${w.ended.text} in Year ${w.ended.year}, ${w.ended.year > w.built ? `after ${plural(w.ended.year - w.built, 'year')}` : 'on its first voyage'}.` : ''}`,
       systemId: w.wreck?.systemId ?? fleet?.systemId ?? (systems.has(w.yardId) ? w.yardId : undefined), ship: w,
       facts: [
         ...(w.meaning ? [['Name', `${languages.get(typeof w.nameIn === 'string' ? w.nameIn : '')?.name ?? 'The word'} for “${upper(w.meaning)}”`] as Fact] : []),
