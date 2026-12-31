@@ -7,7 +7,7 @@ import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import {
   clash, FEATURE_IDS, FEATURE_OF_LABEL, FEATURES, LIFE, LIFE_KINDS, MOON_FEATURES, MOON_USE_KINDS, MOON_USES,
-  MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, worldEffects,
+  MYSTERIES, MYSTERY_KINDS, PHENOMENA, PHENOMENON_KINDS, POWER_KINDS, POWERS, quietWorld, worldEffects,
 } from './features';
 import { layMotions, lockRadius, strain } from './astronomy';
 import { warmthFactor, whyStruck } from './climate';
@@ -117,7 +117,7 @@ export function tell(ctx: HistoryContext, year: number, p: Planet, title: string
 
 /** Drops what a world loses when it is remade, broken, or built over. */
 export function fitWorlds(systems: StarSystem[], year: number) {
-  for (const p of systems.flatMap((s) => s.planets)) {
+  for (const s of systems) for (const p of s.planets) {
     const c = p.character;
     if (!c || c.biome === p.biome) continue;
     for (const id of c.biome ? c.features.filter((x) => !FEATURES[x].on.includes(p.biome)) : []) note(p, year, `${upper(FEATURES[id].name)} did not survive as it became ${withArticle(biomeLabel(p.biome).toLowerCase())} world.`);
@@ -143,7 +143,7 @@ export function stepWorlds(ctx: HistoryContext, actions: EpochActions, year: num
       if (holder && isNation(holder)) {
         stepMystery(ctx, p, holder, year);
         stepMoons(ctx, p, holder, year);
-        const fx = worldEffects(p);
+        const fx = p.populationBillions > 0 ? worldEffects(p) : quietWorld(p).effects;
         holder.landmarks!.research += fx.research;
         // A troubled village is not a troubled nation
         holder.landmarks!.calm += fx.calm * Math.min(1, p.populationBillions / 6);
@@ -547,6 +547,7 @@ function stepLife(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
 // ---------------------------------------------------------------- moons
 
 function stepMoons(ctx: HistoryContext, p: Planet, emp: Empire, year: number) {
+  if (!p.moons.length) return;
   const rng = ctx.worldRng;
   // Uninhabited giants are served by whoever lives elsewhere in the system
   const crowd = p.populationBillions > 0 ? p.populationBillions : Math.max(0, ...ctx.systemById.get(p.systemId)!.planets.map((x) => x.populationBillions)) * 0.4;

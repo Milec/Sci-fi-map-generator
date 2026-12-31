@@ -6,7 +6,7 @@ import type {
 } from '../types/galaxy';
 import { bestTiers, indexLanes, laneBetween, type LaneIndex, tierOf } from './roads';
 import { techEffects, type TechEffects } from './technology';
-import { worldEffects } from './features';
+import { quietWorld, worldEffects, type QuietWorld } from './features';
 import { specialtyOutput } from './specialties';
 import { assignWork, growPopulation, growthTraits, killPeople, summarizePopulation } from './population';
 import { buildTradeFleetsFromRoutes, computeEmpireNavalCapacity, reconcileGalaxyMilitaryFleets } from './fleets';
@@ -254,46 +254,39 @@ export function buildHyperlaneAdjacency(
   return adj;
 }
 
+/** Systems by their place in the list, which is much quicker to look up than their names */
+interface Way { to: number; cost: number }
+interface ReachTree { dist: Int16Array; parent: Int32Array }
+
 const TRADE_REACH = 60;
 const LANE_COST: Record<LaneTier, number> = { 1: 6, 2: 5, 3: 4, 4: 3 };
 /** Ports on busy roads get more out of the same factories. */
 const PORT_BONUS: Record<LaneTier, number> = { 1: 0, 2: 0.03, 3: 0.08, 4: 0.15 };
 
 /**
- * Quickest ways from `sourceSysId` to all systems a freighter can profitably reach. Wider lanes cost
+ * Quickest ways from one system to all systems a freighter can profitably reach. Wider lanes cost
  * less of the budget, so trade carries twice as far on hyperways. Avoids intermediate systems
- * controlled by rivals of `sourceEmpId`.
+ * controlled by rivals of the nation trading.
  */
-function buildReachabilityTree(
-  sourceSysId: string,
-  sourceEmpId: string,
-  systemById: Map<string, StarSystem>,
-  empireById: Map<string, Empire>,
-  ways: Map<string, { to: string; cost: number }[]>
-): { dist: Map<string, number>; parent: Map<string, string> } {
-  const rivals = new Set(empireById.get(sourceEmpId)?.rivals);
-  const dist = new Map<string, number>([[sourceSysId, 0]]);
-  const parent = new Map<string, string>();
+function buildReachabilityTree(source: number, empId: string, rivals: Set<string>, systems: StarSystem[], ways: Way[][]): ReachTree {
+  const dist = new Int16Array(systems.length).fill(-1);
+  const parent = new Int32Array(systems.length).fill(-1);
   // One list of systems for each unit of the budget: ten local lanes, or twenty hyperways
-  const waves: string[][] = [[sourceSysId]];
+  const waves: number[][] = [[source]];
+  dist[source] = 0;
 
   for (let spent = 0; spent < waves.length; spent++) {
     for (const curr of waves[spent] ?? []) {
-      if (dist.get(curr) !== spent) continue;
-      for (const { to: nb, cost: toll } of ways.get(curr) ?? []) {
+      if (dist[curr] !== spent) continue;
+      for (const { to: nb, cost: toll } of ways[curr]) {
         const cost = spent + toll;
-        if (cost > TRADE_REACH || cost >= (dist.get(nb) ?? Infinity)) continue;
+        if (cost > TRADE_REACH || (dist[nb] >= 0 && cost >= dist[nb])) continue;
         // Never transit through a hostile rival empire's space (blockade!); adjacent footholds may be endpoints only
-        const nbSys = systemById.get(nb);
-        const owner = nbSys?.empireId;
-        const isHostilePrimary = !!owner && rivals.has(owner);
-        const hasFoothold = () =>
-          !!nbSys &&
-          (nbSys.planets.some((p) => p.colonyEmpireId === sourceEmpId) ||
-            nbSys.stations.some((st) => st.empireId === sourceEmpId));
-        if (isHostilePrimary && !hasFoothold()) continue;
-        dist.set(nb, cost);
-        parent.set(nb, curr);
+        const nbSys = systems[nb];
+        const isHostilePrimary = !!nbSys.empireId && rivals.has(nbSys.empireId);
+        if (isHostilePrimary && !nbSys.planets.some((p) => p.colonyEmpireId === empId) && !nbSys.stations.some((st) => st.empireId === empId)) continue;
+        dist[nb] = cost;
+        parent[nb] = curr;
         if (!isHostilePrimary) (waves[cost] ??= []).push(nb);
       }
     }
@@ -302,18 +295,14 @@ function buildReachabilityTree(
   return { dist, parent };
 }
 
-function reconstructPath(
-  fromSysId: string,
-  toSysId: string,
-  parentFromTarget: Map<string, string>
-): string[] {
-  // parentFromTarget is rooted at toSysId, so walking parent pointers from fromSysId reaches toSysId!
-  const path: string[] = [fromSysId];
-  let curr = fromSysId;
+/** The way from a system to the one the tree grew from. */
+function reconstructPath(from: number, to: number, parent: Int32Array): number[] {
+  const path = [from];
+  let curr = from;
   let guard = 0;
-  while (curr !== toSysId && guard++ < 24) {
-    const next = parentFromTarget.get(curr);
-    if (!next) break;
+  while (curr !== to && guard++ < 24) {
+    const next = parent[curr];
+    if (next < 0) break;
     path.push(next);
     curr = next;
   }
@@ -368,6 +357,9 @@ function nationalPrices(worlds: Planet[], wanted: ResourceBundle, made: Resource
   return prices;
 }
 
+/** What each empty world was like when its economy was last worked out */
+const idle = new WeakMap<PlanetEconomy, QuietWorld>();
+
 export function simulateEconomyTick(
   systems: StarSystem[],
   empires: Empire[],
@@ -380,14 +372,12 @@ export function simulateEconomyTick(
 ): EconomyTickResult {
   const ports = bestTiers(roads.values());
   const flows: EconomyTickResult['flows'] = [];
-  const ways = new Map(
-    [...adj].map(([id, next]) => [
-      id,
-      next.map((to) => {
-        const lane = laneBetween(roads, id, to);
-        return { to, cost: LANE_COST[lane ? tierOf(lane) : 1] };
-      }),
-    ])
+  const at = new Map(systems.map((s, i) => [s.id, i]));
+  const ways: Way[][] = systems.map(({ id }) =>
+    (adj.get(id) ?? []).filter((to) => at.has(to)).map((to) => {
+      const lane = laneBetween(roads, id, to);
+      return { to: at.get(to)!, cost: LANE_COST[lane ? tierOf(lane) : 1] };
+    })
   );
   const traitsFor = growthTraits({ species: growAs ?? [] });
   const staffing = new Map<string, ReturnType<typeof assignWork>>();
@@ -403,6 +393,10 @@ export function simulateEconomyTick(
 
   for (const sys of systems) {
     for (const p of sys.planets) {
+      // Nothing changes on a world with nobody on or above it, and most are like that
+      const still = !p.colonyEmpireId && !(p.populationBillions > 0) && !sys.stations.some((st) => st.targetPlanetId === p.id) ? quietWorld(p) : null;
+      if (still && idle.get(p.economy) === still) continue;
+
       const uninhabitable = isUninhabitablePlanet(p);
       const harvesters = uninhabitable ? getPlanetHarvesters(sys, p.id) : [];
       const primaryHarvester = harvesters[0] ?? null;
@@ -430,7 +424,7 @@ export function simulateEconomyTick(
         cap.consumerGoods = round2(cap.consumerGoods * (1 + fx.industry));
         cap.munitions = round2(cap.munitions * (1 + fx.industry));
       }
-      const own = worldEffects(p);
+      const own = still?.effects ?? worldEffects(p);
       const land = p.economy.capacity;
       const craft = specialtyOutput(p);
       // Most worlds have something in their favor, so a plain one yields a little less
@@ -446,6 +440,8 @@ export function simulateEconomyTick(
       p.economy.production = emptyBundle();
       p.economy.consumption = emptyBundle();
       p.economy.tradeNet = emptyBundle();
+      if (still) idle.set(p.economy, still);
+      else idle.delete(p.economy);
 
       if (uninhabitable) {
         if (emp && activeEmpId && harvesters.length > 0) {
@@ -521,14 +517,15 @@ export function simulateEconomyTick(
 
   const tradeRoutes: TradeRoute[] = [];
   const interEmpireTradeVolume = new Map<string, number>();
-  const reachCache = new Map<string, { dist: Map<string, number>; parent: Map<string, string> }>();
+  const reachCache = new Map<string, ReachTree>();
+  const rivalsOf = new Map(empires.map((e) => [e.id, new Set(e.rivals)]));
   let routeCounter = 0;
 
   const getReachTree = (sysId: string, empId: string) => {
     const key = `${sysId}|${empId}`;
     let tree = reachCache.get(key);
     if (!tree) {
-      tree = buildReachabilityTree(sysId, empId, systemById, empireById, ways);
+      tree = buildReachabilityTree(at.get(sysId)!, empId, rivalsOf.get(empId) ?? new Set(), systems, ways);
       reachCache.set(key, tree);
     }
     return tree;
@@ -553,7 +550,7 @@ export function simulateEconomyTick(
     getSurplus: (node: ColonyNode) => number
   ) => {
     const exporters = colonies
-      .map((node) => ({ node, avail: getSurplus(node) }))
+      .map((node) => ({ node, at: at.get(node.system.id)!, avail: getSurplus(node) }))
       .filter((x) => x.avail > 0.25);
 
     const importers = colonies
@@ -583,21 +580,18 @@ export function simulateEconomyTick(
         for (const exp of sellers) {
           if (exp.avail <= 0.05) continue;
           if (exp.node.planet.id === imp.node.planet.id) continue;
-          const hops = tree.dist.get(exp.node.system.id);
-          if (hops === undefined) continue;
+          const hops = tree.dist[exp.at];
+          if (hops < 0) continue;
           candidates.push({ exp, hops });
         }
 
-        candidates.sort((a, b) => {
-          if (a.hops !== b.hops) return a.hops - b.hops;
-          return b.exp.avail - a.exp.avail;
-        });
+        candidates.sort((a, b) => a.hops - b.hops || b.exp.avail - a.exp.avail);
 
         for (const { exp, hops } of candidates) {
           if (imp.need <= 0.05) break;
           if (exp.avail <= 0.05) continue;
 
-          const path = reconstructPath(exp.node.system.id, imp.node.system.id, tree.parent);
+          const path = reconstructPath(exp.at, at.get(imp.node.system.id)!, tree.parent).map((i) => systems[i].id);
           // For inter-empire trade, also confirm exporter's rivals don't blockade the transit path
           const isInter = exp.node.empireId !== imp.node.empireId;
           if (isInter && path.length > 2) {

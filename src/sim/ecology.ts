@@ -52,7 +52,11 @@ export function chemistryHere(p: Planet, all: Species[]): Chemistry {
   return chemistryOfPeople(own, all) ?? chemistryOf(p.id);
 }
 const sidesOf = (w: WarRecord) => [w.aggressorId, w.defenderId, ...w.aggressorAllyIds, ...w.defenderAllyIds];
-const mostOf = (p: Planet) => Object.entries(p.demographics ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+function mostOf(p: Planet): string | undefined {
+  let most: string | undefined, share = -Infinity;
+  for (const id in p.demographics) if (p.demographics[id] > share) { most = id; share = p.demographics[id]; }
+  return most;
+}
 
 /** What is alive on a world that nobody has written about yet. */
 export function wildEcology(p: Planet): Ecology {
