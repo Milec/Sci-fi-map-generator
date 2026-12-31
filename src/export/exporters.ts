@@ -1,4 +1,7 @@
+import { COMPANY_KINDS } from '../sim/companies';
+import { PLOTS } from '../sim/diplomacy';
 import { TROOPS } from '../sim/troops';
+import { WARSHIPS } from '../sim/navy';
 import { readShip } from '../battle/ownPlan';
 import { borderFrame, exitsOf, frameOf } from '../sim/focus';
 import { buildEmblemInnerSVG, resolveEmpireEmblem } from '../render/emblem';
@@ -106,6 +109,12 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     tradeRoutes: Array.isArray(parsed.tradeRoutes) ? parsed.tradeRoutes : [],
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
     ...(Array.isArray(parsed.armies) && { armies: parsed.armies.filter((a) => a?.id && a.name && a.kind in TROOPS && Array.isArray(a.honors)) }),
+    ...(Array.isArray(parsed.warships) && { warships: parsed.warships.filter((w) => w?.id && w.name && w.role in WARSHIPS && Array.isArray(w.log)) }),
+    ...(Array.isArray(parsed.dealings) && { dealings: parsed.dealings.filter((d) => d?.id && Array.isArray(d.sides) && [d.pacts, d.disputes, d.hostages].every(Array.isArray)) }),
+    ...(Array.isArray(parsed.companies) && { companies: parsed.companies.filter((c) => c?.id && c.kind in COMPANY_KINDS && c.first && Array.isArray(c.offices) && Array.isArray(c.log)) }),
+    ...(Array.isArray(parsed.bands) && { bands: parsed.bands.filter((b) => b?.id && b.name && b.regionId && Array.isArray(b.log)) }),
+    ...(Array.isArray(parsed.communities) && { communities: parsed.communities.filter((c) => c?.id && c.planetId && c.from && Array.isArray(c.log)) }),
+    ...(Array.isArray(parsed.plots) && { plots: parsed.plots.filter((p) => p?.id && p.kind in PLOTS && typeof p.text === 'string') }),
     tradeFleets: Array.isArray(parsed.tradeFleets) ? parsed.tradeFleets : [],
     cores:
       Array.isArray(parsed.cores)

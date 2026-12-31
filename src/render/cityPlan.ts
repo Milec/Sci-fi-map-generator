@@ -1,3 +1,4 @@
+import { communitiesOn, communityText } from '../sim/migrants';
 import { cultureOf } from '../sim/cultures';
 import { cityStory, inRuins } from '../sim/cities';
 import { POWERS } from '../sim/features';
@@ -217,7 +218,10 @@ export function cityPlan(g: GalaxyData, planet: Planet, surface: Surface, place:
   if (nation && room > 10) spot(take('garrison', (d) => -Math.abs(d.from - 0.75)), 'garrison', once(() => own ? `${speak(rng, planet.tongue, 'place')} ${own.places.fort}` : `Fort ${speak(rng, planet.tongue, 'family')}`), `Garrison of ${shortNationName(nation.name)}`);
   const minority = people.slice(1).find(([, share]) => share > 0.05);
   const other = minority && g.species.find((s) => s.id === minority[0]);
-  if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${speak(rng, other.tongue, 'place')}`), `Primary district of the city’s ${other.name} population`);
+  // One people from abroad has given this district its name, in the city where most newcomers land
+  const abroad = place.id === surface.places.find((p) => p.kind === place.kind)?.id ? communitiesOn(g, planet.id)[0] : undefined;
+  if (abroad && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => abroad.name), communityText(g, abroad));
+  else if (other && room > 9) spot(take('aliens', (d) => -Math.abs(d.from - 0.7)), 'aliens', once(() => `Little ${speak(rng, other.tongue, 'place')}`), `Primary district of the city’s ${other.name} population`);
   const works = Math.max(1, Math.round(((soc?.jobs.industry ?? 0.2) + (soc?.jobs.extraction ?? 0.1)) * room * 0.4));
   for (let i = 0; i < works && free.size > room * 0.3; i++) {
     const d = take('industry', (x) => x.from + rng.next() * 0.4);

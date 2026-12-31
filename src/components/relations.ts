@@ -40,4 +40,5 @@ export const opinionParts = (f: RelationFactors): { label: string; value: number
     { label: 'War', value: f.warGrievances },
     { label: 'Union', value: f.unionBond },
     { label: 'Culture', value: f.culture ?? 0 },
+    { label: 'Diplomacy', value: f.dealings ?? 0 },
   ].filter((e) => Math.abs(Math.round(e.value)) >= 1);

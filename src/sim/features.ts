@@ -436,6 +436,48 @@ export function worldEffects(p: Shaped): WorldEffects {
   return sum;
 }
 
+/** Everything about an empty world that its effects and its riches depend on. */
+export interface QuietWorld {
+  p: Pick<Planet, 'biome' | 'size' | 'minerals' | 'energy' | 'habitability' | 'hydrospherePct' | 'temperatureK' | 'gravityG' | 'motion' | 'moons' | 'climate' | 'speech' | 'specialty' | 'occupied' | 'ruin'>;
+  living: Partial<WorldEffects> | undefined;
+  pilgrims: number | undefined;
+  features: WorldFeatureId[] | undefined;
+  phenomenon: PhenomenonKind | undefined;
+  powers: NonNullable<Planet['character']>['powers'];
+  life: NonNullable<Planet['character']>['life'];
+  uses: (MoonUse | undefined)[];
+  effects: Readonly<WorldEffects>;
+}
+const quiet = new WeakMap<Planet, QuietWorld>();
+function unchanged(k: QuietWorld, p: Planet): boolean {
+  const o = k.p, c = p.character;
+  if (
+    o.biome !== p.biome || o.size !== p.size || o.minerals !== p.minerals || o.energy !== p.energy || o.habitability !== p.habitability ||
+    o.hydrospherePct !== p.hydrospherePct || o.temperatureK !== p.temperatureK || o.gravityG !== p.gravityG || o.motion !== p.motion || o.moons !== p.moons ||
+    o.climate !== p.climate || o.speech !== p.speech || o.specialty !== p.specialty || o.occupied !== p.occupied || o.ruin !== p.ruin ||
+    k.living !== p.ecology?.fx || k.pilgrims !== p.holy?.pilgrims ||
+    k.features !== c?.features || k.phenomenon !== c?.phenomenon?.kind || k.powers !== c?.powers || k.life !== c?.life
+  ) return false;
+  for (let i = 0; i < p.moons.length; i++) if (k.uses[i] !== p.moons[i].use) return false;
+  return k.uses.length === p.moons.length;
+}
+/**
+ * The effects of a world with nobody on it. Nine in ten worlds are like that, and little happens to them for
+ * centuries, so the last answer is kept until something changes. The same object comes back while nothing has.
+ */
+export function quietWorld(p: Planet): QuietWorld {
+  const known = quiet.get(p);
+  if (known && unchanged(known, p)) return known;
+  const { biome, size, minerals, energy, habitability, hydrospherePct, temperatureK, gravityG, motion, moons, climate, speech, specialty, occupied, ruin, character: c } = p;
+  const now: QuietWorld = {
+    p: { biome, size, minerals, energy, habitability, hydrospherePct, temperatureK, gravityG, motion, moons, climate, speech, specialty, occupied, ruin },
+    living: p.ecology?.fx, pilgrims: p.holy?.pilgrims, features: c?.features, phenomenon: c?.phenomenon?.kind, powers: c?.powers, life: c?.life,
+    uses: moons.map((m) => m.use), effects: worldEffects(p),
+  };
+  quiet.set(p, now);
+  return now;
+}
+
 /** Only one of those sums, for the parts of the simulation that ask thousands of times. */
 export function worldEffect(p: Shaped, key: keyof WorldEffects): number {
   let sum = 0;

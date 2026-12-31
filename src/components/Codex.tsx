@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Home, MapPin, Play, Search } from 'lucide-react';
 import { buildCodex, CODEX_KINDS, type Codex as CodexData, type CodexKind, type Fact } from '../sim/codex';
+import { fit, plain } from '../sim/finder';
 import type { GalaxyData, HistoryEvent } from '../types/galaxy';
 import { Dialog } from './Dialog';
 import { BattleButton } from './BattleButton';
 import { FrontMap } from './FrontMap';
+import { ShipPicture } from './ShipCards';
 import { FamilyTree } from './FamilyTree';
 import { count } from './format';
 import { EventTrace, isTraced } from './EventTrace';
@@ -47,11 +49,12 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [here, kind]);
 
-  const q = query.trim().toLowerCase();
+  const q = plain(query);
   const found = useMemo(() => {
-    const list = codex.entries.filter((e) => (q ? e.name.toLowerCase().includes(q) : e.kind === kind));
-    // Names that begin with the search come first, then the larger entries
-    return list.sort((a, b) => (q ? Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) : 0) || b.size - a.size || a.name.localeCompare(b.name));
+    const words = q.split(' ');
+    const fits = new Map(codex.entries.map((e) => [e, q ? fit(plain(e.name), q, words) : Number(e.kind === kind)]));
+    // The closest names come first, then the larger entries
+    return codex.entries.filter((e) => fits.get(e)).sort((a, b) => fits.get(b)! - fits.get(a)! || b.size - a.size || a.name.localeCompare(b.name));
   }, [codex, q, kind]);
   const listing = q || (!page && kind);
 
@@ -84,12 +87,13 @@ export const CodexWindow: React.FC<CodexProps> = ({ galaxy, start, onShowSystem,
         ) : page ? (
           <article>
             {page.portrait && <Portrait className="codex-portrait" spec={page.portrait} name={page.entry.name} size={200} />}
+            {page.ship && <ShipPicture className="codex-ship" galaxy={galaxy} ship={page.ship} />}
             <div className="codex-kind">{CODEX_KINDS[page.entry.kind]}</div>
             <h2>{page.entry.name}</h2>
             <div className="codex-actions">
               {page.storyOf && <button className="btn btn-sm btn-primary" onClick={() => onPlayStory(page.storyOf!)}><Play size={12} /> Play Story</button>}
               {page.systemId && <button className="btn btn-sm" onClick={() => onShowSystem(page.systemId!)}><MapPin size={12} /> Show on map</button>}
-              {/^(system|world|wild|war|nation):/.test(page.entry.key) && !(page.entry.kind === 'war' && !war?.battles) && !galaxy.empires.some((e) => `nation:${e.id}` === page.entry.key && e.status === 'Extinct') && <BattleButton key={page.entry.key} maps={(b) => b.pageMaps(galaxy, page.entry.key, war?.events)}>Battle maps</BattleButton>}
+              {/^(system|world|wild|war|nation|ship):/.test(page.entry.key) && !(page.entry.kind === 'war' && !war?.battles) && !galaxy.empires.some((e) => `nation:${e.id}` === page.entry.key && e.status === 'Extinct') && <BattleButton key={page.entry.key} maps={(b) => b.pageMaps(galaxy, page.entry.key, war?.events)}>Battle maps</BattleButton>}
             </div>
             <p className="codex-lead"><Linked codex={codex} text={page.lead} self={page.entry.key} onOpen={open} /></p>
             <Facts codex={codex} facts={page.facts} self={page.entry.key} onOpen={open} />

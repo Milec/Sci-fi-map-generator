@@ -128,11 +128,13 @@ export function openLanding(ctx: HistoryContext, war: WarRecord, emp: Empire, ot
     else if (e.id === war.defenderId) war.defenderExhaustion = Math.min(100, war.defenderExhaustion + tired);
   };
 
+  const parties = new Set([war.aggressorId, war.defenderId, ...war.aggressorAllyIds, ...war.defenderAllyIds]);
   const land = (sys: StarSystem, siegeDays = 0) => {
     const taken: Planet[] = [], held: Planet[] = [];
     const worlds = sys.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0).sort((a, b) => b.populationBillions - a.populationBillions);
     for (const p of worlds) {
-      const d = defendersOf(ctx, p, sys, other, emp, provinces.find((x) => x.division.systemIds.includes(sys.id))?.loyalty ?? undefined), hunger = 1 - Math.min(0.35, siegeDays / 1400);
+      // Troops left behind by some earlier alliance stay in their barracks
+      const d = defendersOf({ species: ctx.species, armies: ctx.armies.filter((a) => a.empireId === other.id || parties.has(a.empireId)) }, p, sys, other, emp, provinces.find((x) => x.division.systemIds.includes(sys.id))?.loyalty ?? undefined), hunger = 1 - Math.min(0.35, siegeDays / 1400);
       const guess = d.worth * hunger * rng.range(0.6, 1.25);
       // No more go down than the task seems to need
       const sent: Army[] = [];

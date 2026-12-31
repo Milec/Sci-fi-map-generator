@@ -7,11 +7,16 @@ import { stepBeyond } from './beyond';
 import { stepClimate } from './climate';
 import { blightOn, layEcologies, stepEcology } from './ecology';
 import { fitWorlds, layWorlds, stepWorlds } from './worlds';
+import { stepCompanies } from './companies';
+import { agreed, standing, stepDiplomacy } from './diplomacy';
+import { kinship, stepMigrants } from './migrants';
+import { stepPirates } from './pirates';
 import type { OnProgress } from './progress';
 import type {
+  Community, Company, Dealing, PirateBand, Plot,
   Army, Empire, EmpireStatus, Faith, Figure, Federation, GalacticCrisis, GalaxyConfig, GalaxyData, HistoryEvent, HistorySnapshot,
   Crop, DeepTime, House, Language, Hyperlane, MajorRoute, MilitaryFleet, Nebula, Planet, Species, StarSystem, TradeFleet, TradeRoute,
-  WarRecord, WildRegion,
+  WarRecord, Warship, WildRegion,
 } from '../types/galaxy';
 import { indexLanes, stepRoads } from './roads';
 import { buildHyperlaneAdjacency, simulateEconomyTick } from './economy';
@@ -43,6 +48,7 @@ import { chronicleSeries, stepAges } from './ages';
 import { openWarsOf, settleWars } from './warfare';
 import { stepOccupations } from './campaigns';
 import { deployArmies, deploymentOf } from './armies';
+import { stepNavy } from './navy';
 import { EPOCH_YEARS, openEpoch, type Turn } from './epoch/epoch';
 import { awakenNatives } from './epoch/emergence';
 import { buildHarvesters, research, settleFrontier, shareSystems, surveyFrontier } from './epoch/expansion';
@@ -60,6 +66,12 @@ export interface HistorySimResult {
   tradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
   armies: Army[];
+  warships: Warship[];
+  dealings: Dealing[];
+  plots: Plot[];
+  companies: Company[];
+  bands: PirateBand[];
+  communities: Community[];
   tradeFleets: TradeFleet[];
   currentYear: number;
   deepTime: DeepTime;
@@ -119,6 +131,8 @@ function snapshotState(
     route: [...f.route],
     ships: { ...f.ships },
     upkeep: { ...f.upkeep },
+    // Kept once, with the fleet as it is now
+    honors: undefined,
   }));
   ctx.snapshots.push({
     year,
@@ -147,8 +161,11 @@ function nationCap(config: GalaxyConfig, systemCount: number): number {
 }
 
 /** Opinions, stances and rivalries as they stand now. */
+/** Pairs that ever signed, disputed, or exchanged anything. */
+const dealingsOf = (ctx: HistoryContext) => [...ctx.dealings.values()].filter((d) => d.embassy || d.pacts.length || d.disputes.length || d.hostages.length);
+
 function refreshDiplomacy(ctx: HistoryContext) {
-  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor, customs: (a, b) => sharedWays(ctx.languages, a, b) });
+  evaluateAllDiplomacy({ ...ctx, aggressionFactor: ctx.config.aggressionFactor, customs: (a, b) => sharedWays(ctx.languages, a, b), dealt: (a, b) => standing(ctx.dealings, a.id, b.id) + kinship(ctx.communities, (id) => ctx.systemById.get(id)?.empireId, a.id, b.id) });
 }
 
 /** Records the worst famines of the last few years. */
@@ -243,6 +260,8 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
   stepEcology(ctx, year);
   stepWorlds(ctx, actions, year);
   stepFactions(ctx, actions, year);
+  stepDiplomacy(ctx, actions, year);
+  stepPirates(ctx, year);
   const crisisRages = activeInvasion(ctx.crises) !== undefined;
 
   for (const emp of activeEmpires) {
@@ -297,12 +316,16 @@ function stepSingleEpoch(ctx: HistoryContext, year: number) {
     battleLossMult,
   });
   deployArmies(deploymentOf(ctx, year));
+  stepNavy(ctx, year);
 
   seatFounders(ctx, year);
   seatFirstParties(ctx, year);
   applyGovernance(ctx, year);
   stepFinance(ctx, actions, year);
-  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes, ctx.armies);
+  // Every border has settled by now, so offices and streets can be counted under the right flag
+  stepCompanies(ctx, year);
+  stepMigrants(ctx, year);
+  const ecoRes = simulateEconomyTick(systems, empires, adj, species, ctx.fleets, ctx.lanes, ctx.armies, (a, b) => agreed(ctx.dealings, a, b));
   ctx.latestTradeRoutes = ecoRes.tradeRoutes;
   ctx.latestTradeFleets = ecoRes.tradeFleets;
   ctx.prevTradeVolume = ecoRes.interEmpireTradeVolume;
@@ -380,6 +403,14 @@ export function simulateHistory(
     latestTradeRoutes: [],
     fleets: [],
     armies: [],
+    warships: [],
+    dealings: new Map(),
+    plots: [],
+    companies: [],
+    bands: [],
+    communities: [],
+    communityCount: 0,
+    shipCount: 0,
     latestTradeFleets: [],
     warGrievances: new Map(),
     trustMap: new Map(),
@@ -423,6 +454,12 @@ export function simulateHistory(
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     armies: ctx.armies,
+    warships: ctx.warships,
+    dealings: dealingsOf(ctx),
+    plots: ctx.plots,
+    companies: ctx.companies,
+    bands: ctx.bands,
+    communities: ctx.communities,
     tradeFleets: ctx.latestTradeFleets,
     deepTime,
     wars: ctx.wars,
@@ -638,6 +675,14 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     latestTradeRoutes: galaxy.tradeRoutes,
     fleets,
     armies: structuredClone(galaxy.armies ?? []),
+    warships: structuredClone(galaxy.warships ?? []),
+    dealings: new Map(structuredClone(galaxy.dealings ?? []).map((d) => [d.id, d])),
+    plots: structuredClone(galaxy.plots ?? []),
+    companies: structuredClone(galaxy.companies ?? []),
+    bands: structuredClone(galaxy.bands ?? []),
+    communities: structuredClone(galaxy.communities ?? []),
+    communityCount: Math.max(0, ...(galaxy.communities ?? []).map((c) => Number(c.id.split('-').pop()) + 1)),
+    shipCount: (galaxy.warships ?? []).reduce((n, w) => Math.max(n, Number(w.id.slice(5)) + 1 || 0), 0),
     latestTradeFleets: galaxy.tradeFleets ?? [],
     warGrievances,
     trustMap,
@@ -685,6 +730,12 @@ export function advanceHistory(galaxy: GalaxyData, additionalYears: number, onPr
     tradeRoutes: ctx.latestTradeRoutes,
     fleets: ctx.fleets,
     armies: ctx.armies,
+    warships: ctx.warships,
+    dealings: dealingsOf(ctx),
+    plots: ctx.plots,
+    companies: ctx.companies,
+    bands: ctx.bands,
+    communities: ctx.communities,
     tradeFleets: ctx.latestTradeFleets,
     wars: ctx.wars,
     faiths: ctx.faiths,

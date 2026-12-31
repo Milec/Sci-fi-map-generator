@@ -85,6 +85,16 @@ const OFFICIAL_SIDE: Record<OfficialTrait, Partial<Record<FactionKind, number>>>
 const BASE = 44;
 
 const unit = (key: string) => (hashString(key) % 1000) / 1000;
+/** How far each town differs from what its circumstances suggest. The same every time, so it is worked out once. */
+const tempers = new Map<string, number[]>();
+function temperOf(p: Planet): number[] {
+  let own = tempers.get(p.id);
+  if (!own) {
+    if (tempers.size > 20_000) tempers.clear();
+    tempers.set(p.id, (own = FACTION_KIND_IDS.map((k) => 0.55 + unit(`${p.id}:${k}`) * 0.9)));
+  }
+  return own;
+}
 const opposed = (a: FactionKind, b: FactionKind) => FACTION_KINDS[a].opposes.includes(b);
 
 const rulingFaction = (emp: Pick<Empire, 'factions'>) => emp.factions?.find((f) => f.ruling);
@@ -114,7 +124,8 @@ function leanings(emp: Empire, p: Planet, sys: StarSystem, capital: StarSystem |
   if (side) lean[side] += 0.35;
   for (const id of p.character?.features ?? []) if (FEATURES[id]?.lean) lean[FEATURES[id].lean!] += 0.2;
   // No two towns vote alike
-  for (const k of FACTION_KIND_IDS) lean[k] *= 0.55 + unit(`${p.id}:${k}`) * 0.9;
+  const temper = temperOf(p);
+  FACTION_KIND_IDS.forEach((k, i) => { lean[k] *= temper[i]; });
   return lean;
 }
 

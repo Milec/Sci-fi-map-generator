@@ -33,13 +33,19 @@ describe('armies', () => {
   });
 
   it('raises no more soldiers than there are people in service', () => {
+    let under = 0, serving = 0;
     for (const e of g.empires) {
       if (!e.forces) continue;
       const mine = g.armies!.filter((a) => a.empireId === e.id), field = mine.reduce((n, a) => n + a.troops, 0);
       expect(field).toBeCloseTo(e.forces.field, 3);
-      expect(e.forces.field + e.forces.garrisons).toBeLessThanOrEqual(Math.max(e.population!.inService, e.population!.total * 0.02) * 1.35 + 0.001);
+      const service = Math.max(e.population!.inService, e.population!.total * 0.02);
+      under += e.forces.field + e.forces.garrisons;
+      serving += service;
+      // A nation that has just lost most of its people still has the army it raised from them
+      expect(e.forces.field + e.forces.garrisons).toBeLessThanOrEqual(service * 2 + 0.001);
       expect(e.economy!.upkeep!.armies!.munitions).toBeGreaterThan(0);
     }
+    expect(under).toBeLessThanOrEqual(serving * 1.35);
   });
 
   it('decides worlds on the ground, and keeps the account of it', () => {

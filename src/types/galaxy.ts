@@ -923,6 +923,8 @@ export interface Person {
   returned?: number;
   /** What really happened to them, for the game master */
   secret?: string;
+  /** The nation they were handed to when a war was lost */
+  hostage?: { at: string; since: number; until?: number };
 }
 
 /** A family that holds or has held power. */
@@ -990,7 +992,7 @@ export interface WarRecord {
 }
 
 export interface TreatyClause {
-  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners';
+  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners' | 'hostage';
   text: string;
   systemIds?: string[];
   until?: number;
@@ -1048,7 +1050,7 @@ export interface HolyWorld {
   pilgrims: number;
 }
 
-export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant';
+export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant' | 'spy' | 'pirate';
 
 /** Somebody who is remembered for what they did rather than for the office they held. */
 export interface Figure {
@@ -1258,6 +1260,8 @@ export interface RelationFactors {
   unionBond: number;
   /** Common or clashing faith and shared ancestry; absent in older saves */
   culture?: number;
+  /** Embassies, agreements, and disputes; absent in older saves */
+  dealings?: number;
 }
 
 export interface DiplomaticRelation {
@@ -1268,6 +1272,150 @@ export interface DiplomaticRelation {
   /** Number of shared hyperlane border crossings + shared star systems */
   borderContacts: number;
   factors: RelationFactors;
+}
+
+export type PactKind = 'trade' | 'science' | 'peace' | 'secret';
+/** Something two nations signed. */
+export interface Pact {
+  kind: PactKind;
+  since: number;
+  /** Year it runs out by itself */
+  term?: number;
+  until?: number;
+  /** Why it ended */
+  how?: string;
+  /** Whom a secret alliance is aimed at, and the year that nation found out */
+  against?: string;
+  exposed?: number;
+  /** The event that made it known */
+  told?: string;
+}
+/** A star that one nation governs and another calls its own. */
+export interface BorderDispute {
+  systemId: string;
+  holder: string;
+  claimant: string;
+  since: number;
+  why: string;
+  event?: string;
+  until?: number;
+  how?: 'ceded' | 'bought' | 'shared' | 'kept' | 'taken' | 'dropped';
+  outcome?: string;
+  endEvent?: string;
+}
+/** Somebody handed over so that a peace would be kept. */
+export interface Hostage {
+  name: string;
+  houseId?: string;
+  personId?: string;
+  figureId?: string;
+  from: string;
+  at: string;
+  since: number;
+  due: number;
+  until?: number;
+  how?: 'returned' | 'killed' | 'died' | 'freed' | 'crowned';
+  event?: string;
+}
+/** Everything between two nations short of war. */
+export interface Dealing {
+  /** Both ids in order, joined by "|" */
+  id: string;
+  sides: [string, string];
+  /** Embassies in each other's capitals; `until` is set while they are closed */
+  embassy?: { since: number; until?: number };
+  pacts: Pact[];
+  disputes: BorderDispute[];
+  hostages: Hostage[];
+}
+interface Logged { year: number; text: string; event?: string }
+export type CompanyKind = 'shipping' | 'mining' | 'banking' | 'arms' | 'goods' | 'salvage';
+/** A trading house. It belongs to no nation for good. */
+export interface Company {
+  id: string;
+  name: string;
+  kind: CompanyKind;
+  founded: number;
+  founderId?: string;
+  /** What it deals in, for trading companies */
+  good?: GoodId;
+  /** Star with the head office, and the nation whose laws apply there */
+  seatId: string;
+  hostId: string;
+  first: { systemId: string; empireId: string };
+  /** Stars with an office, the seat included */
+  offices: string[];
+  /** In trillions of credits, now and at its height */
+  worth: number;
+  peak: number;
+  /** Year in which it had outlasted the nation that chartered it */
+  outlived?: number;
+  log: Logged[];
+  until?: number;
+  how?: 'failed' | 'seized' | 'bought';
+  event?: string;
+}
+/** The crews of a pirate haven. */
+export interface PirateBand {
+  id: string;
+  name: string;
+  /** Id of the wild region they sail from */
+  regionId: string;
+  since: number;
+  captainId?: string;
+  ships: number;
+  /** 0..100 */
+  strength: number;
+  prizes: number;
+  /** A government that pays them, and the operation it is filed under. Secret */
+  patronId?: string;
+  plotId?: string;
+  log: Logged[];
+  until?: number;
+  how?: 'stormed' | 'pardoned';
+  event?: string;
+}
+/** People from one nation who live together on a world of another. */
+export interface Community {
+  id: string;
+  name: string;
+  planetId: string;
+  systemId: string;
+  /** The nation they or their ancestors left */
+  from: string;
+  speciesId?: string;
+  languageId?: string;
+  faithId?: string;
+  since: number;
+  why: 'work' | 'war' | 'hardship';
+  /** Billions, now and at most */
+  people: number;
+  peak: number;
+  /** Year by which their old nation was gone */
+  exiled?: number;
+  log: Logged[];
+  until?: number;
+  how?: 'blended' | 'expelled' | 'joined' | 'lost';
+  event?: string;
+}
+export type PlotKind = 'sabotage' | 'theft' | 'bribery' | 'incitement' | 'assassination' | 'leak' | 'piracy';
+/** Something one nation did to another in secret. */
+export interface Plot {
+  id: string;
+  kind: PlotKind;
+  by: string;
+  against: string;
+  year: number;
+  systemId: string;
+  worked: boolean;
+  /** What happened, as the end of a sentence that begins with "that" */
+  text: string;
+  agentId?: string;
+  /** What the public saw at the time */
+  event?: string;
+  /** Year the victim found out who it was, and the event that made it known */
+  exposed?: number;
+  told?: string;
 }
 
 export type FederationType =
@@ -1328,6 +1476,8 @@ export interface Empire {
   id: string;
   /** Share of its fleet that a treaty lets it keep, and the nation that sees to it */
   fleetLimit?: { share: number; until: number; by: string };
+  /** Average skill of its fleet crews, from 0 to 1 */
+  crews?: number;
   /** Its ground forces, and how many armies it has ever raised, for numbering */
   forces?: NationForces;
   /** What its notable people do for it while they live */
@@ -1396,6 +1546,10 @@ export interface Empire {
   raided?: number;
   /** Extra output from trade with places beyond the edge of the map, as a share */
   outsideTrade?: number;
+  /** Share added to output by the companies that trade there */
+  commerce?: number;
+  /** Yearly wages sent home by people abroad, as a share of output */
+  remittances?: number;
   /** Protected from the brush, from deletion, and from regeneration */
   locked?: boolean;
   /** Set when this is a crisis holding territory rather than a nation */
@@ -1540,6 +1694,51 @@ export interface MilitaryFleet {
   upkeep: ResourceBundle;
   /** Deterministic animation phase along route (0..1) */
   phase: number;
+  /** The fields below are absent in saves made before fleets had a past. When it was formed */
+  founded?: number;
+  /** Notable commander, and the named ship they sail in */
+  leaderId?: string;
+  flagshipId?: string;
+  /** From 0, never tested, to 1, veterans of many battles */
+  skill?: number;
+  /** Battles won and lost */
+  record?: [number, number];
+  honors?: { year: number; text: string; won: boolean; event?: string }[];
+}
+
+export type WarshipRole = 'flagship' | 'battleships' | 'cruisers' | 'destroyers' | 'corvettes';
+
+/** A ship that people know by name. */
+export interface Warship {
+  /** Pirates it joined after its crew took it */
+  bandId?: string;
+  id: string;
+  name: string;
+  nameIn?: NameSource;
+  /** The English word its name is, for names in another language */
+  meaning?: string;
+  /** What it was named for */
+  after?: string;
+  role: WarshipRole;
+  /** The nation it serves, or served last, and the one that built it */
+  empireId: string;
+  builtBy: string;
+  built: number;
+  /** Technology level of its builders */
+  tech: number;
+  yard: string;
+  /** System the yard is in */
+  yardId: string;
+  /** Year it leaves service unless something ends it sooner */
+  until: number;
+  refit?: number;
+  fleetId?: string;
+  log: { year: number; text: string; won?: boolean; event?: string }[];
+  /** Event that told of its launch */
+  told?: string;
+  ended?: { year: number; how: 'destroyed' | 'scrapped' | 'museum' | 'vanished' | 'mutinied' | 'scuttled'; text: string; event?: string };
+  /** Where what is left of it lies, and who found it */
+  wreck?: { systemId: string; planetId?: string; found?: { year: number; by: string; event: string } };
 }
 
 export type TroopKind = 'levy' | 'line' | 'armor' | 'assault' | 'guard' | 'drones' | 'brood';
@@ -1826,6 +2025,18 @@ export interface GalaxyData {
   fleets: MilitaryFleet[];
   /** Field armies, on worlds and aboard fleets. Absent in saves made before there were any */
   armies?: Army[];
+  /** Named warships, past and present. Absent in saves made before there were any */
+  warships?: Warship[];
+  /** Embassies, pacts, disputes, and hostages, by pair of nations. Absent in older saves */
+  dealings?: Dealing[];
+  /** Secret operations, known or not */
+  plots?: Plot[];
+  /** Trading houses, open and closed */
+  companies?: Company[];
+  /** Crews that sail from pirate havens */
+  bands?: PirateBand[];
+  /** People living in one nation who came from another */
+  communities?: Community[];
   tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];

@@ -1,3 +1,4 @@
+import { shipOfLeader } from '../sim/navy';
 import { administrationOf } from '../sim/administration';
 import { whereIs } from '../sim/armies';
 import { FACTION_KINDS } from '../sim/factions';
@@ -80,11 +81,11 @@ export function peopleOf(g: GalaxyData): Person[] {
   for (const f of g.figures ?? []) {
     const e = nation.get(f.empireId), home = g.systems.find((s) => s.id === f.systemId);
     if (f.died !== null || f.until <= g.currentYear || !home || !e || e.status === 'Extinct') continue;
-    const captor = g.wars?.find((w) => w.id === f.captive), faith = g.faiths?.find((x) => x.id === f.faithId), house = g.houses?.find((h) => h.id === f.kin?.houseId), led = g.armies?.find((a) => a.leaderId === f.id);
+    const captor = g.wars?.find((w) => w.id === f.captive), faith = g.faiths?.find((x) => x.id === f.faithId), house = g.houses?.find((h) => h.id === f.kin?.houseId), led = g.armies?.find((a) => a.leaderId === f.id), aboard = shipOfLeader(g, f.id);
     people.push({
       key: `figure:${f.id}`, name: f.name, role: `${ROLES[f.role].label} from ${home.name}`, kind: 'figure', empireId: e.id, systemId: f.systemId, trait: f.role, figureId: f.id,
       facts: [
-        ...meant(personNote(g, f.name, f.nameIn ?? f.speciesId)), f.trait, `Aged ${g.currentYear - f.born}`, ...(house ? [`Member of ${houseTitle(house)}`] : []), ...(faith ? [`Teaches ${the(faith)}`] : []), ...(led ? [`Leads the ${led.name}, ${whereIs(g, led)}`] : []),
+        ...meant(personNote(g, f.name, f.nameIn ?? f.speciesId)), f.trait, `Aged ${g.currentYear - f.born}`, ...(house ? [`Member of ${houseTitle(house)}`] : []), ...(faith ? [`Teaches ${the(faith)}`] : []), ...(aboard?.fleet ? [`Commands the ${aboard.fleet.name.replace(/^The /, '')}${aboard.ship ? ` from the ${aboard.ship.name}` : ''}`] : []), ...(led ? [`Leads the ${led.name}, ${whereIs(g, led)}`] : []),
         ...(captor ? [`Prisoner of ${captor.name.replace(/^The /, 'the ')}`] : []), ...f.deeds.slice(-2).map((d) => `${d.text} (Year ${d.year})`),
       ],
     });
@@ -136,6 +137,8 @@ const GOALS: Record<string, string[]> = {
   general: ['Secure an honorable retirement before military prosecutors open a court-martial', 'Force a decisive border offensive before peace talks mothball the battlefleet'],
   artist: ['Complete a banned documentary chronicle suppressed by its former corporate sponsor', 'Record eyewitness testimonies from colony survivors before the archive is sealed'],
   rebel: ['Break captured cell operatives out of orbital detention before their execution dates', 'Secure an arms pipeline of surplus military gear from a neighboring border polity'],
+  pirate: ['Take one prize large enough to retire on', 'Find out which of the crew is talking to the navy'],
+  spy: ['Get one agent home before the network that hid them is rolled up', 'Find out who on their own side sold the last operation'],
   merchant: ['Buy up distressed sovereign debt to gain leverage over state port concessions', 'Broker a corporate alliance with an entrenched aristocratic shipping house'],
   smugglers: ['Map an unmonitored jump route bypassing customs checkpoints', 'Extract a high-profile defector before port security locks down'],
 };

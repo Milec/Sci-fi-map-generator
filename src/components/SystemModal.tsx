@@ -1,3 +1,4 @@
+import { NewcomersCard } from './Companies';
 import React, { useMemo, useState } from 'react';
 import { BattleButton } from './BattleButton';
 import { useModal } from './useModal';
@@ -506,6 +507,7 @@ export const SystemModal: React.FC<SystemModalProps> = ({
                 <GarrisonCard galaxy={galaxy} system={sys} planet={selectedPlanet} />
                 <SkyPanel planet={selectedPlanet} star={sys.spectralClass} year={galaxy.currentYear} />
                 <EcologyPanel galaxy={galaxy} planet={selectedPlanet} />
+                <NewcomersCard galaxy={galaxy} planet={selectedPlanet} />
                 <LanguagePanel galaxy={galaxy} system={sys} planet={selectedPlanet} />
                 <WorldHabits galaxy={galaxy} planet={selectedPlanet} />
                 <WorldFaith galaxy={galaxy} system={sys} planet={selectedPlanet} />

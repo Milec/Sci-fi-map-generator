@@ -575,6 +575,8 @@ export interface DiplomacyEvalInput {
   aggressionFactor: number;
   /** Share of customs that two nations have in common, from 0 to 1 */
   customs?: (a: Empire, b: Empire) => number;
+  /** What embassies, agreements, and disputes are worth */
+  dealt?: (a: Empire, b: Empire) => number;
 }
 
 /**
@@ -748,6 +750,7 @@ export function evaluateAllDiplomacy(input: DiplomacyEvalInput): Map<string, num
           warGrievances: Math.round(rawGrievance),
           unionBond,
           culture: culturalBond(viewer, target, input.customs?.(viewer, target)),
+          dealings: input.dealt?.(viewer, target) ?? 0,
         };
 
         const opinion = clamp(
@@ -758,7 +761,8 @@ export function evaluateAllDiplomacy(input: DiplomacyEvalInput): Map<string, num
             factors.trust +
             factors.warGrievances +
             factors.unionBond +
-            (factors.culture ?? 0),
+            (factors.culture ?? 0) +
+            (factors.dealings ?? 0),
           -100,
           100
         );

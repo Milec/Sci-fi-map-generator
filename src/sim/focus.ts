@@ -172,8 +172,14 @@ export function focusOn(g: GalaxyData, ref: RegionRef): GalaxyData {
     tradeFleets: trimmed(g.tradeFleets ?? [], inside),
     fleets: g.fleets.filter((f) => inside.has(f.systemId)),
     armies: g.armies?.filter((a) => inside.has(a.systemId)),
+    warships: g.warships?.filter((w) => (w.wreck ? inside.has(w.wreck.systemId) : inside.has(w.yardId) || g.fleets.some((f) => f.id === w.fleetId && inside.has(f.systemId)))),
     wars: g.wars?.filter((w) => fought.has(w.id) || inside.has(homes.get(w.aggressorId) ?? '') || inside.has(homes.get(w.defenderId) ?? '')),
     houses: trimHouses(g.houses, g.empires.filter((e) => past.has(e.id)), g.currentYear),
+    dealings: g.dealings?.filter((d) => d.sides.some((id) => past.has(id))),
+    plots: g.plots?.filter((p) => inside.has(p.systemId) || past.has(p.by) || past.has(p.against)),
+    companies: g.companies?.filter((c) => inside.has(c.seatId) || inside.has(c.first.systemId) || c.offices.some((id) => inside.has(id))),
+    bands: g.bands?.filter((b) => g.wilds?.some((w) => w.id === b.regionId && w.systemIds.some((id) => inside.has(id)))),
+    communities: g.communities?.filter((c) => inside.has(c.systemId)),
     crises: g.crises?.filter((c) => inside.has(c.originSystemId) || c.systemIds.some((id) => inside.has(id)) || (c.empireId && past.has(c.empireId))),
     wilds: g.wilds?.flatMap((w) => {
       const systemIds = w.systemIds.filter((id) => inside.has(id));

@@ -4,7 +4,9 @@ import type { FleetRole } from '../../types/galaxy';
 import { NationEmblem } from '../NationEmblem';
 import { Costs } from '../ResourceLedger';
 import { ArmyRow } from '../nation/Military';
-import { formatPeople } from '../format';
+import { count, formatPeople } from '../format';
+import { ShipRow } from '../ShipCards';
+import { crewWord, shipsOf } from '../../sim/navy';
 import { type InspectorOf } from './Pane';
 
 function formatRoleLabel(role: FleetRole): string {
@@ -35,6 +37,7 @@ export const FleetInspector: React.FC<InspectorOf<'fleet'>> = ({ galaxy, selecti
     .map((sid) => galaxy.systems.find((s) => s.id === sid))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
   const aboard = (galaxy.armies ?? []).filter((a) => a.fleetId === fl.id);
+  const named = shipsOf(galaxy, fl.empireId).filter((w) => w.fleetId === fl.id), admiral = galaxy.figures?.find((f) => f.id === fl.leaderId);
   const statusColor =
     fl.status === 'Engaged'
       ? '#f87171'
@@ -133,6 +136,17 @@ export const FleetInspector: React.FC<InspectorOf<'fleet'>> = ({ galaxy, selecti
             </div>
           </div>
         </div>
+
+        {(fl.skill !== undefined || named.length > 0) && (
+          <div className="section-card" style={{ gap: 7 }}>
+            <div className="section-title"><span>Service Record</span><span className="life-dim">{fl.founded !== undefined ? `Formed in Year ${fl.founded}` : ''}</span></div>
+            <div className="life-dim">
+              {crewWord(fl.skill)} crews{admiral ? <>, commanded by <strong>{admiral.name}</strong></> : ''}. {fl.record ? `${count(fl.record[0], 'battle')} won, ${fl.record[1]} lost.` : 'It has not fought a battle yet.'}
+            </div>
+            {named.map((w) => <ShipRow key={w.id} galaxy={galaxy} ship={w} />)}
+            {[...(fl.honors ?? [])].reverse().slice(0, 5).map((h, i) => <div key={i} className="life-row"><div><span className="event-year">Yr {h.year}</span> {h.text}</div></div>)}
+          </div>
+        )}
 
         {aboard.length > 0 && (
           <div className="section-card" style={{ gap: 7 }}>

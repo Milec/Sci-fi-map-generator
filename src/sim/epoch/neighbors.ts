@@ -1,4 +1,5 @@
 import { given, latest, whyMeeting } from '../motives';
+import { temper } from '../diplomacy';
 import type { BattleRecord, Empire, Planet, StarSystem, WarRecord } from '../../types/galaxy';
 import { isNation, pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
@@ -12,6 +13,7 @@ import { basesOf, supplied, supplyDays } from '../distance';
 import { ills, wants } from '../finance';
 import { prizeOf } from '../specialize';
 import { rulerHas } from '../leaders';
+import { engage } from '../navy';
 import { battleTitle, describeBattle, type BattleFacts } from '../narrative';
 import { ruledBy } from '../factions';
 import { afterBattle, commanders, ledBy } from '../figures';
@@ -53,8 +55,9 @@ function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string,
   );
   const event = ctx.events[ctx.events.length - 1];
   afterBattle(ctx, led, victor, loser, event, war, facts.year);
+  const ships = engage(ctx, led, victor, loser, event, war, facts.year);
   const attacker = facts.result === 'repulse' ? loser : victor;
-  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + (landing ? tellGround(ctx.phrases, landing, attacker) : '') + ledBy(led, facts.year);
+  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + (landing ? tellGround(ctx.phrases, landing, attacker) : '') + ledBy(led, facts.year) + ships;
   landing?.honors(event.id);
 }
 
@@ -193,6 +196,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
         // Ships win battles, but it takes soldiers to come home with anything
         landOdds(ctx, emp, other) *
         zealForWar(ctx, emp) *
+        temper(ctx, emp, other, year) *
         (heldHolyWorld(ctx, emp, other) && other.stateFaithId !== emp.stateFaithId ? 1.35 : 1);
 
       const cornered = (empireSystems.get(other.id)?.size ?? 0) <= 3 && mustEndure();

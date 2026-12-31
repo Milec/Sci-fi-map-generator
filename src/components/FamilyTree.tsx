@@ -1,3 +1,4 @@
+import { shortNationName } from '../sim/narrative';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { personPortrait, standing } from '../render/likeness';
@@ -92,6 +93,7 @@ export const FamilyTree: React.FC<Props> = ({ galaxy, house, start, onOpenRuler,
           {spouses.length > 0 && <div>Married {spouses.map((s) => `${s.name}${s.wedYear !== undefined ? ` (Year ${s.wedYear})` : ''}`).join(', ')}.{focus.childless || spouses.some((s) => s.childless) ? ' Interspecies marriage (childless).' : ''}</div>}
           {general && <div>Fleet commander: {general.record?.[0] ?? 0} wins in {plural((general.record?.[0] ?? 0) + (general.record?.[1] ?? 0), 'battle')}.</div>}
           {focus.lost !== undefined && <div>Disappeared Year {focus.lost}.{focus.claimant !== undefined ? ` A claimant appeared in Year ${focus.claimant}${claimed ? ' and was recognized by the house' : ' and was executed'}.` : ''}</div>}
+          {focus.hostage && <div>Lived in {shortNationName(galaxy.empires.find((e) => e.id === focus.hostage!.at)?.name ?? 'another nation')} as a hostage from Year {focus.hostage.since}{focus.hostage.until !== undefined ? ` to Year ${focus.hostage.until}` : ''}.</div>}
           {focus.secret && !galaxy.playerCopy && <div className="gm-only"><b>GM only:</b> {focus.secret}</div>}
           <div className="hook-tools">
             {focus.rulerId && <button type="button" className="btn btn-sm" onClick={() => onOpenRuler(focus.rulerId!)}>View reign</button>}

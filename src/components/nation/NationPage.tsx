@@ -1,3 +1,4 @@
+import { CompaniesCard, MigrantsCard } from '../Companies';
 import React, { useMemo, useRef, useState } from 'react';
 import { BookOpen, BookText, Handshake, Hourglass, Landmark, MapPin, Orbit, Play } from 'lucide-react';
 import { buildEras, buildWars, describeFallen } from '../../sim/chronicle';
@@ -18,9 +19,11 @@ import { ShipsPanel } from '../ShipsPanel';
 import { SpecialtiesPanel } from '../SpecialtiesPanel';
 import { SuppliesCard } from './Economy';
 import type { NationFigures } from './figures';
+import { IntelligenceCard, QuarrelsCard } from './Dealings';
 import { DiplomacyCard, FleetsCard, Unions } from './Foreign';
 import { NationHeader, type NationEdits } from './NationHeader';
 import { ArmiesCard, LandingsCard } from './Military';
+import { NamedShipsCard } from '../ShipCards';
 import { CurrentRuler, CurrentWars, PastRulers } from './Rulers';
 import { PopulationCard, SocietyCard } from './Society';
 import { TechnologyCard } from './Technology';
@@ -145,6 +148,7 @@ export const NationPage: React.FC<NationPageProps> = ({
         <SocietyCard galaxy={galaxy} empire={e} />
         <NationFaith galaxy={galaxy} empire={e} onRead={onRead} />
         <PeoplePanel galaxy={galaxy} empireId={e.id} displayYear={displayYear} onRead={onRead} />
+        <MigrantsCard galaxy={galaxy} empire={e} />
         <NationLanguages galaxy={galaxy} empire={e} onRead={onRead} />
         {!fallen && <NationHabits galaxy={galaxy} empire={e} onRead={onRead} />}
       </>
@@ -153,6 +157,7 @@ export const NationPage: React.FC<NationPageProps> = ({
       <>
         <SuppliesCard galaxy={galaxy} empire={e} onGoTo={goTo} />
         <FinancePanel galaxy={galaxy} empire={e} displayYear={displayYear} />
+        <CompaniesCard galaxy={galaxy} empire={e} onRead={onRead} />
         <SpecialtiesPanel galaxy={galaxy} empire={e} displayYear={displayYear} />
       </>
     ),
@@ -172,12 +177,15 @@ export const NationPage: React.FC<NationPageProps> = ({
     'Foreign Affairs': () => (
       <>
         <DiplomacyCard galaxy={galaxy} empire={e} displayYear={displayYear} onNation={onNation} onFederation={(id) => onSelect({ type: 'federation', id })} />
+        <QuarrelsCard galaxy={galaxy} empire={e} />
+        <IntelligenceCard galaxy={galaxy} empire={e} />
       </>
     ),
     Military: () => (
       <>
         <ArmiesCard galaxy={galaxy} empire={e} onSelect={onSelect} />
         <FleetsCard galaxy={galaxy} empire={e} onSelect={onSelect} />
+        <NamedShipsCard galaxy={galaxy} empire={e} onRead={onRead} />
         <LandingsCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <ShipsPanel galaxy={galaxy} empire={e} />
       </>

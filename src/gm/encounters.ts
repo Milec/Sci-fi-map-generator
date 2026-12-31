@@ -1,3 +1,5 @@
+import { bandOf } from '../sim/pirates';
+import { shipsOf, WARSHIPS, winsOf } from '../sim/navy';
 import { inRuins } from '../sim/cities';
 import { LIFE, PHENOMENA, POWERS } from '../sim/features';
 import { ROLES } from '../sim/figures';
@@ -104,6 +106,8 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     const fleet = g.fleets.find((f) => f.empireId === e.id && f.route.some((id) => ids.has(id)));
     if (fleet) add(`fleet-${e.id}`, `${fleet.name} (${fleet.shipCount} warships) transiting the system under strict comms silence`, 3 * near, foes.length ? 4 : 2);
     const posted = g.armies?.find((a) => a.empireId === e.id && a.planetId && ids.has(a.systemId));
+    const known = shipsOf(g, e.id).find((w) => fleet && w.fleetId === fleet.id);
+    if (known) add(`ship-${e.id}`, `The ${known.name}, ${WARSHIPS[known.role].label.toLowerCase()} of ${short}, ${winsOf(known) ? `with ${winsOf(known)} kill marks painted under the bridge` : 'fresh from the yards and eager to stop somebody'}`, 2 * near, foes.length ? 4 : 2);
     if (posted) add(`army-${e.id}`, `Off-duty soldiers of the ${posted.name}, ${posted.status === 'Occupying' ? 'who hate this posting and carry their rifles everywhere' : posted.honors.length ? 'with old campaign badges and louder stories' : 'who have never seen a battle and talk of little else'}`, 4 * near, posted.status === 'Occupying' ? 3 : 1);
     if (foes[0]) {
       const theirs = shipDesign(g, foes[0], 'cruisers');
@@ -115,6 +119,7 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (banned) add(`faction-${e.id}`, `A courier for ${banned.name} (outlawed in ${short}) carrying encrypted data drives`, 3 * near, 2);
     const loud = e.factions?.filter((f) => !f.ruling && f.approval < 40).sort((a, b) => b.support - a.support)[0];
     if (loud) add(`faction-${e.id}`, `Agitators from ${loud.name} distributing anti-government broadsheets at the docks`, 2.5 * near, 1);
+    if ((g.dealings ?? []).some((d) => d.sides.includes(e.id) && d.embassy && d.embassy.until === undefined)) add(`envoy-${e.id}`, `A diplomatic courier of ${short} with sealed bags, a nervous escort, and a right to refuse inspection`, 1.5 * near, 1);
     const r = currentRuler(e);
     if (r) add(`court-${e.id}`, `An envoy of ${r.title} ${r.name} traveling under forged transponder papers`, 1.5 * near, 1);
     const faith = g.faiths?.find((f) => f.id === e.stateFaithId);
@@ -137,6 +142,17 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     seen.add(r.resource);
     const e = nation.get(r.fromEmpireId);
     if (e) add('trade', `${an(shipDesign(g, e, 'freighter').className)} freighter hauling ${r.resource} to ${systems.get(r.toSystemId)?.name ?? 'the frontier'}, short a flight engineer`, 4 * traffic, 1);
+  }
+  for (const d of g.dealings ?? []) for (const x of d.disputes) {
+    if (x.until === undefined && ids.has(x.systemId)) add('dispute', `Patrols of ${shortNationName(nation.get(x.holder)?.name ?? 'one side')} and ${shortNationName(nation.get(x.claimant)?.name ?? 'the other')} shadowing each other, each ordering you to recognize its authority over ${systems.get(x.systemId)?.name}`, 5, 3);
+  }
+  for (const c of g.companies ?? []) {
+    if (c.until !== undefined || !c.offices.some((id) => ids.has(id))) continue;
+    add('firm', c.kind === 'salvage' ? `A tug of ${c.name} that claims every wreck within a day’s flight, including, it says, yours` : c.kind === 'arms' ? `An armored transport of ${c.name}, eager to sell and unwilling to be scanned` : c.kind === 'banking' ? `A courier of ${c.name} with four guards and a case chained to one of them` : `A convoy of ${c.name}, sailing under its own flag and nobody else’s`, 3, c.kind === 'arms' ? 2 : 1);
+  }
+  for (const w of regions) {
+    const b = bandOf(g.bands, w), chief = g.figures?.find((f) => f.id === b?.captainId)?.name;
+    if (b) add('band', `${b.name}${chief ? `, led by ${chief}` : ''}, offering a choice between the cargo and the airlock`, 6, 5);
   }
   for (const c of g.crises ?? []) {
     if (c.endYear !== null) continue;

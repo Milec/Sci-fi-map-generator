@@ -337,7 +337,7 @@ function press(ctx: HistoryContext, actions: EpochActions, e: Empire, laws: Nati
     if (led) deed(leader, year, `Led the slave revolt in ${name}`, id, 4);
     const free = rng.chance(0.4) ? actions.secede(e, 0.3, 'Secession') : null;
     if (free) {
-      free.laws = { ...laws, level: { ...laws.level, labor: 2 }, since: { labor: year }, event: { labor: id }, movement: undefined, log: [{ key: 'labor', to: 2, year, event: id }], from: year };
+      if (hasLaws(free)) free.laws = { ...laws, level: { ...laws.level, labor: 2 }, since: { labor: year }, event: { labor: id }, movement: undefined, log: [{ key: 'labor', to: 2, year, event: id }], from: year };
       if (led && ctx.empireSystems.get(free.id)?.has(leader.systemId)) leader.empireId = free.id;
       m.strength = 30;
     } else if (rng.chance(0.35)) {

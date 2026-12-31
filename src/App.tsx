@@ -20,6 +20,7 @@ import {
   Pause,
   Play,
   Redo2,
+  Search,
   RefreshCw,
   RotateCcw,
   Sliders,
@@ -64,6 +65,7 @@ import { count } from './components/format';
 import { isLens } from './render/lenses';
 import { MARKER_ICONS } from './render/markers';
 import { CodexWindow } from './components/Codex';
+import { SearchDialog } from './components/SearchDialog';
 import { StoryPlayer } from './components/StoryPlayer';
 import { buildStory, type Story, type StoryBeat } from './sim/story';
 import { GalaxyCanvas, type GalaxyCanvasHandle, type MapItem } from './render/GalaxyCanvas';
@@ -931,6 +933,29 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
   /** The codex page to open first, or null while the codex is closed */
   const [codexAt, setCodexAt] = useState<string | null>(null);
   const yearTimer = useRef(0);
+  const [searching, setSearching] = useState(false);
+  /** Clears whatever lies over the map before going somewhere on it. */
+  const leaveFor = (go: () => void) => {
+    setSearching(false);
+    setCodexAt(null);
+    setShowNations(false);
+    setShowChronicle(false);
+    setMobileSheet('map');
+    closeStory();
+    go();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const quick = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]');
+      if (!quick && !(e.key === '/' && !e.ctrlKey && !e.metaKey && !typing)) return;
+      if (document.querySelector('.modal-backdrop, .busy-veil, .tour-card')) return;
+      e.preventDefault();
+      setSearching(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const playStory = (empireId: string | null) => {
     setIsPlayingHistory(false);
@@ -1090,6 +1115,10 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
             <Maximize2 size={13} /> <span className="hide-xs hide-mid">Fit</span>
           </button>
         </div>
+
+        <button className="btn search-button" data-tour="search" aria-label="Search" title="Search for anything with a name (Ctrl+K or /)" onClick={() => setSearching(true)}>
+          <Search size={13} /> <span className="hide-xs hide-mid">Search</span>
+        </button>
 
         <div className="top-group desktop-only">
           <button
@@ -1260,7 +1289,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           {story && (
             <StoryPlayer
               story={story}
-              held={codexAt !== null || openSystemId !== null || openCoreId !== null || showMaps || showTables || bookOf !== null || work !== null}
+              held={searching || codexAt !== null || openSystemId !== null || openCoreId !== null || showMaps || showTables || bookOf !== null || work !== null}
               onBeat={showBeat}
               onReadMore={(b) => setCodexAt(codexKeyOf(b, story))}
               onClose={closeStory}
@@ -1592,6 +1621,7 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
 
       {codexAt !== null && (
         <CodexWindow
+          key={codexAt}
           galaxy={galaxy}
           start={codexAt || null}
           onShowSystem={(id) => {
@@ -1610,6 +1640,21 @@ export function App({ initialGalaxy, initialWorkingId, initialNotice }: AppProps
           }}
           onPlayStory={playStory}
           onClose={() => setCodexAt(null)}
+        />
+      )}
+
+      {searching && (
+        <SearchDialog
+          galaxy={galaxy}
+          onOpen={(f) => {
+            setSearching(false);
+            if (f.event) leaveFor(() => handleJumpToEvent(f.event!));
+            else if (f.page) setCodexAt(f.page);
+            else if (f.place) leaveFor(() => handleSelectAndFocus(f.place!));
+          }}
+          onShow={(f) => leaveFor(() => handleSelectAndFocus(f.place!))}
+          onYear={(y) => leaveFor(() => { setIsPlayingHistory(false); setDisplayYear(y); })}
+          onClose={() => setSearching(false)}
         />
       )}
 

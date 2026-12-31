@@ -66,7 +66,7 @@ export interface Arc {
 }
 
 /** Quickest ways from one system to all others; `order` lists systems from nearest to furthest. */
-export function quickestFrom(start: number, arcs: Arc[][], cost: (a: Arc, from: number) => number) {
+export function quickestFrom<A extends Arc>(start: number, arcs: A[][], cost: (a: A, from: number) => number) {
   const n = arcs.length;
   const time = new Float64Array(n).fill(Infinity);
   const back = new Int32Array(n).fill(-1);
@@ -148,7 +148,7 @@ function measureTraffic(ctx: HistoryContext, flows: { path: string[]; amount: nu
   for (const f of ctx.fleets) along(f.route, Math.min(12, f.power / 400));
 
   const { systems } = ctx;
-  const arcs = arcsOf(systems, ctx.lanes.values());
+  const plain = arcsOf(systems, ctx.lanes.values());
   const owner = systems.map((s) => (s.empireId ? ctx.empireById.get(s.empireId) ?? null : null));
   const pull = systems.map((s, i) => {
     const people = peopleIn(s);
@@ -162,7 +162,7 @@ function measureTraffic(ctx: HistoryContext, flows: { path: string[]; amount: nu
     return (people * (0.6 + owner[i]!.techLevel * 0.04) * (s.isCapital ? 1.8 : 1) + guests) * draw;
   });
   const hubs = pull.map((p, i) => ({ p, i })).filter((h) => h.p > 1).sort((a, b) => b.p - a.p).slice(0, HUBS);
-  const typical = arcs.flat().reduce((n, a) => n + a.length, 0) / Math.max(1, arcs.flat().length);
+  const typical = plain.flat().reduce((n, a) => n + a.length, 0) / Math.max(1, plain.flat().length);
   const welcome = (a: Empire, b: Empire) => {
     if (a === b) return 1;
     if (a.rivals.includes(b.id) || a.crisisId || b.crisisId) return 0;
@@ -170,13 +170,14 @@ function measureTraffic(ctx: HistoryContext, flows: { path: string[]; amount: nu
     if (a.federationId && a.federationId === b.federationId) return 0.9;
     return ctx.contactedPairs.has(pairKey(a.id, b.id)) ? 0.4 : 0;
   };
+  // The same for every journey, however long
+  const arcs = plain.map((out) => out.map((a) => ({ ...a, speed: LANE_TIERS[tierOf(a.lane)].speed })));
+  const trouble = new Float64Array(systems.length);
   for (const { i: from, p } of hubs) {
     const home = owner[from]!;
-    const { time, back, via, order } = quickestFrom(from, arcs, (arc) => {
-      const host = owner[arc.to];
-      const trouble = !host ? 2.2 : host.crisisId ? 6 : home.rivals.includes(host.id) ? 5 : 1;
-      return ((arc.length / typical) * trouble) / LANE_TIERS[tierOf(arc.lane)].speed;
-    });
+    const rivals = new Set(home.rivals);
+    owner.forEach((host, i) => { trouble[i] = !host ? 2.2 : host.crisisId ? 6 : rivals.has(host.id) ? 5 : 1; });
+    const { time, back, via, order } = quickestFrom(from, arcs, (arc) => ((arc.length / typical) * trouble[arc.to]) / arc.speed);
     const passing = new Float64Array(systems.length);
     for (const h of hubs) {
       if (h.i === from || !Number.isFinite(time[h.i])) continue;

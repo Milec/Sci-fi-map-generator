@@ -1,3 +1,4 @@
+import { lenderTo, lent } from './companies';
 import type { Cause, Empire, GovernmentSubType, NationFinance, Planet, ResourceBundle, StarSystem } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
 import { pairKey } from './util';
@@ -146,7 +147,7 @@ export function stepFinance(ctx: HistoryContext, actions: EpochActions, year: nu
 
     // War and disaster level fortunes; long peace lets them grow apart again
     const jobless = e.population?.unemployment ?? 0;
-    const aim = gap + jobless * 0.25 + (e.laws ? (2 - e.laws.level.labor) * 0.02 - (e.laws.level.schooling - 1) * 0.015 : 0) + (wayOf(ctx.languages, e, 'inheritance')?.gap ?? 0) + creed * 0.02 + f.credit * 0.06 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
+    const aim = gap + jobless * 0.25 + (e.laws ? (2 - e.laws.level.labor) * 0.02 - (e.laws.level.schooling - 1) * 0.015 : 0) + (wayOf(ctx.languages, e, 'inheritance')?.gap ?? 0) + creed * 0.02 + f.credit * 0.06 + (e.commerce ?? 0) * 0.5 + f.selfRule * 0.05 - (e.ethics.includes('Egalitarian') ? 0.04 : 0) + (e.ethics.includes('Authoritarian') ? 0.03 : 0) - (wars.length ? 0.07 : 0) - (f.slumpUntil ? 0.03 : 0);
     f.inequality = cut(clamp(f.inequality + (aim - f.inequality) * 0.22, 0.18, 0.7));
 
     f.output = cut((1 + f.credit * 0.07) * (f.slumpUntil ? 0.91 : 1) * (1 - Math.min(0.1, f.inflation * 0.35)));
@@ -223,6 +224,16 @@ function rescue(ctx: HistoryContext, { e, f }: Books, all: Books[], causes: Caus
       `Emergency sessions of ${fed.name} produced a solvency package for ${possessive(e.name)} treasury. ${partner.e.name} underwrote the bulk of the bailout in exchange for direct budget oversight.`,
     ]), { empireId: e.id, secondaryEmpireId: partner.e.id, systemId: e.capitalSystemId, causes: [...causes.slice(0, 2), { text: `Membership of ${fed.name}` }] });
     blame(partner.e, `Paying the debts of ${shortNationName(e.name)}`, 2, id);
+    return true;
+  }
+  const house = lenderTo(ctx, e);
+  if (house && ctx.rng.chance(0.4)) {
+    f.debt = cut(f.debt * 0.62);
+    const id = pushEvent(ctx, year, 'economy', `${house.name} Pays the Debts of ${e.name}`, ctx.phrases.pick('house-lends', [
+      `${e.name} owed ${debts}% of a year's output. ${house.name} paid the most urgent part of it, and in return collected the harbor dues of three systems for a generation.`,
+      `Ministers of ${e.name} spent a night in the waiting room of ${house.name}. By morning the state was solvent, and the company wrote its own customs law.`,
+    ]), { empireId: e.id, systemId: house.seatId, causes: [...causes.slice(0, 2), { text: 'A bank with more money than the treasury', ...(house.log[0]?.event && { event: house.log[0].event }) }] });
+    lent(house, year, `Paid the debts of ${shortNationName(e.name)}`, id);
     return true;
   }
   const banker = moneyedPerson(ctx, e, year);

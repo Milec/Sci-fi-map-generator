@@ -1,5 +1,6 @@
 import type { Empire, Ethic, OfficialTrait, Ruler, StarSystem, WarRecord } from '../../types/galaxy';
 import { chooseSides } from '../armies';
+import { seamanship, shipsChooseSides } from '../navy';
 import { bestTiers, laneBetween, tierOf } from '../roads';
 import { generateNationEmblem } from '../../render/emblem';
 import { addUnrest, pushEvent, type EpochActions, type HistoryContext } from '../context';
@@ -223,7 +224,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
       (rulerHas(e, 'Strategist') ? 0.15 : 0) +
       (rulerHas(e, 'Tyrant') ? 0.05 : 0) -
       (rulerHas(e, 'Inept') ? 0.12 : 0);
-    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15) * command * crewQuality(e);
+    return Math.max(25, e.fleetPower) * supply * (0.55 + maint * 0.45) * (0.85 + amb * 0.15) * command * crewQuality(e) * seamanship(e);
   };
 
   // Defensive bloc deterrence: federation allies & overlord/vassals contribute mutual defense strength
@@ -326,7 +327,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
       techLevel: emp.techLevel,
       technologies: (emp.technologies ?? []).map((t) => ({ ...t, year })),
       stateFaithId: seedWorld?.faithId ?? null,
-      laws: emp.laws && { ...emp.laws, level: { ...emp.laws.level }, movement: undefined, log: [], from: year },
+      laws: rebAuth === 'Gestalt' ? undefined : emp.laws && { ...emp.laws, level: { ...emp.laws.level }, movement: undefined, log: [], from: year },
       fleetPower: Math.round(emp.fleetPower * (claim === 'Civil War' ? 0.45 : 0.28)),
       allies: [],
       rivals: [emp.id],
@@ -362,7 +363,7 @@ export function openEpoch(ctx: HistoryContext, year: number) {
     }
     const chief = rising ? enthrone(ctx, rebel, year, null, rebelLeader(lead!)) : null;
     battleSystemIds.push(seedId);
-    const over = chooseSides(ctx, emp, rebel, rebelSet, year);
+    const over = chooseSides(ctx, emp, rebel, rebelSet, year), sailed = shipsChooseSides(ctx, emp, rebel, rebelSet, year);
     const days = Math.round(newsDays(ctx.chart!, emp, seedId));
     const causes = reasons(ills(emp, 2), days >= 20 && { text: `Orders from the capital took ${days} days to arrive` }, ills(emp, 3));
     addUnrest(emp, -10);
@@ -395,6 +396,8 @@ export function openEpoch(ctx: HistoryContext, year: number) {
       { systemId: seedId, empireId: rebelId, secondaryEmpireId: emp.id, quadrantId: seed.quadrantId, warId: war.id, causes }
     );
     if (over.length) ctx.events[ctx.events.length - 1].description += ` The ${over[0].name}${over.length > 1 ? ` and ${plural(over.length - 1, 'other army', 'other armies')}` : ''} went over to the rebels.`;
+    if (sailed.length) ctx.events[ctx.events.length - 1].description += ` The ${sailed[0].name}${sailed.length > 1 ? ` and ${plural(sailed.length - 1, 'other warship')}` : ''} sailed for the rebel side.`;
+    for (const w of sailed) w.log[w.log.length - 1].event = event;
     for (const a of over) a.honors[a.honors.length - 1].event = event;
     blame(emp, `The loss of ${rebelName}`, 5, event);
     return rebel;

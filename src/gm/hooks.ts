@@ -1,9 +1,13 @@
+import { COMPANY_KINDS, trading } from '../sim/companies';
+import { atLarge } from '../sim/pirates';
+import { WARSHIPS, wreckPlace } from '../sim/navy';
 import { FACTION_KINDS } from '../sim/factions';
 import { GATEWAY_KINDS } from '../sim/beyond';
 import { LIFE, MYSTERIES, PHENOMENA } from '../sim/features';
 import { houseTitle } from '../sim/dynasties';
 import { currentRuler } from '../sim/leaders';
-import { shortNationName } from '../sim/narrative';
+import { shortNationName, withArticle } from '../sim/narrative';
+import { upper } from '../sim/util';
 import { DISLOYAL } from '../sim/officials';
 import { hashString, PRNG } from '../sim/prng';
 import { wildSystems } from '../sim/wilds';
@@ -278,6 +282,8 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     general: ['War', 'Compromised comms log', 'Encrypted dispatches in which # accuses the admiralty of falsifying casualty figures have surfaced with an information broker. # is hiring outside cutouts to buy or seize the drive before military intelligence traces it.'],
     artist: ['Underworld', 'Counterfeit originals', 'Two separate auction houses just sold authenticated works attributed to #, who claims both pieces are high-grade forgeries. # wants an investigator to trace the counterfeit ring without exposing where the real work is stored.'],
     rebel: ['Underworld', 'Extraction race', 'Insurgent leader # has gone dark after a blown safehouse raid. State security has issued a capture warrant while a rival resistance faction is paying for their location first.'],
+    pirate: ['Underworld', 'A captain’s invitation', '# wants to meet, unarmed, on a moon that both sides can see coming. # says there is a traitor in the crew and that only strangers can be trusted to find out who.'],
+    spy: ['Intrigue', 'Dead drop', '# has missed two scheduled contacts and left a locker key with a bartender. The service that employs # wants the locker emptied before the local police think to ask about it.'],
     merchant: ['Trade', 'Sudden asset liquidation', 'Shipping magnate # is quietly offloading freighter hulls, orbital leases, and bulk inventory well below market value. Competing syndicates are hiring investigators to find out what impending crisis or embargo triggered the sell-off.'],
   };
   for (const p of peopleOf(g)) {
@@ -299,6 +305,77 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
 
   for (const gate of g.gateways ?? []) {
     add(`gate:${gate.id}`, 'Trade', gate.systemId, 2.5, () => ['Silent gateway', `Inbound traffic from ${gate.name} has ceased at ${at(gate.systemId)}. ${GATEWAY_KINDS[gate.kind].about}. Port authorities are hiring a scout ship to inspect the far side.`]);
+  }
+  // A named ship that came to rest, and the stories told about one still flying
+  for (const w of g.warships ?? []) {
+    const from = shortNationName(nation.get(w.empireId)?.name ?? 'an unknown navy'), what = WARSHIPS[w.role].label.toLowerCase();
+    if (w.wreck && systemOf.has(w.wreck.systemId)) {
+      const lost = w.ended?.how === 'vanished' && !w.wreck.found;
+      add(`wreck:${w.id}`, 'Exploration', w.wreck.systemId, lost ? 4 : 2, (rng) => lost
+        ? ['The missing ship', `The ${what} ${w.name} left port in Year ${w.ended!.year} and was never heard from again. A prospector is selling a position fix ${wreckPlace(g, w)}, and an old transponder code that ${from} still pays for.`]
+        : rng.pick<[string, string]>([
+          ['Salvage claim', `The wreck of the ${w.name} lies ${wreckPlace(g, w)}. Its reactor is worth a fortune, and two crews have already filed for it.`],
+          ['Bring them home', `Families in ${from} have raised money to recover the logs and the dead of the ${w.name}, lost in Year ${w.ended?.year}. Salvagers at ${at(w.wreck!.systemId)} want them to stay away.`],
+        ]));
+    } else if (w.ended?.how === 'mutinied' && g.currentYear - w.ended.year <= 75) {
+      add(`rogue:${w.id}`, 'Underworld', w.yardId, 4, () => ['Price on a hull', `The ${what} ${w.name} has sailed under no flag since its crew took it in Year ${w.ended!.year}. ${from} offers a pardon and a fortune to whoever brings it back in one piece.`]);
+    }
+  }
+  // Quarrels between governments that somebody else could settle, or make worse
+  for (const d of g.dealings ?? []) {
+    for (const x of d.disputes) {
+      if (x.until !== undefined || !systemOf.has(x.systemId)) continue;
+      const [h, c] = [x.holder, x.claimant].map((id) => shortNationName(nation.get(id)?.name ?? 'a neighbor'));
+      add(`dispute:${x.systemId}`, 'Intrigue', x.systemId, 4, (rng) => rng.pick<[string, string]>([
+        ['The first survey', `${c} claims ${at(x.systemId)}, which ${h} governs. An antiquarian says that the original survey beacon still floats in the outer system, with a date on it that would settle the matter. Both governments have heard.`],
+        ['Neutral witnesses', `${h} and ${c} have agreed to a count of who lives at ${at(x.systemId)} and whom they feel loyal to. The commission needs escorts that neither side can complain about.`],
+      ]));
+    }
+    for (const x of d.hostages) {
+      if (x.until !== undefined) continue;
+      const [from, host] = [nation.get(x.from), nation.get(x.at)];
+      if (from && host) add(`hostage:${host.id}/${x.since}`, 'Intrigue', host.capitalSystemId, 3.5, (rng) => rng.pick<[string, string]>([
+        ['A guest who cannot leave', `${x.name} has lived in ${shortNationName(host.name)} as a hostage since Year ${x.since} and is due home in Year ${x.due}. A faction in ${shortNationName(from.name)} would like them back now, and another would rather they never came.`],
+        ['Letters home', `${x.name}, held in ${shortNationName(host.name)} to keep ${shortNationName(from.name)} at peace, has found a way to send letters that the censors do not read. The last one asked for a pilot.`],
+      ]));
+    }
+    for (const p of d.pacts) {
+      if (p.kind !== 'secret' || p.until !== undefined || p.exposed !== undefined) continue;
+      const [a, b] = d.sides.map((id) => nation.get(id));
+      if (a && b) add(`pact:${d.id}/${p.since}`, 'Intrigue', a.capitalSystemId, 3, () => ['Two copies', `${shortNationName(a.name)} and ${shortNationName(b.name)} have a secret alliance against ${shortNationName(nation.get(p.against!)?.name ?? 'a neighbor')}. There were only ever two copies of the text. One was in a courier bag that has just gone missing at ${at(a.capitalSystemId)}.`]);
+    }
+  }
+  for (const p of g.plots ?? []) {
+    if (p.exposed !== undefined || g.currentYear - p.year > 75 || !systemOf.has(p.systemId)) continue;
+    const [by, against] = [p.by, p.against].map((id) => shortNationName(nation.get(id)?.name ?? 'a neighbor'));
+    add(`plot:${p.id}`, 'Intrigue', p.systemId, 3, (rng) => rng.pick<[string, string]>([
+      ['Who gave the order', `In Year ${p.year}, ${p.text}. ${against} never learned who was behind it. A dying technician at ${at(p.systemId)} says it was ${by}, and has kept the receipts.`],
+      ['Loose ends', `Somebody is killing the last people who know why, in Year ${p.year}, ${p.text}. The next name on the list has offered everything they own for a berth on a fast ship.`],
+    ]));
+  }
+  for (const c of (g.companies ?? []).filter(trading)) {
+    const what = COMPANY_KINDS[c.kind].label.toLowerCase(), old = c.outlived !== undefined && shortNationName(nation.get(c.first.empireId)?.name ?? 'a dead nation');
+    add(`firm:${c.id}`, 'Trade', c.seatId, 2.5, (rng) => rng.pick<[string, string]>([
+      ...(old ? [['A very old contract', `${c.name} was chartered by ${old}, which no longer exists. A clerk at ${at(c.seatId)} has found a clause that would hand the whole company to the heirs of its last government. The directors would like the paper, and the clerk, to disappear.`] as [string, string]] : []),
+      ['Quarterly audit', `${c.name}, ${withArticle(what)}, has an office at ${at(rng.pick(c.offices))} that reports excellent profits and has not answered a message in a month. Head office wants somebody to knock.`],
+      ['Hostile terms', `${c.name} is hiring escorts at twice the usual rate and will not say what is in the crates. A competitor is offering three times the rate for the same answer.`],
+    ]));
+  }
+  for (const b of (g.bands ?? []).filter(atLarge)) {
+    const w = g.wilds?.find((x) => x.id === b.regionId), chief = g.figures?.find((f) => f.id === b.captainId)?.name ?? 'their captain', patron = nation.get(b.patronId ?? '');
+    if (!w || !systemOf.has(w.lairSystemId)) continue;
+    add(`band:${b.id}`, 'Underworld', w.lairSystemId, 4, (rng) => rng.pick<[string, string]>([
+      ...(patron ? [['Paid in new notes', `${upper(the(b.name))} have started to pay their debts in crisp notes from ${shortNationName(patron.name)}. Somebody in a neighboring government would pay well for proof, and somebody else would pay to have the proof burned.`] as [string, string]] : []),
+      ['Ransom run', `${chief} of ${the(b.name)} holds the crew of a freighter in ${the(w.name)}. The family has the money, and needs someone brave or stupid enough to carry it in.`],
+      ['An election', `The crews of ${the(b.name)} are about to vote on whether ${chief} stays captain. Both sides are recruiting, and strangers with a ship get a vote.`],
+    ]));
+  }
+  for (const c of (g.communities ?? []).filter((x) => x.until === undefined && x.people >= 0.1).sort((a, b) => b.people - a.people).slice(0, 40)) {
+    if (!systemOf.has(c.systemId)) continue;
+    const from = shortNationName(nation.get(c.from)?.name ?? 'a dead nation'), world = systemOf.get(c.systemId)!.planets.find((p) => p.id === c.planetId)?.name ?? at(c.systemId);
+    add(`exiles:${c.id}`, 'Intrigue', c.systemId, 2.5, (rng) => c.exiled !== undefined
+      ? rng.pick<[string, string]>([['Government of nowhere', `In ${c.name}, on ${world}, eleven elderly people still meet as the cabinet of ${from}. One of them really does have the codes to something, and has begun to forget who may be told.`], ['The last archive', `The people of ${c.name} on ${world} saved the state papers of ${from} when it fell. Somebody is setting fire to the houses where they are kept, one at a time.`]])
+      : rng.pick<[string, string]>([['Money for home', `Everyone in ${c.name}, on ${world}, sends money to ${from} through the same shopkeeper. The last three transfers never arrived, and the shopkeeper has bought a ship.`], ['Neither here nor there', `A young person from ${c.name} on ${world} is wanted in ${from} for a crime that ${world} does not consider one. Two ships have come to collect, and only one has papers.`]]));
   }
   for (const { s, p, m } of moons) {
     if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['Unregistered traffic', `Heavy freighters have been landing on ${m.name} above ${p.name} despite official charts showing an empty rock. The last port inspector to file a query was abruptly transferred out-sector.`]);

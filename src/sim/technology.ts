@@ -1,3 +1,4 @@
+import { recordPlot } from './diplomacy';
 import { deed, discoverer } from './figures';
 import { shortNationName } from './narrative';
 import type { PRNG } from './prng';
@@ -358,17 +359,26 @@ export function stealTechnology(ctx: HistoryContext, emp: Empire, year: number) 
   const { from, id } = rng.pick(loot);
   learn(ctx, emp, id, year, from, 'stolen');
   const name = TECHNOLOGIES[id].name;
+  const plot = recordPlot(ctx, { kind: 'theft', by: emp.id, against: from.id, year, systemId: from.capitalSystemId, worked: true, text: `the plans for ${name} were copied and sold` });
   // Sometimes the owner finds out
   if (!rng.chance(0.4)) return;
+  plot.exposed = year;
   const key = emp.id < from.id ? `${emp.id}|${from.id}` : `${from.id}|${emp.id}`;
   ctx.warGrievances.set(key, Math.max(-55, (ctx.warGrievances.get(key) ?? 0) - 8));
   if (toldLately(ctx, /^Theft of /, year, 100)) return;
-  pushEvent(ctx, year, 'technology', `Theft of ${name}`, ctx.phrases.pick('tech-theft', [
+  plot.told = pushEvent(ctx, year, 'technology', `Theft of ${name}`, ctx.phrases.pick('tech-theft', [
     `A senior systems engineer defected from ${from.name} to ${emp.name} carrying encrypted schematics for ${name}; counter-intelligence later confirmed the breach.`,
     `Forensic inspection of captured ${emp.name} hardware revealed ${name} built directly from ${from.name} specifications, including an uncorrected design flaw in the cooling manifold.`,
     `An eight-year counter-espionage audit in ${from.name} uncovered a mole ring inside its technical archives that had exfiltrated the full specification for ${name} to ${emp.name}.`,
     `When ${emp.name} rolled out operational units using ${name}, ${from.name} traced the leak to its own procurement office and expelled the ${emp.name} trade mission.`,
   ]), { empireId: emp.id, secondaryEmpireId: from.id, systemId: from.capitalSystemId, causes: [{ text: `Technological gap between ${shortNationName(from.name)} and ${shortNationName(emp.name)}` }, { text: emp.rivals.includes(from.id) ? 'Rivalry between them' : 'An easy border for spies to cross' }] });
+}
+
+/** Laboratories that work together pass on what the slower side is missing. */
+export function shareTechnology(ctx: HistoryContext, a: Empire, b: Empire, year: number, rng: PRNG) {
+  const [to, from] = a.techLevel <= b.techLevel ? [a, b] : [b, a];
+  const options = (from.technologies ?? []).filter((t) => canLearn(to, t.id, 2));
+  if (options.length) learn(ctx, to, rng.pick(options).id, year, from, 'taught');
 }
 
 /** Whoever takes a capital takes its laboratories. */

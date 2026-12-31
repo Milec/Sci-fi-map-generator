@@ -1,5 +1,7 @@
+import { menace, takePrize } from './pirates';
 import { wentInto } from './figures';
 import { bleed, honor, mournTroops } from './armies';
+import { shipInto } from './navy';
 import { given, latest, whyExpedition, whyWild } from './motives';
 import type { DeepTime, Empire, GalaxyData, HistorySnapshot, Nebula, Species, StarSystem, WildKind, WildRegion } from '../types/galaxy';
 import { addUnrest, isNation, pushEvent, type EpochActions, type HistoryContext } from './context';
@@ -295,7 +297,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     if (w.kind !== 'Nebula') emp.fleetPower = Math.round(emp.fleetPower * 0.94);
     const causes = whyExpedition(ctx, emp, w, year, false);
     const id = pushEvent(ctx, year, 'wilds', `Expedition Lost in ${name}`, lossStory(ctx, w, emp, name), { ...place, causes });
-    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false);
+    ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, false) + shipInto(ctx, emp, w, id, year, false);
     return;
   }
 
@@ -322,7 +324,7 @@ function expedition(ctx: HistoryContext, actions: EpochActions, w: WildRegion, l
     : w.kind === 'Nebula' ? `${w.name} Charted`
     : `${w.name} Opened`;
   const id = pushEvent(ctx, year, 'wilds', title, winStory(ctx, w, emp, opened.length, done), { ...place, causes: whyExpedition(ctx, emp, w, year, true) });
-  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true);
+  ctx.events[ctx.events.length - 1].description += wentInto(ctx, emp, w, id, year, true) + shipInto(ctx, emp, w, id, year, true);
   // Asteroid forts and old machines have to be cleared deck by deck
   if (w.kind === 'Pirates' || w.kind === 'Guardians') {
     const storm = ctx.armies.filter((a) => a.empireId === emp.id && a.kind !== 'guard').sort((a, b) => Number(b.kind === 'assault') - Number(a.kind === 'assault') || b.skill - a.skill)[0];
@@ -427,20 +429,21 @@ function raid(ctx: HistoryContext, w: WildRegion, near: Border, size: number, ye
   for (const id of near.keys()) {
     const emp = ctx.empireById.get(id)!;
     const land = ctx.empireSystems.get(id)!.size;
-    emp.raided = Math.round(Math.min(0.15, (emp.raided ?? 0) + ((0.015 * size) / Math.sqrt(Math.max(1, land / 8))) * (1 - Math.min(0.6, techEffects(emp).warding))) * 1000) / 1000;
+    emp.raided = Math.round(Math.min(0.15, (emp.raided ?? 0) + ((0.015 * size * menace(ctx, w)) / Math.sqrt(Math.max(1, land / 8))) * (1 - Math.min(0.6, techEffects(emp).warding))) * 1000) / 1000;
     if (rng.chance(0.3)) addUnrest(emp, 1.5, 'Raiders in the shipping lanes');
   }
   if (!rng.chance(0.045)) return;
   const emp = ctx.empireById.get(rng.pick([...near.keys()]))!;
   const at = ctx.systemById.get(rng.pick([...near.get(emp.id)!.held]))!;
   const name = w.name.replace(/^The /, 'the ');
-  pushEvent(ctx, year, 'wilds', `Raid on ${at.name}`, ctx.phrases.pick('raid', [
+  const event = pushEvent(ctx, year, 'wilds', `Raid on ${at.name}`, ctx.phrases.pick('raid', [
     `Raiders from ${name} overran orbital depots at ${at.name} and made off with bulk alloy stores, forcing ${emp.name} to double convoy escorts and raise freight insurance rates.`,
     `Three ore carriers departing ${at.name} were hijacked in transit and diverted to ${name}, triggering immediate insurance defaults across ${emp.name}.`,
     `Armed hulls of the ${w.dweller} from ${name} blockaded ${at.name} for six days, stripping fuel reserves and cargo bays before ${emp.name}'s relief squadron arrived.`,
     `Independent shippers at ${at.name} began paying transit tribute directly to ${name} after patrol cuts left ${emp.name} unable to guarantee lane security.`,
     `Raiders from ${name} captured a provincial administrator at ${at.name} and extorted classified convoy schedules from ${emp.name} as ransom.`,
   ]), { systemId: at.id, empireId: emp.id, quadrantId: at.quadrantId, causes: whyWild(ctx, w, year) });
+  ctx.events[ctx.events.length - 1].description += takePrize(ctx, w, emp, at.id, event, year);
 }
 
 /** A frontier colony fails, and its star goes back to the wild. */

@@ -1,4 +1,5 @@
 import type { Empire, HistoryEvent, Planet, StarSystem, TreatyClause, WarRecord } from '../types/galaxy';
+import { giveHostage } from './diplomacy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { reasons } from './causes';
@@ -6,6 +7,7 @@ import { given, latest } from './motives';
 import { isBattle, ordinalWord, plural, shortNationName } from './narrative';
 import { armiesOn, disband, honor, mournTroops, troopsOn } from './armies';
 import { fightNote } from './landings';
+import { surrenderShips } from './navy';
 import { killPeople } from './population';
 import { heldHolyWorld } from './religion';
 import { wallsOf } from './specialties';
@@ -63,7 +65,7 @@ const heldNow = (ctx: HistoryContext, war: WarRecord) =>
   (war.taken ?? []).filter((t) => t.until === undefined && ctx.systemById.get(t.systemId)?.empireId === t.by);
 
 /** Gives a star, with everything of one nation's in it, to another. */
-function handOver(ctx: HistoryContext, actions: EpochActions, systemId: string, from: string, to: string) {
+export function handOver(ctx: HistoryContext, actions: EpochActions, systemId: string, from: string, to: string) {
   const s = ctx.systemById.get(systemId)!;
   for (const p of s.planets) if (p.colonyEmpireId === from) {
     p.colonyEmpireId = to;
@@ -179,7 +181,7 @@ export function drawUpPeace(ctx: HistoryContext, actions: EpochActions, war: War
     if (!lost.overlordId && ((ctx.empireSystems.get(lost.id)?.size ?? 0) >= 8 && (war.goal === 'Containment' || rng.chance(0.35)))) {
       const until = year + rng.int(2, 4) * 25;
       lost.fleetLimit = { share: 0.65, until, by: won.id };
-      clauses.push({ kind: 'fleets', text: `${l} kept no more than two thirds of its fleet until Year ${until}`, until });
+      clauses.push({ kind: 'fleets', text: `${l} kept no more than two thirds of its fleet until Year ${until}${surrenderShips(ctx, won, lost, year)}`, until });
     }
     const holy = heldHolyWorld(ctx, won, lost);
     if (holy) {
@@ -195,6 +197,8 @@ export function drawUpPeace(ctx: HistoryContext, actions: EpochActions, war: War
     quiet = 50;
     clauses.push({ kind: 'border', text: 'Neither side could keep warships within one jump of the border' });
   }
+  const kept = won && giveHostage(ctx, won, lost, year);
+  if (kept) clauses.push({ kind: 'hostage', text: kept });
   const freed = ctx.figures.filter((f) => f.captive === war.id);
   for (const f of freed) {
     f.captive = undefined;

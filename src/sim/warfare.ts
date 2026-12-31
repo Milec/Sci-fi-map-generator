@@ -4,6 +4,7 @@ import { reasons } from './causes';
 import { newsDays } from './distance';
 import { moneyTroubles, payReparations, wants } from './finance';
 import { GOODS } from './goods';
+import { breakOff, disputedStar, sworn, warGrounds } from './diplomacy';
 import type { Cause, Empire, HistoryEvent, Planet, WarGoal, WarRecord, WarResult } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
@@ -75,7 +76,7 @@ function chooseGoal(ctx: HistoryContext, a: Empire, d: Empire): WarGoal {
   const hungry = (a.economy?.prices?.food ?? 100) >= 150 && (d.economy?.net.food ?? 0) > 2;
   const canSubjugate = !a.overlordId && !d.overlordId && size(d) >= 2 && size(d) <= 18 && size(a) >= size(d) * 1.4;
   return ctx.rng.pickWeighted<WarGoal>([
-    { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 + (hungry ? 1.6 : 0) },
+    { value: 'Conquest', weight: a.doctrine === 'Galactic Conqueror' || rulerHas(a, 'Conqueror') ? 4 : 1.6 + (hungry ? 1.6 : 0) + (disputedStar(ctx, a, d) ? 2.5 : 0) },
     { value: 'Subjugation', weight: canSubjugate ? (a.authority === 'Imperial' || a.authority === 'Megacorp' ? 3 : 1.6) : 0 },
     { value: 'Humiliation', weight: a.rivals.includes(d.id) ? 1.4 : 0.3 },
     { value: 'Holy War', weight: faithsClash ? (zeal ? 3.5 : 0.6) * zealForWar(ctx, a) + (heldHolyWorld(ctx, a, d) ? 4 : 0) : 0 },
@@ -102,6 +103,8 @@ function warName(ctx: HistoryContext, goal: WarGoal, a: Empire, d: Empire, place
   if (prior && !(good && prior.goal !== 'Resource')) return prior.baseName;
   if (good) return `${GOODS[good].war} War`;
   if (goal === 'Holy War' && rng.chance(0.6)) return `${heldHolyWorld(ctx, a, d)?.planet.name ?? place} Crusade`;
+  const star = goal === 'Conquest' && disputedStar(ctx, a, d);
+  if (star && rng.chance(0.6)) return `${star.name} War`;
   const road = goal === 'Trade Route' ? prizeRoad(ctx, a, d) : null;
   if (road && !road.startsWith('road')) return `War for the ${road}`;
   if (goal === 'Containment' && rng.chance(0.5)) return `War of the ${ds} Coalition`;
@@ -154,6 +157,7 @@ function groundsFor(ctx: HistoryContext, a: Empire, d: Empire, goal: WarGoal, wa
   const heat = worldsOf(ctx, a).reduce<Planet | undefined>((top, p) => ((p.climate?.warming ?? 0) > (top?.climate?.warming ?? 5) ? p : top), undefined);
   const freed = a.laws?.level.labor === 2 && d.laws?.level.labor === 0;
   return reasons(
+    warGrounds(ctx, a, d, war.startYear),
     goal === 'Resource' && !!good && { text: `${GOODS[good].name} that ${as} could not get elsewhere` },
     goal === 'Trade Route' && { text: `Control of the ${(prizeRoad(ctx, a, d) ?? 'main road').replace(/^The /, '')}` },
     goal === 'Holy War' && { text: 'Rival state faiths' },
@@ -214,11 +218,11 @@ export function declareWar(
       const helpsD =
         d.overlordId === e.id || e.overlordId === d.id ? 0.85
         : d.federationId && d.federationId === e.federationId ? 0.75
-        : (e.relations?.[d.id]?.opinion ?? 0) >= 40 ? 0.35 : 0;
+        : sworn(ctx, e.id, d.id, a.id) || ((e.relations?.[d.id]?.opinion ?? 0) >= 40 ? 0.35 : 0);
       const helpsA =
         e.overlordId === a.id ? 0.7
         : a.federationId && a.federationId === e.federationId ? 0.3
-        : e.rivals.includes(d.id) && (e.relations?.[a.id]?.opinion ?? 0) >= 25 ? 0.3 : 0;
+        : sworn(ctx, e.id, a.id, d.id) || (e.rivals.includes(d.id) && (e.relations?.[a.id]?.opinion ?? 0) >= 25 ? 0.3 : 0);
       if (helpsD > 0 && free(e, a) && rng.chance(helpsD)) war.defenderAllyIds.push(e.id);
       else if (helpsA > 0 && free(e, d) && rng.chance(helpsA)) war.aggressorAllyIds.push(e.id);
     }
@@ -243,17 +247,19 @@ export function declareWar(
   const pk = pairKey(a.id, d.id);
   ctx.warGrievances.set(pk, Math.max(-55, (ctx.warGrievances.get(pk) ?? 0) - 18));
 
+  let told: string | undefined;
   // Secessions and independence are announced by the events that cause them
   if (goal !== 'Independence' && goal !== 'Reunification') {
     const ruler = currentRuler(a);
-    const told = CAUSE[goal](shortNationName(a.name), shortNationName(d.name), GOODS[wants(a, d) ?? 'helium3'].name.toLowerCase());
-    const cause = Array.isArray(told) ? ctx.phrases.pick(`cause-${goal}`, told) : told;
+    const why = CAUSE[goal](shortNationName(a.name), shortNationName(d.name), GOODS[wants(a, d) ?? 'helium3'].name.toLowerCase());
+    const star = goal === 'Conquest' && disputedStar(ctx, a, d);
+    const cause = star ? `${shortNationName(a.name)} had claimed ${star.name} for years, and stopped waiting for an answer.` : Array.isArray(why) ? ctx.phrases.pick(`cause-${goal}`, why) : why;
     const names = (ids: string[]) => ids.slice(0, 3).map((id) => shortNationName(ctx.empireById.get(id)!.name)).join(', ');
     const calls = [
       war.defenderAllyIds.length ? `${names(war.defenderAllyIds)} came to the aid of ${shortNationName(d.name)}.` : '',
       war.aggressorAllyIds.length ? `${names(war.aggressorAllyIds)} marched with ${shortNationName(a.name)}.` : '',
     ].filter(Boolean).join(' ');
-    pushEvent(
+    told = pushEvent(
       ctx,
       year,
       'war',
@@ -262,6 +268,7 @@ export function declareWar(
       { empireId: a.id, secondaryEmpireId: d.id, systemId: d.capitalSystemId, warId: war.id, causes: groundsFor(ctx, a, d, goal, war) }
     );
   }
+  breakOff(ctx, a, d, war, year, told);
   return war;
 }
 
