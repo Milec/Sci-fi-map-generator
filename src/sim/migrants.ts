@@ -87,6 +87,14 @@ export function homecoming(ctx: HistoryContext, risen: Empire, land: Set<string>
   return back > 0.02 ? ` ${upper(headcount(back))} exiles of ${flag}, some of whose families had been abroad for generations, came home to it.` : '';
 }
 
+/** Hunger spares nobody for having come from elsewhere: no community outnumbers what is left of its world. */
+export function recount(ctx: HistoryContext) {
+  for (const c of ctx.communities) {
+    const world = present(c) && ctx.systemById.get(c.systemId)?.planets.find((p) => p.id === c.planetId);
+    if (world && c.people > world.populationBillions * 0.6) c.people = round3(world.populationBillions * 0.6);
+  }
+}
+
 /** What shared families add to how two nations see each other. */
 export function kinship(communities: Community[], owner: (systemId: string) => string | null | undefined, a: string, b: string): number {
   let n = 0;

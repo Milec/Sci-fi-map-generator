@@ -12,6 +12,7 @@ const HALL: RoomSpec = { name: '', kind: 'hall', floor: 'metal', hall: true };
 
 /** How much space a room asks for along the passage and away from it, by what it is used for. */
 const SIZES: Record<string, [number, number]> = {
+  bazaar: [10, 8], banking: [9, 7], auction: [8, 7], inspection: [8, 6], legation: [7, 6], showroom: [7, 6], spoils: [7, 6], dealing: [6, 5],
   hangar: [10, 8], assembly: [9, 7], cargo: [8, 6], concourse: [9, 7], casino: [7, 6], smelter: [7, 7], crusher: [7, 6], power: [7, 6], reactor: [7, 7], engine: [7, 6], barracks: [7, 5], bunks: [6, 5], mess: [7, 6], hydro: [7, 5], lab: [6, 6], servers: [6, 5], archive: [6, 5],
   washroom: [4, 4], messgalley: [7, 6], hearth: [6, 5], pods: [5, 4], suits: [4, 4], lobby: [4, 4], tanks: [5, 5], life: [6, 5], laundry: [4, 4], coldstore: [4, 4], wardroom: [6, 5], council: [7, 6], gym: [7, 6],
   medbay: [6, 5], chapel: [6, 7], class: [7, 6], guns: [6, 5], collectors: [6, 5], throne: [7, 8], hallgrand: [7, 7], cell: [4, 4], cabin: [5, 4], office: [5, 4], vault: [4, 4], interrogation: [4, 4], airlock: [3, 3], dock: [4, 4], galley: [5, 4], brig: [5, 4],

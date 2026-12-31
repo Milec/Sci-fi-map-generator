@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { atLarge, bandOf, bandState } from '../sim/pirates';
 import { companiesAt, companiesIn, COMPANY_KINDS, companyRank, trading, worthText } from '../sim/companies';
 import { abroadFrom, communitiesOn, communityText, newcomersIn, WHY_CAME } from '../sim/migrants';
+import { BattleButton } from './BattleButton';
 import { headcount, shortNationName } from '../sim/narrative';
 import { upper } from '../sim/util';
 import type { Community, Company, Empire, GalaxyData, Planet, StarSystem, WildRegion } from '../types/galaxy';
@@ -43,7 +44,12 @@ export const OfficesCard: React.FC<{ galaxy: GalaxyData; system: StarSystem }> =
   return (
     <div className="section-card" style={{ gap: 7 }}>
       <div className="section-title"><span>Company Offices</span></div>
-      {here.map((c) => <CompanyRow key={c.id} galaxy={galaxy} company={c} note={c.seatId === system.id ? 'Head office.' : 'Branch office.'} />)}
+      {here.map((c) => (
+        <div key={c.id}>
+          <CompanyRow galaxy={galaxy} company={c} note={c.seatId === system.id ? 'Head office.' : 'Branch office.'} />
+          <div className="row-tools"><BattleButton maps={(b) => { const m = b.officeMap(galaxy, c, system.id); return m ? [{ title: c.name, maps: [m] }] : []; }} label={`Battle map of the office of ${c.name}`}>Map</BattleButton></div>
+        </div>
+      ))}
     </div>
   );
 };
@@ -61,9 +67,10 @@ export const BandNote: React.FC<{ galaxy: GalaxyData; region: WildRegion }> = ({
   );
 };
 
-const CommunityRow: React.FC<{ title: string; note: string; last?: string }> = ({ title, note, last }) => (
+const CommunityRow: React.FC<{ galaxy: GalaxyData; community: Community; note: string; last?: string }> = ({ galaxy, community: c, note, last }) => (
   <div className="event-row" style={{ display: 'block' }}>
-    <strong>{title}</strong> <span className="life-dim">{note}</span>
+    <strong>{c.name}</strong> <span className="life-dim">{note}</span>
+    <div className="row-tools"><BattleButton maps={(b) => [{ title: c.name, maps: b.communityMaps(galaxy, c) }]} label={`Battle maps of ${c.name}`}>Map</BattleButton></div>
     {last && <div className="life-dim">{last}</div>}
   </div>
 );
@@ -76,7 +83,7 @@ export const NewcomersCard: React.FC<{ galaxy: GalaxyData; planet: Planet }> = (
   return (
     <div className="section-card" style={{ gap: 7 }}>
       <div className="section-title"><span>Communities from Abroad</span></div>
-      {here.map((c) => <CommunityRow key={c.id} title={c.name} note={communityText(galaxy, c)} last={latest(c)} />)}
+      {here.map((c) => <CommunityRow key={c.id} galaxy={galaxy} community={c} note={communityText(galaxy, c)} last={latest(c)} />)}
     </div>
   );
 };
@@ -88,7 +95,7 @@ export const MigrantsCard: React.FC<{ galaxy: GalaxyData; empire: Empire }> = ({
   const sum = (list: Community[]) => list.reduce((n, c) => n + c.people, 0);
   const world = (c: Community) => galaxy.systems.find((s) => s.id === c.systemId)?.planets.find((p) => p.id === c.planetId);
   const short = (id?: string | null) => shortNationName(galaxy.empires.find((e) => e.id === id)?.name ?? 'an unclaimed world');
-  const row = (c: Community, to: string) => <CommunityRow key={c.id} title={c.name} note={`${upper(headcount(c.people))} people on ${world(c)?.name ?? 'a lost world'}, ${to}, since Year ${c.since}. Came ${WHY_CAME[c.why]}.`} last={latest(c)} />;
+  const row = (c: Community, to: string) => <CommunityRow key={c.id} galaxy={galaxy} community={c} note={`${upper(headcount(c.people))} people on ${world(c)?.name ?? 'a lost world'}, ${to}, since Year ${c.since}. Came ${WHY_CAME[c.why]}.`} last={latest(c)} />;
   return (
     <div className="section-card" style={{ gap: 7 }}>
       <div className="section-title"><span>Migrants</span>{!!empire.remittances && <span className="life-dim">{(empire.remittances * 100).toFixed(1)}% of output sent home</span>}</div>

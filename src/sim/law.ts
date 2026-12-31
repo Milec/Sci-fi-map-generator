@@ -122,7 +122,7 @@ function ideal(ctx: HistoryContext, e: Empire, key: LawKey, year: number): numbe
   if (key !== 'schooling') n += servedIn(e) * (key === 'justice' ? 0.5 : 1);
   if (key === 'citizenship') n += (wayOf(ctx.languages, e, 'strangers')?.open ?? 0) + Math.min(0.4, guestShare(ctx, e) * 6);
   // Companies pay for lawyers, and for lawmakers. They want contracts kept and wages low
-  const rich = housesIn(ctx, e.id).reduce((sum, c) => sum + c.worth, 0) / Math.max(1, e.finance?.gdp ?? 1);
+  const rich = key !== 'labor' && key !== 'justice' ? 0 : housesIn(ctx, e.id).reduce((sum, c) => sum + c.worth, 0) / Math.max(1, e.finance?.gdp ?? 1);
   if (key === 'labor') n -= Math.min(0.25, rich * 1.2);
   if (key === 'justice') n += Math.min(0.25, rich * 1.2);
   // Nobody asks for a warrant in the year that a spy ring is found

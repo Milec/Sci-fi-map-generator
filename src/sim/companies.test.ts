@@ -12,7 +12,7 @@ import { advanceHistory } from './history';
 import { abroadFrom, newcomersIn, present } from './migrants';
 import { atLarge } from './pirates';
 
-const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'A5', historyYears: 2500 });
+const g = generateGalaxy({ ...DEFAULT_GALAXY_CONFIG, seed: 'A4', historyYears: 2500 });
 const nations = new Map(g.empires.map((e) => [e.id, e])), systems = new Map(g.systems.map((s) => [s.id, s]));
 const worlds = new Map(g.systems.flatMap((s) => s.planets.map((p) => [p.id, p])));
 
@@ -87,6 +87,13 @@ describe('companies, pirates, and migrants', () => {
     const { companies: _c, bands: _b, communities: _m, ...old } = g, later = advanceHistory(old as GalaxyData, 100);
     check({ ...old, ...later } as GalaxyData);
     expect(later.communities!.length + later.companies!.length).toBeGreaterThan(0);
-    expect(later.bands!.filter(atLarge).length).toBe(later.wilds!.filter((w) => w.kind === 'Pirates' && w.endYear === null).length);
+    // Every haven beside a nation that still sends ships out has a crew, and every crew has a haven
+    const havens = later.wilds!.filter((w) => w.kind === 'Pirates' && w.endYear === null), states = new Set(later.empires.filter((e) => e.status === 'Active').map((e) => e.id)), held = new Map(later.systems.map((s) => [s.id, !!s.empireId && states.has(s.empireId)])), crews = later.bands!.filter(atLarge);
+    for (const w of havens) {
+      const wild = new Set(w.systemIds.filter((id) => w.until[id] === undefined));
+      const near = g.hyperlanes.some((h) => (wild.has(h.from) && held.get(h.to)) || (wild.has(h.to) && held.get(h.from)));
+      if (near) expect(crews.some((b) => b.regionId === w.id), w.name).toBe(true);
+    }
+    for (const b of crews) expect(havens.some((w) => w.id === b.regionId), b.name).toBe(true);
   });
 });

@@ -430,6 +430,22 @@ function reveal(ctx: HistoryContext, d: Dealing, p: Pact, year: number, why: str
 
 const lapse = (d: Dealing, year: number, how: string, which: (p: Pact) => boolean = () => true) => { for (const p of d.pacts) if (inForce(p) && which(p)) Object.assign(p, { until: year, how }); };
 
+/** Nothing binds a nation that is gone. */
+function bury(ctx: HistoryContext, d: Dealing, year: number) {
+  const dead = d.sides.map((id) => ctx.empireById.get(id)).find((e) => !e || !isNation(e));
+  const how = `Ended with ${dead ? shortNationName(dead.name) : 'one of its signatories'}`;
+  if (d.embassy && d.embassy.until === undefined) d.embassy.until = year;
+  lapse(d, year, how);
+  for (const x of d.disputes) if (x.until === undefined) Object.assign(x, { until: year, how: 'dropped', outcome: how });
+}
+/** Closes the files of nations that fell after the year's diplomacy was done. */
+export function closeFiles(ctx: HistoryContext, year: number) {
+  for (const d of ctx.dealings.values()) if (d.sides.some((id) => { const e = ctx.empireById.get(id); return !e || !isNation(e); })) {
+    tendHostages(ctx, d, year);
+    bury(ctx, d, year);
+  }
+}
+
 export function stepDiplomacy(ctx: HistoryContext, actions: EpochActions, year: number) {
   const rng = envoyRng(ctx, year);
   for (const key of [...ctx.contactedPairs].sort()) {
@@ -438,11 +454,7 @@ export function stepDiplomacy(ctx: HistoryContext, actions: EpochActions, year: 
     const known = ctx.dealings.get(key);
     if (known) tendHostages(ctx, known, year);
     if (!isNation(a) || !isNation(b)) {
-      if (!known) continue;
-      const gone = shortNationName((isNation(a) ? b : a).name);
-      if (known.embassy && known.embassy.until === undefined) known.embassy.until = year;
-      lapse(known, year, `Ended with ${gone}`);
-      for (const x of known.disputes) if (x.until === undefined) Object.assign(x, { until: year, how: 'dropped', outcome: `Ended with ${gone}` });
+      if (known) bury(ctx, known, year);
       continue;
     }
     if (warBetween(ctx, a.id, b.id)) continue;

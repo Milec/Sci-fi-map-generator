@@ -222,6 +222,13 @@ export function landOdds(ctx: Pick<HistoryContext, 'armies' | 'fleets'>, emp: Em
   return clamp(1.05 * ((ours + 1e-4) / (theirs * 0.3 + 1e-4)) ** 0.2, 0.75, 1.3);
 }
 
+/** Counts who is still under arms once desertions, mutinies, and palace fights are over. */
+export function countTroops(ctx: Pick<HistoryContext, 'armies' | 'empires'>) {
+  const field = new Map<string, number>();
+  for (const a of ctx.armies) field.set(a.empireId, (field.get(a.empireId) ?? 0) + a.troops);
+  for (const e of ctx.empires) if (e.forces) e.forces = { ...e.forces, field: fine(field.get(e.id) ?? 0) };
+}
+
 /** Soldiers whose pay has stopped sell what they were issued. Returns a sentence about it, or ''. */
 export function desert(ctx: HistoryContext, emp: Empire, year: number): string {
   const rng = new PRNG(`${ctx.config.seed}:armies:unpaid:${emp.id}:${year}`), mine = ctx.armies.filter((a) => a.empireId === emp.id);

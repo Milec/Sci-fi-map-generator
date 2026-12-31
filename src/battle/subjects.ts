@@ -2,88 +2,39 @@ import { hardest } from '../sim/landings';
 import { formatPeople } from '../sim/util';
 import { featureSite, lifeSite, moodOf, mysterySite, phenomenonSite, scarSite, type Site } from './world';
 import type { ScarKind } from '../sim/features';
-import { cultureOf } from '../sim/cultures';
 import { cityCount, cityShares, inRuins } from '../sim/cities';
-import { appearanceOf, LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
+import { LIFE, moonWorld, MYSTERIES, PHENOMENA, POWERS } from '../sim/features';
+import { companiesAt } from '../sim/companies';
+import { communitiesOn } from '../sim/migrants';
 import { shortNationName } from '../sim/narrative';
-import { hashString, PRNG } from '../sim/prng';
-import { SURFACE_H, SURFACE_W, TERRAIN_KEYS, type Place, type Surface, type Terrain } from '../sim/surface';
-import { SPECTRAL_META } from '../sim/systems';
-import { speak } from '../sim/tongue';
+import { hashString } from '../sim/prng';
+import type { Place, Surface } from '../sim/surface';
 import { WILD_KINDS } from '../sim/wilds';
 import type { Encounter, EncounterPlace } from '../gm/encounters';
 import type { Hook } from '../gm/hooks';
-import { buildStyle, hex, type BuildStyle } from '../render/plan';
-import { shipDesign, yardOf, type ShipRole } from '../render/shipDesign';
+import { shipDesign, type ShipRole } from '../render/shipDesign';
 import { moonBasePlan, stationKind, stationPlan } from '../render/stationPlan';
 import type { Empire, GalaxyData, HistoryEvent, LocalPowerKind, Moon, Planet, PlanetBiome, SpaceStation, SpecialtyKind, StarSystem, Warship, WildRegion } from '../types/galaxy';
 import { cityLand, homeOf, levelOf, type Era, type Level } from './home';
 import type { Camper } from './country';
 import type { BattleMap, Make } from './maps';
-import type { Named, Works } from './land';
+import type { Named } from './land';
 import type { Setting } from './setting';
-import type { RGB } from './tile';
 import type { Works as Station } from './stations';
 import { DECKS, decksOf } from './decks';
+import { BUILDINGS, buildingOn, SHOPS, type Building } from './buildings';
+import { groundAt, inOrbit, landOf, map, meeting, named, nationOf, onWorld, ownerOf, pickOf, setting, shipsHere, starOf, styleOf, toneOf, tones, type Group, type Look } from './common';
+import { affairsOn, bandMaps, communityMaps, companyMaps, companyShip, disputeMaps, hostageMap, mainWorld, embassiesAt, officeMap, plotMaps, summitMap } from './affairs';
+
+export type { Group } from './common';
+export { meeting } from './common';
+export { communityMaps, disputeMaps, hostageMap, officeMap, plotMaps } from './affairs';
 
 /**
  * Which battle maps a place of the galaxy offers, and what is known about it that shows on them: who built it,
  * how rich or ruined it is, what grows around it, and the star above.
  */
 
-type Tone = Works['tone'];
-const NOBODY = '#7f8b9c';
-const pickOf = (seed: string) => new PRNG(hashString(seed));
-const nationOf = (g: GalaxyData, id: string | null | undefined): Empire | null => g.empires.find((e) => e.id === id) ?? null;
-const styleOf = (g: GalaxyData, e: Empire | null): BuildStyle => buildStyle(g.species.find((s) => s.id === e?.speciesId), e);
-const starOf = (g: GalaxyData, id: string) => g.systems.find((s) => s.id === id);
-const tones: Record<Tone, number> = { rich: 0.08, plain: 0.35, poor: 0.62 };
-
-// ---------------------------------------------------------------- the ground
-
-/** What the map of the world shows at a place, as ground to stand on. */
-const GROUND: Partial<Record<Terrain, PlanetBiome>> = {
-  forest: 'Continental', jungle: 'Tropical', taiga: 'Alpine', tundra: 'Tundra', ice: 'Arctic', seaIce: 'Arctic', grass: 'Continental', scrub: 'Savanna', desert: 'Desert', mountain: 'Alpine',
-  ash: 'Tomb', acid: 'Toxic', haze: 'Toxic', crag: 'Toxic', lava: 'Molten', basalt: 'Molten', cinder: 'Molten', dust: 'Barren', regolith: 'Barren', frost: 'Frozen', crust: 'Frozen',
-};
-/** Worlds that look alike everywhere, whatever the map says */
-const WHOLE = new Set<PlanetBiome>(['Ecumenopolis', 'Gaia', 'Relic', 'Tomb', 'GasGiant', 'IceGiant', 'Shattered', 'Barren', 'BarrenCold', 'Frozen', 'Molten', 'Toxic']);
-
-function groundAt(planet: Planet, surface: Surface | null, place: Pick<Place, 'lat' | 'lon'> | null): PlanetBiome {
-  if (!surface || !place || WHOLE.has(planet.biome)) return planet.biome;
-  const votes = new Map<PlanetBiome, number>();
-  for (let r = 0; r < 5; r++) for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2, lat = place.lat + Math.sin(a) * r, lon = place.lon + (Math.cos(a) * r) / Math.max(0.2, Math.cos((place.lat * Math.PI) / 180));
-    const x = Math.floor(((((lon + 180) % 360) + 360) % 360 / 360) * SURFACE_W) % SURFACE_W, y = Math.max(0, Math.min(SURFACE_H - 1, Math.floor(((90 - lat) / 180) * SURFACE_H)));
-    const b = GROUND[TERRAIN_KEYS[surface.terrain[y * SURFACE_W + x]]];
-    if (b) votes.set(b, (votes.get(b) ?? 0) + 1 / (r + 1));
-  }
-  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? planet.biome;
-}
-
-function landOf(planet: Planet, biome = planet.biome): NonNullable<Setting['land']> {
-  const a = appearanceOf(planet), flora = a.flora && !['Arctic', 'Frozen', 'Barren', 'BarrenCold', 'Molten', 'Shattered'].includes(biome) ? (a.flora.map((v) => v / 255) as unknown as RGB) : undefined;
-  return { biome, flora, wet: Math.max(0.35, Math.min(1.7, 0.5 + planet.hydrospherePct / 80)) * a.wet || 1, airless: planet.atmosphere === 'None' || planet.atmosphere === 'Trace' };
-}
-
-/** What a world looks like from a window in orbit */
-const FROM_ORBIT: Record<PlanetBiome, string> = {
-  Desert: '#c99a5c', Arid: '#b8824e', Savanna: '#a99a54', Ocean: '#2f6fa8', Continental: '#4a7f8c', Tropical: '#3d8a5c', Arctic: '#c4dbe6', Alpine: '#8ea4a8', Tundra: '#8d9488', Gaia: '#4aa58a', Tomb: '#7a705f', Relic: '#7d8a74', Ecumenopolis: '#5b6480',
-  Molten: '#c4562a', Toxic: '#9aa03a', Barren: '#8b8178', BarrenCold: '#9aa0a6', Frozen: '#b9d6e6', GasGiant: '#c99a6c', IceGiant: '#7fbfd0', Shattered: '#7a6a66',
-};
-
-// ---------------------------------------------------------------- settings
-
-interface Look { title: string; about: string; empire?: Empire | null; tone?: Tone; wear?: number; style?: BuildStyle; tint?: string; facts?: [string, string][] }
-
-function setting(g: GalaxyData, seed: string, system: StarSystem | undefined, l: Look): Setting {
-  const e = l.empire ?? null;
-  return {
-    seed: `${g.config.seed}|${seed}`, title: l.title, about: l.about, facts: [...(e ? [['Held by', e.name] as [string, string]] : []), ...(l.facts ?? [])],
-    yard: e ? yardOf(e) : undefined, style: l.style ?? styleOf(g, e), tint: hex(l.tint ?? e?.color, NOBODY), wear: l.wear ?? tones[l.tone ?? 'plain'], time: 'day', sun: system ? SPECTRAL_META[system.spectralClass].color : undefined,
-  };
-}
-const onWorld = (g: GalaxyData, seed: string, planet: Planet, l: Look, biome?: PlanetBiome): Setting => ({ ...setting(g, `${planet.id}|${seed}`, starOf(g, planet.systemId), l), land: landOf(planet, biome), mood: moodOf(planet) });
 /** The place something a world is known for looks like from close by. */
 function siteMap(g: GalaxyData, planet: Planet, s: Site | null, at = '', biome?: PlanetBiome, more: Partial<Look> = {}): BattleMap[] {
   if (!s) return [];
@@ -98,68 +49,10 @@ function scarMaps(g: GalaxyData, planet: Planet, s: { kind: ScarKind; year: numb
   if (s.kind !== 'front') return siteMap(g, planet, scarSite(planet, s.kind, !!empire), at, biome);
   return /Giant/.test(biome ?? planet.biome) ? [] : [map(`${at}scar-front`, 'Old front line', onWorld(g, `${at}scar-front`, planet, { title: `Old front line on ${planet.name}`, about: `Nobody has farmed here since the fighting of Year ${s.year}`, empire, wear: 0.95 }, biome), { kind: 'wild', what: 'battle' })];
 }
-const inOrbit = (s: Setting, system: StarSystem | undefined, planet?: Planet): Setting => {
-  const p = planet ?? system?.planets.find((x) => x.populationBillions > 0) ?? system?.planets[0];
-  return p ? { ...s, planet: FROM_ORBIT[p.biome] } : s;
-};
-const map = (id: string, label: string, set: Setting, make: Make, more: Partial<BattleMap> = {}): BattleMap => ({ id, label, set, make, ...more });
-/** The same map found in another state, or with someone else in it */
-export const meeting = (m: BattleMap, name: string, note: string, state: BattleMap['state'] = 'quiet'): BattleMap => ({ ...m, others: { name, note }, state });
-
-// ---------------------------------------------------------------- what people build
-
-const works = (heart: Named, rooms: Named[], yard: string[], around: Works['around'], more: Partial<Works> = {}): Works => ({ heart, rooms: [...rooms, ['Washroom']], yard, around, tone: 'plain', ...more });
-const BUILDINGS = {
-  plant: works(['Assembly hall', 'Line robots that do not stop for people'], [['Machine workshop', 'Spare arms and cutting tools'], ['Line control room', 'Every machine on the floor answers to it'], ['Parts store'], ['Shift office', 'Rosters, fines, and a safe'], ['Canteen'], ['Locker stores']], ['truck', 'container', 'container', 'container', 'tank', 'crate', 'barrels', 'orepile'], 'fence', { sheds: [['Guard post'], ['Power house generator', 'Cut this and the line stops']] }),
-  foundry: works(['Furnace hall', 'Heat, noise, and open crucibles'], [['Casting floor foundry', 'Molds still cooling'], ['Ore crusher'], ['Furnace control room', 'Behind thick glass'], ['Slag store'], ['Shift office'], ['Canteen']], ['orepile', 'orepile', 'orepile', 'container', 'truck', 'tank', 'pipes', 'barrels'], 'fence', { size: [28, 15], sheds: [['Coolant plant'], ['Workshop']] }),
-  power: works(['Reactor hall', 'Shielded, and hotter than the gauges say'], [['Capacitor bank', 'Do not touch the cages'], ['Grid control room', 'Lights of a whole province'], ['Coolant pumps'], ['Workshop'], ['Crew berths'], ['Office']], ['solar', 'solar', 'solar', 'solar', 'tank', 'pipes', 'dish', 'floodlight'], 'fence', { sheds: [['Guard post'], ['Transformer power house']] }),
-  lab: works(['Main laboratory', 'Several benches cleared in a hurry'], [['Specimen vault', 'Labels turned to the wall'], ['Data archive servers'], ['Clean room lab', 'Suits required'], ['Office of the director'], ['Lecture hall'], ['Canteen'], ['Store']], ['dish', 'dish', 'rover', 'tank', 'container', 'bench', 'lamppost'], 'fence', { tone: 'rich' }),
-  base: works(['Command center', 'Maps, screens, and one very secure line'], [['Barracks', 'Bunks for forty'], ['Armory', 'Two locks, two officers'], ['Infirmary'], ['Mess hall'], ['Kitchen'], ['Brig'], ['Supply store']], ['rover', 'rover', 'floodlight', 'floodlight', 'sandbags', 'sandbags', 'sandbags', 'container'], 'wall', { sheds: [['Guard post'], ['Guard post'], ['Motor garage']] }),
-  dock: works(['Slipway hangar', 'A hull on the blocks, plates half on'], [['Plate mill', 'Presses the length of a house'], ['Drafting workshop'], ['Engine test lab'], ['Foreman’s office'], ['Fuel store'], ['Canteen']], ['container', 'container', 'truck', 'robotarm', 'tank', 'tank', 'hullplate', 'hullplate', 'crate'], 'fence', { size: [30, 15], sheds: [['Guard post'], ['Welding workshop']] }),
-  depot: works(['Munitions magazine', 'Racked torpedoes and a strict rule about sparks'], [['Small arms armory'], ['Bonded vault'], ['Loading control room'], ['Guard barracks'], ['Cargo store'], ['Office']], ['container', 'container', 'container', 'truck', 'truck', 'sandbags', 'crate', 'floodlight'], 'wall', { sheds: [['Guard post'], ['Guard post']] }),
-  prison: works(['Cell block A', 'Doors that all open from one desk'], [['Cell block B', 'Long sentences'], ['Solitary block'], ['Control tower', 'Sees every door'], ['Guard barracks'], ['Visitors’ office'], ['Mess hall'], ['Kitchen'], ['Infirmary']], ['floodlight', 'floodlight', 'floodlight', 'rover', 'bench', 'container'], 'wall', { size: [28, 14], sheds: [['Guard post'], ['Guard post']] }),
-  archive: works(['Records archive', 'Shelves to the ceiling, and one missing volume'], [['Registry office', 'Forms in triplicate'], ['Server room'], ['Reading library'], ['Sealed vault', 'Opened by order only'], ['Court office'], ['Clerks’ canteen']], ['bench', 'bench', 'statue', 'plant', 'rover', 'lamppost'], 'none', { tone: 'rich' }),
-  ward: works(['Main ward', 'Beds in rows, some behind curtains'], [['Surgery', 'Autodoc and two tables'], ['Isolation ward', 'Sealed from outside'], ['Medicine vault'], ['Laboratory'], ['Doctors’ office'], ['Kitchen'], ['Water plant']], ['rover', 'rover', 'bench', 'plant', 'tank', 'lamppost'], 'none', { tone: 'rich' }),
-  core: works(['Processor core', 'It has noticed you'], [['Server gallery'], ['Capacitor bank'], ['Coolant plant'], ['Drone workshop'], ['Sensor control'], ['Parts store']], ['mast', 'mast', 'dish', 'dish', 'tank', 'pipes', 'solar'], 'fence'),
-  temple: works(['Great sanctuary', 'Quiet enough to hear a coat brush the pews'], [['Side chapel'], ['Reliquary', 'What the pilgrims come for'], ['Scriptorium library'], ['Pilgrim hostel bunks'], ['Refectory'], ['Quarters of the clergy']], ['statue', 'statue', 'brazier', 'brazier', 'bench', 'bench', 'well', 'plant'], 'wall', { tone: 'rich' }),
-  resort: works(['Grand atrium concourse', 'Fountains, music, and nobody looking up'], [['Casino floor', 'The house wins'], ['Thermal baths'], ['Private suite'], ['Corner suite', 'Booked under another name'], ['Cocktail bar'], ['Kitchen'], ['Security office']], ['fountain', 'plant', 'plant', 'bench', 'bench', 'rover', 'stall', 'lamppost'], 'none', { tone: 'rich' }),
-  hall: works(['Audience hall', 'One raised seat and a great deal of floor'], [['Council chamber of state'], ['Private quarters'], ['Office of the secretary'], ['Guard room'], ['Archive'], ['Kitchen'], ['Lounge']], ['statue', 'fountain', 'bench', 'bench', 'plant', 'plant', 'rover', 'lamppost'], 'wall', { tone: 'rich', size: [28, 15] }),
-  villa: works(['Reception lounge', 'Old furniture and older portraits'], [['Private quarters'], ['Study library'], ['Kitchen'], ['Wine store'], ['Guard room'], ['Winter garden']], ['fountain', 'plant', 'plant', 'bench', 'statue', 'rover'], 'wall', { tone: 'rich', size: [22, 13] }),
-  tavern: works(['Tavern bar', 'Everyone here is waiting for someone'], [['Kitchen'], ['Back room casino', 'Cards, and a second door'], ['Guest cabin'], ['Guest cabin'], ['Cellar store'], ['Owner’s office']], ['stall', 'bench', 'barrels', 'woodcrate', 'rover', 'rover', 'lamppost'], 'none', { size: [22, 13] }),
-  school: works(['Lecture hall', 'Tiered desks and a covered board'], [['Classroom'], ['Library archive'], ['Laboratory'], ['Office of the dean'], ['Common lounge'], ['Dormitory']], ['bench', 'bench', 'statue', 'plant', 'plant', 'dish', 'lamppost'], 'none', { tone: 'rich' }),
-  union: works(['Union great hall', 'Banners, benches, and a printing press'], [['Committee office'], ['Strike fund vault'], ['Print workshop'], ['Canteen'], ['Store']], ['bench', 'barrels', 'crate', 'truck', 'brazier', 'barricade'], 'none', { size: [24, 13] }),
-  den: works(['Counting room casino', 'Money on the table and guns under it'], [['Boss’s office'], ['Holding cell', 'Soundproofed'], ['Contraband store'], ['Guard room'], ['Lounge bar'], ['Escape garage', 'Engine always warm']], ['container', 'container', 'barrels', 'rover', 'crate', 'crate'], 'fence', { tone: 'poor', size: [24, 13] }),
-  refuge: works(['Meeting hall chapel'], [['Kitchen'], ['Bunk room'], ['Garden house', 'Food for a hard year'], ['Workshop'], ['Store']], ['well', 'crop', 'crop', 'woodcrate', 'haystack', 'campfire', 'bench'], 'fence', { tone: 'poor', size: [20, 12] }),
-  warehouse: works(['Main warehouse', 'Stacked containers and blind corners'], [['Loading dock'], ['Bonded vault'], ['Customs office'], ['Guard room'], ['Cold store'], ['Garage']], ['container', 'container', 'container', 'container', 'truck', 'truck', 'crate', 'barrels'], 'fence', { size: [28, 14] }),
-  minehead: works(['Pit head crusher', 'The lift cage goes down from here'], [['Shift office', 'Lamps out, lamps in'], ['Drill workshop'], ['Bunkhouse'], ['Canteen'], ['Blasting magazine'], ['Infirmary']], ['orepile', 'orepile', 'orepile', 'minecart', 'truck', 'container', 'drill', 'barrels'], 'fence', { sheds: [['Guard post'], ['Power house generator']] }),
-  granary: works(['Granary', 'Dust that would burn if anyone let it'], [['Packing mill'], ['Weighing office'], ['Seed vault'], ['Machine garage'], ['Bunk room']], ['silo', 'silo', 'silo', 'silo', 'truck', 'haystack', 'haystack', 'container'], 'fence', { sheds: [['Workshop']] }),
-} satisfies Record<string, Works>;
-type Building = keyof typeof BUILDINGS;
-const LABELS: Record<Building, string> = {
-  plant: 'Factory', foundry: 'Foundry', power: 'Power station', lab: 'Laboratory', base: 'Fortress', dock: 'Shipyard', depot: 'Munitions depot', prison: 'Prison', archive: 'Archive', ward: 'Hospital', core: 'Machine core', temple: 'Temple', resort: 'Resort', hall: 'Seat of government', villa: 'Villa', tavern: 'Tavern',
-  school: 'Academy', union: 'Union hall', den: 'Hideout', refuge: 'Commune', warehouse: 'Warehouse', minehead: 'Pit head', granary: 'Granaries',
-};
-
-const SHOPS: Named[][] = [
-  [['Tavern bar', 'Loud until late'], ['Kitchen'], ['Washroom'], ['Cellar store']], [['General shop'], ['Stock room store']], [['Repair workshop', 'Fixes anything, asks nothing'], ['Garage']], [['Clinic', 'Open to anyone who can pay'], ['Doctor’s office']],
-  [['Pawn shop'], ['Vault']], [['Town office'], ['Archive']], [['Small chapel']], [['Bath house']], [['Bakery kitchen'], ['Shop']], [['Gun shop armory'], ['Back room store']], [['Dockers’ hostel bunks'], ['Canteen'], ['Washroom']], [['Notary office'], ['Private room']],
-];
-
 const POWER_SITES: Record<LocalPowerKind, Building> = { crime: 'den', union: 'union', cult: 'temple', house: 'villa', natives: 'refuge', guild: 'warehouse', militia: 'base', scholars: 'school', hermits: 'refuge', smugglers: 'den' };
 const TASKS: Partial<Record<SpecialtyKind, Building>> = {
   agri: 'granary', mining: 'minehead', reactor: 'power', forge: 'foundry', factory: 'plant', shipyard: 'dock', arsenal: 'depot', fortress: 'base', penal: 'prison', chancery: 'archive', university: 'school', hospital: 'ward', nexus: 'core', shrine: 'temple', pleasure: 'resort', garden: 'refuge',
 };
-
-/** A row of names for taverns and shops, in the language of the place. */
-function named(planet: Planet, key: string) {
-  const rng = pickOf(`${planet.id}|${key}|signs`), own = cultureOf(planet.tongue?.culture);
-  const word = () => speak(rng, planet.tongue, 'family');
-  return { word, inn: () => `${rng.pick(['The', 'Old', 'The'])} ${rng.pick(['Rusty', 'Drowned', 'Crooked', 'Quiet', 'Broken', 'Last', 'Lucky'])} ${rng.pick(['Anchor', 'Lamp', 'Spanner', 'Beacon', 'Kettle', 'Airlock', 'Bell'])}`, market: own ? own.places.market : 'Market', rng };
-}
-
-const toneOf = (p: Planet): Tone => { const v = p.society?.prosperity ?? (p.populationBillions > 0 ? 0.4 : 0.3); return v > 0.62 ? 'rich' : v < 0.34 ? 'poor' : 'plain'; };
-
-export interface Group { title: string; maps: BattleMap[] }
 
 const OLD_SHOPS: Named[][] = [
   [['Alehouse bar', 'Loud until the lamps burn low'], ['Kitchen'], ['Cellar store']], [['Smithy workshop', 'Hot work, and always behind'], ['Tool store']], [['Potter’s workshop'], ['Drying store']], [['Shrine chapel', 'Offerings from this morning']], [['Weaver’s workshop'], ['Bedroom']],
@@ -178,18 +71,6 @@ const settled = (p: Planet, m: BattleMap, level: Level): BattleMap => {
 };
 
 // ---------------------------------------------------------------- worlds
-
-const ownerOf = (g: GalaxyData, p: Planet) => nationOf(g, p.colonyEmpireId);
-/** Ships that fly here: those of the nation, or of whoever is nearest */
-const shipsHere = (g: GalaxyData, system: StarSystem | undefined): Empire | null => {
-  const own = nationOf(g, system?.empireId);
-  if (own || !system) return own;
-  return [...g.empires].filter((e) => e.status !== 'Extinct').map((e) => { const c = starOf(g, e.capitalSystemId); return { e, d: c ? Math.hypot(c.x - system.x, c.y - system.y) : 1e9 }; }).sort((a, b) => a.d - b.d)[0]?.e ?? null;
-};
-const buildingOn = (g: GalaxyData, planet: Planet, key: string, kind: Building, l: Partial<Look>, biome?: PlanetBiome): BattleMap => {
-  const W: Works = BUILDINGS[kind], tone: Tone = l.tone ?? W.tone;
-  return map(key, LABELS[kind], onWorld(g, key, planet, { title: `${LABELS[kind]} on ${planet.name}`, about: '', empire: ownerOf(g, planet), tone, ...l }, biome), { kind: 'works', works: { ...W, tone } });
-};
 
 function crashOn(g: GalaxyData, planet: Planet, biome?: PlanetBiome, key = 'crash', role?: ShipRole, from?: Empire | null, party = false): BattleMap {
   const rng = pickOf(`${planet.id}|${key}|ship`), e = from ?? shipsHere(g, starOf(g, planet.systemId)), what = role ?? rng.pick<ShipRole>(['corvettes', 'freighter', 'corvettes']);
@@ -280,6 +161,7 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
   // What the world is known for comes before what is wrong with it
   const known = [...(c?.features ?? []).flatMap((f) => siteMap(g, planet, featureSite(planet, f, !!e))), ...(c?.scars ?? []).flatMap((s) => scarMaps(g, planet, s)), ...siteMap(g, planet, lifeSite(planet, !!e))];
   if (known.length) out.push({ title: `Known for`, maps: known.filter((m, i) => known.findIndex((x) => x.id === m.id) === i) });
+  out.push(...affairsOn(g, planet));
   const odd: BattleMap[] = [];
   for (const w of c?.powers ?? []) odd.push(strongholdOf(g, planet, w));
   const m = mysteryOf(g, planet);
@@ -387,7 +269,7 @@ export function placeMaps(g: GalaxyData, planet: Planet, surface: Surface | null
 
 /** What stands behind a number on a city map. The ids are those of the city plan. */
 const QUARTERS: Record<string, Building | 'market' | 'street' | 'back' | 'port' | 'ruin' | 'park'> = {
-  seat: 'hall', market: 'market', old: 'street', ruin: 'ruin', new: 'street', port: 'warehouse', temple: 'temple', space: 'port', academy: 'school', garrison: 'base', aliens: 'back', works: 'plant', park: 'park', poor: 'back', monument: 'market', inn: 'tavern',
+  seat: 'hall', market: 'market', old: 'street', ruin: 'ruin', new: 'street', port: 'warehouse', temple: 'temple', space: 'port', academy: 'school', garrison: 'base', aliens: 'back', firm: 'archive', envoys: 'embassy', works: 'plant', park: 'park', poor: 'back', monument: 'market', inn: 'tavern',
 };
 export function quarterMap(...of: Parameters<typeof quarterOf>): BattleMap | null {
   const m = quarterOf(...of);
@@ -398,6 +280,10 @@ function quarterOf(g: GalaxyData, planet: Planet, surface: Surface | null, city:
   const power = /^power(\d)$/.exec(id), w = power && planet.character?.powers?.[Number(power[1])];
   if (w) return { ...strongholdOf(g, planet, w, biome) };
   if (!what) return null;
+  // Whoever has come from abroad builds as they do at home
+  const guest = id === 'aliens' ? communitiesOn(g, planet.id)[0] : undefined, firm = id === 'firm' ? companiesAt(g, planet.systemId)[0] : undefined;
+  const own = guest ? communityMaps(g, guest, biome)[0] : firm ? officeMap(g, firm, planet.systemId, biome) : id === 'envoys' ? embassiesAt(g, planet, biome)[0] : undefined;
+  if (own) return { ...own, id: spot.id, label: spot.name };
   if (what === 'port') return map(spot.id, 'Spaceport', on(), { kind: 'port' });
   if (what === 'park' && (biome ?? planet.biome) === 'Ecumenopolis') return map(spot.id, 'Gardens', { ...on(), wear: 0.1 }, { kind: 'town', town: { shops: SHOPS.slice(0, 6), crossing: false, square: true, tone: 'rich', stalls: 0 } });
   if (what === 'park') return map(spot.id, 'Gardens', on(), { kind: 'wild', what: 'wilds' });
@@ -453,16 +339,24 @@ export function shipMaps(g: GalaxyData, e: Empire, role: ShipRole, at?: StarSyst
 
 /** One ship that has a name: as it sails now, or where it came to rest. */
 export function namedShipMaps(g: GalaxyData, w: Warship): Group[] {
-  const e = nationOf(g, w.builtBy), system = starOf(g, w.wreck?.systemId ?? g.fleets.find((f) => f.id === w.fleetId)?.systemId ?? w.yardId), planet = system?.planets.find((p) => p.id === w.wreck?.planetId);
-  if (!e || (w.ended && !w.wreck)) return [];
+  const pirates = !w.wreck && w.bandId ? g.bands?.find((b) => b.id === w.bandId && b.until === undefined) : undefined, lair = pirates && g.wilds?.find((x) => x.id === pirates.regionId)?.lairSystemId;
+  const e = nationOf(g, w.builtBy), system = starOf(g, w.wreck?.systemId ?? lair ?? g.fleets.find((f) => f.id === w.fleetId)?.systemId ?? w.yardId), planet = system?.planets.find((p) => p.id === w.wreck?.planetId);
+  if (!e || (w.ended && !w.wreck && !pirates)) return [];
   const facts: [string, string][] = [['Launched', `Year ${w.built}`], ...(w.ended ? [['Lost', `Year ${w.ended.year}`] as [string, string]] : [])], old = `${w.ended?.text ?? ''}, Year ${w.ended?.year ?? ''}`, seed = `${g.config.seed}|${w.id}`;
   const out: BattleMap[] = [];
   if (planet && !/Giant/.test(planet.biome)) out.push({ ...crashOn(g, planet, undefined, w.id, w.role, e), id: 'down', label: 'Where it came down' });
   const inside = shipMaps(g, e, w.role, system)[0].maps;
   out.push(...inside.map((m) => ({ ...m, set: { ...m.set, seed, facts, title: inside.length > 1 ? `${w.name}: ${m.label.toLowerCase()}` : w.name, about: w.ended ? old : m.set.about, wear: w.ended ? 0.95 : m.set.wear } })));
+  // What its crew has been through, and where it was built
+  const home = starOf(g, w.yardId), yard = mainWorld(home);
+  if (!w.ended) out.push({ ...out[0], id: 'mutiny', label: 'Mutiny aboard', state: 'held', set: { ...out[0].set, seed: `${seed}|mutiny`, title: `Mutiny on the ${w.name}`, about: 'Half the crew holds the bridge, and the other half holds the engines' }, others: { name: 'Mutineers', note: 'People you had breakfast with' } });
+  if (yard) out.push({ ...buildingOn(g, yard, `yard-${w.id}`, 'dock', { title: `Yard where the ${w.name} was built`, about: `${home!.name}, Year ${w.built}. The name is still painted on the crane`, facts }), label: 'Its shipyard' });
   if (w.wreck) out.push(map('field', 'Wreckage around it', inOrbit({ ...setting(g, `${w.id}|field`, system, { title: `Wreck of the ${w.name}`, about: old, empire: e, wear: 0.95 }), facts }, system), { kind: 'rocks', what: 'wreck' }));
   return [{ title: w.wreck ? `Wreck of the ${w.name}` : `The ${w.name}`, maps: out.map((m) => (m.id === 'down' ? { ...m, ship: null, set: { ...m.set, title: `Wreck of the ${w.name}`, about: old, facts } } : m)) }];
 }
+
+/** The decks of a named ship, by its id */
+const decksOfNamed = (g: GalaxyData) => (id: string): BattleMap[] => { const w = g.warships?.find((x) => x.id === id); return w ? namedShipMaps(g, w).flatMap((x) => x.maps).filter((m) => m.make.kind === 'ship') : []; };
 
 const WILD_ROOMS: Named[] = [['North crypt'], ['South crypt'], ['Star archive'], ['Chapel of the makers']];
 export function wildMaps(g: GalaxyData, w: WildRegion, at?: StarSystem): Group[] {
@@ -473,6 +367,8 @@ export function wildMaps(g: GalaxyData, w: WildRegion, at?: StarSystem): Group[]
   const them = w.dweller.replace(/^\S/, (c) => c.toUpperCase());
   if (w.kind === 'Creatures') { add('lair', 'Lair', ground('lair', { title: `Lair of the ${w.dweller}`, style: 'grown' }), { kind: 'cave', what: 'nest' }, [them, 'Awake']); add('nest', 'Nesting ground', ground('nest'), { kind: 'wild', what: 'nest' }, [them, 'Feeding']); }
   if (w.kind === 'Guardians') { add('vault', 'Guarded vault', ground('vault', { style: 'carved', wear: 0.4 }), { kind: 'vault', heart: ['Vault of the makers', 'Still sealed, and still lit'], guard: ['Guardian hall', them], wings: WILD_ROOMS }, [them, 'They wake when the door does']); add('ruin', 'Ruin', ground('ruin', { style: 'carved' }), { kind: 'ruin', old: true, rooms: [['Great hall'], ['Archive'], ['Chapel'], ['Quarters'], ['Store']] }, [them, 'Patrolling']); }
+  const band = g.bands?.find((b) => b.regionId === w.id && b.until === undefined);
+  if (band && (!system || system.id === w.lairSystemId)) out.push(...bandMaps(g, band, w, decksOfNamed(g)));
   if (w.kind === 'Pirates') { add('den', 'Hideout', ground('den', { title: `Hideout in ${w.name}`, wear: 0.7 }), { kind: 'cave', what: 'hideout' }, [them, 'Counting the last haul'], 'held'); add('ambush', 'Ambush among rocks', space('ambush', { tint: '#9a4a3a' }), { kind: 'rocks', what: 'pirates' }); add('ship', 'Raider', space('ship', { title: `Raider out of ${w.name}`, tint: '#9a4a3a', wear: 0.75, style: e ? styleOf(g, e) : 'built' }), { kind: 'ship', role: 'corvettes', deck: 'whole' }, [them, 'At battle stations']); }
   if (w.kind === 'Nebula' || w.kind === 'Dead Zone') { add('hulk', 'Drifting hulk', space('hulk', { title: `Hulk in ${w.name}`, about: 'No beacon, no answer', empire: e, wear: 0.95 }), { kind: 'ship', role: 'freighter', deck: 'whole' }, w.kind === 'Dead Zone' ? ['Something aboard', 'The motion sensor says two'] : ['Survivors', 'They have stopped trusting rescuers']); add('camp', 'Lost survey', ground('camp', { title: `Lost survey camp, ${w.name}` }), { kind: 'wild', what: 'camp', who: 'lost' }); }
   add('wreck', 'Wreckage', space('wreck', { title: `Wreckage in ${w.name}`, empire: e }), { kind: 'rocks', what: 'wreck' });
@@ -488,6 +384,7 @@ export function starMaps(g: GalaxyData, system: StarSystem): Group[] {
     out.push(...worldMaps(g, p).map((x) => ({ title: x.title.includes(p.name) ? x.title : `${p.name}: ${x.title.toLowerCase()}`, maps: x.maps.map((m) => ({ ...m, id: `${p.id}/${m.id}` })) })));
     for (const m of p.moons) if (m.use) out.push(...baseMaps(g, p, m).slice(0, 1).map((x) => ({ ...x, maps: x.maps.map((b) => ({ ...b, id: `${m.id}/${b.id}` })) })));
   }
+  for (const c of companiesAt(g, system.id).slice(0, 3)) { const m = companyShip(g, c, system); if (m) out.push({ title: `Ship of ${c.name}`, maps: [m] }); }
   for (const st of system.stations) out.push(...stationMaps(g, system, st).map((x) => ({ ...x, maps: x.maps.map((m) => ({ ...m, id: `${st.id}/${m.id}` })) })));
   const e = shipsHere(g, system);
   if (e) out.push({ title: `Ships of ${shortNationName(e.name)}`, maps: (['corvettes', 'freighter', 'cruisers'] as ShipRole[]).flatMap((r) => shipMaps(g, e, r, system).flatMap((x) => x.maps.filter((m) => r !== 'cruisers' || m.id === 'command').map((m) => ({ ...m, id: `${r}/${m.id}`, label: `${ROLE_NAMES[r][0].toUpperCase()}${ROLE_NAMES[r].slice(1)}: ${m.label.toLowerCase()}` })))) });
@@ -521,8 +418,9 @@ export function encounterMap(g: GalaxyData, place: EncounterPlace, row: Encounte
     case 'fleet': return ship('cruisers', 'command', 'Bridge guard', 'Told to let nobody through');
     case 'war': return ship('corvettes', 'boarding', 'Enemy marines', 'Coming through the lock', 'held');
     case 'refugee': case 'faith': case 'cause': case 'figure': case 'court': case 'trade': case 'slaves': case 'holy': return ship('freighter', 'whole', kind === 'slaves' ? 'Overseers' : kind === 'trade' ? 'Crew' : 'Passengers', 'More of them than the manifest says');
-    case 'firm': return ship('freighter', 'whole', 'Company crew', 'They have done this run before');
-    case 'band': return ship('freighter', 'boarding', 'Pirates', 'Through the cargo lock', 'held');
+    case 'firm': { const c = companiesAt(g, system?.id ?? '').find((x) => row.text.includes(x.name)) ?? g.companies?.find((x) => row.text.includes(x.name)); return at(c && companyShip(g, c, system), 'Company crew', 'They have done this run before') ?? ship('freighter', 'whole', 'Company crew'); }
+    case 'band': { const b = g.bands?.find((x) => row.text.includes(x.name)); return ship('freighter', 'boarding', b?.name ?? 'Pirates', 'Through the cargo lock', 'held'); }
+    case 'dispute': { const x = (g.dealings ?? []).flatMap((d) => d.disputes).find((d) => d.until === undefined && d.systemId === system?.id); return at(x && disputeMaps(g, x).at(-1), 'Two patrols', 'Each says the other is trespassing', 'held') ?? ship('corvettes', 'whole', 'Border patrol', 'They ask for papers first'); }
     case 'crime': case 'debt': return ship('freighter', 'boarding', 'Boarders', 'Their transponder lies', 'held');
     case 'wreck': return ship('destroyers', 'derelict', 'Survivors', 'Holed up behind the last tight door', 'fought');
     case 'faction': return home ? at(first(worldMaps(g, home), 'warehouse'), 'Couriers', 'Waiting for the signal') : ship('corvettes', 'whole', 'Couriers');
@@ -563,12 +461,13 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
     case 'holy': return at(world('holy') ?? any(), 'Wardens of the shrine');
     case 'ruin': return at(world('fallen') ?? any(), 'Salvagers', 'Armed, and here first');
     case 'crisis': return at(world('street') ?? ship('corvettes', 'derelict'), 'What brought the ruin', '', 'fought');
-    case 'dispute': return at(world('street') ?? any(), 'Two patrols', 'Each says the other is trespassing', 'held');
-    case 'hostage': return at(world('villa') ?? any(), 'The household guard', 'Polite, and everywhere');
-    case 'firm': return at(world('warehouse') ?? any(), 'Company guards', 'Paid to not answer questions');
-    case 'exiles': return at(world('street') ?? any(), 'Neighbors', 'They notice strangers');
+    case 'dispute': { const x = (g.dealings ?? []).flatMap((d) => d.disputes).find((d) => d.until === undefined && d.systemId === a); return at((x && disputeMaps(g, x)[0]) ?? any(), 'Two patrols', 'Each says the other is trespassing', 'held'); }
+    case 'hostage': { const h = (g.dealings ?? []).flatMap((d) => d.hostages).find((x) => x.at === a && String(x.since) === b); return at((h && hostageMap(g, h)) ?? any(), 'The household guard', 'Polite, and everywhere'); }
+    case 'firm': { const c = g.companies?.find((x) => x.id === a); return at((c && officeMap(g, c, c.seatId)) ?? any(), 'Company guards', 'Paid to not answer questions'); }
+    case 'exiles': { const c = g.communities?.find((x) => x.id === a), maps = c ? communityMaps(g, c) : []; return at(maps.find((m) => m.id.startsWith('exiles-')) ?? maps[0] ?? any(), 'Neighbors', 'They notice strangers'); }
     case 'band': { const w = g.wilds?.find((x) => x.id === g.bands?.find((b) => b.id === a)?.regionId); return at(w ? first(wildMaps(g, w, system)) : any(), 'The crew', 'Between you and the way out'); }
-    case 'pact': case 'plot': return at(world('warehouse') ?? any(), 'Agents', 'Here for the same papers');
+    case 'pact': { const d = g.dealings?.find((x) => x.id === hook.id.replace(/#.*$/, '').slice(5).split('/')[0]); return at((d && summitMap(g, d.sides[0], d.sides[1], d.id, 'Only four people in the building know what was signed')) ?? any(), 'Agents', 'Here for the same papers'); }
+    case 'plot': { const p = g.plots?.find((x) => x.id === a); return at((p && plotMaps(g, p)[0]) ?? any(), 'Agents', 'Here for the same papers'); }
     case 'wreck': case 'rogue': { const w = g.warships?.find((x) => x.id === a); return at(w ? first(namedShipMaps(g, w), w.wreck?.planetId ? 'down' : undefined) ?? ship('corvettes', 'derelict') : any(), kind === 'wreck' ? 'Rival salvagers' : 'The crew that took it', kind === 'wreck' ? 'Here first, and armed' : 'They will hang if they surrender'); }
     case 'gate': { const st = system.stations.find((s) => s.type === 'JumpGate') ?? system.stations[0]; return at(st ? first(stationMaps(g, system, st), 'derelict') : ship('corvettes', 'derelict'), 'Nobody, so far'); }
     case 'base': case 'port': { const p = every.find((x) => x.moons.some((m) => m.id === a)), m = p?.moons.find((x) => x.id === a); return at(p && m ? first(baseMaps(g, p, m)) : any(), kind === 'base' ? 'Garrison' : 'Door staff'); }
@@ -601,6 +500,9 @@ export function pageMaps(g: GalaxyData, key: string, war?: HistoryEvent[]): Grou
   const cut = key.indexOf(':'), kind = key.slice(0, cut), id = key.slice(cut + 1), system = starOf(g, id);
   if (kind === 'system') return system ? starMaps(g, system) : [];
   if (kind === 'world') { const p = g.systems.flatMap((s) => s.planets).find((x) => x.id === id); return p ? worldMaps(g, p) : []; }
+  if (kind === 'company') { const c = g.companies?.find((x) => x.id === id); return c ? companyMaps(g, c) : []; }
+  if (kind === 'community') { const c = g.communities?.find((x) => x.id === id), maps = c ? communityMaps(g, c) : []; return maps.length ? [{ title: c!.name, maps }] : []; }
+  if (kind === 'band') { const b = g.bands?.find((x) => x.id === id), maps = b ? bandMaps(g, b, g.wilds?.find((w) => w.id === b.regionId), decksOfNamed(g)) : []; return maps.length ? [{ title: b!.name, maps }] : []; }
   if (kind === 'wild') { const w = g.wilds?.find((x) => x.id === id); return w ? wildMaps(g, w) : []; }
   if (kind === 'ship') { const w = g.warships?.find((x) => x.id === id); return w ? namedShipMaps(g, w) : []; }
   if (kind === 'war') return (war ?? []).filter((e) => e.battle).slice(-12).flatMap((e) => clashMaps(g, e).map((x) => ({ title: `${x.title}, Year ${e.year}`, maps: x.maps.map((m) => ({ ...m, id: `${e.id}/${m.id}` })) })));

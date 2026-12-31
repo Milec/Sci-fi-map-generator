@@ -2,6 +2,7 @@ import type { PartyShip } from '../types/galaxy';
 import type { ShipRole } from '../render/shipDesign';
 import { hashString } from '../sim/prng';
 import type { Scene } from './scene';
+import { garland } from './garland';
 import { spin } from './spin';
 import { reach, stage, type State } from './stage';
 import { cityMap, cityWild, underCity, verticalFarm } from './metropolis';
@@ -82,7 +83,8 @@ export function sceneOf({ set, make, others }: Pick<BattleMap, 'set' | 'make' | 
   // Aboard and outside have to be joined, and a ship can be a small part of its map
   const own = make.kind === 'crash' && !!make.own, loose = own || LOOSE.has(make.kind);
   let best: Scene | null = null, least = Infinity;
-  const done = (s: Scene) => (TURNED.has(make.kind) ? spin(s, hashString(`${set.seed}|turn`) % 4) : s);
+  const hung = make.kind === 'town' ? make.town.cloth : undefined;
+  const done = (s0: Scene, s = hung ? garland(s0, hung) : s0) => (TURNED.has(make.kind) ? spin(s, hashString(`${set.seed}|turn`) % 4) : s);
   // A place with a corner nobody can get to is laid out again
   for (let i = 0; i < (loose ? 6 : 1); i++) {
     const s = stage(build(i ? { ...set, seed: `${set.seed}^${i}` } : set, make), state, others);

@@ -424,7 +424,8 @@ function borrow(ctx: HistoryContext, rng: PRNG, worlds: World[], year: number) {
     // Words and fashions come from wherever the best songs do
     const admired = ctx.empires.filter((e) => (e.esteem ?? 0) >= 3 && isNation(e) && e.speech && e.speech.id !== l.id && ctx.contactedPairs.has(pairKey(e.id, ruler.id))).sort((a, b) => b.esteem! - a.esteem!)[0];
     if (rng.chance(0.06) && l.loans.length < 5) {
-      const next = ctx.communities.filter((c) => c.until === undefined && c.languageId && c.languageId !== l.id && c.people > 0.1 && speakers.some((w) => w.planet.id === c.planetId)).sort((a, b) => b.people - a.people)[0];
+      const spoken = new Set(speakers.map((w) => w.planet.id));
+      const next = ctx.communities.filter((c) => c.until === undefined && c.languageId && c.languageId !== l.id && c.people > 0.1 && spoken.has(c.planetId)).sort((a, b) => b.people - a.people)[0];
       const faith = ctx.faiths.find((f) => f.id === seat.planet.faithId);
       const [from, meanings] = rng.pick<[string | undefined, string[]]>([
         [ruler.speech?.id, ['law', 'war']], [trade?.id, ['ship', 'friend', 'stranger']], [ctx.empireById.get(faith?.founderEmpireId ?? '')?.speech?.id, ['death', 'star']],
