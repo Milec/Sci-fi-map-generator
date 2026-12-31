@@ -283,14 +283,15 @@ export function crewQuality(emp: Empire): number {
 export function loseCrews(ctx: HistoryContext, emp: Empire, share: number, war?: WarRecord) {
   const p = emp.population;
   if (!p || emp.crisisId) return;
-  const lost = p.inService * share * 0.7;
+  // Ships are crewed by about a third of those who serve. Soldiers are mourned where they fall
+  const lost = p.inService * share * 0.35;
   const worlds = worldsOf(ctx, emp);
   const pop = worlds.reduce((n, w) => n + w.populationBillions, 0);
   if (pop <= 0) return;
   let dead = 0;
   for (const w of worlds) dead += killPeople(w, (lost * w.populationBillions) / pop, 'war');
   emp.population = {
-    ...p, warDead: round2(p.warDead + dead), reserves: round3(Math.max(0.15, p.reserves * (1 - share * 0.7))),
+    ...p, warDead: round2(p.warDead + dead), reserves: round3(Math.max(0.15, p.reserves * (1 - share * 0.5))),
   };
   if (war) war.deathsBillions = round2((war.deathsBillions ?? 0) + dead);
 }

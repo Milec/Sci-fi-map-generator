@@ -174,10 +174,12 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     const [a, b] = [nation.get(w.aggressorId), nation.get(w.defenderId)];
     if (!a || !b) continue;
     const front = g.systems.filter((s) => s.empireId === b.id && (neighbors.get(s.id) ?? []).some((n) => systemOf.get(n)?.empireId === a.id));
+    const army = g.armies?.filter((x) => x.empireId === a.id && x.status === 'Embarked').sort((x, y) => y.honors.length - x.honors.length)[0];
     const spot = front.length ? new PRNG(`${w.id}|${seed}`).pick(front) : systemOf.get(b.capitalSystemId);
     add(`war:${w.id}`, 'War', spot?.id, 4, (rng) => rng.pick<[string, string]>([
       ['Downed courier', `Fighting in the ${w.name.replace(/^The /, '')} has reached ${spot?.name}. A dispatch pilot crashed behind enemy lines carrying encrypted fleet orders.`],
       ['Blockade runner', `${spot?.name} is projected to fall within the week. ${b.name} is hiring crews to run medical supplies through the siege and evacuate key personnel.`],
+      ...(army ? [['Deserters', `A company of the ${army.name} walked away from its lines with its weapons and hid near ${spot?.name}. ${shortNationName(a.name)} wants them back, ${shortNationName(b.name)} wants what they know, and they want a ship out.`] as [string, string]] : []),
       ['Mutinous warship', `A warship crew deserted during the ${w.name.replace(/^The /, '')} and went dark near ${spot?.name}. Both fleets have posted bounties for the hull.`],
     ]));
   }

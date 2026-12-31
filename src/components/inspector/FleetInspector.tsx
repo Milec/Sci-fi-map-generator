@@ -3,6 +3,8 @@ import { Navigation, Shield, Swords } from 'lucide-react';
 import type { FleetRole } from '../../types/galaxy';
 import { NationEmblem } from '../NationEmblem';
 import { Costs } from '../ResourceLedger';
+import { ArmyRow } from '../nation/Military';
+import { formatPeople } from '../format';
 import { type InspectorOf } from './Pane';
 
 function formatRoleLabel(role: FleetRole): string {
@@ -32,6 +34,7 @@ export const FleetInspector: React.FC<InspectorOf<'fleet'>> = ({ galaxy, selecti
   const routeSystems = (fl.route.length > 0 ? fl.route : [fl.systemId])
     .map((sid) => galaxy.systems.find((s) => s.id === sid))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  const aboard = (galaxy.armies ?? []).filter((a) => a.fleetId === fl.id);
   const statusColor =
     fl.status === 'Engaged'
       ? '#f87171'
@@ -130,6 +133,13 @@ export const FleetInspector: React.FC<InspectorOf<'fleet'>> = ({ galaxy, selecti
             </div>
           </div>
         </div>
+
+        {aboard.length > 0 && (
+          <div className="section-card" style={{ gap: 7 }}>
+            <div className="section-title"><span>Troops Aboard</span><span className="life-dim">{formatPeople(aboard.reduce((n, a) => n + a.troops, 0))}</span></div>
+            {aboard.map((a) => <ArmyRow key={a.id} galaxy={galaxy} army={a} onSelect={onSelect} />)}
+          </div>
+        )}
 
         <div className="section-card">
           <div className="section-title">

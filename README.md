@@ -79,7 +79,7 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 ### 6-Resource Economy, Physical Fleets & National Upkeep
 - **Capacity-Bounded 6-Resource Economy (`src/sim/economy.ts`)**
   - Models **Food, Ore, Energy → Alloys, Consumer Goods, Munitions** under planetary capacity caps, **orbital harvesters** (`MiningHub` / `EnergyHarvester`) for uninhabitable planet and moon deposits, rival-blockaded hyperlane trade, and a **hard food-sustained population cap** (Ecumenopoleis rely on food imports to avoid famine).
-  - Deducts itemized national upkeep every epoch: **Military Fleets** (with over-naval-capacity surcharges), **Trade Convoys** (distance-scaled fuel and hull maintenance), **Orbital Stations**, logarithmic **Administration & Sprawl**, and **Vassal Tribute / Subsidies**.
+  - Deducts itemized national upkeep every epoch: **Military Fleets** (with over-naval-capacity surcharges), **Armies & Garrisons**, **Trade Convoys** (distance-scaled fuel and hull maintenance), **Orbital Stations**, logarithmic **Administration & Sprawl**, and **Vassal Tribute / Subsidies**.
   - Tracks **Fiscal Health** (`Surplus` / `Balanced` / `Strained` / `Deficit`), **Naval Capacity**, **Fleet Maintenance Readiness**, **Munitions Readiness**, and **Stability**.
 - **Physical Military Fleets & Merchant Convoys (`src/sim/fleets.ts`)**
   - Empires field named **Military Fleets** (`CapitalGuard`, `FrontierPatrol`, `StrikeForce`, `TradeEscort`, `VassalAux`) composed of **Corvettes, Destroyers, Cruisers, and Battleships** funded by Alloy, Energy, and Munitions output, taking battle casualties and downsizing during sustained deficits.
@@ -110,6 +110,12 @@ An Azgaar-inspired interactive 3D sci-fi galaxy map generator, grand-strategy hi
 - **Daily Life (`src/sim/daily.ts`)**: derives cuisine, dress, architecture, music, literature, and festivals from climate, staple crops, species anatomy, faith, and language, including cross-border cultural trends.
 
 ### Warfare & Campaigns
+- **Armies & Ground Combat (`src/sim/armies.ts`, `src/sim/troops.ts`, `src/sim/landings.ts`)**
+  - Soldiers come out of the serving population: about a third form named **field armies**, more garrison the worlds, and the rest crew the ships. Seven kinds of troops (levies, line infantry, armor, drop troops, guards, combat machines, and war broods) depend on technology, law, government, and species.
+  - Armies are raised on a home world, train, lose veterans, take commanders, and carry a record of their battles. Fleets carry only as many as their naval weight allows; the rest hold borders, occupied worlds, and capitals.
+  - Winning the orbit no longer wins the system. Attackers land world by world against garrisons, armies, and militia. Terrain, cities, fortress worlds, gravity, supply distance, sieges, unrest, and kinship decide who holds. Worlds can fall, hold out, surrender, or be left blockaded.
+  - The dead come out of the population. Thin garrisons invite risings, armies change sides in secessions, unpaid or treaty-bound nations field fewer soldiers, and palace guards choose a side in coups.
+  - Shown on each nation's **Military** tab, in fleet, star, and army inspectors, on the map as pennants, in the **Troops** view, and in the codex, tables, war pages, and battle maps.
 - **Campaigns (`src/sim/campaigns.ts`, `src/components/FrontMap.tsx`)**: battles log participating forces, commanders, siege duration, and supply distance. Captured systems remain occupied until settled by treaty and risk local uprisings. Peace treaties itemize terms, and each war includes a year-by-year frontline map.
 
 ### Book Export
@@ -304,6 +310,9 @@ src/
 │   ├── law.ts            # Legal systems, social classes, crime & reform movements
 │   ├── cities.ts         # City founding, renaming, sackings & reconstruction
 │   ├── daily.ts          # Daily life, arts, cultural trends & festivals
+│   ├── armies.ts         # Field armies & garrisons: raising, training, stationing & losses
+│   ├── troops.ts         # Troop kinds, unit names, quality & what each kind of world does to a landing
+│   ├── landings.ts       # Ground fights for each world & how they are told
 │   ├── campaigns.ts      # Sieges, occupations, peace terms & military campaigns
 │   ├── warfare.ts        # War goals, allies, exhaustion, treaties & truces
 │   ├── culture.ts        # Migration, speciation, faiths & unrest
@@ -407,7 +416,7 @@ src/
 ├── components/
 │   ├── LeftSidebar.tsx   # Generator controls with (i) help, Layers, Editor & Atlas
 │   ├── RightInspector.tsx# Context-sensitive inspector pane for active selection
-│   ├── inspector/        # Selection inspectors: overview, system, nation, fleet, convoy, federation, core & region
+│   ├── inspector/        # Selection inspectors: overview, system, nation, fleet, army, convoy, federation, core & region
 │   ├── NationsDrawer.tsx # Filterable nations roster paired with the full nation view
 │   ├── nation/           # Nation view tabs and inspector summary components
 │   ├── ResourceLedger.tsx# Resource production/consumption tables, state upkeep & shipments
@@ -440,6 +449,7 @@ src/
 │   ├── ChangeHistoryDialog.tsx, CompareDialog.tsx # Timeline branching & comparison
 │   ├── PlanDialog.tsx    # Interactive city, station & moon base plan viewer
 │   ├── ShipsPanel.tsx    # Nation ship class showcase & export dialog
+│   ├── GarrisonCard.tsx  # Troops posted on a world or in a system
 │   ├── GameMasterDialog.tsx # Adventures, party tracker, encounter tables & NPCs
 │   ├── BattleDialog.tsx, BattleButton.tsx # Battle map viewer, options & export
 │   ├── ShipDialog.tsx    # Upload of the party's ship: grid, outline & bow

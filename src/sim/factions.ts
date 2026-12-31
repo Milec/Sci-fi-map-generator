@@ -204,6 +204,7 @@ function grievances(ctx: HistoryContext, emp: Empire, f: NationFaction, facts: F
       if (winning) add('A war is being won', 14);
       if (losing) add('A war is being lost', -16);
       if ((emp.talents?.attack ?? 0) >= 0.1) add('A commander worth following', 3);
+      if (emp.forces && emp.forces.readiness < 0.65) add('Armies left under strength', -9);
       const quiet = year - facts.lastWar;
       if (wars === 0 && quiet >= 100) add(`No war for ${quiet} years`, -Math.min(20, quiet / 16));
       break;

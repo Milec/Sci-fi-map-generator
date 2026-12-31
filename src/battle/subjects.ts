@@ -1,3 +1,5 @@
+import { hardest } from '../sim/landings';
+import { formatPeople } from '../sim/util';
 import { featureSite, lifeSite, moodOf, mysterySite, phenomenonSite, scarSite, type Site } from './world';
 import { cultureOf } from '../sim/cultures';
 import { cityCount, cityShares, inRuins } from '../sim/cities';
@@ -263,7 +265,7 @@ export function worldMaps(g: GalaxyData, planet: Planet): Group[] {
     if (task !== 'plant') sites.push(buildingOn(g, planet, 'plant', 'plant', { tone }));
     if (task !== 'minehead' && planet.minerals >= 5 && planet.biome !== 'Ecumenopolis') sites.push(buildingOn(g, planet, 'minehead', 'minehead', { tone }));
     sites.push(map('port', 'Spaceport', onWorld(g, 'port', planet, { title: `Spaceport of ${town}`, about: 'Three pads and a terminal', empire: e, tone }), { kind: 'port' }));
-    if (e && task !== 'base') sites.push(buildingOn(g, planet, 'base', 'base', { title: `Garrison on ${planet.name}`, about: `Held by soldiers of ${shortNationName(e.name)}` }));
+    if (e && task !== 'base') sites.push(buildingOn(g, planet, 'base', 'base', { title: `Garrison on ${planet.name}`, about: postedOn(g, planet) ? `Quarters of the ${postedOn(g, planet)!.name}` : `Held by ${planet.garrison ? `part of the ${formatPeople(planet.garrison)} ` : ''}soldiers of ${shortNationName(e.name)}` }));
     if (planet.holy) sites.push(buildingOn(g, planet, 'holy', 'temple', { title: `${planet.holy.name} on ${planet.name}`, about: 'A place of pilgrimage' }));
   }
   if (planet.minerals >= 4 && !/Giant/.test(planet.biome)) sites.push(map('mine', 'Mine galleries', onWorld(g, 'mine', planet, { title: `Mine galleries under ${planet.name}`, about: 'Rails, props, and lamps that flicker', empire: e, wear: 0.6 }), { kind: 'cave', what: 'mine' }));
@@ -544,13 +546,16 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
   }
 }
 
+const postedOn = (g: GalaxyData, p: Planet) => g.armies?.find((a) => a.planetId === p.id);
+
 /** Where a battle of the chronicle was fought: on the streets of the world that fell, or ship to ship above it. */
 export function clashMaps(g: GalaxyData, e: HistoryEvent): Group[] {
   const b = e.battle, system = starOf(g, e.systemId ?? '');
   if (!b || !system) return [];
   const winner = nationOf(g, e.empireId), loser = nationOf(g, e.secondaryEmpireId), attacker = winner?.id === b.attackerId ? winner : loser, holder = attacker === winner ? loser : winner;
-  const planet = system.planets.find((p) => p.name === b.place) ?? [...system.planets].sort((x, y) => y.populationBillions - x.populationBillions).find((p) => p.populationBillions > 0) ?? system.planets.find((p) => !/Giant/.test(p.biome));
-  const about = `${e.title}, Year ${e.year}${b.siegeDays ? `, after ${b.siegeDays} days of siege` : ''}`, facts: [string, string][] = [['Won by', winner?.name ?? 'Unknown'], ['Lost by', loser?.name ?? 'Unknown']], out: BattleMap[] = [];
+  const land = hardest((b.ground ?? []).filter((f) => f.days > 0));
+  const planet = system.planets.find((p) => p.id === land?.planetId || (!land && p.name === b.place)) ?? [...system.planets].sort((x, y) => y.populationBillions - x.populationBillions).find((p) => p.populationBillions > 0) ?? system.planets.find((p) => !/Giant/.test(p.biome));
+  const about = `${e.title}, Year ${e.year}${b.siegeDays ? `, after ${b.siegeDays} days of siege` : ''}`, facts: [string, string][] = [['Won by', winner?.name ?? 'Unknown'], ['Lost by', loser?.name ?? 'Unknown'], ...(land ? [['Landed', `${formatPeople(land.landed)}${land.attackers?.[0] ? `, led by the ${land.attackers[0]}` : ''}`], ['Defended by', `${formatPeople(land.defended)}${land.defenders?.[0] ? `, with the ${land.defenders[0]}` : ''}`]] as [string, string][] : [])], out: BattleMap[] = [];
   const fought = (m: BattleMap | undefined, id: string, label: string) => { if (m) out.push({ ...m, id, label, state: 'fought', set: { ...m.set, seed: `${m.set.seed}|${e.id}`, about, facts, wear: Math.max(0.6, m.set.wear) } }); };
   const ground = planet ? worldMaps(g, { ...planet, colonyEmpireId: holder?.id ?? planet.colonyEmpireId, occupied: undefined }).flatMap((x) => x.maps) : [];
   if (attacker && holder) out.push(map('boarding', 'Boarding action', { ...setting(g, `${e.id}|boarding`, system, { title: `${e.title}: boarding action`, about, empire: holder, wear: 0.6 }), facts }, { kind: 'boarding', role: 'corvettes', theirs: 'corvettes', other: setting(g, `${e.id}|other`, system, { title: '', about: '', empire: attacker, wear: 0.5 }) }, { state: 'fought' }));

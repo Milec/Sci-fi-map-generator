@@ -8,6 +8,7 @@ import { biomeLabel, withArticle } from '../narrative';
 import { comfort } from '../species';
 import { ruledBy } from '../factions';
 import { inAge } from '../ages';
+import { subdueNatives } from '../landings';
 import { reshapeWorlds } from '../breakthroughs';
 import { adoptTechnologies, stealTechnology, techEffects } from '../technology';
 import { given, latest, needs, whySettle } from '../motives';
@@ -231,6 +232,7 @@ export function settleFrontier(ep: Epoch, turn: Turn, frontier: Frontier) {
         sendSettlers(ctx, emp, bestPlanet, rng.range(0.3, 1.8));
         if (natives) {
           addUnrest(emp, 3, 'Natives brought under its rule');
+          const resisted = subdueNatives(ctx, emp, bestPlanet, nativeAge, year);
           pushEvent(
             ctx,
             year,
@@ -241,7 +243,7 @@ export function settleFrontier(ep: Epoch, turn: Turn, frontier: Frontier) {
               `Survey vessels from ${emp.name} landed on ${bestPlanet.name} over the objections of local ${natives.name} polities, quickly securing major resource basins under military guard.`,
               `Xenology boards in ${emp.name} petitioned to declare ${bestPlanet.name} a non-interference zone for the ${natives.name}, but colonial transport charters had already departed.`,
               `${emp.name} formally annexed ${bestPlanet.name}, bringing the ${natives.name}—inhabitants of the world for ${Math.round(Math.abs(natives.emergedYear) / 1000)},000 years—under imperial jurisdiction.`,
-            ]),
+            ]) + resisted,
             { systemId: target.id, empireId: emp.id, quadrantId: target.quadrantId, causes: whySettle(ctx, emp, target, bestPlanet, year) }
           );
         } else if (owned.size <= 6 || rng.chance(0.22)) {

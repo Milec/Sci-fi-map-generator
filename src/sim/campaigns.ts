@@ -1,14 +1,16 @@
-import type { Empire, HistoryEvent, StarSystem, TreatyClause, WarRecord } from '../types/galaxy';
+import type { Empire, HistoryEvent, Planet, StarSystem, TreatyClause, WarRecord } from '../types/galaxy';
 import type { EpochActions, HistoryContext } from './context';
 import { addUnrest, isNation, pushEvent } from './context';
 import { reasons } from './causes';
 import { given, latest } from './motives';
 import { isBattle, ordinalWord, plural, shortNationName } from './narrative';
+import { armiesOn, disband, honor, mournTroops, troopsOn } from './armies';
+import { fightNote } from './landings';
 import { killPeople } from './population';
 import { heldHolyWorld } from './religion';
 import { wallsOf } from './specialties';
 import { PRNG } from './prng';
-import { pairKey } from './util';
+import { clamp, formatPeople, pairKey } from './util';
 
 /**
  * What happens to a place between the battle for it and the peace: sieges, occupation, and risings,
@@ -63,7 +65,10 @@ const heldNow = (ctx: HistoryContext, war: WarRecord) =>
 /** Gives a star, with everything of one nation's in it, to another. */
 function handOver(ctx: HistoryContext, actions: EpochActions, systemId: string, from: string, to: string) {
   const s = ctx.systemById.get(systemId)!;
-  for (const p of s.planets) if (p.colonyEmpireId === from) p.colonyEmpireId = to;
+  for (const p of s.planets) if (p.colonyEmpireId === from) {
+    p.colonyEmpireId = to;
+    p.garrison = undefined;
+  }
   for (const st of s.stations) if (st.empireId === from) st.empireId = to;
   if (s.empireId === from) {
     s.empireId = to;
@@ -88,18 +93,45 @@ export function stepOccupations(ctx: HistoryContext, actions: EpochActions, year
       if (!from || !isNation(from) || !isNation(by) || (ctx.empireSystems.get(by.id)?.size ?? 0) < 3) continue;
       const near = (ctx.adj.get(s.id) ?? []).some((n) => ctx.empireSystems.get(from.id)?.has(n));
       const people = s.planets.reduce((n, p) => n + (p.occupied ? p.populationBillions : 0), 0);
-      if (!near || people < 1 || !rng.chance(0.06)) continue;
+      if (!near || people < 1) continue;
+      // How many of them there are to each person they watch decides who dares what
+      const watch = s.planets.filter((p) => p.occupied), troops = watch.reduce((n, p) => n + troopsOn(ctx.armies, p), 0), hold = troops / (people * 0.006);
+      if (!rng.chance(clamp(0.13 - hold * 0.05, 0.015, 0.13))) {
+        if (hold > 1 && people >= 8 && rng.chance(0.03)) crush(ctx, war, s, watch, by, from, year, year - t.year, rng);
+        continue;
+      }
+      const lost = watch.flatMap((p) => armiesOn(ctx.armies, p.id)).filter((a) => a.empireId === by.id);
+      mournTroops(ctx, by, troops * 0.3, war);
       handOver(ctx, actions, s.id, by.id, from.id);
       t.until = year;
       for (const p of s.planets) p.occupied = undefined;
+      // An army that lets this happen is seldom sent out again
+      for (const a of lost) a.troops *= 0.4;
+      const broken = lost.filter((a) => a.troops < a.full * 0.2);
+      disband(ctx, broken);
       war.score = Math.max(-100, Math.min(100, war.score + (by.id === war.aggressorId || war.aggressorAllyIds.includes(by.id) ? -6 : 6)));
       pushEvent(ctx, year, 'war', `The ${s.name} Rising`, ctx.phrases.pick('rising', [
         `Dock crews at ${s.name} locked the garrison of ${by.name} into its own barracks and signaled the fleet of ${from.name}. The occupation had lasted ${year - t.year} years.`,
         `${year - t.year} years of curfew at ${s.name} ended in one night. By morning the flag of ${from.name} was back on the harbor tower.`,
         `The resistance at ${s.name} had been printing maps of every guard post for years. When it rose, the garrison of ${by.name} held out for less than a week.`,
-      ]), { empireId: from.id, secondaryEmpireId: by.id, systemId: s.id, quadrantId: s.quadrantId, warId: war.id, causes: reasons(given(`Its capture by ${shortNationName(by.name)}`, latest(ctx, year, 1000, (e) => e.warId === war.id && e.systemId === s.id && isBattle(e))), { text: `${year - t.year} years under a garrison` }) });
+      ]) + (broken[0] ? ` The ${broken[0].name} was disarmed and never raised again.` : ''), { empireId: from.id, secondaryEmpireId: by.id, systemId: s.id, quadrantId: s.quadrantId, warId: war.id, causes: reasons(given(`Its capture by ${shortNationName(by.name)}`, latest(ctx, year, 1000, (e) => e.warId === war.id && e.systemId === s.id && isBattle(e))), { text: `${year - t.year} years under a garrison` }) });
     }
   }
+}
+
+/** A rising that met more soldiers than it had counted on. */
+function crush(ctx: HistoryContext, war: WarRecord, s: StarSystem, watch: Planet[], by: Empire, from: Empire, year: number, held: number, rng: PRNG) {
+  const world = [...watch].sort((a, b) => b.populationBillions - a.populationBillions)[0], army = armiesOn(ctx.armies, world.id)[0];
+  const dead = killPeople(world, world.populationBillions * rng.range(0.004, 0.02), 'war');
+  war.deathsBillions = Math.round(((war.deathsBillions ?? 0) + dead) * 100) / 100;
+  const who = army ? `the ${army.name}` : `the garrison of ${by.name}`;
+  const id = pushEvent(ctx, year, 'war', `Rising Crushed on ${world.name}`, ctx.phrases.pick('crushed', [
+    `Dockers and students on ${world.name} held four districts for nine days before ${who} retook them, building by building. ${formatPeople(dead)} people died.`,
+    `The rising on ${world.name} was betrayed a week early. ${who.charAt(0).toUpperCase()}${who.slice(1)} was waiting, and ${formatPeople(dead)} people were killed in the reprisals.`,
+    `${formatPeople(dead)} people died when ${who} shelled the quarters of ${world.name} that had raised the colors of ${from.name}.`,
+  ]), { empireId: by.id, secondaryEmpireId: from.id, systemId: s.id, quadrantId: s.quadrantId, warId: war.id, causes: reasons({ text: `${held} years under a garrison` }, { text: `${formatPeople(troopsOn(ctx.armies, world))} soldiers on the streets` }) });
+  if (army) honor(army, year, `Crushed the rising on ${world.name}`, true, id);
+  addUnrest(by, 2, `Killings on ${world.name}`, id);
 }
 
 // ---------------------------------------------------------------- peace
@@ -219,6 +251,7 @@ export function battleNote(e: HistoryEvent): string {
   return [
     b.forces && `${b.forces[0].toLocaleString('en-US')} against ${b.forces[1].toLocaleString('en-US')} in fleet power`,
     b.siegeDays && `a siege of ${b.siegeDays} days`,
+    ...(b.ground ?? []).slice(0, 2).map(fightNote),
     b.supplyDays !== undefined && b.supplyDays >= 20 && `attackers ${b.supplyDays} days from their docks`,
   ].filter(Boolean).join(', ');
 }

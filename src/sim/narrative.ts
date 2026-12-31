@@ -133,6 +133,7 @@ export function formatYear(year: number, short = false): string {
 }
 
 export type BattleResult = 'sweep' | 'annex' | 'foothold' | 'repulse';
+type Told = BattleResult | 'grounded';
 
 export interface BattleFacts {
   year: number;
@@ -147,6 +148,8 @@ export interface BattleFacts {
   /** Systems the loser still holds after the battle */
   loserRemaining: number;
   tookCapital?: boolean;
+  /** The attackers won in space and then failed on the ground: the title such a battle goes by */
+  grounded?: string;
   motive?: 'food' | 'ore' | 'conquest';
 }
 
@@ -225,7 +228,7 @@ function battleContext(book: Phrasebook, f: BattleFacts, events: readonly Histor
   return book.pick('ctx', options);
 }
 
-const BATTLE_LINES: Record<BattleResult, ((f: BattleFacts, v: string, l: string) => string)[]> = {
+const BATTLE_LINES: Record<Told, ((f: BattleFacts, v: string, l: string) => string)[]> = {
   sweep: [
     (f, _v, l) => `${f.victor.name} broke through at ${f.systemName} and overran ${f.systemsTaken} systems before ${l} could form a new line.`,
     (f) => `The defenses of ${f.loser.name} collapsed at ${f.systemName}; ${f.systemsTaken} systems changed hands in a single campaign.`,
@@ -257,6 +260,12 @@ const BATTLE_LINES: Record<BattleResult, ((f: BattleFacts, v: string, l: string)
     (f, _v, l) => `${f.victor.name} had read the enemy's signals. The ships of ${f.loser.name} emerged at ${f.systemName} into a prepared ambush, and few of ${l}'s captains made it home.`,
     (f, v) => `Reserves rushed in from neighboring systems saved ${f.systemName} for ${v} and sent ${f.loser.name} into retreat.`,
   ],
+  grounded: [
+    (f) => `${f.loser.name} won the battle in orbit at ${f.systemName} and lost the one that mattered. ${f.victor.name} kept the system.`,
+    (f, v) => `The warships of ${f.loser.name} cleared the sky over ${f.systemName}, but its soldiers could not take the ground from ${v}.`,
+    (f, _v, l) => `${f.victor.name} lost its squadron at ${f.systemName} and kept its worlds. With no foothold below, the fleet of ${l} went home.`,
+    (f) => `Control of the orbit did not give ${f.loser.name} control of ${f.systemName}, where ${f.victor.name} had prepared for a long defense.`,
+  ],
 };
 
 export function describeBattle(
@@ -264,13 +273,14 @@ export function describeBattle(
   f: BattleFacts,
   events: readonly HistoryEvent[]
 ): string {
-  const line = book.pick(`battle-${f.result}`, BATTLE_LINES[f.result]);
+  const told = f.grounded ? 'grounded' : f.result, line = book.pick(`battle-${told}`, BATTLE_LINES[told]);
   const v = shortNationName(f.victor.name);
   const l = shortNationName(f.loser.name);
   return `${line(f, v, l)} ${battleContext(book, f, events)}`;
 }
 
 export function battleTitle(f: BattleFacts): string {
+  if (f.grounded) return f.grounded;
   if (f.result === 'foothold') return `Siege of ${f.prize}`;
   if (f.result === 'sweep' && f.systemsTaken >= 3) return `Breakthrough at ${f.systemName}`;
   if (f.result !== 'repulse' && f.motive === 'food') return `Grain Raid on ${f.systemName}`;

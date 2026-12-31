@@ -1,5 +1,5 @@
 import type {
-  Crop, Figure, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
+  Army, Crop, Figure, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
   HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
   TradeRoute, WarRecord, WildRegion,
 } from '../types/galaxy';
@@ -44,6 +44,7 @@ export interface HistoryContext {
   prevTradeVolume: Map<string, number>;
   latestTradeRoutes: TradeRoute[];
   fleets: MilitaryFleet[];
+  armies: Army[];
   latestTradeFleets: TradeFleet[];
   warGrievances: Map<string, number>;
   trustMap: Map<string, number>;

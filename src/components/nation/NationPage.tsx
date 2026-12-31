@@ -20,6 +20,7 @@ import { SuppliesCard } from './Economy';
 import type { NationFigures } from './figures';
 import { DiplomacyCard, FleetsCard, Unions } from './Foreign';
 import { NationHeader, type NationEdits } from './NationHeader';
+import { ArmiesCard, LandingsCard } from './Military';
 import { CurrentRuler, CurrentWars, PastRulers } from './Rulers';
 import { PopulationCard, SocietyCard } from './Society';
 import { TechnologyCard } from './Technology';
@@ -41,7 +42,7 @@ export interface NationPageProps extends NationEdits {
   onRead: (key: string) => void;
 }
 
-const TABS = ['Overview', 'People', 'Economy', 'Government', 'Foreign Affairs', 'Technology', 'History'] as const;
+const TABS = ['Overview', 'People', 'Economy', 'Government', 'Military', 'Foreign Affairs', 'Technology', 'History'] as const;
 type Tab = (typeof TABS)[number];
 const FIRST_EVENTS = 25;
 
@@ -71,6 +72,7 @@ export const NationPage: React.FC<NationPageProps> = ({
     ['Systems', nation.systems, `${nation.share}% of claimed space${nation.shared ? `, ${nation.shared} shared` : ''}`],
     ['Stability', e.economy ? `${e.economy.stability}%` : '—', (e.unrest ?? 0) >= 1 ? `Unrest ${Math.round(e.unrest!)}` : 'No unrest'],
     ['Fleet power', e.fleetPower.toLocaleString('en-US'), count(nation.stations, 'station')],
+    ...(e.forces ? [['Soldiers', formatPeople(e.forces.field + e.forces.garrisons), `${formatPeople(e.forces.field)} in field armies`] as [string, string, string]] : []),
     ['Tech level', e.techLevel, count((e.technologies ?? []).filter((t) => t.year <= displayYear).length, 'technology', 'technologies')],
     ['Age', `${nation.age} years`, `Founded Year ${e.foundedYear}${era ? `, ${era}` : ''}`],
   ];
@@ -170,7 +172,13 @@ export const NationPage: React.FC<NationPageProps> = ({
     'Foreign Affairs': () => (
       <>
         <DiplomacyCard galaxy={galaxy} empire={e} displayYear={displayYear} onNation={onNation} onFederation={(id) => onSelect({ type: 'federation', id })} />
+      </>
+    ),
+    Military: () => (
+      <>
+        <ArmiesCard galaxy={galaxy} empire={e} onSelect={onSelect} />
         <FleetsCard galaxy={galaxy} empire={e} onSelect={onSelect} />
+        <LandingsCard galaxy={galaxy} empire={e} displayYear={displayYear} />
         <ShipsPanel galaxy={galaxy} empire={e} />
       </>
     ),

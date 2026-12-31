@@ -1,10 +1,12 @@
 import { given, latest, whyMeeting } from '../motives';
-import type { BattleRecord, Empire, StarSystem, WarRecord } from '../../types/galaxy';
+import type { BattleRecord, Empire, Planet, StarSystem, WarRecord } from '../../types/galaxy';
 import { isNation, pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
 import { defenceOf } from '../officials';
 import { sackWorlds } from '../population';
 import { layBesiege, occupy, siegeText } from '../campaigns';
+import { hardest, landingTitle, openLanding, tellGround, type Landing } from '../landings';
+import { bleed, expedition, liftOf, mournTroops } from '../armies';
 import { wallsOf } from '../specialties';
 import { basesOf, supplied, supplyDays } from '../distance';
 import { ills, wants } from '../finance';
@@ -20,7 +22,9 @@ import { aggressorSide, alliedStrength, declareWar, openWarsOf, recordEngagement
 import { type Epoch, type Turn } from './epoch';
 
 type Course = Pick<BattleRecord, 'forces' | 'siegeDays' | 'supplyDays'>;
-function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord, course: Course) {
+/** Landings kept on record for one battle */
+const MOST_FIGHTS = 8;
+function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string, war: WarRecord, course: Course, landing?: Landing) {
   recordEngagement(war, facts.victor.id, facts.systemsTaken);
   const [victor, loser] = [ctx.empireById.get(facts.victor.id)!, ctx.empireById.get(facts.loser.id)!];
   const led = commanders(ctx, victor, loser, facts.systemsTaken > 1 || !!facts.tookCapital, facts.year);
@@ -42,13 +46,16 @@ function pushBattle(ctx: HistoryContext, facts: BattleFacts, quadrantId: string,
         systemsTaken: facts.systemsTaken,
         place: facts.prize ?? facts.systemName,
         ...course,
+        ...(landing?.fights.length && { ground: [...landing.fights].sort((a, b) => b.landed + b.defended - a.landed - a.defended).slice(0, MOST_FIGHTS) }),
         ...((led.victor || led.loser) && { leaders: [led.victor?.id ?? null, led.loser?.id ?? null] as [string | null, string | null] }),
       },
     }
   );
   const event = ctx.events[ctx.events.length - 1];
   afterBattle(ctx, led, victor, loser, event, war, facts.year);
-  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + ledBy(led, facts.year);
+  const attacker = facts.result === 'repulse' ? loser : victor;
+  event.description += siegeText(facts.result === 'repulse' ? 0 : course.siegeDays ?? 0, facts.systemName) + (landing ? tellGround(ctx.phrases, landing, attacker) : '') + ledBy(led, facts.year);
+  landing?.honors(event.id);
 }
 
 function foundingSystemId(ctx: HistoryContext, empireId: string): string | undefined {
@@ -260,49 +267,6 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
           const course: Course = { forces: ratio > 1 ? [atk, def] : [def, atk], ...(Number.isFinite(far) && { supplyDays: Math.round(far) }) };
 
           if (ratio > 1.0) {
-            const otherPlanetsInSys = contested.planets.filter((p) => p.colonyEmpireId === other.id);
-            const otherStationsInSys = contested.stations.filter((st) => st.empireId === other.id);
-            const otherTotalAssets = otherPlanetsInSys.length + otherStationsInSys.length;
-
-            // Close battle in a multi-world/station system: seize a single foothold, creating a contested shared system!
-            if (ratio < 1.5 && otherTotalAssets >= 2 && rng.chance(0.55)) {
-              let seizedName = contested.name;
-              if (otherPlanetsInSys.length > 0) {
-                const targetPl = otherPlanetsInSys[otherPlanetsInSys.length - 1];
-                targetPl.colonyEmpireId = emp.id;
-                seizedName = targetPl.name;
-              } else if (otherStationsInSys.length > 0) {
-                const targetSt = otherStationsInSys[0];
-                targetSt.empireId = emp.id;
-                seizedName = targetSt.name;
-              }
-              syncSystemMembership(contested);
-              recordBattleLoss(emp.id, 0.86, war);
-              recordBattleLoss(other.id, 0.82, war);
-              emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
-              other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
-              ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
-
-              pushBattle(
-                ctx,
-                {
-                  year,
-                  result: 'foothold',
-                  victor: emp,
-                  loser: other,
-                  systemId: contested.id,
-                  systemName: contested.name,
-                  prize: seizedName,
-                  systemsTaken: 0,
-                  loserRemaining: otherOwned.size,
-                },
-                contested.quadrantId,
-                war,
-                course
-              );
-              continue;
-            }
-
             // Overwhelming Blitzkrieg: superior powers sweep multiple contiguous enemy systems (scaled by `consolidationFactor`)!
             const blitzBoost = consolidation >= 0.75 ? 1 : 0;
             const spoils =
@@ -316,34 +280,64 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
 
             const maxSpoils = mustEndure() ? Math.min(spoils, otherOwned.size - 2) : spoils;
 
-            const conquered: StarSystem[] = [contested];
+            const plan: StarSystem[] = [contested];
             const seenConq = new Set<string>([contested.id]);
             const queue: string[] = [contested.id];
-            while (queue.length > 0 && conquered.length < maxSpoils) {
+            while (queue.length > 0 && plan.length < maxSpoils) {
               const curId = queue.shift()!;
               // Armies advance along the widest lanes first
               const onward = [...(adj.get(curId) ?? [])].sort((x, y) => laneTier(curId, y) - laneTier(curId, x));
               for (const nid of onward) {
-                if (conquered.length >= maxSpoils) break;
+                if (plan.length >= maxSpoils) break;
                 if (seenConq.has(nid)) continue;
                 const ns = systemById.get(nid);
                 if (ns && (ns.empireId === other.id || getHoldersCached(ns).includes(other.id))) {
                   seenConq.add(nid);
-                  conquered.push(ns);
+                  plan.push(ns);
                   queue.push(nid);
                 }
               }
             }
 
             const siegeDays = layBesiege(ctx, war, contested, other, ratio, year);
-            const burned = sackWorlds(
-              ctx,
-              conquered.flatMap((cs) => cs.planets.filter((p) => p.colonyEmpireId === other.id && p.populationBillions > 0)),
-              other,
-              war,
-              emp,
-              year
-            );
+            // The sky is won. Now each settled world has to be, one after another, until the soldiers run out
+            const landing = openLanding(ctx, war, emp, other, contested, ratio, Number.isFinite(far) ? far : 0, year);
+            const conquered: StarSystem[] = [], worlds: Planet[] = [], shared: StarSystem[] = [];
+            for (const cs of plan) {
+              const { taken, held } = landing.land(cs, cs === contested ? siegeDays : 0);
+              worlds.push(...taken);
+              if (held.length === 0) conquered.push(cs);
+              else {
+                if (taken.length) shared.push(cs);
+                break;
+              }
+            }
+            const burned = sackWorlds(ctx, worlds, other, war, emp, year);
+
+            if (conquered.length === 0) {
+              // Stopped on the ground: at most, a few worlds of the system change hands
+              for (const pl of worlds) pl.colonyEmpireId = emp.id;
+              // Who owns the sky can at least keep what floats in it
+              const deck = worlds.length || !rng.chance(0.4) ? undefined : contested.stations.find((st) => st.empireId === other.id);
+              if (deck) deck.empireId = emp.id;
+              syncSystemMembership(contested);
+              if (worlds.length || deck) ctx.recentConquests.set(emp.id, (ctx.recentConquests.get(emp.id) ?? 0) + 1);
+              recordBattleLoss(emp.id, 0.86, war);
+              recordBattleLoss(other.id, 0.82, war);
+              emp.fleetPower = Math.max(80, Math.round(emp.fleetPower * 0.86));
+              other.fleetPower = Math.max(50, Math.round(other.fleetPower * 0.82));
+              const held = !worlds.length && !deck, worst = hardest(landing.fights);
+              pushBattle(ctx, {
+                year, result: held ? 'repulse' : 'foothold', victor: held ? other : emp, loser: held ? emp : other, systemId: contested.id, systemName: contested.name,
+                ...(held ? { grounded: landingTitle(worst, contested.name) } : { prize: deck?.name ?? worlds[0].name }), systemsTaken: 0, loserRemaining: held ? owned.size : otherOwned.size,
+              }, contested.quadrantId, war, { ...course, ...(held && { forces: [def, atk] }), ...(siegeDays && { siegeDays }) }, landing);
+              continue;
+            }
+            for (const cs of shared) {
+              for (const pl of cs.planets) if (worlds.includes(pl)) pl.colonyEmpireId = emp.id;
+              syncSystemMembership(cs);
+              battleSystemIds.push(cs.id);
+            }
             for (const cs of conquered) {
               for (const pl of cs.planets) {
                 if (pl.colonyEmpireId === other.id) pl.colonyEmpireId = emp.id;
@@ -397,7 +391,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
               },
               contested.quadrantId,
               war,
-              { ...course, ...(siegeDays && { siegeDays }) }
+              { ...course, ...(siegeDays && { siegeDays }) },
+              landing
             );
 
             if (burned.length) {
@@ -436,6 +431,8 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
             }
             if (otherOwned.size > 0 && !mustEndure()) shatterWorld(ctx, actions, emp, other, conquered, year);
           } else {
+            // Transports are slow, and they go down with the ships that guard them
+            mournTroops(ctx, emp, bleed(expedition(ctx.armies, emp, liftOf(emp, ctx.fleets)), rng.range(0.04, 0.16)), war);
             recordBattleLoss(emp.id, 0.75, war);
             recordBattleLoss(other.id, 0.9, war);
             emp.fleetPower = Math.max(60, Math.round(emp.fleetPower * 0.75));

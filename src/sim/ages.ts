@@ -258,10 +258,11 @@ export function chronicleSeries(ctx: HistoryContext, year: number, emp: Empire, 
     if (year - e.year > LONGEST + QUIET) break;
     if (e.empireId !== emp.id || e.series?.kind !== s.kind) continue;
     if (year - e.series.until <= JOIN && year - e.year <= LONGEST) {
-      const series = { kind: s.kind, count: e.series.count + 1, until: year, amount: e.series.amount + (s.amount ?? 0) };
-      const [base, told] = s.many(series.count, e.year, series.amount);
+      // Within one step, the later of two things may be told first
+      const from = Math.min(e.year, year), series = { kind: s.kind, count: e.series.count + 1, until: Math.max(e.series.until, year), amount: e.series.amount + (s.amount ?? 0) };
+      const [base, told] = s.many(series.count, from, series.amount);
       // Two in the same few years are not a period
-      const description = year > e.year ? told
+      const description = year > from ? told
         : told.replace(new RegExp(`(between|from) Year ${year} (and|to) Year ${year}`, 'i'), (m) => `${m[0] === m[0].toUpperCase() ? 'In' : 'in'} Year ${year}`);
       // The grown entry keeps its own number if it already had this title
       const title = e.series.count > 1 ? e.title : ordinalName(base, ctx.usedTitles);

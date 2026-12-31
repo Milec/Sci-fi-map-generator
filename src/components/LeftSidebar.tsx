@@ -936,7 +936,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </label>
               <label className="toggle-row">
-                <span>Military Fleets ({(galaxy.fleets ?? []).length})</span>
+                <span>Fleets and Armies ({(galaxy.fleets ?? []).length + (galaxy.armies ?? []).length})</span>
                 <input
                   type="checkbox"
                   checked={layers.militaryFleets}

@@ -780,7 +780,7 @@ function buildSites(planet: Planet, cities: Place[], height: Float32Array, terra
   if (planet.minerals >= 5 && (jobs?.extraction ?? 0.2) >= 0.12) site('mine', rng.pick(['Pit', 'Mines', 'Diggings']), 'Open-pit mine', 1.3 + planet.minerals * 0.07, (i) => Math.min(0.6, height[i]) * 3);
   if (planet.energy >= 5) site('power', rng.pick(['Solar Fields', 'Array', 'Power Fields']), 'Solar power fields', 1.3 + planet.energy * 0.08, (i) => (terrain[i] === T.desert ? 1.5 : terrain[i] === T.scrub ? 1 : 0) - height[i]);
   if ((jobs?.research ?? 0) >= 0.09) site('lab', rng.pick(['Observatory', 'Institute', 'Laboratories']), 'Research complex', 1.1, (i) => height[i] * 1.5);
-  if ((jobs?.military ?? 0) >= 0.05) site('base', rng.pick(['Garrison', 'Fortress', 'Barracks']), 'Military base', 1.2, (i) => -height[i]);
+  if ((jobs?.military ?? 0) >= 0.05 || (planet.garrison ?? 0) > planet.populationBillions * 0.012) site('base', rng.pick(['Garrison', 'Fortress', 'Barracks']), 'Military base', 1.2, (i) => -height[i]);
   const works = planet.specialty && WORKS[planet.specialty.kind];
   if (works) {
     const { depth, kind } = planet.specialty!;
