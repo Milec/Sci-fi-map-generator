@@ -1,3 +1,5 @@
+import { disputeText, hostageText, inForce, PACTS, pactText, PLOTS } from '../sim/diplomacy';
+import { upper } from '../sim/util';
 import { cultureOf } from '../sim/cultures';
 import { cityNote, peopleNote, personNote, starNote, type NameNote } from '../sim/etymology';
 import { armyRank, armyWorld, whereIs } from '../sim/armies';
@@ -164,6 +166,28 @@ export function buildTable(g: GalaxyData, id: string): Table {
             ],
           };
         }),
+      };
+    case 'treaties':
+      return {
+        id, label: 'Treaties',
+        columns: ['Kind', 'Nation', 'Other Nation', 'Since', 'Until', 'State', 'Details'],
+        rows: (g.dealings ?? []).flatMap((d) => {
+          const [a, b] = d.sides, target = { type: 'empire' as const, id: a };
+          return [
+            ...d.pacts.map((p) => ({ key: `${d.id}${p.kind}${p.since}`, target, cells: [PACTS[p.kind].label, owner(a), owner(b), p.since, p.until ?? '', inForce(p) ? 'in force' : 'ended', pactText(g, p)] })),
+            ...d.disputes.map((x) => ({ key: `${d.id}${x.systemId}${x.since}`, target: { type: 'system' as const, id: x.systemId }, cells: [`Dispute over ${g.systems.find((s) => s.id === x.systemId)?.name ?? 'a star'}`, owner(x.holder), owner(x.claimant), x.since, x.until ?? '', x.how ?? 'open', [disputeText(g, x).what, disputeText(g, x).end].filter(Boolean).join(' ')] })),
+            ...d.hostages.map((h) => ({ key: `${d.id}${h.name}${h.since}`, target, cells: [`Hostage: ${h.name}`, owner(h.from), owner(h.at), h.since, h.until ?? '', h.how ?? 'held', hostageText(g, h)] })),
+          ];
+        }),
+      };
+    case 'plots':
+      return {
+        id, label: 'Secret Operations',
+        columns: ['Kind', 'By', 'Against', 'Year', 'Succeeded', 'Made Public', 'Agent', 'What Happened'],
+        rows: (g.plots ?? []).map((p) => ({
+          key: p.id, target: { type: 'system' as const, id: p.systemId },
+          cells: [PLOTS[p.kind], owner(p.by), owner(p.against), p.year, p.worked ? 'yes' : 'no', p.exposed ?? '', g.figures?.find((f) => f.id === p.agentId)?.name ?? '', upper(p.text)],
+        })),
       };
     case 'works':
       return {
@@ -382,7 +406,7 @@ export function buildTable(g: GalaxyData, id: string): Table {
 }
 
 export const TABLE_TABS = [
-  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['armies', 'Armies'], ['ships', 'Ships'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
+  ['systems', 'Systems'], ['nations', 'Nations'], ['divisions', 'Divisions'], ['worlds', 'Worlds'], ['cities', 'Cities'], ['works', 'Works of Art'], ['wars', 'Wars'], ['treaties', 'Treaties'], ['plots', 'Secret Operations'], ['armies', 'Armies'], ['ships', 'Ships'], ['species', 'Species'], ['languages', 'Languages'], ['faiths', 'Faiths'], ['people', 'Notable People'], ['houses', 'Houses'], ['technologies', 'Technologies'], ['routes', 'Routes'], ['wilds', 'Wild Space'], ['markers', 'Markers'],
 ] as const;
 
 export function selectRows(table: Table, search: string, sortBy: number, descending: boolean): Row[] {

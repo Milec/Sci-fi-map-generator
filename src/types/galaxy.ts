@@ -923,6 +923,8 @@ export interface Person {
   returned?: number;
   /** What really happened to them, for the game master */
   secret?: string;
+  /** The nation they were handed to when a war was lost */
+  hostage?: { at: string; since: number; until?: number };
 }
 
 /** A family that holds or has held power. */
@@ -990,7 +992,7 @@ export interface WarRecord {
 }
 
 export interface TreatyClause {
-  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners';
+  kind: 'main' | 'cession' | 'return' | 'reparations' | 'fleets' | 'pilgrims' | 'trade' | 'border' | 'prisoners' | 'hostage';
   text: string;
   systemIds?: string[];
   until?: number;
@@ -1048,7 +1050,7 @@ export interface HolyWorld {
   pilgrims: number;
 }
 
-export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant';
+export type FigureRole = 'prophet' | 'reformer' | 'scientist' | 'explorer' | 'general' | 'artist' | 'rebel' | 'merchant' | 'spy';
 
 /** Somebody who is remembered for what they did rather than for the office they held. */
 export interface Figure {
@@ -1258,6 +1260,8 @@ export interface RelationFactors {
   unionBond: number;
   /** Common or clashing faith and shared ancestry; absent in older saves */
   culture?: number;
+  /** Embassies, agreements, and disputes; absent in older saves */
+  dealings?: number;
 }
 
 export interface DiplomaticRelation {
@@ -1268,6 +1272,80 @@ export interface DiplomaticRelation {
   /** Number of shared hyperlane border crossings + shared star systems */
   borderContacts: number;
   factors: RelationFactors;
+}
+
+export type PactKind = 'trade' | 'science' | 'peace' | 'secret';
+/** Something two nations signed. */
+export interface Pact {
+  kind: PactKind;
+  since: number;
+  /** Year it runs out by itself */
+  term?: number;
+  until?: number;
+  /** Why it ended */
+  how?: string;
+  /** Whom a secret alliance is aimed at, and the year that nation found out */
+  against?: string;
+  exposed?: number;
+  /** The event that made it known */
+  told?: string;
+}
+/** A star that one nation governs and another calls its own. */
+export interface BorderDispute {
+  systemId: string;
+  holder: string;
+  claimant: string;
+  since: number;
+  why: string;
+  event?: string;
+  until?: number;
+  how?: 'ceded' | 'bought' | 'shared' | 'kept' | 'taken' | 'dropped';
+  outcome?: string;
+  endEvent?: string;
+}
+/** Somebody handed over so that a peace would be kept. */
+export interface Hostage {
+  name: string;
+  houseId?: string;
+  personId?: string;
+  figureId?: string;
+  from: string;
+  at: string;
+  since: number;
+  due: number;
+  until?: number;
+  how?: 'returned' | 'killed' | 'died' | 'freed' | 'crowned';
+  event?: string;
+}
+/** Everything between two nations short of war. */
+export interface Dealing {
+  /** Both ids in order, joined by "|" */
+  id: string;
+  sides: [string, string];
+  /** Embassies in each other's capitals; `until` is set while they are closed */
+  embassy?: { since: number; until?: number };
+  pacts: Pact[];
+  disputes: BorderDispute[];
+  hostages: Hostage[];
+}
+export type PlotKind = 'sabotage' | 'theft' | 'bribery' | 'incitement' | 'assassination' | 'leak';
+/** Something one nation did to another in secret. */
+export interface Plot {
+  id: string;
+  kind: PlotKind;
+  by: string;
+  against: string;
+  year: number;
+  systemId: string;
+  worked: boolean;
+  /** What happened, as the end of a sentence that begins with "that" */
+  text: string;
+  agentId?: string;
+  /** What the public saw at the time */
+  event?: string;
+  /** Year the victim found out who it was, and the event that made it known */
+  exposed?: number;
+  told?: string;
 }
 
 export type FederationType =
@@ -1873,6 +1951,10 @@ export interface GalaxyData {
   armies?: Army[];
   /** Named warships, past and present. Absent in saves made before there were any */
   warships?: Warship[];
+  /** Embassies, pacts, disputes, and hostages, by pair of nations. Absent in older saves */
+  dealings?: Dealing[];
+  /** Secret operations, known or not */
+  plots?: Plot[];
   tradeFleets: TradeFleet[];
   nebulae: Nebula[];
   species: Species[];

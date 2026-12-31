@@ -1,3 +1,4 @@
+import { PLOTS } from '../sim/diplomacy';
 import { TROOPS } from '../sim/troops';
 import { WARSHIPS } from '../sim/navy';
 import { readShip } from '../battle/ownPlan';
@@ -108,6 +109,8 @@ export function parseGalaxyJSON(text: string): GalaxyData {
     fleets: Array.isArray(parsed.fleets) ? parsed.fleets : [],
     ...(Array.isArray(parsed.armies) && { armies: parsed.armies.filter((a) => a?.id && a.name && a.kind in TROOPS && Array.isArray(a.honors)) }),
     ...(Array.isArray(parsed.warships) && { warships: parsed.warships.filter((w) => w?.id && w.name && w.role in WARSHIPS && Array.isArray(w.log)) }),
+    ...(Array.isArray(parsed.dealings) && { dealings: parsed.dealings.filter((d) => d?.id && Array.isArray(d.sides) && [d.pacts, d.disputes, d.hostages].every(Array.isArray)) }),
+    ...(Array.isArray(parsed.plots) && { plots: parsed.plots.filter((p) => p?.id && p.kind in PLOTS && typeof p.text === 'string') }),
     tradeFleets: Array.isArray(parsed.tradeFleets) ? parsed.tradeFleets : [],
     cores:
       Array.isArray(parsed.cores)

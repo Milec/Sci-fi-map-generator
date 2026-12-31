@@ -306,6 +306,8 @@ export function deleteSystem(g: GalaxyData, id: string): GalaxyData {
     fleets: g.fleets
       .filter((f) => f.systemId !== id)
       .map((f) => (f.route.includes(id) || f.targetSystemId === id ? { ...f, targetSystemId: f.systemId, route: [f.systemId], status: 'Docked' } : f)),
+    dealings: g.dealings?.map((d) => (d.disputes.some((x) => x.systemId === id) ? { ...d, disputes: d.disputes.filter((x) => x.systemId !== id) } : d)),
+    plots: g.plots?.filter((p) => p.systemId !== id),
     // The economy rebuilds trade from the lanes that are left
     tradeRoutes: [],
     tradeFleets: [],
@@ -505,6 +507,8 @@ export function deleteNation(g: GalaxyData, id: string): GalaxyData {
       return { ...cleared, empireId: computePrimarySystemOwner({ ...cleared, empireId: null }, false) };
     }),
     fleets: g.fleets.filter((f) => f.empireId !== id),
+    dealings: g.dealings?.filter((d) => !d.sides.includes(id)).map((d) => ({ ...d, pacts: d.pacts.filter((p) => p.against !== id) })),
+    plots: g.plots?.filter((p) => p.by !== id && p.against !== id),
     tradeRoutes: g.tradeRoutes.filter((t) => t.fromEmpireId !== id && t.toEmpireId !== id),
     tradeFleets: [],
     wars: wars?.map((w) => ({ ...w, aggressorAllyIds: w.aggressorAllyIds.filter(not), defenderAllyIds: w.defenderAllyIds.filter(not) })),

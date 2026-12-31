@@ -1,4 +1,5 @@
 import { given, latest, whyMeeting } from '../motives';
+import { temper } from '../diplomacy';
 import type { BattleRecord, Empire, Planet, StarSystem, WarRecord } from '../../types/galaxy';
 import { isNation, pushEvent, type HistoryContext } from '../context';
 import { pairKey } from '../util';
@@ -195,6 +196,7 @@ export function dealWithNeighbors(ep: Epoch, turn: Turn, borderingEmpires: Set<s
         // Ships win battles, but it takes soldiers to come home with anything
         landOdds(ctx, emp, other) *
         zealForWar(ctx, emp) *
+        temper(ctx, emp, other, year) *
         (heldHolyWorld(ctx, emp, other) && other.stateFaithId !== emp.stateFaithId ? 1.35 : 1);
 
       const cornered = (empireSystems.get(other.id)?.size ?? 0) <= 3 && mustEndure();

@@ -5,6 +5,7 @@ import type { Empire, GalaxyData, SelectionTarget } from '../../types/galaxy';
 import { count, pressable } from '../format';
 import { NationEmblem } from '../NationEmblem';
 import { formatSigned, opinionColor, opinionParts, STANCE_STYLE } from '../relations';
+import { PactChips } from './Dealings';
 import { CurrentWars } from './Rulers';
 
 interface UnionProps { galaxy: GalaxyData; empire: Empire; onNation: (empireId: string) => void; onFederation: (id: string) => void }
@@ -67,6 +68,7 @@ export const DiplomacyCard: React.FC<UnionProps & { displayYear: number }> = ({ 
               <span className="chip" style={STANCE_STYLE[rel.stance]}>{rel.stance}</span>
               <strong style={{ color: opinionColor(rel.opinion) }}>{formatSigned(rel.opinion)}</strong>
             </div>
+            <PactChips galaxy={galaxy} a={empire.id} b={other.id} />
             {rel.borderContacts > 0 && <div className="life-dim">{count(rel.borderContacts, 'border crossing')}</div>}
             <div className="rel-parts">
               {opinionParts(rel.factors).map((c) => (

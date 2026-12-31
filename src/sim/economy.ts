@@ -368,7 +368,9 @@ export function simulateEconomyTick(
   growAs: Species[] | null,
   fleets: MilitaryFleet[] = [],
   roads: LaneIndex = new Map(),
-  armies: Army[] = []
+  armies: Army[] = [],
+  /** Nations that buy from each other first */
+  partners: (a: string, b: string) => boolean = () => false
 ): EconomyTickResult {
   const ports = bestTiers(roads.values());
   const flows: EconomyTickResult['flows'] = [];
@@ -569,7 +571,7 @@ export function simulateEconomyTick(
         if (imp.need <= 0.05) continue;
         const tree = getReachTree(imp.node.system.id, imp.node.empireId);
 
-        const candidates: { exp: (typeof exporters)[number]; hops: number }[] = [];
+        const candidates: { exp: (typeof exporters)[number]; hops: number; far: number }[] = [], friendly = new Map<string, number>();
         let sellers = sellersTo.get(imp.node.empireId);
         if (!sellers) {
           sellers = exporters.filter(({ node }) =>
@@ -582,10 +584,13 @@ export function simulateEconomyTick(
           if (exp.node.planet.id === imp.node.planet.id) continue;
           const hops = tree.dist[exp.at];
           if (hops < 0) continue;
-          candidates.push({ exp, hops });
+          // Goods that cross a border under an agreement are not held up there
+          let ease = friendly.get(exp.node.empireId);
+          if (ease === undefined) friendly.set(exp.node.empireId, (ease = !intraOnly && partners(exp.node.empireId, imp.node.empireId) ? 5 : 0));
+          candidates.push({ exp, hops, far: hops - ease });
         }
 
-        candidates.sort((a, b) => a.hops - b.hops || b.exp.avail - a.exp.avail);
+        candidates.sort((a, b) => a.far - b.far || b.exp.avail - a.exp.avail);
 
         for (const { exp, hops } of candidates) {
           if (imp.need <= 0.05) break;

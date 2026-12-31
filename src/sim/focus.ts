@@ -175,6 +175,8 @@ export function focusOn(g: GalaxyData, ref: RegionRef): GalaxyData {
     warships: g.warships?.filter((w) => (w.wreck ? inside.has(w.wreck.systemId) : inside.has(w.yardId) || g.fleets.some((f) => f.id === w.fleetId && inside.has(f.systemId)))),
     wars: g.wars?.filter((w) => fought.has(w.id) || inside.has(homes.get(w.aggressorId) ?? '') || inside.has(homes.get(w.defenderId) ?? '')),
     houses: trimHouses(g.houses, g.empires.filter((e) => past.has(e.id)), g.currentYear),
+    dealings: g.dealings?.filter((d) => d.sides.some((id) => past.has(id))),
+    plots: g.plots?.filter((p) => inside.has(p.systemId) || past.has(p.by) || past.has(p.against)),
     crises: g.crises?.filter((c) => inside.has(c.originSystemId) || c.systemIds.some((id) => inside.has(id)) || (c.empireId && past.has(c.empireId))),
     wilds: g.wilds?.flatMap((w) => {
       const systemIds = w.systemIds.filter((id) => inside.has(id));

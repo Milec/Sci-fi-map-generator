@@ -279,6 +279,7 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     general: ['War', 'Compromised comms log', 'Encrypted dispatches in which # accuses the admiralty of falsifying casualty figures have surfaced with an information broker. # is hiring outside cutouts to buy or seize the drive before military intelligence traces it.'],
     artist: ['Underworld', 'Counterfeit originals', 'Two separate auction houses just sold authenticated works attributed to #, who claims both pieces are high-grade forgeries. # wants an investigator to trace the counterfeit ring without exposing where the real work is stored.'],
     rebel: ['Underworld', 'Extraction race', 'Insurgent leader # has gone dark after a blown safehouse raid. State security has issued a capture warrant while a rival resistance faction is paying for their location first.'],
+    spy: ['Intrigue', 'Dead drop', '# has missed two scheduled contacts and left a locker key with a bartender. The service that employs # wants the locker emptied before the local police think to ask about it.'],
     merchant: ['Trade', 'Sudden asset liquidation', 'Shipping magnate # is quietly offloading freighter hulls, orbital leases, and bulk inventory well below market value. Competing syndicates are hiring investigators to find out what impending crisis or embargo triggered the sell-off.'],
   };
   for (const p of peopleOf(g)) {
@@ -315,6 +316,38 @@ export function hooksOf(g: GalaxyData, seed = 0): Hook[] {
     } else if (w.ended?.how === 'mutinied' && g.currentYear - w.ended.year <= 75) {
       add(`rogue:${w.id}`, 'Underworld', w.yardId, 4, () => ['Price on a hull', `The ${what} ${w.name} has sailed under no flag since its crew took it in Year ${w.ended!.year}. ${from} offers a pardon and a fortune to whoever brings it back in one piece.`]);
     }
+  }
+  // Quarrels between governments that somebody else could settle, or make worse
+  for (const d of g.dealings ?? []) {
+    for (const x of d.disputes) {
+      if (x.until !== undefined || !systemOf.has(x.systemId)) continue;
+      const [h, c] = [x.holder, x.claimant].map((id) => shortNationName(nation.get(id)?.name ?? 'a neighbor'));
+      add(`dispute:${x.systemId}`, 'Intrigue', x.systemId, 4, (rng) => rng.pick<[string, string]>([
+        ['The first survey', `${c} claims ${at(x.systemId)}, which ${h} governs. An antiquarian says that the original survey beacon still floats in the outer system, with a date on it that would settle the matter. Both governments have heard.`],
+        ['Neutral witnesses', `${h} and ${c} have agreed to a count of who lives at ${at(x.systemId)} and whom they feel loyal to. The commission needs escorts that neither side can complain about.`],
+      ]));
+    }
+    for (const x of d.hostages) {
+      if (x.until !== undefined) continue;
+      const [from, host] = [nation.get(x.from), nation.get(x.at)];
+      if (from && host) add(`hostage:${host.id}/${x.since}`, 'Intrigue', host.capitalSystemId, 3.5, (rng) => rng.pick<[string, string]>([
+        ['A guest who cannot leave', `${x.name} has lived in ${shortNationName(host.name)} as a hostage since Year ${x.since} and is due home in Year ${x.due}. A faction in ${shortNationName(from.name)} would like them back now, and another would rather they never came.`],
+        ['Letters home', `${x.name}, held in ${shortNationName(host.name)} to keep ${shortNationName(from.name)} at peace, has found a way to send letters that the censors do not read. The last one asked for a pilot.`],
+      ]));
+    }
+    for (const p of d.pacts) {
+      if (p.kind !== 'secret' || p.until !== undefined || p.exposed !== undefined) continue;
+      const [a, b] = d.sides.map((id) => nation.get(id));
+      if (a && b) add(`pact:${d.id}/${p.since}`, 'Intrigue', a.capitalSystemId, 3, () => ['Two copies', `${shortNationName(a.name)} and ${shortNationName(b.name)} have a secret alliance against ${shortNationName(nation.get(p.against!)?.name ?? 'a neighbor')}. There were only ever two copies of the text. One was in a courier bag that has just gone missing at ${at(a.capitalSystemId)}.`]);
+    }
+  }
+  for (const p of g.plots ?? []) {
+    if (p.exposed !== undefined || g.currentYear - p.year > 75 || !systemOf.has(p.systemId)) continue;
+    const [by, against] = [p.by, p.against].map((id) => shortNationName(nation.get(id)?.name ?? 'a neighbor'));
+    add(`plot:${p.id}`, 'Intrigue', p.systemId, 3, (rng) => rng.pick<[string, string]>([
+      ['Who gave the order', `In Year ${p.year}, ${p.text}. ${against} never learned who was behind it. A dying technician at ${at(p.systemId)} says it was ${by}, and has kept the receipts.`],
+      ['Loose ends', `Somebody is killing the last people who know why, in Year ${p.year}, ${p.text}. The next name on the list has offered everything they own for a berth on a fast ship.`],
+    ]));
   }
   for (const { s, p, m } of moons) {
     if (m.use === 'hidden') add(`base:${m.id}`, 'Intrigue', s.id, 4, () => ['Unregistered traffic', `Heavy freighters have been landing on ${m.name} above ${p.name} despite official charts showing an empty rock. The last port inspector to file a query was abruptly transferred out-sector.`]);

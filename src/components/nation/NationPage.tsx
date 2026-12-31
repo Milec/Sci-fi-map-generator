@@ -18,6 +18,7 @@ import { ShipsPanel } from '../ShipsPanel';
 import { SpecialtiesPanel } from '../SpecialtiesPanel';
 import { SuppliesCard } from './Economy';
 import type { NationFigures } from './figures';
+import { IntelligenceCard, QuarrelsCard } from './Dealings';
 import { DiplomacyCard, FleetsCard, Unions } from './Foreign';
 import { NationHeader, type NationEdits } from './NationHeader';
 import { ArmiesCard, LandingsCard } from './Military';
@@ -173,6 +174,8 @@ export const NationPage: React.FC<NationPageProps> = ({
     'Foreign Affairs': () => (
       <>
         <DiplomacyCard galaxy={galaxy} empire={e} displayYear={displayYear} onNation={onNation} onFederation={(id) => onSelect({ type: 'federation', id })} />
+        <QuarrelsCard galaxy={galaxy} empire={e} />
+        <IntelligenceCard galaxy={galaxy} empire={e} />
       </>
     ),
     Military: () => (

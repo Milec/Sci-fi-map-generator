@@ -96,6 +96,8 @@ export function renameSystems(g: GalaxyData, names: Map<string, string>): Galaxy
     fleets: g.fleets.map((f) => ({ ...f, name: swap(f.name) })),
     armies: rewrite(g.armies, swap),
     warships: rewrite(g.warships, swap),
+    dealings: rewrite(g.dealings, swap),
+    plots: rewrite(g.plots, swap),
     tradeFleets: g.tradeFleets.map((f) => ({ ...f, name: swap(f.name) })),
     empires: g.empires.map((e) => ({ ...e, lore: swap(e.lore) })),
   };

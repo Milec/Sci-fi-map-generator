@@ -1,3 +1,4 @@
+import { dealingsWith, disputeText, hostageText, inForce, PACTS, pactText, PLOTS, plotsOf, plotText } from './diplomacy';
 import { cultureOf, rulerRank } from './cultures';
 import { CHEMISTRY, foodWeb, healthWord, kinshipText } from './ecology';
 import { rootOf, tracerOf } from './causes';
@@ -344,6 +345,15 @@ export function buildCodex(g: GalaxyData): Codex {
       sections.push({ title: 'Armies', facts: armies.slice(0, 12).map((a): Fact => [a.name, `${TROOPS[a.kind].label}, ${headcount(a.troops)} strong, ${skillName(a.skill).toLowerCase()}, ${whereIs(g, a)}. Raised in Year ${a.raised}.${a.honors.length ? ` ${[...a.honors].reverse().slice(0, 3).map((h) => `${h.text} (${h.year})`).join('. ')}.` : ''}`, a.leaderId && g.figures?.some((f) => f.id === a.leaderId) ? `person:${a.leaderId}` : undefined]) });
     }
     const navy = gone ? (g.warships ?? []).filter((w) => w.empireId === e.id && winsOf(w) > 0).slice(0, 8) : shipsOf(g, e.id);
+    const between = dealingsWith(g, e.id);
+    const signed = between.flatMap((d) => d.pacts.map((p) => ({ p, other: d.sides.find((id) => id !== e.id)! }))).sort((a, b) => Number(!inForce(a.p)) - Number(!inForce(b.p)) || b.p.since - a.p.since).slice(0, 12);
+    if (signed.length) sections.push({ title: 'Treaties', facts: signed.map(({ p, other }): Fact => [nameOf(other), `${PACTS[p.kind].label}. ${pactText(g, p)}`, `nation:${other}`]) });
+    const quarrels = between.flatMap((d) => d.disputes).sort((a, b) => b.since - a.since).slice(0, 8);
+    if (quarrels.length) sections.push({ title: 'Border disputes', facts: quarrels.map((x): Fact => { const t = disputeText(g, x); return [systems.get(x.systemId)?.name ?? 'A distant star', `${t.what}${t.end ? ` ${t.end}` : ''}`]; }) });
+    const surety = between.flatMap((d) => d.hostages);
+    if (surety.length) sections.push({ title: 'Hostages', facts: surety.map((h): Fact => [h.name, hostageText(g, h)]) });
+    const plots = plotsOf(g, e.id).filter((p) => p.exposed !== undefined).slice(0, 10);
+    if (plots.length) sections.push({ title: 'Affairs of state', facts: plots.map((p): Fact => [`Year ${p.year}`, `${PLOTS[p.kind]}. ${plotText(g, p)} Made public in Year ${p.exposed}.`]) });
     if (navy.length) sections.push({ title: gone ? 'Ships it was known for' : 'Named ships', entries: keysOf('ship', navy.map((w) => w.id)) });
     if (e.laws && !gone) {
       const l = e.laws, m = l.movement;

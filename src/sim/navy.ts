@@ -255,6 +255,16 @@ export function shipsChooseSides(ctx: HistoryContext, emp: Empire, rebel: Empire
   return over;
 }
 
+/** Destroys a named ship in port. `roll` decides which; `settle` files the event once it has been told. */
+export function sinkAtDock(ctx: HistoryContext, emp: Empire, year: number, text: string, roll: number) {
+  const here = ctx.warships.filter((w) => w.empireId === emp.id && serving(w));
+  if (!here.length) return null;
+  const ship = here[Math.floor(roll * here.length)], at = ctx.systemById.get(ctx.fleets.find((f) => f.id === ship.fleetId)?.systemId ?? ship.yardId) ?? ctx.systemById.get(emp.capitalSystemId)!;
+  const fleet = ctx.fleets.find((f) => f.id === ship.fleetId);
+  if (fleet?.flagshipId === ship.id) fleet.flagshipId = undefined;
+  return { ship, at, settle: (event: string) => { log(ship, year, text, { event }); end(ship, year, 'destroyed', text, event); } };
+}
+
 /** What a treaty takes from a beaten navy. Returns the words for it, or ''. */
 export function surrenderShips(ctx: HistoryContext, won: Empire, lost: Empire, year: number): string {
   const [w] = shipsOf(ctx, lost.id).filter((x) => WARSHIPS[x.role].weight >= 3);

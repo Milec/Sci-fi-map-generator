@@ -561,6 +561,9 @@ export function hookMap(g: GalaxyData, hook: Pick<Hook, 'id' | 'title' | 'text' 
     case 'holy': return at(world('holy') ?? any(), 'Wardens of the shrine');
     case 'ruin': return at(world('fallen') ?? any(), 'Salvagers', 'Armed, and here first');
     case 'crisis': return at(world('street') ?? ship('corvettes', 'derelict'), 'What brought the ruin', '', 'fought');
+    case 'dispute': return at(world('street') ?? any(), 'Two patrols', 'Each says the other is trespassing', 'held');
+    case 'hostage': return at(world('villa') ?? any(), 'The household guard', 'Polite, and everywhere');
+    case 'pact': case 'plot': return at(world('warehouse') ?? any(), 'Agents', 'Here for the same papers');
     case 'wreck': case 'rogue': { const w = g.warships?.find((x) => x.id === a); return at(w ? first(namedShipMaps(g, w), w.wreck?.planetId ? 'down' : undefined) ?? ship('corvettes', 'derelict') : any(), kind === 'wreck' ? 'Rival salvagers' : 'The crew that took it', kind === 'wreck' ? 'Here first, and armed' : 'They will hang if they surrender'); }
     case 'gate': { const st = system.stations.find((s) => s.type === 'JumpGate') ?? system.stations[0]; return at(st ? first(stationMaps(g, system, st), 'derelict') : ship('corvettes', 'derelict'), 'Nobody, so far'); }
     case 'base': case 'port': { const p = every.find((x) => x.moons.some((m) => m.id === a)), m = p?.moons.find((x) => x.id === a); return at(p && m ? first(baseMaps(g, p, m)) : any(), kind === 'base' ? 'Garrison' : 'Door staff'); }

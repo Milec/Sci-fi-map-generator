@@ -1,4 +1,5 @@
 import type {
+  Dealing, Plot,
   Army, Crop, Figure, Language, BattleRecord, Cause, DeepTime, Empire, Faith, Federation, GalacticCrisis, GalaxyConfig, HistoryCategory, House,
   HistoryEvent, HistorySnapshot, Hyperlane, MajorRoute, MilitaryFleet, Planet, Species, StarSystem, TradeFleet,
   TradeRoute, WarRecord, Warship, WildRegion,
@@ -46,6 +47,9 @@ export interface HistoryContext {
   fleets: MilitaryFleet[];
   armies: Army[];
   warships: Warship[];
+  /** What nations have between them short of war, by pair */
+  dealings: Map<string, Dealing>;
+  plots: Plot[];
   /** Named ships ever launched, for numbering */
   shipCount: number;
   latestTradeFleets: TradeFleet[];

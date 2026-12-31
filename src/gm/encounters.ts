@@ -118,6 +118,7 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     if (banned) add(`faction-${e.id}`, `A courier for ${banned.name} (outlawed in ${short}) carrying encrypted data drives`, 3 * near, 2);
     const loud = e.factions?.filter((f) => !f.ruling && f.approval < 40).sort((a, b) => b.support - a.support)[0];
     if (loud) add(`faction-${e.id}`, `Agitators from ${loud.name} distributing anti-government broadsheets at the docks`, 2.5 * near, 1);
+    if ((g.dealings ?? []).some((d) => d.sides.includes(e.id) && d.embassy && d.embassy.until === undefined)) add(`envoy-${e.id}`, `A diplomatic courier of ${short} with sealed bags, a nervous escort, and a right to refuse inspection`, 1.5 * near, 1);
     const r = currentRuler(e);
     if (r) add(`court-${e.id}`, `An envoy of ${r.title} ${r.name} traveling under forged transponder papers`, 1.5 * near, 1);
     const faith = g.faiths?.find((f) => f.id === e.stateFaithId);
@@ -140,6 +141,9 @@ export function encounterTable(g: GalaxyData, place: EncounterPlace, roll = 0): 
     seen.add(r.resource);
     const e = nation.get(r.fromEmpireId);
     if (e) add('trade', `${an(shipDesign(g, e, 'freighter').className)} freighter hauling ${r.resource} to ${systems.get(r.toSystemId)?.name ?? 'the frontier'}, short a flight engineer`, 4 * traffic, 1);
+  }
+  for (const d of g.dealings ?? []) for (const x of d.disputes) {
+    if (x.until === undefined && ids.has(x.systemId)) add('dispute', `Patrols of ${shortNationName(nation.get(x.holder)?.name ?? 'one side')} and ${shortNationName(nation.get(x.claimant)?.name ?? 'the other')} shadowing each other, each ordering you to recognize its authority over ${systems.get(x.systemId)?.name}`, 5, 3);
   }
   for (const c of g.crises ?? []) {
     if (c.endYear !== null) continue;
